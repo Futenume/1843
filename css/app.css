@@ -314,6 +314,10 @@ select.input { padding-right: 28px; }
 .dist-table .dist-km { display: block; font-size: 10.5px; color: var(--muted); }
 .dist-table .dist-sea { display: inline-block; font-size: 10px; padding: 0 4px; margin-left: 2px; border-radius: 4px; background: rgba(61, 126, 166, 0.15); color: #2f6d93; }
 .dist-table td.self, .dist-table td.none { color: var(--muted); }
+.marker-row.gone { opacity: 0.55; }
+.life-pane { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.life-pane > summary { cursor: pointer; }
+.life-pane[open] > summary { margin-bottom: 8px; }
 .reach-note { align-items: center; gap: 6px; padding: 8px 12px; margin: 8px 12px 0; border-radius: 8px; background: rgba(176, 68, 44, 0.1); }
 .reach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
 .reach-list li { border-left: 3px solid rgba(176, 68, 44, 0.55); padding-left: 8px; }

@@ -1212,10 +1212,11 @@
       const y1 = Math.max(d.start.y, d.end.y);
       if ((x1 - x0) * M.zoom > 4 || (y1 - y0) * M.zoom > 4) {
         const inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-        if (!layerLocked('stamps')) M.map.stamps.forEach((st) => { if (inside(st.x, st.y)) M.sel.push({ k: 'stamp', id: st.id }); });
-        if (!layerLocked('labels')) M.map.labels.forEach((lb) => { if (inside(lb.x, lb.y)) M.sel.push({ k: 'label', id: lb.id }); });
+        const vm = viewMap();
+        if (!layerLocked('stamps')) vm.stamps.forEach((st) => { if (inside(st.x, st.y)) M.sel.push({ k: 'stamp', id: st.id }); });
+        if (!layerLocked('labels')) vm.labels.forEach((lb) => { if (inside(lb.x, lb.y)) M.sel.push({ k: 'label', id: lb.id }); });
         if (!layerLocked('paths')) M.map.lines.forEach((ln) => { if (ln.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'path', id: ln.id }); });
-        if (!layerLocked('areas')) M.map.areas.forEach((ar) => { if (ar.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'area', id: ar.id }); });
+        if (!layerLocked('areas')) vm.areas.forEach((ar) => { if (ar.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'area', id: ar.id }); });
         const seen = new Set();
         M.sel = M.sel.filter((s) => { const k = s.k + s.id; if (seen.has(k)) return false; seen.add(k); return true; });
       }
@@ -1646,7 +1647,7 @@
   }
 
   function hitTest(x, y) {
-    const m = M.map;
+    const m = viewMap();
     const tol = 6 / M.zoom;
     if (!layerLocked('labels')) {
       for (let i = m.labels.length - 1; i >= 0; i--) {
@@ -1891,9 +1892,35 @@
   }
 
   /** 地図本体を描く（編集画面と書き出しで共通） */
+  // ───── 時代の切り替え ─────
+  const calMonths = () => (((P().rules || {}).calendar || {}).months || []).filter(Boolean);
+  /** 地図の設定で選んだ時代（読めなければ null＝すべて表示） */
+  function eraAt() {
+    const e = M.map.style.era;
+    return e && NS.WorldRules ? NS.WorldRules.parseWhen(e, calMonths()) : null;
+  }
+  /** その時代にあるか（いつから・いつまでが同じ暦で読めるときだけ判断する） */
+  function aliveAt(o, at) {
+    if (!at || !o || (!o.from && !o.until)) return true;
+    const W = NS.WorldRules;
+    const cmp = (a, b) => (a.m && b.m ? W.whenRank(a) - W.whenRank(b) : a.y - b.y);
+    const f = o.from ? W.parseWhen(o.from, calMonths()) : null;
+    const u = o.until ? W.parseWhen(o.until, calMonths()) : null;
+    if (f && f.era === at.era && cmp(at, f) < 0) return false;
+    if (u && u.era === at.era && cmp(at, u) > 0) return false;
+    return true;
+  }
+  /** 描く・選ぶときの地図（選んだ時代にないものを除く。中身は元の地図と同じもの） */
+  function viewMap() {
+    const m = M.map;
+    const at = eraAt();
+    if (!at) return m;
+    const keep = (o) => aliveAt(o, at);
+    return Object.assign(Object.create(m), { stamps: m.stamps.filter(keep), areas: m.areas.filter(keep), labels: m.labels.filter(keep), lines: m.lines.filter(keep) });
+  }
   function renderMap(ctx, view, opts) {
     opts = opts || {};
-    const m = M.map;
+    const m = viewMap();
     const st = m.style;
     const pl = pal();
     const S = view.scale;
@@ -2035,7 +2062,7 @@
       }
       if (st.scale) drawScale(ctx, pl);
       if (st.legend) drawLegend(ctx, pl);
-      if (st.title && st.title !== 'none' && m.name) drawTitle(ctx, m.name, st.title, pl);
+      if (st.title && st.title !== 'none' && m.name) drawTitle(ctx, m.name + (st.era && eraAt() && st.eraTitle !== false ? `（${st.era}）` : ''), st.title, pl);
       drawFrame(ctx, st.frame || 'simple', pl);
     }
   }
@@ -2402,7 +2429,7 @@
   /** 地図の上の場所（設定資料の「場所」とつないだ素材、または同じ名前の素材）を、本文に出てくる順に並べる */
   function storyJourney() {
     const p = P();
-    const m = M.map;
+    const m = viewMap();
     // 場所の名前・別名、本文、置いた素材のどれかが変われば作り直す
     let es = 0;
     p.entries.forEach((e) => { if (e.type === 'place') es += (e.name + '|' + (e.aliases || []).join('|')).length * 31 + (e.name.charCodeAt(0) || 0); });
@@ -3294,7 +3321,7 @@
    * 向きを自分で決めた素材（s.lp）はそのまま。戻り値：素材の id → 向き
    */
   function planStampLabels(ctx, areasHidden) {
-    const m = M.map;
+    const m = viewMap();
     const plan = new Map();
     const placed = [];
     const pad = 1.5;
@@ -3471,7 +3498,7 @@
   const LEGEND_LINES = ['highway', 'road', 'trail', 'rail', 'river', 'wall', 'border', 'route'];
   /** 地図で使っているものから、凡例の行を作る */
   function legendRows() {
-    const m = M.map;
+    const m = viewMap();
     const rows = [];
     const usedA = new Set(m.stamps.map((s) => s.a));
     LEGEND_STAMPS.forEach((a) => { if (usedA.has(a) && AS.BY_ID[a]) rows.push({ kind: 'stamp', a, label: AS.BY_ID[a].label }); });
@@ -4521,16 +4548,69 @@
         parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '面積'), h('strong', null, '約' + fmtArea(km2)), h('span', { class: 'muted small' }, cmp)));
       }
     }
+    parts.push(lifePane(obj, k === 'area' && obj.group ? M.map.areas.filter((a) => a.group === obj.group) : [obj], beginEdit, changed));
     parts.push(actions);
     const title = { stamp: '素材', label: '文字', path: '線：' + ((PATH_KINDS[obj.kind] || {}).label || ''), area: '領域' }[k];
     return section(title, ...parts);
   }
 
+  /** 年表の時期の候補（入力欄の候補に使う） */
+  function timelineWhens() {
+    const seen = new Set();
+    return (P().timeline || []).map((t) => String(t.when || '').trim()).filter((w) => w && !seen.has(w) && seen.add(w));
+  }
+  function whenList(id) {
+    return h('datalist', { id }, timelineWhens().map((w) => h('option', { value: w })));
+  }
+  /** 地図の設定：時代（この年の姿で表示） */
+  function eraPane() {
+    const m = M.map;
+    const st = m.style;
+    const id = 'era-list';
+    const timed = m.stamps.concat(m.areas, m.labels, m.lines).filter((o) => o.from || o.until);
+    const at = eraAt();
+    const hidden = at ? timed.filter((o) => !aliveAt(o, at)).length : 0;
+    const input = h('input', { class: 'input', type: 'text', list: id, value: st.era || '', placeholder: 'すべての時代（例：王国暦312年）', maxlength: 40, onchange: (e) => {
+      beginEditStyle();
+      const v = e.target.value.trim();
+      if (v) st.era = v; else delete st.era;
+      commit(); draw(); renderInspector();
+    } });
+    return h('div', { class: 'stack-sm era-pane' },
+      UI.field('時代（この年の姿で表示）', h('div', { class: 'row' }, input, st.era ? btn('', { icon: 'x', ghost: true, small: true, title: 'すべての時代を表示', onClick: () => { beginEditStyle(); delete st.era; commit(); draw(); renderInspector(); } }) : null),
+        !timed.length ? '素材・領域・文字・道を選んで「あった時期」を書くと、年ごとに国や町の移り変わりを見せられます' : st.era && !at ? '「〇〇年」と読める書き方にしてください' : at ? `この時代になかった${hidden}個を隠しています（題名にも年が入ります）` : `「あった時期」のあるものが${timed.length}個あります。年を選ぶと、その時代の姿になります`),
+      whenList(id),
+      st.era ? h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: st.eraTitle !== false, onchange: (e) => { beginEditStyle(); st.eraTitle = e.target.checked; commit(); draw(); } }), '題名に年を入れる') : null);
+  }
+  /** いつから・いつまであったか（時代の切り替えで使う） */
+  function lifePane(obj, mates, beginEdit, changed) {
+    const id = 'when-' + Math.random().toString(36).slice(2, 8);
+    const inp = (key, ph) => h('input', { class: 'input', type: 'text', list: id, value: obj[key] || '', placeholder: ph, maxlength: 40, oninput: (e) => {
+      beginEdit();
+      const v = e.target.value.trim();
+      mates.forEach((o) => { if (v) o[key] = v; else delete o[key]; });
+      changed();
+      hint.textContent = lifeHint(obj);
+    } });
+    const hint = h('p', { class: 'small muted' }, lifeHint(obj));
+    const det = h('details', { class: 'life-pane' }, h('summary', { class: 'small' }, obj.from || obj.until ? `あった時期：${obj.from || '？'}〜${obj.until || ''}` : 'あった時期（時代の切り替え）'),
+      h('div', { class: 'grid-2' }, UI.field('いつから', inp('from', '例：王国暦300年')), UI.field('いつまで', inp('until', '例：王国暦320年'))), whenList(id), hint);
+    if (obj.from || obj.until) det.open = true;
+    return det;
+  }
+  function lifeHint(obj) {
+    const W = NS.WorldRules;
+    const bad = ['from', 'until'].filter((k) => obj[k] && !(W && W.parseWhen(obj[k], calMonths())));
+    if (bad.length) return '「〇〇年」のように年を書くと、地図の設定の「時代」でその年にあるものだけを表示できます（読めない書き方は、いつでも表示します）';
+    return '地図の設定の「時代」で年を選ぶと、その年になかったものは隠れます（年表の時期から選べます）';
+  }
+
   function placesPane() {
     const named = M.map.stamps.filter((s) => s.name || s.entryId);
+    const at = eraAt();
     const list = h('div', { class: 'marker-list' }, named.length ? named.map((s) => h('button', {
-      type: 'button', class: 'marker-row', onclick: () => { M.sel = [{ k: 'stamp', id: s.id }]; centerOn(s.x, s.y); renderInspector(); },
-    }, AS.thumb(s.a, palKey(), 22), h('span', null, stampName(s) || '（名前なし）'), s.entryId ? icon('link', 14) : h('span'))) : h('p', { class: 'muted small' }, '名前の付いた地点はまだありません。「素材」で城や町を置き、選択して名前を付けます。'));
+      type: 'button', class: 'marker-row' + (aliveAt(s, at) ? '' : ' gone'), title: aliveAt(s, at) ? '' : '選んだ時代にはないので、地図では隠れています', onclick: () => { M.sel = [{ k: 'stamp', id: s.id }]; centerOn(s.x, s.y); renderInspector(); },
+    }, AS.thumb(s.a, palKey(), 22), h('span', null, stampName(s) || '（名前なし）', aliveAt(s, at) ? null : h('span', { class: 'small muted' }, '（この時代にない）')), s.entryId ? icon('link', 14) : h('span'))) : h('p', { class: 'muted small' }, '名前の付いた地点はまだありません。「素材」で城や町を置き、選択して名前を付けます。'));
     const todo = placeNamesToRegister();
     return section('地名の一覧', list,
       named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの、地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
@@ -4713,7 +4793,7 @@
    */
   function historyEvents() {
     const p = P();
-    const m = M.map;
+    const m = viewMap();
     const named = m.stamps.map((st) => ({ st, name: stampName(st) })).filter((x) => x.name && x.name.length >= 2);
     const out = [];
     (p.timeline || []).forEach((t, i) => {
@@ -5173,6 +5253,7 @@
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
       st.journey ? journeyPane() : null,
       st.history ? historyPane() : null,
+      eraPane(),
       st.grid === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
         h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
       h('div', { class: 'row wrap' },

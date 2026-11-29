@@ -295,6 +295,16 @@ function assert(cond, msg) {
   await page.waitForTimeout(200);
   if (await page.locator('.reach-note').count()) await page.locator('.reach-note').getByRole('button', { name: '消す' }).click();
   assert(await page.locator('.reach-note').count() === 0, '到達圏：選択を外しても、詳細パネルから消せる');
+  // 時代の切り替え：あった時期を書いたものは、選んだ年の姿で隠れる
+  await page.evaluate(() => { const m = Tsuzuri.App.project.maps[0]; m.stamps.find((s) => s.name === '北の砦').from = '王国暦320年'; Tsuzuri.Views.map.selectStamps([]); });
+  await page.waitForTimeout(200);
+  await page.locator('.era-pane input[type=text]').fill('王国暦312年');
+  await page.locator('.era-pane input[type=text]').press('Enter');
+  await page.waitForTimeout(400);
+  assert((await page.locator('.era-pane').textContent()).includes('この時代になかった1個を隠しています') && await page.locator('.marker-row.gone', { hasText: '北の砦' }).count() === 1, '時代の切り替え：選んだ年になかった砦を隠し、地名の一覧でも分かる');
+  await page.locator('.era-pane').getByRole('button', { name: '' }).first().click();
+  await page.waitForTimeout(300);
+  assert(await page.evaluate(() => !Tsuzuri.App.project.maps[0].style.era) && await page.locator('.marker-row.gone').count() === 0, '時代の切り替え：すべての時代の表示に戻せる');
   // 道のり表：地名どうしの日数を表に（到達圏と同じ数え方）
   await page.getByRole('button', { name: '道のり表（何日かかるか）' }).click();
   await page.waitForFunction(() => document.querySelector('.dist-table'), null, { timeout: 20000 });

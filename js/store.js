@@ -257,6 +257,15 @@
         // 生き物のすみか：設定資料の生物の id だけを残す
         if (a.creature != null && !(typeof a.creature === 'string' && okId(a.creature))) delete a.creature;
       });
+      // あった時期（時代の切り替え）：文字だけ、40字まで
+      ['stamps', 'areas', 'labels', 'lines'].forEach((k) => arr(m[k]).forEach((o) => {
+        if (!o || typeof o !== 'object') return;
+        ['from', 'until'].forEach((f) => { if (o[f] == null) return; const v = typeof o[f] === 'string' ? o[f].trim().slice(0, 40) : ''; if (v) o[f] = v; else delete o[f]; });
+      }));
+      if (m.style && typeof m.style === 'object' && m.style.era != null) {
+        const v = typeof m.style.era === 'string' ? m.style.era.trim().slice(0, 40) : '';
+        if (v) m.style.era = v; else delete m.style.era;
+      }
     });
     p.log = obj(p.log);
     p.goal = obj(p.goal);
