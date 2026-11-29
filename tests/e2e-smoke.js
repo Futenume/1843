@@ -191,6 +191,7 @@ function assert(cond, msg) {
   await page.waitForTimeout(200);
   const jt = await page.locator('.journey-list').innerText().catch(() => '');
   assert(jt.includes('第1話') && jt.includes('王都ルーネ → 黒霧の森') && jt.includes('港町セイラ'), '物語の足どり：話ごとの行き先を一覧にし、地図に道すじを描く');
+  assert(/約\d+ km・徒歩 約\d+(\.5)?日/.test(jt) && jt.includes('離れた2か所'), '物語の足どり：区間ごとの道のりと旅の日数、同じ話の中の遠い移動に気づく');
   // 設定資料の生物を、その姿のまま地図に置ける
   assert(await page.evaluate(() => Tsuzuri.App.project.maps[0].stamps.filter((s) => /^creature:/.test(s.a)).length) === 2, 'サンプルの地図に霧狼と黒竜が置いてある');
   await page.locator('.map-tool[data-tool="stamp"]').click();
