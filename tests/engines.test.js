@@ -999,3 +999,17 @@ test('地図：町を置くと、川・山脈・大きな森に仮の名前が�
   const m0 = E.newMap('t', { preset: 'continent', size: 'm', seed: 1, land: 0.45, towns: true, names: false });
   assert.equal(m0.labels.filter((l) => l.gen === 'feature').length, 0);
 });
+
+test('台詞集：人物ごとに台詞を集める・話さなかった形（返事を返す間もなく）は話者にしない', () => {
+  const entries = [
+    { id: 'r', type: 'character', name: 'リオ', reading: '', aliases: [], fields: {}, relations: [], custom: [], appear: {} },
+    { id: 'g', type: 'character', name: 'ガルド', reading: '', aliases: [], fields: {}, relations: [], custom: [], appear: {} },
+  ];
+  const t1 = '「遅いぞ、小僧」\n　リオは返事を返す間もなく走り出した。\n「わかった」\n　リオは小さく答えた。\n　ガルドは腕を組んだ。「行け」';
+  const d = Consistency.dialoguesByEntry([t1, '「ありがとう」とリオは言った。'], entries);
+  const txt = (id) => (d[id] || []).map((l) => l.text);
+  assert.ok(!txt('r').includes('遅いぞ、小僧'), '「返事を返す間もなく」の前の台詞はリオの台詞にしない');
+  assert.ok(txt('r').includes('わかった') && txt('r').includes('ありがとう'));
+  assert.deepEqual(txt('g'), ['行け']);
+  assert.equal(d.r.find((l) => l.text === 'ありがとう').ch, 1, '何話目の台詞か');
+});

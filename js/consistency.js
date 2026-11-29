@@ -316,7 +316,11 @@
         if (c) {
           const an = afterName(m, c.end);
           const rest = m.slice(an.end + 1, Math.min(np.end, an.end + 24));
-          if (/[はが]/.test(an.next) && !/[「『]/.test(rest.split(/[。]/)[0]) && RE_SPEECH_VERB.test(rest.split(/[。]/)[0])) { speaker = c.entryId; method = 'next'; }
+          const clause = rest.split(/[。]/)[0];
+          const sv = RE_SPEECH_VERB.exec(clause);
+          // 「返事を返す間もなく」「答えることもできず」のように、話さなかったことを言う形は除く
+          const spoke = sv && !/^.{0,4}(間もなく|ことなく|ことも|暇も|余裕も|ずに|なかっ|られず|かけて)/.test(clause.slice(sv.index + sv[0].length));
+          if (/[はが]/.test(an.next) && !/[「『]/.test(clause) && spoke) { speaker = c.entryId; method = 'next'; }
         }
       }
       // (e) 台詞で始まる行の前の行（地の文だけ）の最後の文の主語：太郎は窓の外を見た。↵「……」
@@ -850,8 +854,29 @@
     });
   }
 
+  /**
+   * 人物ごとの台詞集：各話の台詞の話者を推定し、{ 人物ID: [{ ch（0から）, start, end, text, method }] } にまとめる。
+   * method が 'context' のもの（前の行の主語からの推定）は確かさが低い
+   */
+  function dialoguesByEntry(texts, entries) {
+    const index = buildNameIndex(entries);
+    const out = {};
+    texts.forEach((t, ch) => {
+      const a = T.analyze(t || '');
+      const mentions = findMentions(a.masked, index);
+      attributeSpeakers(a, mentions).forEach((sp) => {
+        const e = index.byId[sp.entryId];
+        if (!e || e.type !== 'character') return;
+        const inner = T.stripRuby((t || '').slice(sp.innerStart, sp.innerEnd));
+        if (!inner.trim()) return;
+        (out[sp.entryId] = out[sp.entryId] || []).push({ ch, start: sp.start, end: sp.end, text: inner, method: sp.method });
+      });
+    });
+    return out;
+  }
+
   NS.Consistency = {
-    RULES, RULE_MAP, check, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry,
+    RULES, RULE_MAP, check, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
     normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

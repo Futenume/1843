@@ -277,6 +277,14 @@ select.input { padding-right: 28px; }
 .type-badge.t-org { background: rgba(140, 59, 94, 0.14); color: #8c3b5e; }
 .syn-row { align-items: center; gap: 8px; }
 .syn-row .syn-chars { width: auto; min-width: 6em; }
+.lines-box { display: flex; flex-direction: column; gap: 6px; }
+.lines-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
+.lines-odd { color: var(--sev-warning, #b26a00); }
+.lines-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.lines-ch { margin: 8px 0 2px; }
+.lines-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--line); padding: 3px 8px; margin: 2px 0; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; font-family: var(--font-serif); }
+.lines-row:hover { background: var(--surface-2); border-left-color: var(--accent); }
+.lines-row.weak { color: var(--muted); }
 .journey-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .journey-row { display: grid; grid-template-columns: 3.6em 1fr; gap: 6px; font-size: 12.5px; align-items: baseline; }
 .journey-ch { color: #9b2d24; font-weight: 700; }

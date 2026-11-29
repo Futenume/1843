@@ -243,7 +243,7 @@
       const e = p.entries.find((x) => x.id === params.id);
       if (e) { tab = e.type; selected = e.id; }
     } else openedFromList = false;
-    S = { view, tab, selected, q: '', mentionCache: null };
+    S = { view, tab, selected, q: '', mentionCache: null, linesCache: null };
     build();
   };
   V.unmount = function () { if (S) lastTab = S.tab; S = null; };
@@ -638,7 +638,64 @@
     // 登場箇所
     form.appendChild(h('h3', { class: 'form-section' }, '登場回数'));
     form.appendChild(mentionsView(e));
+    // 人物：台詞集（口調のぶれを読み比べる）
+    if (e.type === 'character') {
+      form.appendChild(h('h3', { class: 'form-section' }, '台詞集', h('span', { class: 'check-note' }, '話者を推定して集めます')));
+      form.appendChild(linesView(e));
+    }
     return form;
+  }
+
+  /** 台詞集：この人物の台詞を話ごとに。押すとその台詞へ */
+  function linesView(e) {
+    const p = P();
+    if (!S.linesCache) S.linesCache = NS.Consistency.dialoguesByEntry(p.chapters.map((c) => c.body), p.entries);
+    const list = S.linesCache[e.id] || [];
+    if (!list.length) return h('p', { class: 'muted small' }, '台詞が見つかりません（「〜」とリオは言った／リオは「〜」／リオ「〜」のような形の台詞を、この人物の台詞として集めます）。');
+    const wrap = h('div', { class: 'lines-box' });
+    // 一人称と語尾のくせ（よく使う順）
+    const fp = (e.fields.firstPerson || '').split(/[／\/、,]/).map((x) => x.trim()).filter(Boolean);
+    const PRON = ['俺', '僕', '私', 'わたし', 'あたし', '儂', 'わし', 'オレ', 'ボク', 'わたくし', '我', '吾輩', 'うち', '拙者', '自分'];
+    const used = {};
+    const ends = {};
+    list.forEach((l) => {
+      PRON.forEach((w) => { if (l.text.includes(w)) used[w] = (used[w] || 0) + 1; });
+      const m = l.text.replace(/[。！？!?…―─」』\s]+$/, '').match(/(.{1,3})$/);
+      if (m && l.text.length > 3) ends[m[1]] = (ends[m[1]] || 0) + 1;
+    });
+    const top = (o, n) => Object.keys(o).sort((a, b) => o[b] - o[a]).slice(0, n).filter((k) => o[k] >= 2);
+    const pr = Object.keys(used).sort((a, b) => used[b] - used[a]);
+    const odd = fp.length ? pr.filter((w) => !fp.includes(w)) : [];
+    wrap.appendChild(h('div', { class: 'lines-summary small' },
+      h('span', null, `全${list.length}台詞${list.some((l) => l.method === 'context') ? `（うち推定の弱いもの${list.filter((l) => l.method === 'context').length}）` : ''}`),
+      pr.length ? h('span', null, '一人称：' + pr.map((w) => `${w}（${used[w]}）`).join('、')) : null,
+      top(ends, 4).length ? h('span', null, 'よく使う語尾：' + top(ends, 4).map((w) => `〜${w}`).join('、')) : null,
+      odd.length ? h('span', { class: 'lines-odd' }, `設定にない一人称：${odd.join('、')}`) : null));
+    const weak = list.filter((l) => l.method === 'context').length;
+    const details = h('details', { class: 'lines-details' }, h('summary', null, '台詞を読む'));
+    const body = h('div');
+    let showWeak = false;
+    const renderLines = () => {
+      clear(body);
+      const byCh = new Map();
+      list.filter((l) => showWeak || l.method !== 'context').forEach((l) => { if (!byCh.has(l.ch)) byCh.set(l.ch, []); byCh.get(l.ch).push(l); });
+      Array.from(byCh.keys()).sort((a, b) => a - b).forEach((ch) => {
+      const c = p.chapters[ch];
+      body.appendChild(h('div', { class: 'lines-ch muted small' }, `第${ch + 1}話　${(c.title || '').replace(/^第[〇一二三四五六七八九十百千0-9０-９]+話[\s　]*/, '')}`));
+      byCh.get(ch).forEach((l) => body.appendChild(h('button', {
+        type: 'button', class: 'lines-row' + (l.method === 'context' ? ' weak' : ''), title: l.method === 'context' ? '前の行の主語から推定（確かさは低め）' : 'この台詞を開く',
+        onclick: () => { NS.App.navigate('write', { id: c.id }); setTimeout(() => NS.Views.write.focusRange && NS.Views.write.focusRange(l.start, l.end), 60); },
+      }, `「${l.text}」`)));
+      });
+    };
+    renderLines();
+    details.appendChild(body);
+    if (weak) {
+      details.appendChild(h('label', { class: 'check small' }, h('input', { type: 'checkbox', onchange: (ev) => { showWeak = ev.target.checked; renderLines(); } }),
+        `前の行の主語から推した台詞も出す（${weak}・確かさは低め）`));
+    }
+    wrap.appendChild(details);
+    return wrap;
   }
 
   function mentionsView(e) {
