@@ -92,6 +92,14 @@ function assert(cond, msg) {
   assert(await page.locator('.narrator-box').count() === 1, '設定チェックに語り手（視点）の設定が出る');
   await page.locator('.panel-tabs .tab[data-tab="stats"]').click();
   assert(await page.locator('.stat').count() >= 8, '統計が表示される');
+  // 締め切りとペース：残りの字数を、締め切りまでの日数で割って出す
+  const dl = new Date(Date.now() + 9 * 86400000);
+  const dls = `${dl.getFullYear()}-${String(dl.getMonth() + 1).padStart(2, '0')}-${String(dl.getDate()).padStart(2, '0')}`;
+  await page.locator('.side-panel input[type=date]').fill(dls);
+  await page.locator('.side-panel input[type=date]').dispatchEvent('change');
+  await page.waitForTimeout(200);
+  const paceTxt = await page.locator('.pace-note').textContent();
+  assert(/まであと10日。残り[\d,]+字は、1日[\d,]+字で間に合います/.test(paceTxt) && /締切まで10日/.test(await page.locator('.status-pace').textContent()), `締め切り：あと何日・1日何字で間に合うかを出す（${paceTxt.slice(0, 60)}）`);
 
   console.log('版の保存');
   await page.locator('button[title="版の保存と履歴"]').click();
@@ -238,6 +246,13 @@ function assert(cond, msg) {
   assert(await page.locator('.idea-card', { hasText: '新しいアイデアのテスト' }).count() === 1, 'アイデアをメモできる');
   await page.locator('.nav-item[data-route="plot"]').click();
   assert(await page.locator('.plot-card').count() >= 5, 'プロットカードが表示される');
+  assert((await page.locator('.plot-summary').textContent()).replace(/\s+/g, '').includes('構想2執筆中1完成2') && await page.locator('.plot-card').first().locator('.plot-person').count() === 3, 'プロット：進み具合のまとめと、カードに登場する人物を出す');
+  await page.locator('.plot-search').fill('ガルド');
+  assert(await page.locator('.plot-card:not([hidden])').count() === 3, 'プロット：人物などでカードを絞り込める');
+  await page.locator('.plot-search').fill('');
+  await page.locator('.plot-tools .chip', { hasText: '完成' }).click();
+  assert(await page.locator('.plot-card:not([hidden])').count() === 2, 'プロット：進み具合で絞り込める');
+  await page.locator('.plot-tools .chip', { hasText: 'すべて' }).click();
 
   console.log('地図');
   await page.locator('.nav-item[data-route="map"]').click();

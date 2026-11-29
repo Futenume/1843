@@ -158,6 +158,43 @@
     return Math.max(0, d.last - d.start);
   };
 
+  /**
+   * 締め切りまでのペース。goal：{ total, deadline: 'YYYY-MM-DD' }、written：今の字数、log：日ごとの記録（なくてもよい）
+   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done } か null（締め切りなし）
+   */
+  App.pace = function (goal, written, log) {
+    if (!goal || !/^\d{4}-\d{2}-\d{2}$/.test(goal.deadline || '')) return null;
+    const day = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+    const daysLeft = day(goal.deadline) - day(UI.today()) + 1; // 今日も数える
+    const remaining = Math.max(0, (goal.total || 0) - (written || 0));
+    let recent = null;
+    if (log) {
+      let sum = 0;
+      const t = day(UI.today());
+      Object.keys(log).forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && t - day(k) < 7 && t - day(k) >= 0) sum += Math.max(0, (log[k].last || 0) - (log[k].start || 0)); });
+      recent = Math.round(sum / 7);
+    }
+    return {
+      deadline: goal.deadline, daysLeft, remaining, done: remaining <= 0, late: daysLeft <= 0 && remaining > 0,
+      perDay: daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining,
+      recent, etaDays: recent ? Math.ceil(remaining / recent) : null,
+    };
+  };
+  /** ペースの文（統計・作品一覧で使う） */
+  App.paceText = function (pc) {
+    if (!pc) return '';
+    const [, mm, dd] = pc.deadline.split('-').map(Number);
+    const when = `${mm}月${dd}日`;
+    if (pc.done) return `締め切り（${when}）までに、目標の字数に届いています`;
+    if (pc.late) return `締め切り（${when}）を過ぎています。残り${UI.fmtNum(pc.remaining)}字`;
+    let t = `締め切り（${when}）まであと${pc.daysLeft}日。残り${UI.fmtNum(pc.remaining)}字は、1日${UI.fmtNum(pc.perDay)}字で間に合います`;
+    if (pc.recent != null) {
+      if (pc.recent <= 0) t += '。最近7日はまだ書いていません';
+      else t += `。最近7日の平均は1日${UI.fmtNum(pc.recent)}字${pc.etaDays > pc.daysLeft ? `（このままだと約${pc.etaDays}日かかります）` : '（このままで間に合います）'}`;
+    }
+    return t;
+  };
+
   // ───── 作品の切り替え ─────
   App.openProject = async function (id, route) {
     if (App.conflict) {
@@ -541,7 +578,14 @@
         h('div', { class: 'project-card-meta' },
           h('span', null, UI.fmtNum(m.chars || 0) + '字'),
           h('span', null, (m.chapters || 0) + '話'),
-          h('span', null, '更新 ' + UI.relTime(m.updatedAt))));
+          h('span', null, '更新 ' + UI.relTime(m.updatedAt))),
+        (() => {
+          const pc = App.pace({ total: m.goal, deadline: m.deadline }, m.chars);
+          if (!pc) return null;
+          return h('div', { class: 'project-card-pace' + (pc.late ? ' late' : pc.done ? ' done' : '') },
+            pc.done ? '目標の字数に届きました' : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
+            m.goal ? h('span', { class: 'meter' }, h('span', { style: { width: Math.min(100, Math.round((m.chars || 0) / m.goal * 100)) + '%' } })) : null);
+        })());
         listEl.appendChild(card);
       });
       // ごみ箱（消した作品）

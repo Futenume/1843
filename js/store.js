@@ -247,7 +247,7 @@
     p.plot.columns.forEach((c) => { c.title = str(c.title); });
     if (!p.plot.columns.length) p.plot.columns = ['起', '承', '転', '結'].map((t) => ({ id: UI.uid('col'), title: t }));
     p.plot.cards = arr(p.plot.cards).filter((c) => c && typeof c === 'object');
-    p.plot.cards.forEach((c) => { c.title = str(c.title); c.body = str(c.body); c.color = color(c.color); });
+    p.plot.cards.forEach((c) => { c.title = str(c.title); c.body = str(c.body); c.color = color(c.color); if (!['idea', 'draft', 'done'].includes(c.status)) delete c.status; });
     p.maps = arr(p.maps).filter((m) => m && typeof m === 'object' && okId(m.id));
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';
@@ -271,12 +271,24 @@
     p.goal = obj(p.goal);
     p.goal.daily = Number.isFinite(+p.goal.daily) && p.goal.daily !== null && p.goal.daily !== '' ? Math.max(0, +p.goal.daily) : 2000;
     p.goal.total = Number.isFinite(+p.goal.total) && p.goal.total !== null && p.goal.total !== '' ? Math.max(0, +p.goal.total) : 100000;
+    // 締め切り（YYYY-MM-DD）
+    if (!(typeof p.goal.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.goal.deadline))) delete p.goal.deadline;
     return p;
   }
 
+  // 話ごとの文字数を覚えておく（本文が変わった話だけ数え直す。保存のたびに全話を解析しないように）
+  const charCache = new Map();
   function totalChars(p) {
     let n = 0;
-    p.chapters.forEach((c) => { n += NS.Text.stats(c.body).charsNoSpace; });
+    p.chapters.forEach((c) => {
+      const b = c.body || '';
+      const hit = charCache.get(c.id);
+      if (hit && hit.body === b) { n += hit.n; return; }
+      const k = NS.Text.countChars ? NS.Text.countChars(b) : NS.Text.stats(b).charsNoSpace;
+      charCache.set(c.id, { body: b, n: k });
+      n += k;
+    });
+    if (charCache.size > 2000) charCache.clear();
     return n;
   }
 
@@ -294,7 +306,7 @@
     p.updatedAt = Date.now();
     await set('project:' + p.id, JSON.parse(JSON.stringify(p)));
     const list = (await get('projects')) || [];
-    const meta = { id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length };
+    const meta = { id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' };
     const i = list.findIndex((x) => x.id === p.id);
     if (i >= 0) list[i] = meta; else list.push(meta);
     await set('projects', list);

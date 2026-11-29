@@ -147,9 +147,9 @@
     ];
     const cols = p.plot.columns;
     p.plot.cards = [
-      { id: UI.uid('c'), columnId: cols[0].id, title: '見習い騎士の朝', body: 'リオ・セレナ・ガルドの日常。空が黒く染まる', chapterId: c1.id, color: '#3d7ea6' },
-      { id: UI.uid('c'), columnId: cols[1].id, title: '黒霧の森へ', body: 'リオが森へ。ガルドが追ってくる', chapterId: c2.id, color: '' },
-      { id: UI.uid('c'), columnId: cols[1].id, title: '師匠の最期', body: 'ガルドがリオを逃がして魔物の群れに挑む', chapterId: c2.id, color: '#c8553d' },
+      { id: UI.uid('c'), columnId: cols[0].id, title: '見習い騎士の朝', body: 'リオ・セレナ・ガルドの日常。空が黒く染まる', chapterId: c1.id, color: '#3d7ea6', status: 'done' },
+      { id: UI.uid('c'), columnId: cols[1].id, title: '黒霧の森へ', body: 'リオが森へ。ガルドが追ってくる', chapterId: c2.id, color: '', status: 'done' },
+      { id: UI.uid('c'), columnId: cols[1].id, title: '師匠の最期', body: 'ガルドがリオを逃がして魔物の群れに挑む', chapterId: c2.id, color: '#c8553d', status: 'draft' },
       { id: UI.uid('c'), columnId: cols[2].id, title: 'セレナの秘密', body: '王家の紋章が刻まれたペンダント', chapterId: '', color: '#5f4b8b' },
       { id: UI.uid('c'), columnId: cols[3].id, title: '星降りの夜、ふたたび', body: '星晶石の力で黒霧を晴らす', chapterId: '', color: '#d9a441' },
     ];

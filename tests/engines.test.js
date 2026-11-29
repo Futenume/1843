@@ -16,6 +16,11 @@ test('文・会話文の分割', () => {
   assert.equal(a.sentences[0].text, '彼は「行こう」と言った。');
 });
 
+test('文字数だけを速く数える（統計の文字数と同じ値）', () => {
+  const samples = ['　|漢字《かんじ》の\n「テスト」　です。 abc', '', '《《傍点》》と魔法《まほう》\n\n　改行　', 'ABC　ｄｅｆ\t終わり'];
+  samples.forEach((t) => assert.equal(Text.countChars(t), Text.stats(t).charsNoSpace, JSON.stringify(t)));
+});
+
 test('ルビ記法は位置を保ったまま無視し、統計からも除く', () => {
   const t = '|漢字《かんじ》と魔法《まほう》と《《傍点》》';
   assert.equal(Text.maskRuby(t).length, t.length);

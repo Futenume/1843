@@ -241,12 +241,37 @@
   };
   Plot.unmount = function () { PS = null; };
 
+  // カードの進み具合
+  const STATUS = [['idea', '構想'], ['draft', '執筆中'], ['done', '完成']];
+  const statusOf = (c) => (STATUS.some(([k]) => k === c.status) ? c.status : 'idea');
+  /** カードに出てくる人物（設定資料の人物の名前・別名が、見出しか中身にあれば） */
+  function cardPeople(c, people) {
+    const text = (c.title || '') + '\n' + (c.body || '');
+    return people.filter((e) => [e.name].concat(e.aliases || []).some((n) => n && n.length >= 2 && text.includes(n)));
+  }
+  let plotFilter = { status: '', q: '' };
+
   function build2() {
     const p = P();
     clear(PS.view);
     const wrap = h('div', { class: 'plot' });
+    // 進み具合のまとめ
+    const counts = { idea: 0, draft: 0, done: 0 };
+    p.plot.cards.forEach((c) => { counts[statusOf(c)]++; });
+    const n = p.plot.cards.length;
+    const summary = n ? h('div', { class: 'plot-summary small' },
+      h('span', null, `カード${n}枚：`, STATUS.map(([k, l]) => h('span', { class: 'plot-st st-' + k }, `${l} ${counts[k]}`))),
+      h('span', { class: 'meter plot-meter', title: `完成 ${counts.done} / ${n}` }, h('span', { style: { width: Math.round(counts.done / n * 100) + '%' } }))) : null;
+    const search = h('input', { class: 'input plot-search', type: 'search', placeholder: '見出し・中身・人物で絞り込む', value: plotFilter.q, 'aria-label': 'カードを絞り込む',
+      oninput: (e) => { plotFilter.q = e.target.value; applyFilter(); } });
+    const chips = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '進み具合で絞り込む' }, [['', 'すべて']].concat(STATUS).map(([k, l]) => h('button', {
+      type: 'button', class: 'chip' + (plotFilter.status === k ? ' active' : ''), 'aria-pressed': String(plotFilter.status === k),
+      onclick: () => { plotFilter.status = k; build2(); },
+    }, l)));
     wrap.appendChild(h('div', { class: 'plot-head' },
-      h('p', { class: 'muted small' }, '場面や出来事をカードにして、起承転結（列）に並べます。カードはドラッグで移動でき、話と結びつけられます。'),
+      h('p', { class: 'muted small' }, '場面や出来事をカードにして、起承転結（列）に並べます。カードはドラッグで移動でき、話と結びつけられます。カードに人物の名前を書くと、登場する人物も分かります。'),
+      summary,
+      h('div', { class: 'row wrap plot-tools' }, search, chips),
       h('div', { class: 'row' },
         btn('列を追加', { icon: 'plus', small: true, onClick: async () => {
           const t = await UI.prompt('列の名前', '', { placeholder: '例：序章、第二幕' });
@@ -259,6 +284,24 @@
     p.plot.columns.forEach((col, ci) => board.appendChild(column(col, ci)));
     wrap.appendChild(board);
     PS.view.appendChild(wrap);
+    applyFilter();
+  }
+  /** 絞り込み（文字は入力のたびに、作り直さずに隠すだけ） */
+  function applyFilter() {
+    if (!PS) return;
+    const p = P();
+    const q = plotFilter.q.trim();
+    const people = p.entries.filter((e) => e.type === 'character');
+    PS.view.querySelectorAll('.plot-card').forEach((el) => {
+      const c = p.plot.cards.find((x) => x.id === el.dataset.id);
+      if (!c) return;
+      let ok = !plotFilter.status || statusOf(c) === plotFilter.status;
+      if (ok && q) {
+        const names = cardPeople(c, people).map((e) => e.name).join(' ');
+        ok = [c.title, c.body, names].some((t) => String(t || '').includes(q));
+      }
+      el.hidden = !ok;
+    });
   }
 
   function column(col, ci) {
@@ -324,14 +367,22 @@
   function plotCard(c) {
     const p = P();
     const chIndex = p.chapters.findIndex((x) => x.id === c.chapterId);
+    const st = statusOf(c);
+    const people = cardPeople(c, p.entries.filter((e) => e.type === 'character'));
+    const chChars = chIndex >= 0 ? (NS.Text.countChars ? NS.Text.countChars(p.chapters[chIndex].body) : 0) : 0;
     const el = h('div', {
-      class: 'plot-card', draggable: true, tabindex: 0, dataset: { id: c.id }, style: { borderLeftColor: c.color || 'var(--line-strong)' },
+      class: 'plot-card st-' + st, draggable: true, tabindex: 0, dataset: { id: c.id }, style: { borderLeftColor: c.color || 'var(--line-strong)' },
       onclick: () => editCard(c),
       onkeydown: (e) => { if (e.key === 'Enter') editCard(c); },
     },
-    h('strong', null, c.title || '（無題の場面）'),
+    h('div', { class: 'plot-card-top' }, h('strong', null, c.title || '（無題の場面）'), h('span', { class: 'plot-st st-' + st }, STATUS.find(([k]) => k === st)[1])),
     c.body ? h('p', null, c.body) : null,
-    chIndex >= 0 ? h('span', { class: 'chapter-chip' }, icon('book', 12), `第${chIndex + 1}話 ${p.chapters[chIndex].title}`) : null);
+    people.length ? h('div', { class: 'plot-people', title: '登場する人物' }, people.slice(0, 6).map((e) => {
+      const art = e.art && NS.Creature && NS.Creature.ART_RE.test(e.art.src || '') ? e.art : null;
+      return h('span', { class: 'plot-person', title: e.name, style: { background: art ? null : (e.color || '#6c7a96') } },
+        art ? h('img', { src: art.src, alt: '', class: art.flip ? 'flip' : '' }) : Array.from(e.name)[0]);
+    }), people.length > 6 ? h('span', { class: 'small muted' }, `+${people.length - 6}`) : null) : null,
+    chIndex >= 0 ? h('span', { class: 'chapter-chip' }, icon('book', 12), `第${chIndex + 1}話 ${p.chapters[chIndex].title}`, h('span', { class: 'muted' }, `・${UI.fmtNum(chChars)}字`)) : null);
     el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.id); el.classList.add('dragging'); });
     el.addEventListener('dragend', () => el.classList.remove('dragging'));
     return el;
@@ -342,6 +393,11 @@
     const title = h('input', { class: 'input', type: 'text', value: c.title, placeholder: '場面・出来事の見出し' });
     const body = h('textarea', { class: 'input', rows: 6, value: c.body, placeholder: '何が起きるか、誰が登場するか、この場面の目的など' });
     const colSel = h('select', { class: 'input' }, p.plot.columns.map((col) => h('option', { value: col.id, selected: col.id === c.columnId }, col.title)));
+    let status = statusOf(c);
+    const stChips = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '進み具合' }, STATUS.map(([k, l]) => h('button', {
+      type: 'button', class: 'chip' + (status === k ? ' active' : ''), 'aria-pressed': String(status === k),
+      onclick: (e) => { status = k; stChips.querySelectorAll('.chip').forEach((x) => { x.classList.remove('active'); x.setAttribute('aria-pressed', 'false'); }); e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-pressed', 'true'); },
+    }, l)));
     const chSel = h('select', { class: 'input' }, h('option', { value: '' }, '（なし）'), p.chapters.map((ch, i) => h('option', { value: ch.id, selected: ch.id === c.chapterId }, `第${i + 1}話 ${ch.title}`)));
     let color = c.color || '';
     const sw = h('div', { class: 'swatches' }, [''].concat(UI.SWATCHES).map((col) => h('button', {
@@ -355,6 +411,7 @@
       c.columnId = colSel.value;
       c.chapterId = chSel.value;
       c.color = color;
+      c.status = status;
       saved = true;
       touch();
       build2();
@@ -364,7 +421,7 @@
       onClose: () => { if (isNew && !saved && !c.title && !c.body) { p.plot.cards.splice(p.plot.cards.indexOf(c), 1); build2(); } },
       body: h('div', { class: 'stack' }, title, body,
         h('div', { class: 'grid-2' }, UI.field('列', colSel), UI.field('対応する話', chSel)),
-        UI.field('色', sw)),
+        h('div', { class: 'grid-2' }, UI.field('進み具合', stChips), UI.field('色', sw))),
       actions: [
         { label: '削除', danger: true, ghost: true, onClick: async () => {
           if (!(await UI.confirm('このカードを削除します。', { danger: true, okLabel: '削除' }))) return false;
@@ -379,6 +436,7 @@
           ch.memo = c.body;
           p.chapters.push(ch);
           c.chapterId = ch.id;
+          if (statusOf(c) === 'idea') c.status = 'draft';
           touch();
           toast('話を作成しました');
           NS.App.navigate('write', { id: ch.id });

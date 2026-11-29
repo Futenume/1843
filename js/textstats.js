@@ -245,6 +245,11 @@
     return total + cur;
   }
 
+  /** 文字数（空白・改行を除く。ルビの読みは数えない）だけを速く数える。stats().charsNoSpace と同じ値 */
+  function countChars(rawText) {
+    return stripRuby(rawText || '').replace(/[\s　]/g, '').length;
+  }
+
   /** 数値を漢数字に（縦書き向けの提案用） */
   function toKanjiNumber(n) {
     const digits = '〇一二三四五六七八九';
@@ -299,6 +304,7 @@
     visibleLength,
     stats,
     parseJaNumber,
+    countChars,
     toKanjiNumber,
     diffRange,
     shiftRanges,

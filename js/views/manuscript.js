@@ -122,7 +122,7 @@
       custom.hidden = PREF.format !== 'custom';
       const { f, r, g } = compute(p);
       clear(info);
-      const n400 = chaptersFor(p).reduce((a, c) => a + NS.Text.stats(c.body).charsNoSpace, 0);
+      const n400 = chaptersFor(p).reduce((a, c) => a + NS.Text.countChars(c.body), 0);
       info.append(h('strong', null, `この書式で ${r.pages.length}枚`), h('span', { class: 'muted' }, `（本文 ${UI.fmtNum(n400)}字・400字詰め換算 ${Math.ceil(n400 / 400)}枚の目安）`));
       clear(prevBox);
       const strip = h('div', { class: 'genko-strip' });

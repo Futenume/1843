@@ -23,7 +23,7 @@
     const b = body == null ? c.body : body;
     const hit = COUNT.get(c.id);
     if (hit && hit.body === b) return hit.n;
-    const n = T.stats(b).charsNoSpace;
+    const n = T.countChars ? T.countChars(b) : T.stats(b).charsNoSpace;
     COUNT.set(c.id, { body: b, n });
     return n;
   }
@@ -1185,15 +1185,22 @@
     const goal = p.goal.daily || 0;
     const pct = goal ? Math.min(100, Math.round((today / goal) * 100)) : 0;
     clear(S.status);
-    S.status.append(
+    // append は null を「null」という文字にしてしまうので、出さないものは除いてから並べる
+    const parts = [
       h('span', { title: '空白・改行を除く文字数' }, h('strong', null, UI.fmtNum(st.charsNoSpace)), '字'),
       h('span', { title: '400字詰め原稿用紙換算' }, '原稿用紙 ', h('strong', null, st.pages), '枚'),
       h('span', { class: 'status-today', title: '今日書いた文字数 / 1日の目標' },
         '今日 ', h('strong', null, (today >= 0 ? '+' : '') + UI.fmtNum(today)), goal ? ' / ' + UI.fmtNum(goal) : '',
         goal ? h('span', { class: 'meter' }, h('span', { style: { width: pct + '%' } })) : null),
       S.selHint = h('span', { class: 'status-sel' }),
+      (() => {
+        const pc = App().pace(p.goal, NS.Store.totalChars(p), p.log);
+        if (!pc) return null;
+        return h('span', { class: 'status-pace' + (pc.late ? ' late' : ''), title: App().paceText(pc) }, pc.done ? '目標に到達' : pc.late ? '締め切りを過ぎています' : `締切まで${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`);
+      })(),
       sprintChip(),
-      h('span', { class: 'status-issues' }, issueSummary()));
+      h('span', { class: 'status-issues' }, issueSummary())];
+    S.status.append(...parts.filter((x) => x != null));
     updateSelHint();
   }
 
@@ -1602,6 +1609,14 @@
         h('div', { class: 'goal-row' }, h('span', null, UI.fmtNum(total) + '字'), goalTotal ? h('span', { class: 'muted small' }, '目標 ' + UI.fmtNum(goalTotal) + '字') : null),
         goalTotal ? h('div', { class: 'meter big' }, h('span', { style: { width: Math.min(100, (total / goalTotal) * 100) + '%' } })) : null),
       h('div', { class: 'grid-2' }, goalInput('daily', '1日の目標（字）'), goalInput('total', '作品の目標（字）')),
+      UI.field('締め切り', h('div', { class: 'row' },
+        h('input', { class: 'input', type: 'date', value: p.goal.deadline || '', 'aria-label': '締め切りの日', onchange: (e) => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) p.goal.deadline = e.target.value; else delete p.goal.deadline;
+          App().touch(); renderStatus(); renderPanel();
+        } }),
+        p.goal.deadline ? btn('', { icon: 'x', ghost: true, small: true, title: '締め切りを消す', onClick: () => { delete p.goal.deadline; App().touch(); renderStatus(); renderPanel(); } }) : null),
+        '応募や更新の締め切り。作品の目標の字数まで、1日何字書けば間に合うかを出します'),
+      (() => { const pc = App().pace(p.goal, total, p.log); return pc ? h('p', { class: 'pace-note small' + (pc.late ? ' late' : '') }, App().paceText(pc)) : null; })(),
       days.length ? h('div', null,
         h('h3', { class: 'panel-h' }, '最近の執筆量'),
         h('div', { class: 'day-bars', role: 'img', 'aria-label': '日ごとの執筆文字数' }, days.map((d) => {

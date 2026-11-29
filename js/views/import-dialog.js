@@ -58,7 +58,7 @@
       const chs = result.chapters;
       let total = 0;
       chs.forEach((c) => {
-        const n = NS.Text.stats(c.body).charsNoSpace;
+        const n = NS.Text.countChars(c.body);
         total += n;
         listEl.appendChild(h('li', null, h('span', { class: 'import-title' }, c.title), h('span', { class: 'muted' }, UI.fmtNum(n) + '字')));
       });
