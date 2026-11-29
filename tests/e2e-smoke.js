@@ -244,6 +244,14 @@ function assert(cond, msg) {
   await page.getByRole('button', { name: '地名をまとめて設定資料に登録' }).click();
   await page.locator('.modal').getByRole('button', { name: '登録する' }).click();
   await page.waitForTimeout(300);
+  // 登録の取り消し（知らせの「取り消す」）
+  const regN = await page.evaluate(() => Tsuzuri.App.project.entries.length);
+  await page.locator('#toast .toast-action').click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => Tsuzuri.App.project.entries.length) === e0 && await page.evaluate((id) => !Tsuzuri.App.project.maps.find((m) => m.id === id).stamps.some((s) => s.entryId), genId), `地名のまとめ登録を取り消せる（${regN}→${e0}）`);
+  await page.getByRole('button', { name: '地名をまとめて設定資料に登録' }).click();
+  await page.locator('.modal').getByRole('button', { name: '登録する' }).click();
+  await page.waitForTimeout(300);
   const reg = await page.evaluate((n0) => {
     const p = Tsuzuri.App.project;
     const added = p.entries.slice(n0);

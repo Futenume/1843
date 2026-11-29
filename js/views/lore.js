@@ -523,11 +523,11 @@
     })));
     form.appendChild(h('div', { class: 'entry-head' },
       h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type]),
-      textInput(e.name, (v) => { e.name = v; changed(e, true); if (S.refreshFigure) S.refreshFigure(); }, { class: 'entry-name-input', placeholder: '名前' }),
+      textInput(e.name, (v) => { e.name = v; S.mentionCache = null; S.linesCache = null; changed(e, true); if (S.refreshFigure) S.refreshFigure(); }, { class: 'entry-name-input', placeholder: '名前' }),
       more));
     form.appendChild(h('div', { class: 'grid-2' },
       UI.field('読み', textInput(e.reading, (v) => { e.reading = v; changed(e); }, { placeholder: 'ふりがな' })),
-      UI.field('別名・愛称', textInput(e.aliases.join('、'), (v) => { e.aliases = v.split(/[、,，\/／]/).map((s) => s.trim()).filter(Boolean); changed(e); }, { placeholder: '、で区切る' }),
+      UI.field('別名・愛称', textInput(e.aliases.join('、'), (v) => { e.aliases = v.split(/[、,，\/／]/).map((s) => s.trim()).filter(Boolean); S.mentionCache = null; S.linesCache = null; changed(e); }, { placeholder: '、で区切る' }),
         '本文中の呼び名も登録すると検出精度が上がります')));
     form.appendChild(UI.field('色', colorRow));
     if (e.type === 'creature' && NS.Creature) form.appendChild(creatureFigure(e));

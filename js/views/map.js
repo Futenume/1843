@@ -732,6 +732,7 @@
 
   function commit(terrain) {
     const m = M.map;
+    if (terrain) M.terrainRev = (M.terrainRev || 0) + 1;
     if (terrain) {
       m.height = E.encodeHeights(M.H);
       m.biome = E.encodeBiomes(M.B);
@@ -1350,9 +1351,20 @@
   };
   const BIOME_COST = [1.2, 1.5, 1.4, 2.0, 1.6, 2.0, 1.2, 1.5, 1.1, 1.3];
   const ROAD_KINDS = ['highway', 'road', 'trail', 'rail'];
+  /** 線の形の目印（点を1つ動かしても変わる。描き直しの要否に使う） */
+  function linesSig(lines, filter) {
+    let a = 0; let n = 0;
+    lines.forEach((l, li) => {
+      if (filter && !filter(l)) return;
+      n++;
+      a += (li + 1) * 0.618 + (l.w || 1) * 3.1 + (l.kind || '').length;
+      l.points.forEach((p0, i) => { a += p0[0] * (1 + (i % 7) * 0.013) + p0[1] * (1.7 + (i % 5) * 0.011); });
+    });
+    return n + ':' + a.toFixed(2);
+  }
   function roadHash() {
     const lines = M.map.lines;
-    const key = lines.length + ':' + lines.reduce((a, l) => a + (ROAD_KINDS.includes(l.kind) ? l.points.length * 7 + l.points[0][0] : 0), 0);
+    const key = linesSig(lines, (l) => ROAD_KINDS.includes(l.kind) && l.points.length > 0);
     if (M.roadHashKey === key && M.roadHash) return M.roadHash;
     const hs = new Map();
     const cs = 8;
@@ -1943,6 +1955,7 @@
     }
     if (st.grid && st.grid !== 'none' && !layerHidden('deco')) drawGrid(ctx, st, pl);
     if (st.journey && !layerHidden('paths')) drawJourney(ctx, pl);
+    const textRects = [];
     if (!layerHidden('labels')) {
       const shown = new Set();
       m.areas.forEach((ar) => {
@@ -1955,7 +1968,7 @@
       if (!layerHidden('stamps')) {
         // 地名どうし・文字・町の絵と重ならない向きを選んでから描く
         const plan = st.declutter === false ? null : planStampLabels(ctx, layerHidden('areas'));
-        m.stamps.forEach((s) => { const n = stampName(s); if (n) drawStampLabel(ctx, s, n, pl, plan && plan.get(s.id)); });
+        m.stamps.forEach((s) => { const n = stampName(s); if (n) { const r = drawStampLabel(ctx, s, n, pl, plan && plan.get(s.id)); if (r) textRects.push(r); } });
       }
       m.labels.forEach((lb) => {
         const sty = LABEL_STYLES[lb.style] || LABEL_STYLES.region;
@@ -1967,8 +1980,17 @@
           rotation: lb.rotation || 0, vertical: lb.vertical, curve: lb.curve || 0, font: lb.font || sty.font,
         });
         if (view.editing) M.labelBoxes.set(lb.id, box);
+        if (box && box.w) {
+          // 回転・曲線の文字は、ゆとりをもった外接の四角で
+          const a = Math.abs((lb.rotation || 0) * Math.PI / 180);
+          const ex = (Math.abs(Math.cos(a)) * box.w + Math.abs(Math.sin(a)) * box.h) / 2 + (lb.curve ? box.h * 0.4 : 0);
+          const ey = (Math.abs(Math.sin(a)) * box.w + Math.abs(Math.cos(a)) * box.h) / 2 + (lb.curve ? Math.abs(lb.curve) * 0.25 : 0);
+          const cy = lb.y + (box.cy || 0);
+          textRects.push({ x0: lb.x - ex, x1: lb.x + ex, y0: cy - ey, y1: cy + ey });
+        }
       });
     }
+    if (st.journey && !layerHidden('paths')) drawJourneyBadges(ctx, pl, textRects);
     if (!layerHidden('deco')) {
       if (st.texture) {
         ctx.save();
@@ -2139,9 +2161,7 @@
   }
   let bridgeCache = { key: '', list: [] };
   function drawBridges(ctx, lines, pl) {
-    let sum = 0;
-    lines.forEach((ln) => { sum += ln.points.length * 7 + (ln.points[0] ? ln.points[0][0] + ln.points[0][1] : 0) + (ln.w || 1); });
-    const key = lines.length + ':' + sum.toFixed(1);
+    const key = linesSig(lines, (l) => ROAD_KINDS.includes(l.kind) || l.kind === 'river' || l.kind === 'stream');
     if (bridgeCache.key !== key) bridgeCache = { key, list: findBridges(lines) };
     if (!bridgeCache.list.length) return;
     const ink = inkOf(pl);
@@ -2359,7 +2379,11 @@
   function storyJourney() {
     const p = P();
     const m = M.map;
-    const key = m.id + ':' + m.stamps.length + ':' + p.entries.length + ':' + p.chapters.map((c) => (c.body || '').length).join(',') + ':' + m.stamps.reduce((a, q) => a + q.x + q.y, 0).toFixed(1);
+    // 場所の名前・別名、本文、置いた素材のどれかが変われば作り直す
+    let es = 0;
+    p.entries.forEach((e) => { if (e.type === 'place') es += (e.name + '|' + (e.aliases || []).join('|')).length * 31 + (e.name.charCodeAt(0) || 0); });
+    const chs = p.chapters.map((c) => { const b0 = c.body || ''; return b0.length + ':' + b0.charCodeAt(b0.length >> 1) + ':' + b0.charCodeAt(b0.length >> 2); }).join(',');
+    const key = m.id + ':' + m.stamps.length + ':' + p.entries.length + ':' + es + ':' + chs + ':' + m.stamps.reduce((a, q) => a + q.x + q.y + (q.entryId ? q.entryId.length : 0) + (q.name ? q.name.length * 7 : 0), 0).toFixed(1);
     if (journeyCache.key === key) return journeyCache.list;
     const places = p.entries.filter((e) => e.type === 'place');
     const spots = new Map();
@@ -2418,6 +2442,8 @@
     if (mask[i]) return 0.8 * (relief > 2 ? 1.5 : relief > 1 ? 1.15 : 1);
     return (BIOME_COST[M.B[i] || 0] || 1.2) * relief;
   }
+  // A* の作業用の配列（毎回作り直さず、印の番号で使い回す）
+  const astar = { N: 0, g: null, from: null, mark: null, closed: null, gen: 0, cost: null, costKey: '' };
   /** a から b へ、地形と道を考えた楽な道（A*）。戻り値：ワールド座標の点列 */
   function findTrail(a, b) {
     const m = M.map;
@@ -2427,9 +2453,19 @@
     if (s0 === g0) return [a, b];
     const mask = roadMask();
     const N = W * Hh;
-    const gScore = new Float32Array(N).fill(Infinity);
-    const from = new Int32Array(N).fill(-1);
-    const closed = new Uint8Array(N);
+    if (astar.N !== N) {
+      Object.assign(astar, { N, g: new Float32Array(N), from: new Int32Array(N), mark: new Uint32Array(N), closed: new Uint32Array(N), gen: 0, cost: new Float32Array(N), costKey: '' });
+    }
+    // マスの歩きにくさは、地形と道が変わるまで覚えておく
+    const ck = (M.terrainRev || 0) + ':' + (M.roadHashKey || '');
+    if (astar.costKey !== ck) { for (let i = 0; i < N; i++) astar.cost[i] = cellCost(i, mask); astar.costKey = ck; }
+    astar.gen++;
+    const gen = astar.gen;
+    const G = astar.g; const FR = astar.from; const MK = astar.mark; const CL = astar.closed; const CO = astar.cost;
+    const gScore = { get: (i) => (MK[i] === gen ? G[i] : Infinity) };
+    const setG = (i, v, f) => { MK[i] = gen; G[i] = v; FR[i] = f; };
+    const closed = { has: (i) => CL[i] === gen, add: (i) => { CL[i] = gen; } };
+    const fromOf = (i) => (MK[i] === gen ? FR[i] : -1);
     const gx = g0 % W; const gy = (g0 / W) | 0;
     const hEst = (i) => Math.hypot((i % W) - gx, ((i / W) | 0) - gy) * 0.8;
     // 二分ヒープ
@@ -2450,29 +2486,30 @@
       }
       return top;
     };
-    gScore[s0] = 0;
+    setG(s0, 0, -1);
     push(s0, hEst(s0));
     const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
     let guard = 0;
     while (heap.length && guard++ < N * 4) {
       const cur = pop();
       if (cur === g0) break;
-      if (closed[cur]) continue;
-      closed[cur] = 1;
+      if (closed.has(cur)) continue;
+      closed.add(cur);
       const cx = cur % W; const cy = (cur / W) | 0;
-      const c0 = cellCost(cur, mask);
+      const c0 = CO[cur];
+      const gc = gScore.get(cur);
       for (const [dx, dy, dl] of D) {
         const x = cx + dx; const y = cy + dy;
         if (x < 0 || y < 0 || x >= W || y >= Hh) continue;
         const nI = y * W + x;
-        if (closed[nI]) continue;
-        const g = gScore[cur] + dl * (c0 + cellCost(nI, mask)) / 2;
-        if (g < gScore[nI]) { gScore[nI] = g; from[nI] = cur; push(nI, g + hEst(nI)); }
+        if (closed.has(nI)) continue;
+        const g = gc + dl * (c0 + CO[nI]) / 2;
+        if (g < gScore.get(nI)) { setG(nI, g, cur); push(nI, g + hEst(nI)); }
       }
     }
-    if (from[g0] < 0) return [a, b];
+    if (fromOf(g0) < 0) return [a, b];
     const cells = [];
-    for (let i = g0; i >= 0 && i !== s0; i = from[i]) cells.push(i);
+    for (let i = g0; i >= 0 && i !== s0; i = fromOf(i)) cells.push(i);
     cells.push(s0);
     cells.reverse();
     const pts = cells.map((i) => [((i % W) + 0.5) * m.cell, (((i / W) | 0) + 0.5) * m.cell]);
@@ -2501,14 +2538,20 @@
   /** 足どりの各区間：道すじ・道のり・旅の日数の目安 */
   function journeyLegs() {
     const v = storyJourney();
-    const key = journeyCache.key + ':' + (M.roadHashKey || '') + ':' + (M.map.height || '').length;
+    roadHash();
+    const key = journeyCache.key + ':' + (M.roadHashKey || '') + ':' + (M.terrainRev || 0) + ':' + (M.map.style.kmPerCell || 4);
     if (journeyCache.legsKey === key && journeyCache.legs) return journeyCache.legs;
     const legs = [];
+    // 同じ2か所の道すじは1回だけ探す（帰り道は往きの逆）
+    if (!journeyCache.trails || journeyCache.trailsKey !== key) { journeyCache.trails = new Map(); journeyCache.trailsKey = key; }
+    const trails = journeyCache.trails;
     for (let i = 1; i < v.length; i++) {
       const a = [v[i - 1].x, v[i - 1].y]; const b = [v[i].x, v[i].y];
-      const trail = findTrail(a, b);
-      const info = routeInfo(trail);
-      legs.push({ from: v[i - 1], to: v[i], trail, info, chapter: v[i].chapters[0] });
+      const k1 = a.join(',') + '>' + b.join(','); const k2 = b.join(',') + '>' + a.join(',');
+      let hit = trails.get(k1);
+      if (!hit && trails.has(k2)) { const r = trails.get(k2); hit = { trail: r.trail.slice().reverse(), info: r.info }; }
+      if (!hit) { const trail = findTrail(a, b); hit = { trail, info: routeInfo(trail) }; trails.set(k1, hit); }
+      legs.push({ from: v[i - 1], to: v[i], trail: hit.trail, info: hit.info, chapter: v[i].chapters[0] });
     }
     journeyCache.legs = legs;
     journeyCache.legsKey = key;
@@ -2611,32 +2654,6 @@
         ctx.fillText(trip, tx, ty);
         ctx.restore();
       }
-    });
-    // 同じ場所の札は、古い話から左→右の順に並べる
-    const total = new Map();
-    v.forEach((q) => total.set(q.id, (total.get(q.id) || 0) + 1));
-    const count = new Map();
-    v.forEach((q) => {
-      const n = (total.get(q.id) || 1) - 1 - (count.get(q.id) || 0);
-      count.set(q.id, (count.get(q.id) || 0) + 1);
-      const text = chapterRuns(q.chapters);
-      ctx.font = `700 ${10.5 * u}px "Noto Serif JP", "Hiragino Mincho ProN", serif`;
-      const w = Math.max(15 * u, ctx.measureText(text).width + 9 * u);
-      const hh = 15 * u;
-      // 札は絵の左上に（名前は絵の下・横に出るので重ねない）
-      const x = q.x - 10 * q.s - w - n * (w + 3 * u);
-      const y = q.y - 26 * q.s;
-      ctx.fillStyle = dark ? '#2a1c1a' : '#fbf6ea';
-      ctx.strokeStyle = red;
-      ctx.lineWidth = 1.3 * u;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y - hh / 2, w, hh, hh / 2); else ctx.rect(x, y - hh / 2, w, hh);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = red;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, x + w / 2, y + 0.5 * u);
     });
     ctx.restore();
   }
@@ -3006,9 +3023,11 @@
     const sp = AS.sprite(s.a, s.v, palKey(), 1, s.tint);
     const ink = pl.ink;
     const c = stampLabelAnchor(s, a, sp, size, pos, 0);
-    if (pos === 'right') drawText(ctx, name, 0, 0, { size, weight, color: ink, halo: pl.halo, align: 'left', x: c.left, y: c.y });
-    else if (pos === 'left') drawText(ctx, name, 0, 0, { size, weight, color: ink, halo: pl.halo, align: 'right', x: c.left, y: c.y });
-    else drawText(ctx, name, c.x, c.y, { size, weight, color: ink, halo: pl.halo });
+    let r;
+    if (pos === 'right') { r = drawText(ctx, name, 0, 0, { size, weight, color: ink, halo: pl.halo, align: 'left', x: c.left, y: c.y }); return { x0: c.left, x1: c.left + r.w, y0: c.y - r.h / 2, y1: c.y + r.h / 2 }; }
+    if (pos === 'left') { r = drawText(ctx, name, 0, 0, { size, weight, color: ink, halo: pl.halo, align: 'right', x: c.left, y: c.y }); return { x0: c.left - r.w, x1: c.left, y0: c.y - r.h / 2, y1: c.y + r.h / 2 }; }
+    r = drawText(ctx, name, c.x, c.y, { size, weight, color: ink, halo: pl.halo });
+    return { x0: c.x - r.w / 2, x1: c.x + r.w / 2, y0: c.y - r.h / 2 + (r.cy || 0), y1: c.y + r.h / 2 + (r.cy || 0) };
   }
 
   const fontLoaded = new Set();
@@ -4076,6 +4095,51 @@
       btn('地名をまとめて設定資料に登録', { small: true, icon: 'plus', onClick: () => registerPlaceNames(todo) })) : null);
   }
 
+  /** 話の番号の札：地名の文字や、ほかの札と重ならない所に置く */
+  function drawJourneyBadges(ctx, pl, rects) {
+    const v = storyJourney();
+    if (!v.length) return;
+    const dark = pl === E.PALETTES.night;
+    const red = dark ? '#ff9a86' : '#9b2d24';
+    const u = Math.max(1, Math.min(2, M.W / 1100)) * (pathBoost > 1 ? Math.min(1.5, pathBoost) : 1);
+    ctx.save();
+    ctx.font = `700 ${10.5 * u}px "Noto Serif JP", "Hiragino Mincho ProN", serif`;
+    // 場所ごとに、来た順の札をひとつの帯にまとめる
+    const groups = new Map();
+    v.forEach((q) => { if (!groups.has(q.id)) groups.set(q.id, { q, texts: [] }); groups.get(q.id).texts.push(chapterRuns(q.chapters)); });
+    const taken = rects.slice();
+    const hit = (r) => taken.some((o) => r.x0 < o.x1 + 2 && r.x1 > o.x0 - 2 && r.y0 < o.y1 + 2 && r.y1 > o.y0 - 2);
+    groups.forEach(({ q, texts }) => {
+      const hh = 15 * u; const gap = 3 * u;
+      const ws = texts.map((t) => Math.max(15 * u, ctx.measureText(t).width + 9 * u));
+      const W = ws.reduce((x, y) => x + y, 0) + gap * (ws.length - 1);
+      const sx = 10 * q.s; const sy = 26 * q.s;
+      // 置き場所の候補：左上・右上・左・右・上・左下
+      const cands = [[q.x - sx - W, q.y - sy], [q.x + sx, q.y - sy], [q.x - sx - W - 4 * u, q.y - sy * 0.35], [q.x + sx + 4 * u, q.y - sy * 0.35], [q.x - W / 2, q.y - sy - hh], [q.x - sx - W, q.y + 6 * u]];
+      let pos = cands[0];
+      for (const c of cands) { const r = { x0: c[0], x1: c[0] + W, y0: c[1] - hh / 2, y1: c[1] + hh / 2 }; if (!hit(r)) { pos = c; break; } }
+      taken.push({ x0: pos[0], x1: pos[0] + W, y0: pos[1] - hh / 2, y1: pos[1] + hh / 2 });
+      let x = pos[0];
+      texts.forEach((text, i) => {
+        const w = ws[i];
+        const y = pos[1];
+        ctx.fillStyle = dark ? '#2a1c1a' : '#fbf6ea';
+        ctx.strokeStyle = red;
+        ctx.lineWidth = 1.3 * u;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y - hh / 2, w, hh, hh / 2); else ctx.rect(x, y - hh / 2, w, hh);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = red;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + w / 2, y + 0.5 * u);
+        x += w + gap;
+      });
+    });
+    ctx.restore();
+  }
+
   /** 物語の足どりの一覧（話ごとの行き先。押すとその場所へ） */
   function journeyPane() {
     const v = storyJourney();
@@ -4154,7 +4218,9 @@
     todo.forEach((t) => { kinds[t.kind] = (kinds[t.kind] || 0) + 1; });
     const sum = Object.keys(kinds).map((k) => `${k}${kinds[k]}`).join('、');
     if (!(await UI.confirm(`地図の地名${todo.length}件（${sum}）を、設定資料の「場所」に登録します。国の中にある地名は、その国を「所在地」にします。`, { okLabel: '登録する' }))) return;
-    pushUndo();
+    // 設定資料の項目は地図の「元に戻す」では消えないので、取り消しは知らせの「取り消す」で
+    const madeIds = [];
+    const linked = [];
     // 国を先に作り、ほかの地名の所在地にする
     const countryOf = (x, y) => {
       const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(a.points, x, y));
@@ -4169,12 +4235,19 @@
       if (t.kind !== '国' && t.kind !== '海' && t.kind !== '大陸') e.fields.parent = countryOf(t.x, t.y);
       if (t.stamp && t.stamp.note) e.fields.desc = t.stamp.note;
       p.entries.push(e);
-      if (t.stamp) t.stamp.entryId = e.id;
+      madeIds.push(e.id);
+      if (t.stamp) { t.stamp.entryId = e.id; linked.push(t.stamp); }
     });
     commit();
     draw();
     renderInspector();
-    toast(`${todo.length}件の地名を設定資料の「場所」に登録しました`);
+    toast(`${todo.length}件の地名を設定資料の「場所」に登録しました`, null, { label: '取り消す', onClick: () => {
+      const ids = new Set(madeIds);
+      p.entries = p.entries.filter((e) => !ids.has(e.id));
+      linked.forEach((st) => { if (ids.has(st.entryId)) st.entryId = ''; });
+      if (M && M.map) { commit(); draw(); renderInspector(); } else NS.App.touch();
+      toast('登録を取り消しました');
+    } });
   }
 
   // 地形に合わせて、山・丘・森などの自然の素材を置き直す（町や建物、文字はそのまま）
