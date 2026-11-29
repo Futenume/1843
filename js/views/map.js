@@ -4532,9 +4532,133 @@
       type: 'button', class: 'marker-row', onclick: () => { M.sel = [{ k: 'stamp', id: s.id }]; centerOn(s.x, s.y); renderInspector(); },
     }, AS.thumb(s.a, palKey(), 22), h('span', null, stampName(s) || '（名前なし）'), s.entryId ? icon('link', 14) : h('span'))) : h('p', { class: 'muted small' }, '名前の付いた地点はまだありません。「素材」で城や町を置き、選択して名前を付けます。'));
     const todo = placeNamesToRegister();
-    return section('地名の一覧', list, todo.length ? h('div', { class: 'stack' },
+    return section('地名の一覧', list,
+      named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの、地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
+      todo.length ? h('div', { class: 'stack' },
       h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森など）。`),
       btn('地名をまとめて設定資料に登録', { small: true, icon: 'plus', onClick: () => registerPlaceNames(todo) })) : null);
+  }
+
+  // ───── 道のり表 ─────
+  /** 表に入れる地名（町・城などを先に。名前の重なりは1つに） */
+  function tablePlaces() {
+    const RANK = { 'sym-capital': 0, castle: 0, jcastle: 0, city: 1, port: 1, town: 2, fort: 2, village: 3 };
+    const seen = new Set();
+    return M.map.stamps.map((st) => ({ st, name: stampName(st) }))
+      .filter((x) => x.name && !seen.has(x.name) && seen.add(x.name))
+      .sort((a, b) => (RANK[a.st.a] != null ? RANK[a.st.a] : 4) - (RANK[b.st.a] != null ? RANK[b.st.a] : 4));
+  }
+  /**
+   * 地名どうしの日数を求める。陸で行ける所は各地名からの到達圏（ダイクストラ）で、
+   * 海を渡らないと行けない所は、海を船で渡る道すじ（足どりと同じ数え方）で
+   */
+  async function travelMatrix(places, mode, onProgress) {
+    const m = M.map;
+    const t = TRAVEL.find((x) => x.id === mode) || TRAVEL[0];
+    const sp = speedOf(t);
+    const ship = speedOf(TRAVEL.find((x) => x.id === 'ship'));
+    const road = roadMask();
+    const kpc = m.style.kmPerCell || 4;
+    const cellOf = (st) => {
+      let gx = Math.max(0, Math.min(m.gw - 1, Math.floor(st.x / m.cell))); let gy = Math.max(0, Math.min(m.gh - 1, Math.floor(st.y / m.cell)));
+      if (!(M.H[gy * m.gw + gx] > 0)) {
+        let best = null;
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const x = gx + dx; const y = gy + dy;
+          if (x < 0 || y < 0 || x >= m.gw || y >= m.gh || !(M.H[y * m.gw + x] > 0)) continue;
+          if (!best || dx * dx + dy * dy < best.d) best = { d: dx * dx + dy * dy, x, y };
+        }
+        if (best) { gx = best.x; gy = best.y; }
+      }
+      return gy * m.gw + gx;
+    };
+    const cells = places.map((p) => cellOf(p.st));
+    const n = places.length;
+    const out = Array.from({ length: n }, () => new Array(n).fill(null));
+    for (let i = 0; i < n; i++) {
+      const days = E.reachDays(M.H, M.B, m.gw, m.gh, cells[i], { kmPerCell: kpc, kmd: sp.kmd, road, cost: BIOME_COST });
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const d = days[cells[j]];
+        if (d < Infinity) out[i][j] = { days: d, sea: 0 };
+      }
+      if (onProgress) onProgress((i + 1) / n);
+      await new Promise((r) => setTimeout(r, 0)); // 画面が固まらないように
+      if (!M) return out;
+    }
+    // 陸では行けない組：海を渡る道すじで
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (out[i][j]) continue;
+        const raw = findTrail([places[i].st.x, places[i].st.y], [places[j].st.x, places[j].st.y], { raw: true });
+        if (Array.isArray(raw)) continue;
+        const info = cellTrailInfo(raw.pts);
+        const v = { days: info.eff / sp.kmd + info.seaKm / ship.kmd, sea: info.seaKm / ship.kmd };
+        out[i][j] = v; out[j][i] = v;
+      }
+    }
+    return out;
+  }
+  function fmtDays(d, sp) {
+    if (d < 1) return `約${Math.max(1, Math.round(d * sp.kmd / sp.kmh))}時間`;
+    if (d < 10) return `約${Math.round(d * 2) / 2}日`;
+    if (d < 60) return `約${Math.round(d)}日`;
+    return `約${Math.round(d / 30 * 2) / 2}か月`;
+  }
+  function distanceTable() {
+    const all = tablePlaces();
+    const MAX = 14;
+    const places = all.slice(0, MAX);
+    let mode = PREF.reachMode || 'walk';
+    const box = h('div', { class: 'stack dist-table-box' });
+    const status = h('p', { class: 'small muted' });
+    const wrap = h('div', { class: 'dist-wrap' });
+    let result = null;
+    const t0 = () => TRAVEL.find((x) => x.id === mode) || TRAVEL[0];
+    const render = () => {
+      clear(wrap);
+      if (!result) return;
+      const sp = speedOf(t0());
+      const table = h('table', { class: 'dist-table' },
+        h('thead', null, h('tr', null, h('th', null, ''), places.map((p) => h('th', { scope: 'col' }, h('span', null, p.name))))),
+        h('tbody', null, places.map((p, i) => h('tr', null, h('th', { scope: 'row' }, p.name), places.map((q, j) => {
+          if (i === j) return h('td', { class: 'self' }, '—');
+          const v = result[i][j];
+          const km = kmBetween([p.st.x, p.st.y], [q.st.x, q.st.y]);
+          if (!v) return h('td', { class: 'none', title: '道すじが見つかりません' }, '×');
+          return h('td', { title: `${p.name} → ${q.name}：${fmtDays(v.days, sp)}${v.sea ? `（うち船 ${fmtDays(v.sea, speedOf(TRAVEL[3]))}）` : ''}・直線 ${fmtKm(km)}` },
+            h('strong', null, fmtDays(v.days, sp).replace('約', '')), v.sea ? h('span', { class: 'dist-sea' }, '船') : null, h('span', { class: 'dist-km' }, fmtKm(km)));
+        })))));
+      wrap.appendChild(table);
+    };
+    const run = async () => {
+      result = null;
+      render();
+      status.textContent = '計算しています…';
+      try {
+        result = await travelMatrix(places, mode, (f) => { status.textContent = `計算しています… ${Math.round(f * 100)}%`; });
+      } catch (err) { status.textContent = '計算できませんでした'; return; }
+      const sp = speedOf(t0());
+      status.textContent = `${t0().label}（1日${sp.kmd}km）で、地形と道を考えた日数です。海を渡る所は帆船（船の印）。小さい数字は直線の距離。${all.length > MAX ? `地名が多いので、町や城を先に${MAX}か所まで出しています。` : ''}`;
+      render();
+    };
+    const modeSel = h('select', { class: 'input', 'aria-label': '旅の仕方', onchange: (e) => { mode = e.target.value; PREF.reachMode = mode; savePref(); run(); } },
+      TRAVEL.filter((t) => t.id !== 'ship').map((t) => h('option', { value: t.id, selected: t.id === mode }, `${t.label}（1日${speedOf(t).kmd}km）`)));
+    const csv = () => {
+      const sp = speedOf(t0());
+      const esc = (v) => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      const rows = [[''].concat(places.map((p) => p.name))].concat(places.map((p, i) => [p.name].concat(places.map((q, j) => (i === j ? '' : result && result[i][j] ? Math.round(result[i][j].days * 10) / 10 + '日' : '')))));
+      return { text: rows.map((r) => r.map(esc).join(',')).join('\n'), sp };
+    };
+    box.append(UI.field('旅の仕方', modeSel), status, wrap);
+    UI.modal({
+      title: `道のり表（${M.map.name}）`, wide: true, body: box,
+      actions: [
+        { label: 'CSVで保存', onClick: () => { if (!result) return false; UI.download(UI.safeFilename(M.map.name + '_道のり表') + '.csv', '﻿' + csv().text, 'text/csv'); return false; } },
+        { label: '閉じる', primary: true },
+      ],
+    });
+    run();
   }
 
   /** 話の番号の札：地名の文字や、ほかの札と重ならない所に置く */

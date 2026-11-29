@@ -102,7 +102,7 @@
         { route: 'map', el: () => q('.map-tools'), title: '道具', text: '陸・海・起伏・地面はなぞって地形を描く筆です。素材は城や木などを置き、道・川・領域・文字も描けます。距離では2点の道のりと旅の日数を測れます。' },
         { route: 'map', el: () => q('.map-tool[data-tool="stamp"]'), title: '素材', text: '城・町・森・山・船などのほか、設定資料の生物も置けます。置いた素材は選んで名前を付け、設定資料の場所とつなげます。' },
         { route: 'map', el: () => q('.map-tool[data-tool="area"]'), title: '領域', text: '国や地方を囲んで塗ります。設定資料の生物を選ぶと、その生き物の「すみか」として網かけで描きます。' },
-        { route: 'map', reveal: 'mapSheet', prep: () => { if (NS.Views.map && NS.Views.map.selectStamps) NS.Views.map.selectStamps([]); }, el: () => q('.map-inspector'), title: '詳細パネル', text: '選んだものの設定や、地名の一覧、地図の設定が出ます。地図の設定では、物語の足どり・年表の出来事・凡例・マス目の番地などを選べます。' },
+        { route: 'map', reveal: 'mapSheet', prep: () => { if (NS.Views.map && NS.Views.map.selectStamps) NS.Views.map.selectStamps([]); }, el: () => q('.map-inspector'), title: '詳細パネル', text: '選んだものの設定や、地名の一覧、地図の設定が出ます。地名の一覧の「道のり表」では、地名どうしが何日かかるかを表にできます。地図の設定では、物語の足どり・年表の出来事・凡例・マス目の番地などを選べます。' },
         { route: 'map', reveal: 'mapSheet', prep: () => {
           const p = A().project; const m = p && p.maps[0]; const rune = sampleEntry('王都ルーネ');
           const st = m && rune ? m.stamps.find((s) => s.entryId === rune.id) : null;

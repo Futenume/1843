@@ -299,6 +299,15 @@ select.input { padding-right: 28px; }
 .tl-place { display: flex; align-items: center; gap: 8px; }
 .tl-place .input { flex: 1 1 auto; min-width: 0; max-width: 320px; padding-top: 4px; padding-bottom: 4px; }
 .history-no { background: #f4e2b0; color: #5a3d12; border: 1px solid #5a3d12; border-radius: 3px 0 0 3px; min-width: 1.8em; text-align: center; }
+.dist-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 8px; }
+.dist-table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+.dist-table th, .dist-table td { border: 1px solid var(--line); padding: 4px 6px; text-align: center; white-space: nowrap; }
+.dist-table thead th { position: sticky; top: 0; background: var(--surface-2); z-index: 1; font-weight: 600; }
+.dist-table tbody th { position: sticky; left: 0; background: var(--surface-2); text-align: left; font-weight: 600; }
+.dist-table td strong { display: block; font-size: 13px; }
+.dist-table .dist-km { display: block; font-size: 10.5px; color: var(--muted); }
+.dist-table .dist-sea { display: inline-block; font-size: 10px; padding: 0 4px; margin-left: 2px; border-radius: 4px; background: rgba(61, 126, 166, 0.15); color: #2f6d93; }
+.dist-table td.self, .dist-table td.none { color: var(--muted); }
 .reach-note { align-items: center; gap: 6px; padding: 8px 12px; margin: 8px 12px 0; border-radius: 8px; background: rgba(176, 68, 44, 0.1); }
 .reach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
 .reach-list li { border-left: 3px solid rgba(176, 68, 44, 0.55); padding-left: 8px; }

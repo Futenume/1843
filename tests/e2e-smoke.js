@@ -293,6 +293,15 @@ function assert(cond, msg) {
   await page.waitForTimeout(200);
   if (await page.locator('.reach-note').count()) await page.locator('.reach-note').getByRole('button', { name: '消す' }).click();
   assert(await page.locator('.reach-note').count() === 0, '到達圏：選択を外しても、詳細パネルから消せる');
+  // 道のり表：地名どうしの日数を表に（到達圏と同じ数え方）
+  await page.getByRole('button', { name: '道のり表（何日かかるか）' }).click();
+  await page.waitForFunction(() => document.querySelector('.dist-table'), null, { timeout: 20000 });
+  const distRow = await page.evaluate(() => { const ths = [...document.querySelectorAll('.dist-table thead th')].map((x) => x.textContent); const r = [...document.querySelectorAll('.dist-table tbody tr')].find((tr) => tr.querySelector('th').textContent === '王都ルーネ'); return { ths, cells: r ? [...r.querySelectorAll('td')].map((td) => td.textContent) : [] }; });
+  const iSeira = distRow.ths.indexOf('港町セイラ') - 1;
+  assert(iSeira >= 0 && /^1[23]日/.test(distRow.cells[iSeira]) && distRow.cells.filter((c) => c === '—').length === 1, `道のり表：地名どうしの日数を表にする（王都ルーネ→港町セイラ ${distRow.cells[iSeira]}）`);
+  const [dlCsv] = await Promise.all([page.waitForEvent('download'), page.locator('.modal').getByRole('button', { name: 'CSVで保存' }).click()]);
+  assert(fs.readFileSync(await dlCsv.path(), 'utf8').includes('港町セイラ'), '道のり表：CSV で保存できる');
+  await page.keyboard.press('Escape');
   // 年表の出来事：年表で選んだ場所、または出来事の文に出てくる地名に、番号の印を立てる
   await page.locator('label.check', { hasText: '年表の出来事' }).locator('input').check();
   await page.waitForTimeout(400);
