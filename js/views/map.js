@@ -2445,7 +2445,7 @@
   // A* の作業用の配列（毎回作り直さず、印の番号で使い回す）
   const astar = { N: 0, g: null, from: null, mark: null, closed: null, gen: 0, cost: null, costKey: '' };
   /** a から b へ、地形と道を考えた楽な道（A*）。戻り値：ワールド座標の点列 */
-  function findTrail(a, b) {
+  function findTrail(a, b, opt) {
     const m = M.map;
     const W = m.gw; const Hh = m.gh;
     const ci = (p0) => Math.max(0, Math.min(Hh - 1, Math.floor(p0[1] / m.cell))) * W + Math.max(0, Math.min(W - 1, Math.floor(p0[0] / m.cell)));
@@ -2514,8 +2514,55 @@
     cells.reverse();
     const pts = cells.map((i) => [((i % W) + 0.5) * m.cell, (((i / W) | 0) + 0.5) * m.cell]);
     pts[0] = a.slice(); pts[pts.length - 1] = b.slice();
+    if (opt && opt.raw) return { pts, onRoad: cells.map((i) => !!mask[i]) };
     return simplifyPts(pts, m.cell * 1.2);
   }
+  /** 選んだ素材（場所）を、地形に沿った道で順につなぐ */
+  function connectStamps(list, kind) {
+    if (layerLocked('paths')) { toast('道・川のレイヤーが隠れているか、ロックされています'); return; }
+    // 選んだ順（M.sel の順）。2か所なら近い方から
+    const pts = list.map((st) => [st.x, st.y]);
+    pushUndo();
+    const made = [];
+    let km = 0;
+    let reused = 0;
+    let sea = false;
+    const add = (list) => {
+      if (list.length < 2) return;
+      const pts2 = simplifyPts(list, M.map.cell * 1.2).map((q) => [round1(q[0]), round1(q[1])]);
+      if (routeKm(pts2) < 0.01) return;
+      const ln = { id: UI.uid('ln'), kind, points: pts2, name: '', w: 1, wobble: (PATH_KINDS[kind] || {}).wobble || 0 };
+      M.map.lines.push(ln);
+      made.push(ln);
+      km += routeKm(pts2);
+    };
+    for (let i = 1; i < pts.length; i++) {
+      if (kind === 'route') { add([pts[i - 1], pts[i]]); continue; }
+      const r = findTrail(pts[i - 1], pts[i], { raw: true });
+      if (Array.isArray(r)) { add(r); continue; }
+      if (routeInfo(r.pts).seaKm > routeKm(r.pts) * 0.3) sea = true;
+      // すでに道がある区間はそのまま使い、道のない区間だけ新しく引く（つなぎ目は1マス重ねる）
+      let run = [];
+      r.pts.forEach((q, k) => {
+        const off = !r.onRoad[k] || k === 0 || k === r.pts.length - 1;
+        if (off) {
+          if (!run.length && k > 0) run.push(r.pts[k - 1]);
+          run.push(q);
+        } else {
+          if (run.length) { run.push(q); add(run); run = []; }
+          reused++;
+        }
+      });
+      add(run);
+    }
+    commit();
+    M.sel = made.map((ln) => ({ k: 'path', id: ln.id }));
+    renderInspector();
+    draw();
+    if (!made.length) toast('選んだ場所は、もう道でつながっています');
+    else toast(`${PATH_KINDS[kind].label}でつなぎました（新しく引いた道 約${fmtKm(km)}${reused ? '・ある道も使っています' : ''}）${sea ? '。海を渡る所は航路でつなげます' : ''}`);
+  }
+
   /** 点列を間引く（ダグラス・ポイカー） */
   function simplifyPts(pts, tol) {
     if (pts.length < 3) return pts;
@@ -3946,6 +3993,13 @@
           changed();
         }, (v) => v + '%')));
       }
+      if (stamps.length >= 2 && stamps.length <= 12) {
+        // 選んだ場所を、地形に沿った道でつなぐ（選んだ順に）
+        const kindSel = h('select', { class: 'input', 'aria-label': '道の種類' }, [['highway', '街道'], ['road', '道'], ['trail', '小道'], ['route', '航路（海の上）']].map(([v, l]) => h('option', { value: v, selected: v === 'road' }, l)));
+        parts.push(h('div', { class: 'stack-sm' },
+          UI.field('道でつなぐ', kindSel, '山や湿地を避け、ある道はなるべく通って、選んだ順につなぎます'),
+          btn('選んだ場所を道でつなぐ', { icon: 'route', small: true, onClick: () => connectStamps(stamps.map((o) => o.obj), kindSel.value) })));
+      }
       parts.push(actions);
       return section('複数選択', ...parts);
     }
@@ -4538,5 +4592,12 @@
   }
 
   V.TOOLS = TOOLS;
+  /** テストや外からの操作用：素材を選ぶ */
+  V.selectStamps = function (ids) {
+    if (!M || !M.map) return;
+    M.sel = ids.filter((id) => M.map.stamps.some((st) => st.id === id)).map((id) => ({ k: 'stamp', id }));
+    renderInspector();
+    draw();
+  };
   NS.Views.map = V;
 })(window.Tsuzuri = window.Tsuzuri || {});

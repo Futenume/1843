@@ -192,6 +192,17 @@ function assert(cond, msg) {
   const jt = await page.locator('.journey-list').innerText().catch(() => '');
   assert(jt.includes('第1話') && jt.includes('王都ルーネ → 黒霧の森') && jt.includes('港町セイラ'), '物語の足どり：話ごとの行き先を一覧にし、地図に道すじを描く');
   assert(/約\d+ km・徒歩 約\d+(\.5)?日/.test(jt) && jt.includes('離れた2か所'), '物語の足どり：区間ごとの道のりと旅の日数、同じ話の中の遠い移動に気づく');
+  // 選んだ場所を、地形に沿った道でつなぐ（ある道は使い回す）
+  const nl0 = await page.evaluate(() => Tsuzuri.App.project.maps[0].lines.length);
+  await page.evaluate(() => { const m = Tsuzuri.App.project.maps[0]; Tsuzuri.Views.map.selectStamps([m.stamps.find((x) => x.name === '北の砦').id, m.stamps.find((x) => x.name === 'ハルト村').id]); });
+  await page.getByRole('button', { name: '選んだ場所を道でつなぐ' }).click();
+  await page.waitForTimeout(500);
+  const nl = await page.evaluate((n) => Tsuzuri.App.project.maps[0].lines.slice(n).map((l) => ({ k: l.kind, n: l.points.length })), nl0);
+  assert(nl.length >= 1 && nl.every((l) => l.k === 'road' && l.n >= 2), `選んだ場所を地形に沿った道でつなぐ（${nl.length}本）`);
+  await page.locator('button[title^="元に戻す"]').click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => Tsuzuri.App.project.maps[0].lines.length) === nl0, '道でつないだのを元に戻せる');
+  await page.keyboard.press('Escape');
   // 設定資料の生物を、その姿のまま地図に置ける
   assert(await page.evaluate(() => Tsuzuri.App.project.maps[0].stamps.filter((s) => /^creature:/.test(s.a)).length) === 2, 'サンプルの地図に霧狼と黒竜が置いてある');
   await page.locator('.map-tool[data-tool="stamp"]').click();
