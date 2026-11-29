@@ -292,6 +292,9 @@ select.input { padding-right: 28px; }
 .journey-legs { display: flex; flex-direction: column; gap: 3px; }
 .journey-leg { display: grid; grid-template-columns: 3.6em 1fr; gap: 0 6px; font-size: 12.5px; }
 .journey-leg > span:nth-child(n+3) { grid-column: 2; font-size: 12px; }
+.reach-note { align-items: center; gap: 6px; padding: 8px 12px; margin: 8px 12px 0; border-radius: 8px; background: rgba(176, 68, 44, 0.1); }
+.reach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
+.reach-list li { border-left: 3px solid rgba(176, 68, 44, 0.55); padding-left: 8px; }
 .journey-warn { color: var(--sev-warning, #b26a00); }
 .journey-places .linkish { font-size: 12.5px; background: none; border: 0; padding: 0; color: var(--accent-ink, var(--accent)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .ref-divider { margin: 8px 2px 2px; font-weight: 600; letter-spacing: 0.05em; }

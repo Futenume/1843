@@ -2604,8 +2604,121 @@
     return Math.max(1, Math.min(2, Math.sqrt((budget || 2.4e6) / (W * H))));
   }
 
+  // ───── 到達圏（ここから何日で行けるか） ─────
+  /**
+   * start のマスから、陸の上を歩いて各マスへ着くまでの日数（ダイクストラ法）。
+   * 道の上は楽に、森・湿地・丘・山は時間がかかる。海と湖は渡れない（Infinity）。
+   * opts：{ kmPerCell, kmd（1日に進む km）, road（道のマスの印 Uint8Array）, cost（地面ごとの歩きにくさ）, maxDays }
+   */
+  function reachDays(H, B, gw, gh, start, opts) {
+    opts = opts || {};
+    const N = gw * gh;
+    const out = new Float32Array(N).fill(Infinity);
+    if (start < 0 || start >= N || !(H[start] > 0)) return out;
+    const kmd = opts.kmd > 0 ? opts.kmd : 30;
+    const kpc = opts.kmPerCell > 0 ? opts.kmPerCell : 4;
+    const cost = opts.cost || [];
+    const road = opts.road || null;
+    const maxDays = opts.maxDays > 0 ? opts.maxDays : Infinity;
+    // マスごとの歩きにくさ（道：1、道のない所：地面×起伏。4倍まで）
+    const f = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const hh = H[i];
+      if (!(hh > 0)) { f[i] = Infinity; continue; }
+      const relief = hh > 0.42 ? 2 : hh > 0.3 ? 1 : 0;
+      if (road && road[i]) f[i] = relief === 2 ? 1.5 : relief === 1 ? 1.15 : 1;
+      else f[i] = Math.min(4, (cost[B ? B[i] || 0 : 0] || 1.2) * (relief === 2 ? 2.2 : relief === 1 ? 1.3 : 1));
+    }
+    const heap = []; const pr = [];
+    const push = (i, v) => { heap.push(i); pr.push(v); let k = heap.length - 1; while (k > 0) { const q = (k - 1) >> 1; if (pr[q] <= pr[k]) break; [heap[q], heap[k]] = [heap[k], heap[q]]; [pr[q], pr[k]] = [pr[k], pr[q]]; k = q; } };
+    let popped = 0;
+    const pop = () => {
+      const top = heap[0]; popped = pr[0];
+      const li = heap.pop(); const lp = pr.pop();
+      if (heap.length) {
+        heap[0] = li; pr[0] = lp;
+        let k = 0;
+        for (;;) { const l = k * 2 + 1; const r = l + 1; let mn = k; if (l < heap.length && pr[l] < pr[mn]) mn = l; if (r < heap.length && pr[r] < pr[mn]) mn = r; if (mn === k) break; [heap[mn], heap[k]] = [heap[k], heap[mn]]; [pr[mn], pr[k]] = [pr[k], pr[mn]]; k = mn; }
+      }
+      return top;
+    };
+    const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+    const kmLimit = maxDays * kmd;
+    const dist = new Float64Array(N).fill(Infinity); // 64ビット：丸めで同じマスを何度も積まないように
+    dist[start] = 0;
+    push(start, 0);
+    while (heap.length) {
+      const cur = pop();
+      const dc = dist[cur];
+      if (popped > dc + 1e-6) continue; // もっと近い道がすでに見つかっている
+      if (dc > kmLimit) break;
+      const cx = cur % gw; const cy = (cur / gw) | 0;
+      for (const [dx, dy, dl] of D) {
+        const x = cx + dx; const y = cy + dy;
+        if (x < 0 || y < 0 || x >= gw || y >= gh) continue;
+        const n = y * gw + x;
+        if (f[n] === Infinity) continue;
+        // 斜めは、角の両側が海なら通れない（細い海峡を斜めにすり抜けない）
+        if (dx && dy && f[cy * gw + x] === Infinity && f[y * gw + cx] === Infinity) continue;
+        const v = dc + dl * kpc * (f[cur] + f[n]) / 2;
+        if (v < dist[n]) { dist[n] = v; push(n, v); }
+      }
+    }
+    for (let i = 0; i < N; i++) if (dist[i] <= kmLimit) out[i] = dist[i] / kmd;
+    return out;
+  }
+
+  /**
+   * 等値線（マーチングスクエア）：マスの中心の値が level 以下の所を囲む線。
+   * 戻り値：点列の配列（マス単位の座標。マスの中心が整数＋0.5）
+   */
+  function isolines(V, gw, gh, level) {
+    const cap = (v) => (v === Infinity || v !== v ? level * 4 + 1 : v);
+    const segs = [];
+    const lerp = (a, b) => { const va = cap(a); const vb = cap(b); return va === vb ? 0.5 : Math.max(0, Math.min(1, (level - va) / (vb - va))); };
+    for (let y = 0; y < gh - 1; y++) {
+      for (let x = 0; x < gw - 1; x++) {
+        const a = V[y * gw + x]; const b = V[y * gw + x + 1]; const c = V[(y + 1) * gw + x + 1]; const d = V[(y + 1) * gw + x];
+        const k = (cap(a) <= level ? 8 : 0) | (cap(b) <= level ? 4 : 0) | (cap(c) <= level ? 2 : 0) | (cap(d) <= level ? 1 : 0);
+        if (k === 0 || k === 15) continue;
+        const X0 = x + 0.5; const Y0 = y + 0.5;
+        const top = [X0 + lerp(a, b), Y0]; const right = [X0 + 1, Y0 + lerp(b, c)];
+        const bottom = [X0 + lerp(d, c), Y0 + 1]; const left = [X0, Y0 + lerp(a, d)];
+        const T = {
+          1: [[left, bottom]], 2: [[bottom, right]], 3: [[left, right]], 4: [[top, right]], 5: [[left, top], [bottom, right]], 6: [[top, bottom]], 7: [[left, top]],
+          8: [[left, top]], 9: [[top, bottom]], 10: [[top, right], [left, bottom]], 11: [[top, right]], 12: [[left, right]], 13: [[bottom, right]], 14: [[left, bottom]],
+        }[k];
+        T.forEach((sg) => segs.push(sg));
+      }
+    }
+    // 端点でつないで線にする
+    const key = (p) => Math.round(p[0] * 1000) + ',' + Math.round(p[1] * 1000);
+    const ends = new Map();
+    segs.forEach((sg, i) => { [0, 1].forEach((e) => { const kk = key(sg[e]); if (!ends.has(kk)) ends.set(kk, []); ends.get(kk).push(i); }); });
+    const used = new Uint8Array(segs.length);
+    const lines = [];
+    for (let i = 0; i < segs.length; i++) {
+      if (used[i]) continue;
+      used[i] = 1;
+      const line = [segs[i][0], segs[i][1]];
+      for (let dir = 0; dir < 2; dir++) {
+        for (;;) {
+          const tip = dir === 0 ? line[line.length - 1] : line[0];
+          const next = (ends.get(key(tip)) || []).find((j) => !used[j]);
+          if (next == null) break;
+          used[next] = 1;
+          const sg = segs[next];
+          const other = key(sg[0]) === key(tip) ? sg[1] : sg[0];
+          if (dir === 0) line.push(other); else line.unshift(other);
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

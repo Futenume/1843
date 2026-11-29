@@ -962,6 +962,39 @@ test('生物の図：作者が描いた絵を大きさに合わせて並べ、�
   AS.syncCreatures([]);
 });
 
+test('地図の到達圏：道は速く、森や山は遅く、海は渡らずに日数を数え、区切りの線を引く', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const gw = 60; const gh = 40;
+  const H = new Float32Array(gw * gh).fill(0.2);
+  for (let y = 0; y < gh; y++) H[y * gw + 40] = 0; // 縦にのびる海峡（渡れない）
+  for (let x = 0; x < gw; x++) H[x] = 0; // 上の端は海
+  const B = new Uint8Array(gw * gh);
+  for (let y = 25; y < gh; y++) for (let x = 0; x < 40; x++) B[y * gw + x] = 5; // 下のほうは歩きにくい地面
+  const road = new Uint8Array(gw * gh);
+  for (let x = 0; x < 40; x++) road[10 * gw + x] = 1;
+  const cost = [1.2, 1.5, 1.4, 2.0, 1.6, 2.0];
+  const start = 10 * gw + 5;
+  const d = E.reachDays(H, B, gw, gh, start, { kmPerCell: 4, kmd: 30, road, cost });
+  assert.equal(d[start], 0);
+  assert.ok(Math.abs(d[10 * gw + 35] - 30 * 4 / 30) < 1e-6, '道の上は1マス4km、30マスで4日');
+  assert.ok(d[30 * gw + 5] > d[10 * gw + 25], '同じ距離でも、歩きにくい地面のほうが時間がかかる');
+  assert.equal(d[10 * gw + 50], Infinity, '海の向こうへは歩いて行けない');
+  assert.equal(d[0], Infinity, '海のマス');
+  const lim = E.reachDays(H, B, gw, gh, start, { kmPerCell: 4, kmd: 30, road, cost, maxDays: 1 });
+  assert.equal(lim[10 * gw + 35], Infinity, 'maxDays より先は数えない');
+  // 区切りの線：1日以内の所を囲む線は、出発点の左右・上下にある
+  const lines = E.isolines(d, gw, gh, 2);
+  assert.ok(lines.length >= 1);
+  const pts = lines.flat();
+  const xs = pts.map((q) => q[0]);
+  assert.ok(Math.min(...xs) < 5.5 && Math.max(...xs) > 5.5, '出発点を囲む');
+  assert.ok(Math.max(...xs) > 18, '道に沿って長くのびる');
+  assert.ok(pts.every((q) => q[0] <= 40), '海峡は越えない');
+  // 海の上や遠い所から始めると、どこへも行けない
+  assert.ok(E.reachDays(H, B, gw, gh, 0, { kmPerCell: 4 }).every((v) => v === Infinity));
+});
+
 test('生物の大きさくらべ：同じ縮尺で小さい順に並べ、小さなものは拡大して添える', () => {
   require('../js/worldrules.js');
   require('../js/creature.js');

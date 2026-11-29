@@ -315,6 +315,7 @@
     p.lastMapId = map.id;
     E.migrate(map);
     M.map = map;
+    M.reach = null;
     const n = map.gw * map.gh;
     M.H = map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
     M.B = map.biome ? E.decodeBiomes(map.biome, n) : new Uint8Array(n);
@@ -1924,6 +1925,9 @@
     }
     // 方位線（海図のように、方位記号から放射状にのびる細い線。海の上だけ）
     if (st.rhumb && !layerHidden('deco')) drawRhumb(ctx, pl, layerHidden('terrain') ? null : (opts.mask || M.mask));
+    // 到達圏（ここから何日で行けるか）
+    const reach = M.reach ? updateReach() : null;
+    if (reach) drawReach(ctx, pl, reach, 'bands');
     // 道の太さ：縮小して見ているときは、細くなりすぎないよう少し太く（書き出しは少しだけ）
     const cssScale = view.editing ? S / (M.dpr || 1) : 1;
     pathBoost = view.editing ? (cssScale < 1 ? Math.min(1.8, Math.pow(1 / cssScale, 0.6)) : 1) : 1.15;
@@ -1963,6 +1967,8 @@
       setWorld();
     }
     if (st.grid && st.grid !== 'none' && !layerHidden('deco')) drawGrid(ctx, st, pl);
+    // 到達圏の区切りの線は、森や山の絵の上に（文字の下）
+    if (reach) drawReach(ctx, pl, reach, 'lines');
     if (st.journey && !layerHidden('paths')) drawJourney(ctx, pl);
     const textRects = [];
     if (!layerHidden('labels')) {
@@ -2005,6 +2011,7 @@
         }
       });
     }
+    if (reach) drawReachLabels(ctx, pl, reach, textRects);
     if (st.journey && !layerHidden('paths')) drawJourneyBadges(ctx, pl, textRects);
     if (!layerHidden('deco')) {
       if (st.texture) {
@@ -2533,6 +2540,184 @@
     if (opt && opt.raw) return { pts, onRoad: cells.map((i) => !!mask[i]) };
     return simplifyPts(pts, m.cell * 1.2);
   }
+  // ───── 到達圏（選んだ場所から、何日で行けるか） ─────
+  const REACH_LEVELS = [0.25, 0.5, 1, 2, 3, 5, 7, 10, 14, 20, 30, 45, 60, 90, 120];
+  function reachTravel(r) { const t = TRAVEL.find((x) => x.id === r.mode) || TRAVEL[0]; return { t, sp: speedOf(t) }; }
+  /** 日数の見出し（1日より短いときは、その乗り物で進む時間） */
+  function fmtReach(days, sp) {
+    if (days < 1) return `約${Math.max(1, Math.round(days * sp.kmd / sp.kmh))}時間`;
+    return `${Math.round(days * 10) / 10}日`;
+  }
+  /** 到達圏を（必要なら）計算し直す。場所・地形・道・縮尺・速さが変わったときだけ */
+  function updateReach() {
+    const r = M.reach;
+    const m = M.map;
+    const st = m.stamps.find((x) => x.id === r.stampId);
+    if (!st) { M.reach = null; return null; }
+    const road = roadMask();
+    const { sp } = reachTravel(r);
+    const key = [Math.round(st.x), Math.round(st.y), r.mode, sp.kmd, M.terrainRev || 0, M.roadHashKey || '', m.style.kmPerCell || 4, m.gw].join(':');
+    if (r.key === key) return r;
+    if (r.days && (M.drag || M.navigating)) return r; // 動かしている間は、前の結果のまま
+    const W = m.gw; const Hh = m.gh;
+    let gx = Math.max(0, Math.min(W - 1, Math.floor(st.x / m.cell)));
+    let gy = Math.max(0, Math.min(Hh - 1, Math.floor(st.y / m.cell)));
+    // 港などで海の上に置いた場所は、いちばん近い陸から
+    if (!(M.H[gy * W + gx] > 0)) {
+      let best = null;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const x = gx + dx; const y = gy + dy;
+        if (x < 0 || y < 0 || x >= W || y >= Hh || !(M.H[y * W + x] > 0)) continue;
+        const d = dx * dx + dy * dy;
+        if (!best || d < best.d) best = { d, x, y };
+      }
+      if (best) { gx = best.x; gy = best.y; }
+    }
+    const kpc = m.style.kmPerCell || 4;
+    const days = E.reachDays(M.H, M.B, W, Hh, gy * W + gx, { kmPerCell: kpc, kmd: sp.kmd, road, cost: BIOME_COST });
+    // 区切り：地図の陸のおよそ9割に届く日数を目安に、3段（短い・中くらい・長い）
+    const vals = [];
+    for (let i = 0; i < days.length; i++) if (days[i] < Infinity) vals.push(days[i]);
+    vals.sort((a, b) => a - b);
+    const p90 = vals.length ? vals[Math.floor(vals.length * 0.9)] : 0;
+    const pick = (lim) => REACH_LEVELS.filter((v) => v <= lim).pop();
+    let levels = r.levels && r.custom ? r.levels : [];
+    if (!r.custom) {
+      const l3 = pick(Math.max(0.25, p90 * 0.85)) || 0.25;
+      const l2 = pick(l3 / 2.2);
+      const l1 = pick(l3 / 5);
+      levels = [l1, l2, l3].filter((v, i, a) => v && a.indexOf(v) === i);
+    }
+    // 帯の画像（マス1つが1画素）と、区切りの線
+    const img = document.createElement('canvas');
+    img.width = W; img.height = Hh;
+    const g = img.getContext('2d');
+    const id = g.createImageData(W, Hh);
+    const dark = m.style.palette === 'night';
+    const col = dark ? [255, 154, 134] : [176, 68, 44];
+    const alphas = [0.34, 0.22, 0.13];
+    const stats = levels.map(() => 0);
+    for (let i = 0; i < days.length; i++) {
+      const d = days[i];
+      if (d === Infinity) continue;
+      const b = levels.findIndex((L) => d <= L);
+      if (b < 0) continue;
+      for (let j = b; j < levels.length; j++) stats[j]++;
+      id.data[i * 4] = col[0]; id.data[i * 4 + 1] = col[1]; id.data[i * 4 + 2] = col[2]; id.data[i * 4 + 3] = Math.round(255 * alphas[Math.min(b, 2)]);
+    }
+    g.putImageData(id, 0, 0);
+    const lines = levels.map((L) => E.isolines(days, W, Hh, L)
+      .map((ln) => simplifyPts(ln.map((q) => [q[0] * m.cell, q[1] * m.cell]), m.cell * 0.3))
+      .filter((ln) => ln.length >= 3));
+    // 名前のある場所まで何日か
+    const places = m.stamps.filter((x) => x.id !== st.id && stampName(x)).map((x) => {
+      const cx = Math.max(0, Math.min(W - 1, Math.floor(x.x / m.cell))); const cy = Math.max(0, Math.min(Hh - 1, Math.floor(x.y / m.cell)));
+      let d = days[cy * W + cx];
+      // 海辺の港などは、まわりのいちばん近い陸で
+      if (d === Infinity) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const v = days[Math.max(0, Math.min(Hh - 1, cy + dy)) * W + Math.max(0, Math.min(W - 1, cx + dx))]; if (v < d) d = v; }
+      return { name: stampName(x), days: d, stamp: x };
+    }).filter((x) => x.days < Infinity).sort((a, b) => a.days - b.days);
+    Object.assign(r, { key, days, levels, lines, img, stats: stats.map((n) => n * kpc * kpc), places, color: col, sp, origin: st });
+    return r;
+  }
+  /** 帯と区切りの線 */
+  function drawReach(ctx, pl, r, part) {
+    const m = M.map;
+    ctx.save();
+    if (part === 'bands') {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(r.img, 0, 0, M.W, M.Hpx);
+      ctx.restore();
+      return;
+    }
+    const c = r.color;
+    const u = Math.max(1, Math.min(2.4, M.W / 900));
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    r.lines.forEach((list, i) => {
+      const lw = Math.max(1.4, m.cell * 0.5) * u * (1 - i * 0.18);
+      // 下に紙の色の縁を敷いて、森や山の上でも見えるように
+      list.forEach((ln) => {
+        ctx.beginPath();
+        ctx.moveTo(ln[0][0], ln[0][1]);
+        for (let k = 1; k < ln.length - 1; k++) ctx.quadraticCurveTo(ln[k][0], ln[k][1], (ln[k][0] + ln[k + 1][0]) / 2, (ln[k][1] + ln[k + 1][1]) / 2);
+        ctx.lineTo(ln[ln.length - 1][0], ln[ln.length - 1][1]);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = pl === E.PALETTES.night ? 'rgba(0,0,0,0.45)' : 'rgba(251,246,234,0.55)';
+        ctx.lineWidth = lw * 2.2;
+        ctx.stroke();
+        ctx.setLineDash([lw * 3.2, lw * 1.8]);
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.95 - i * 0.15})`;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      });
+    });
+    // 出発点の印
+    ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.95)`;
+    ctx.lineWidth = Math.max(1.5, m.cell * 0.45) * u;
+    ctx.beginPath();
+    ctx.arc(r.origin.x, r.origin.y, m.cell * 2.4 * u, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /** 区切りの線に「1日」「3日」などの札（地名などと重ならない所に） */
+  function drawReachLabels(ctx, pl, r, rects) {
+    const c = r.color;
+    // 出発点の絵の上には札を置かない
+    const sp0 = AS.BY_ID[r.origin.a];
+    const os = (r.origin.s || 1);
+    const ob = sp0 ? { x0: r.origin.x + sp0.box[0] * os - 4, x1: r.origin.x + sp0.box[2] * os + 4, y0: r.origin.y + sp0.box[1] * os - 4, y1: r.origin.y + sp0.box[3] * os + 4 } : null;
+    const hit = (b) => rects.concat(ob ? [ob] : []).some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0);
+    r.lines.forEach((list, i) => {
+      if (!list.length) return;
+      const text = (i === 0 ? r.sp && reachTravel(r).t.label : '') + fmtReach(r.levels[i], r.sp);
+      const ln = list.slice().sort((a, b) => b.length - a.length)[0];
+      const ls = Math.max(1, Math.min(2.2, M.W / 900));
+      const w = (text.length * 12 + 10) * ls; const hh = 18 * ls;
+      let chosen = null;
+      for (const f of [0.12, 0.88, 0.3, 0.7, 0.5, 0.05, 0.95, 0.2, 0.8, 0.4, 0.6]) {
+        const q = ln[Math.floor((ln.length - 1) * f)];
+        const b = { x0: q[0] - w / 2, x1: q[0] + w / 2, y0: q[1] - hh / 2, y1: q[1] + hh / 2 };
+        if (b.x0 < 4 || b.y0 < 4 || b.x1 > M.W - 4 || b.y1 > M.Hpx - 4) continue;
+        if (!hit(b)) { chosen = { q, b }; break; }
+      }
+      if (!chosen) return;
+      drawText(ctx, text, chosen.q[0], chosen.q[1], { size: 12 * Math.max(1, Math.min(2.2, M.W / 900)), weight: 700, color: `rgb(${Math.round(c[0] * 0.8)},${Math.round(c[1] * 0.8)},${Math.round(c[2] * 0.8)})`, halo: pl.halo });
+      rects.push(chosen.b);
+    });
+  }
+  /** 選んだ場所の到達圏の操作（詳細パネル） */
+  function reachPane(obj) {
+    const on = M.reach && M.reach.stampId === obj.id;
+    const mode = (M.reach && M.reach.mode) || PREF.reachMode || 'walk';
+    const modeSel = h('select', { class: 'input', 'aria-label': '移動の手段', onchange: (e) => {
+      PREF.reachMode = e.target.value; savePref();
+      if (on) { M.reach = { stampId: obj.id, mode: e.target.value }; draw(); renderInspector(); }
+    } }, TRAVEL.filter((t) => t.id !== 'ship').map((t) => h('option', { value: t.id, selected: t.id === mode }, `${t.label}（1日${speedOf(t).kmd}km）`)));
+    const box = h('div', { class: 'stack-sm reach-pane' },
+      UI.field('ここから何日で行けるか', modeSel, '道は速く、森・湿地・山は遅く、海は渡らずに数えます'),
+      btn(on ? '到達圏を消す' : '到達圏を表示', { icon: 'route', small: true, ghost: on, onClick: () => {
+        M.reach = on ? null : { stampId: obj.id, mode: modeSel.value };
+        draw();
+        renderInspector();
+      } }));
+    if (on) {
+      const r = updateReach();
+      if (r && r.levels.length) {
+        box.appendChild(h('ul', { class: 'reach-list small' }, r.levels.map((L, i) => {
+          const near = r.places.filter((x) => x.days <= L && (i === 0 || x.days > r.levels[i - 1]));
+          return h('li', null, h('strong', null, `${fmtReach(L, r.sp)}以内`), `　約${UI.fmtNum(Math.round(r.stats[i]))} km²`,
+            near.length ? h('div', { class: 'muted' }, near.slice(0, 8).map((x) => `${x.name}（${fmtReach(x.days, r.sp)}）`).join('、') + (near.length > 8 ? ` ほか${near.length - 8}か所` : '')) : null);
+        })));
+        const far = r.places.filter((x) => x.days > r.levels[r.levels.length - 1]);
+        if (far.length) box.appendChild(h('p', { class: 'small muted' }, 'もっと先：' + far.slice(0, 6).map((x) => `${x.name}（${fmtReach(x.days, r.sp)}）`).join('、')));
+      }
+    }
+    return box;
+  }
+
   /** 選んだ素材（場所）を、地形に沿った道で順につなぐ */
   function connectStamps(list, kind) {
     if (layerLocked('paths')) { toast('道・川のレイヤーが隠れているか、ロックされています'); return; }
@@ -2582,6 +2767,15 @@
   /** 点列を間引く（ダグラス・ポイカー） */
   function simplifyPts(pts, tol) {
     if (pts.length < 3) return pts;
+    // 閉じた線（始点と終点が同じ）は、始点からいちばん遠い点で2つに分けて間引く（そのままだと2点に潰れる）
+    const f0 = pts[0]; const fl = pts[pts.length - 1];
+    if (pts.length > 4 && Math.hypot(f0[0] - fl[0], f0[1] - fl[1]) < 1e-6) {
+      let far = 1; let fd = -1;
+      pts.forEach((q, i) => { const d = Math.hypot(q[0] - f0[0], q[1] - f0[1]); if (d > fd) { fd = d; far = i; } });
+      const a = simplifyPts(pts.slice(0, far + 1), tol);
+      const b = simplifyPts(pts.slice(far), tol);
+      return a.concat(b.slice(1));
+    }
     const keep = new Uint8Array(pts.length);
     keep[0] = 1; keep[pts.length - 1] = 1;
     const stack = [[0, pts.length - 1]];
@@ -3235,6 +3429,7 @@
     const usedL = new Set(m.lines.map((l) => (l.kind === 'stream' ? 'river' : l.kind)));
     LEGEND_LINES.forEach((k) => { if (usedL.has(k)) rows.push({ kind: 'line', line: k, label: (PATH_KINDS[k] || {}).label || k }); });
     if (m.style.journey && storyJourney().length > 1) rows.push({ kind: 'journey', label: '物語の足どり' });
+    if (M.reach && M.reach.levels && M.reach.origin) rows.push({ kind: 'reach', color: M.reach.color, label: `${stampName(M.reach.origin) || 'ここ'}から${reachTravel(M.reach).t.label}で${M.reach.levels.map((L) => fmtReach(L, M.reach.sp)).join('・')}` });
     // 国・領域（名前のあるものを、色つきで）
     const seen = new Set();
     m.areas.forEach((ar) => {
@@ -3312,6 +3507,22 @@
         ctx.beginPath();
         ctx.moveTo(ix + 1 * u, cy + 3 * u);
         ctx.quadraticCurveTo(ix + icon / 2, cy - 6 * u, ix + icon - 1 * u, cy + 3 * u);
+        ctx.stroke();
+        ctx.restore();
+      } else if (r.kind === 'reach') {
+        const c = r.color;
+        ctx.save();
+        [0.1, 0.18, 0.3].forEach((a, k) => {
+          ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+          ctx.beginPath();
+          ctx.ellipse(ix + icon / 2, cy, (icon / 2 - 1 * u) * (1 - k * 0.3), 6.5 * u * (1 - k * 0.3), 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.setLineDash([3 * u, 2 * u]);
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.9)`;
+        ctx.lineWidth = 1.1 * u;
+        ctx.beginPath();
+        ctx.ellipse(ix + icon / 2, cy, icon / 2 - 1 * u, 6.5 * u, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (r.kind === 'habitat') {
@@ -3907,6 +4118,12 @@
     const items = selObjs();
     if (items.length) box.appendChild(selectionPane(items));
     else {
+      // 到達圏を出したまま選択を外したときも、ここから消せるように
+      if (M.reach && M.reach.origin) {
+        box.appendChild(h('div', { class: 'reach-note row wrap' }, h('span', { class: 'small' }, `到達圏を表示中：${stampName(M.reach.origin) || 'ここ'}から${reachTravel(M.reach).t.label}`),
+          btn('選ぶ', { small: true, ghost: true, onClick: () => { M.sel = [{ k: 'stamp', id: M.reach.stampId }]; renderInspector(); draw(); } }),
+          btn('消す', { small: true, ghost: true, icon: 'x', onClick: () => { M.reach = null; draw(); renderInspector(); } })));
+      }
       box.appendChild(toolPane());
       if (PREF.tool === 'select' || PREF.tool === 'pan') {
         box.appendChild(placesPane());
@@ -4169,6 +4386,7 @@
         } }));
       }
       parts.push(UI.field('メモ', h('textarea', { class: 'input', rows: 2, value: obj.note || '', oninput: (e) => { obj.note = e.target.value; commit(); } })));
+      parts.push(reachPane(obj));
     } else if (k === 'label') {
       const sty = LABEL_STYLES[obj.style] || LABEL_STYLES.region;
       parts.push(UI.field('文字', h('input', { class: 'input', type: 'text', value: obj.text, dataset: { focus: '1' }, oninput: (e) => { beginEdit(); obj.text = e.target.value; changed(); } })));

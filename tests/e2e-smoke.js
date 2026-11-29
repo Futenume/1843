@@ -249,6 +249,18 @@ function assert(cond, msg) {
   await page.keyboard.press('Escape');
   // 設定資料の生物を、その姿のまま地図に置ける
   assert(await page.evaluate(() => Tsuzuri.App.project.maps[0].stamps.filter((s) => /^creature:/.test(s.a)).length) === 2, 'サンプルの地図に霧狼と黒竜が置いてある');
+  // 到達圏：王都から徒歩で何日で行けるか（帯と区切りの線、近い順の地名）
+  await page.evaluate(() => { const p = Tsuzuri.App.project; const rune = p.entries.find((e) => e.name === '王都ルーネ'); Tsuzuri.Views.map.selectStamps(p.maps[0].stamps.filter((s) => s.entryId === rune.id).map((s) => s.id)); });
+  await page.waitForTimeout(300);
+  const pngBefore = await page.evaluate(() => { const c = document.querySelector('.map-canvas'); return c.toDataURL().length; });
+  await page.getByRole('button', { name: '到達圏を表示' }).click();
+  await page.waitForTimeout(900);
+  const reachTxt = await page.locator('.reach-pane').textContent();
+  assert(/以内/.test(reachTxt) && /km²/.test(reachTxt) && /港町セイラ（[\d.]+日）/.test(reachTxt) && await page.evaluate((n) => document.querySelector('.map-canvas').toDataURL().length !== n, pngBefore), `到達圏：王都から徒歩で何日の範囲かを地図に描き、近い地名を日数つきで出す（${reachTxt.replace(/\s+/g, ' ').slice(40, 160)}）`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  if (await page.locator('.reach-note').count()) await page.locator('.reach-note').getByRole('button', { name: '消す' }).click();
+  assert(await page.locator('.reach-note').count() === 0, '到達圏：選択を外しても、詳細パネルから消せる');
   // 生き物のすみか：領域を生物とつなぐと網かけで描き、設定資料に分布が出る
   const habInfo = await page.evaluate(() => {
     const p = Tsuzuri.App.project;
