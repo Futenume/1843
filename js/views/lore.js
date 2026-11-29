@@ -134,6 +134,9 @@
   /** 資料パネル用の要約 */
   function summaryList(e, p) {
     const dl = h('dl', { class: 'kv' });
+    if (e.type !== 'creature' && e.art && NS.Creature && NS.Creature.ART_RE.test(e.art.src || '')) {
+      dl.appendChild(h('dd', { class: 'cf-thumb-row' }, h('img', { class: 'ea-thumb' + (e.art.flip ? ' flip' : ''), src: e.art.src, alt: e.name + 'の絵' })));
+    }
     if (e.type === 'creature' && NS.Creature) {
       const th = h('div', { class: 'cf-thumb', role: 'img', 'aria-label': e.name + 'の姿' });
       try { th.innerHTML = NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, pins: false, units: (p.rules.units && p.rules.units.list) || [] }); } catch (err) { /* 図が描けなくても資料は出す */ }
@@ -583,6 +586,7 @@
         '本文中の呼び名も登録すると検出精度が上がります')));
     form.appendChild(UI.field('色', colorRow));
     if (e.type === 'creature' && NS.Creature) form.appendChild(creatureFigure(e));
+    else if (NS.Creature) form.appendChild(entryArt(e));
 
     // 項目
     let grid = h('div', { class: 'grid-2' });
@@ -1461,6 +1465,89 @@
     return res;
   }
 
+  /** 画像を受け取る：図の枠への落とし込みと、Ctrl+V（文字の入力欄に文字ごと貼るときは文字を優先） */
+  function acceptImages(box, dropTarget, onBlob) {
+    const imageFrom = (dt) => {
+      if (!dt) return null;
+      const files = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (files.length) return files[0];
+      const it = Array.from(dt.items || []).find((x) => x.kind === 'file' && /^image\//.test(x.type));
+      return it ? it.getAsFile() : null;
+    };
+    dropTarget.addEventListener('dragover', (ev) => { if (Array.from((ev.dataTransfer && ev.dataTransfer.types) || []).includes('Files')) { ev.preventDefault(); dropTarget.classList.add('drop'); } });
+    dropTarget.addEventListener('dragleave', () => dropTarget.classList.remove('drop'));
+    dropTarget.addEventListener('drop', (ev) => { dropTarget.classList.remove('drop'); const f = imageFrom(ev.dataTransfer); if (!f) return; ev.preventDefault(); onBlob(f); });
+    const onPaste = (ev) => {
+      if (!box.isConnected) { document.removeEventListener('paste', onPaste); return; }
+      const f = imageFrom(ev.clipboardData);
+      if (!f) return;
+      const t = ev.target;
+      if (t && t.closest && t.closest('.modal-overlay')) return;
+      const editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+      if (editable && String(ev.clipboardData.getData('text/plain') || '').trim()) return;
+      ev.preventDefault();
+      onBlob(f);
+    };
+    document.addEventListener('paste', onPaste);
+  }
+
+  /** 人物・場所・用語・組織の絵（自分で描いた立ち絵など） */
+  function entryArt(e) {
+    const C = NS.Creature;
+    const box = h('section', { class: 'entry-art' });
+    const label = e.type === 'character' ? '人物の絵（立ち絵）' : '絵・図';
+    const clearPref = () => UI.lsGet('tsuzuri.artClear', true) !== false;
+    let busy = false;
+    const take = async (blob) => {
+      if (busy) return;
+      busy = true;
+      box.classList.add('busy');
+      try {
+        const res = await artFromBlob(blob, clearPref());
+        const old = e.art;
+        e.art = { src: res.src, w: res.w, h: res.h, clear: res.clear, flip: false, by: 'len' };
+        changed(e, true);
+        render();
+        toast(old ? '絵を差し替えました' : '絵を貼りました', 'success', old ? { label: '元に戻す', onClick: () => { e.art = old; changed(e, true); if (box.isConnected) render(); } } : null);
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        busy = false;
+        box.classList.remove('busy');
+      }
+    };
+    const stage = h('div', { class: 'ea-stage' });
+    const render = () => {
+      clear(box);
+      const has = !!(e.art && C.ART_RE.test(e.art.src || ''));
+      clear(stage);
+      stage.classList.toggle('empty', !has);
+      if (has) stage.appendChild(h('img', { src: e.art.src, alt: (e.name || '') + 'の絵', class: e.art.flip ? 'flip' : '' }));
+      else stage.appendChild(h('span', { class: 'small muted' }, '画像をここに落とすか、Ctrl+V で貼れます'));
+      const btns = h('div', { class: 'stack-sm ea-btns' },
+        btn(has ? '絵を差し替える' : '絵を貼る', { small: true, icon: 'image', onClick: async () => { const f = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (f) take(f); } }),
+        btn('コピーした絵を貼る', { small: true, ghost: true, icon: 'copy', onClick: async () => {
+          try {
+            if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
+            for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => /^image\//.test(x)); if (ty) { await take(await it.getType(ty)); return; } }
+            toast('クリップボードに画像がありません', 'error');
+          } catch (err) { toast('このブラウザーではボタンから貼り付けられません。Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error'); }
+        } }),
+        h('label', { class: 'cf-check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (ev) => UI.lsSet('tsuzuri.artClear', ev.target.checked) }), '白い紙などの背景を透明にする'),
+        has ? h('div', { class: 'row wrap' },
+          btn('左右を反転', { small: true, ghost: true, icon: 'flip', onClick: () => { e.art.flip = !e.art.flip; changed(e, true); render(); } }),
+          btn('絵を外す', { small: true, ghost: true, icon: 'trash', onClick: () => {
+            const old = e.art; delete e.art; changed(e, true); render();
+            toast('絵を外しました', 'info', { label: '元に戻す', onClick: () => { e.art = old; changed(e, true); if (box.isConnected) render(); } });
+          } })) : null,
+        h('p', { class: 'small muted' }, e.type === 'character' ? '執筆画面の「資料」、相関図、設定資料集にも出ます。' : '執筆画面の「資料」と設定資料集にも出ます。'));
+      box.append(h('h3', { class: 'form-section' }, label, h('span', { class: 'check-note' }, '自分で描いた絵を貼れます')), h('div', { class: 'ea-row' }, stage, btns));
+    };
+    acceptImages(box, stage, take);
+    render();
+    return box;
+  }
+
   function creatureFigure(e) {
     const p = P();
     const C = NS.Creature;
@@ -1974,6 +2061,9 @@
           rows.push(['メモ', e.notes]);
           const card = h('article', { class: 'book-entry' },
             h('h3', null, e.name, e.reading ? h('span', { class: 'book-reading' }, e.reading) : null));
+          if (type !== 'creature' && sel.figures && e.art && NS.Creature && NS.Creature.ART_RE.test(e.art.src || '')) {
+            card.appendChild(h('img', { class: 'book-portrait' + (e.art.flip ? ' flip' : ''), src: e.art.src, alt: e.name + 'の絵' }));
+          }
           if (type === 'creature' && sel.figures && NS.Creature) {
             const fig = h('div', { class: 'book-figure' });
             try { fig.innerHTML = NS.Creature.render(e, { width: 900, height: 520, units }); card.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }

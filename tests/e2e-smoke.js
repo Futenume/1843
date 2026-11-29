@@ -110,6 +110,17 @@ function assert(cond, msg) {
   assert(await page.locator('.entry-item', { hasText: 'アレン・ウォーカー' }).count() === 1, '人物を追加できる');
   await page.locator('.lore-tab', { hasText: '年表' }).click();
   assert(await page.evaluate(() => document.querySelector('.tl-fields').getBoundingClientRect().width) > 200, '年表の入力欄が表示される');
+  // 人物の絵（立ち絵）：貼ると資料・相関図にも出る
+  await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name.startsWith('セレナ')); Tsuzuri.App.navigate('lore', { id: e.id }); });
+  await page.waitForTimeout(300);
+  const portrait = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 450; const g = c.getContext('2d'); g.fillStyle = '#fcfbf7'; g.fillRect(0, 0, 300, 450); g.fillStyle = '#d9dde6'; g.beginPath(); g.ellipse(150, 120, 80, 90, 0, 0, 7); g.fill(); g.fillStyle = '#5b7a9e'; g.fillRect(90, 220, 120, 200); return c.toDataURL('image/png'); });
+  const [fcP] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '絵を貼る', exact: true }).click()]);
+  await fcP.setFiles({ name: 'serena.png', mimeType: 'image/png', buffer: Buffer.from(portrait.split(',')[1], 'base64') });
+  await page.waitForTimeout(700);
+  assert(await page.locator('.ea-stage img').count() === 1 && await page.evaluate(() => { const a = Tsuzuri.App.project.entries.find((x) => x.name.startsWith('セレナ')).art; return a && a.clear && a.h > a.w; }), '人物：自分で描いた絵（立ち絵）を貼れる（紙の背景は透明に）');
+  await page.locator('.lore-tab', { hasText: '相関図' }).click();
+  await page.waitForTimeout(500);
+  assert(await page.locator('.relmap-node .node-art').count() === 1, '人物の絵：相関図に丸いアイコンで出る');
   // 年表：出来事の場所を選べる（地図の「年表の出来事」に使う）
   await page.locator('.lore-tab', { hasText: '年表' }).click();
   assert(await page.locator('.tl-place select').count() >= 3 && (await page.locator('.tl-place select').nth(1).inputValue()) !== '', '年表：出来事ごとに場所を選べる（サンプルの2つ目は王都ルーネ）');

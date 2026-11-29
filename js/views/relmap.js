@@ -294,7 +294,18 @@
       else g.appendChild(el('circle', { r: NODE_R, fill: color, class: 'node-shape' }));
       if (dead) g.appendChild(el('circle', { r: NODE_R + 4, fill: 'none', stroke: '#8a8177', 'stroke-dasharray': '3 3', 'stroke-width': 1.5 }));
       const initial = Array.from(n.name.replace(/[\s　]/g, ''))[0] || '？';
-      g.appendChild(el('text', { x: 0, y: 7, 'text-anchor': 'middle', class: 'node-initial', text: isOrg ? n.name.slice(0, 4) : initial }));
+      // 人物の絵があれば、丸く切り抜いて顔の辺り（上の方）を見せる
+      const art = !isOrg && n.art && NS.Creature && NS.Creature.ART_RE.test(n.art.src || '') ? n.art : null;
+      if (art) {
+        const cid = 'rmc-' + n.id;
+        const cp = el('clipPath', { id: cid });
+        cp.appendChild(el('circle', { r: NODE_R - 2 }));
+        g.appendChild(cp);
+        const im = el('image', { x: -(NODE_R - 2), y: -(NODE_R - 2), width: (NODE_R - 2) * 2, height: (NODE_R - 2) * 2, preserveAspectRatio: 'xMidYMin slice', 'clip-path': `url(#${cid})`, class: 'node-art' });
+        im.setAttribute('href', art.src);
+        if (art.flip) im.setAttribute('transform', 'scale(-1 1)');
+        g.appendChild(im);
+      } else g.appendChild(el('text', { x: 0, y: 7, 'text-anchor': 'middle', class: 'node-initial', text: isOrg ? n.name.slice(0, 4) : initial }));
       g.appendChild(el('text', { x: 0, y: NODE_R + (isOrg ? 4 : 18), 'text-anchor': 'middle', class: 'node-name', text: isOrg ? '' : n.name }));
       const sub = isOrg ? (n.fields.kind || '組織') : [n.fields.role, dead ? `第${n.appear.until}話で${n.appear.reason || '退場'}` : ''].filter(Boolean).join('・');
       if (sub) g.appendChild(el('text', { x: 0, y: NODE_R + (isOrg ? 18 : 33), 'text-anchor': 'middle', class: 'node-sub', text: sub }));

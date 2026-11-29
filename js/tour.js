@@ -73,7 +73,7 @@
       steps: [
         { route: 'lore', params: () => { const e = sampleEntry('セレナ') || sampleEntry('リオ'); return e ? { id: e.id } : {}; }, el: () => q('.lore-tabs'), title: '分類', text: '人物・場所・用語・組織・生物と、相関図・世界観ルール・年表・出番表のタブがあります。' },
         { route: 'lore', params: () => ({}), el: () => q('.lore-list-pane'), title: '一覧と追加', text: '「追加」で新しい項目を作ります。「名前を考える」で、和風・西洋風などの名前の候補も出せます。' },
-        { route: 'lore', params: () => { const e = sampleEntry('セレナ') || sampleEntry('リオ'); return e ? { id: e.id } : {}; }, el: () => q('.lore-detail'), title: '項目の中身', text: '年齢・一人称・髪や瞳の色など、印のある欄は本文と照らし合わせます。関係と呼び方を書くと、台詞の呼び方の食い違いにも気づきます。' },
+        { route: 'lore', params: () => { const e = sampleEntry('セレナ') || sampleEntry('リオ'); return e ? { id: e.id } : {}; }, el: () => q('.lore-detail'), title: '項目の中身', text: '年齢・一人称・髪や瞳の色など、印のある欄は本文と照らし合わせます。関係と呼び方を書くと、台詞の呼び方の食い違いにも気づきます。自分で描いた絵（立ち絵）も貼れ、相関図や資料にも出ます。' },
         { route: 'lore', params: () => { const e = sampleEntry('セレナ') || sampleEntry('リオ'); return e ? { id: e.id } : {}; }, el: () => byText('.lore-detail .form-section', '台詞集'), title: '台詞集', text: 'その人物の台詞を話ごとに集めます。口調や一人称のぶれを読み比べられます。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '出番表')), el: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。退場したあとに名前が出る話は赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), el: () => q('.lore-detail'), title: '相関図', text: '人物どうしの関係を図にします。ドラッグで配置を変え、PNG で保存できます。' },
