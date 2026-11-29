@@ -2206,7 +2206,8 @@
     const shY = groundY;
     const fx0 = X(creatureX + m.bodyBox.x0 * k); const fx1 = X(creatureX + m.bodyBox.x1 * k);
     const lowest = m.bodyBox.y0 * k * sc;
-    out.push(`<ellipse cx="${f1((fx0 + fx1) / 2)}" cy="${f1(shY)}" rx="${f1((fx1 - fx0) * 0.46)}" ry="${f1(Math.max(2, (fx1 - fx0) * 0.03))}" fill="#000" fill-opacity="${lowest > 20 ? 0.06 : 0.14}"/>`);
+    // 作者の絵は、絵の中の足もとに合わせて控えめに
+    out.push(`<ellipse cx="${f1((fx0 + fx1) / 2)}" cy="${f1(shY)}" rx="${f1((fx1 - fx0) * (art ? 0.4 : 0.46))}" ry="${f1(Math.max(2, (fx1 - fx0) * (art ? 0.016 : 0.03)))}" fill="#000" fill-opacity="${lowest > 20 ? 0.06 : art ? 0.1 : 0.14}"/>`);
     // 生き物
     if (art) {
       const iw = rx1 - rx0; const ih = ry1 - ry0;

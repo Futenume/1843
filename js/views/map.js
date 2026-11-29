@@ -2807,12 +2807,34 @@
       const k1 = a.join(',') + '>' + b.join(','); const k2 = b.join(',') + '>' + a.join(',');
       let hit = trails.get(k1);
       if (!hit && trails.has(k2)) { const r = trails.get(k2); hit = { trail: r.trail.slice().reverse(), info: r.info }; }
-      if (!hit) { const trail = findTrail(a, b); hit = { trail, info: routeInfo(trail) }; trails.set(k1, hit); }
+      if (!hit) {
+        // 日数は、間引く前のマスの並びで「到達圏」と同じ数え方をする（間引いた直線で道を外れて数えないように）
+        const raw = findTrail(a, b, { raw: true });
+        const trail = Array.isArray(raw) ? raw : simplifyPts(raw.pts, M.map.cell * 1.2);
+        const info = routeInfo(trail);
+        if (!Array.isArray(raw)) Object.assign(info, cellTrailInfo(raw.pts));
+        hit = { trail, info };
+        trails.set(k1, hit);
+      }
       legs.push({ from: v[i - 1], to: v[i], trail: hit.trail, info: hit.info, chapter: v[i].chapters[0] });
     }
     journeyCache.legs = legs;
     journeyCache.legsKey = key;
     return legs;
+  }
+  /** マスの並び（道すじ）の陸・海の距離と、歩きにくさを掛けた距離（到達圏と同じ数え方） */
+  function cellTrailInfo(pts) {
+    const m = M.map;
+    const mask = roadMask();
+    const ci = (q) => Math.max(0, Math.min(m.gh - 1, Math.floor(q[1] / m.cell))) * m.gw + Math.max(0, Math.min(m.gw - 1, Math.floor(q[0] / m.cell)));
+    const fac = (i) => E.travelFactor(M.H[i], M.B[i] || 0, !!mask[i], BIOME_COST);
+    let eff = 0; let landKm = 0; let seaKm = 0;
+    for (let k = 1; k < pts.length; k++) {
+      const km = kmBetween(pts[k - 1], pts[k]);
+      const fa = fac(ci(pts[k - 1])); const fb = fac(ci(pts[k]));
+      if (fa < Infinity && fb < Infinity) { landKm += km; eff += km * (fa + fb) / 2; } else if (fa === Infinity && fb === Infinity) seaKm += km; else { landKm += km / 2; seaKm += km / 2; eff += km / 2 * Math.min(fa, fb); }
+    }
+    return { eff, landKm, seaKm };
   }
   /** 区間の日数の目安（陸は選んだ旅の仕方、海は帆船） */
   function legTrip(info) {

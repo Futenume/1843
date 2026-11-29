@@ -2610,6 +2610,13 @@
    * 道の上は楽に、森・湿地・丘・山は時間がかかる。海と湖は渡れない（Infinity）。
    * opts：{ kmPerCell, kmd（1日に進む km）, road（道のマスの印 Uint8Array）, cost（地面ごとの歩きにくさ）, maxDays }
    */
+  /** 1マスの歩きにくさ（平らな道を 1 として何倍の時間がかかるか。海・湖は Infinity） */
+  function travelFactor(hh, b, onRoad, cost) {
+    if (!(hh > 0)) return Infinity;
+    const relief = hh > 0.42 ? 2 : hh > 0.3 ? 1 : 0;
+    if (onRoad) return relief === 2 ? 1.5 : relief === 1 ? 1.15 : 1;
+    return Math.min(4, ((cost || [])[b] || 1.2) * (relief === 2 ? 2.2 : relief === 1 ? 1.3 : 1));
+  }
   function reachDays(H, B, gw, gh, start, opts) {
     opts = opts || {};
     const N = gw * gh;
@@ -2622,13 +2629,7 @@
     const maxDays = opts.maxDays > 0 ? opts.maxDays : Infinity;
     // マスごとの歩きにくさ（道：1、道のない所：地面×起伏。4倍まで）
     const f = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-      const hh = H[i];
-      if (!(hh > 0)) { f[i] = Infinity; continue; }
-      const relief = hh > 0.42 ? 2 : hh > 0.3 ? 1 : 0;
-      if (road && road[i]) f[i] = relief === 2 ? 1.5 : relief === 1 ? 1.15 : 1;
-      else f[i] = Math.min(4, (cost[B ? B[i] || 0 : 0] || 1.2) * (relief === 2 ? 2.2 : relief === 1 ? 1.3 : 1));
-    }
+    for (let i = 0; i < N; i++) f[i] = travelFactor(H[i], B ? B[i] || 0 : 0, !!(road && road[i]), cost);
     const heap = []; const pr = [];
     const push = (i, v) => { heap.push(i); pr.push(v); let k = heap.length - 1; while (k > 0) { const q = (k - 1) >> 1; if (pr[q] <= pr[k]) break; [heap[q], heap[k]] = [heap[k], heap[q]]; [pr[q], pr[k]] = [pr[k], pr[q]]; k = q; } };
     let popped = 0;
@@ -2719,6 +2720,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

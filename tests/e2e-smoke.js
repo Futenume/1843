@@ -170,6 +170,23 @@ function assert(cond, msg) {
   const [dlLu] = await Promise.all([page.waitForEvent('download'), page.locator('.modal').getByRole('button', { name: '画像で保存（PNG）' }).click()]);
   assert(fs.readFileSync(await dlLu.path()).slice(0, 2).toString('hex') === '8950', '大きさくらべ：PNG で保存できる');
   await page.keyboard.press('Escape');
+  // 生物の「すみか」の欄に地図の地名があれば、そのまわりをすみかにできる（取り消せる）
+  await page.evaluate(() => {
+    const p = Tsuzuri.App.project;
+    const wolf = p.entries.find((e) => e.name === '霧狼');
+    window.__habKeep = p.maps[0].areas.filter((a) => a.creature === wolf.id);
+    p.maps[0].areas = p.maps[0].areas.filter((a) => a.creature !== wolf.id);
+    Tsuzuri.App.navigate('lore', { id: wolf.id });
+  });
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: '黒霧の森のまわりをすみかにする' }).click();
+  await page.waitForTimeout(200);
+  const habMade = await page.evaluate(() => { const p = Tsuzuri.App.project; const wolf = p.entries.find((e) => e.name === '霧狼'); return p.maps[0].areas.filter((a) => a.creature === wolf.id).length; });
+  assert(habMade === 1 && (await page.locator('.habitat-note').textContent()).includes('黒霧の森のあたり'), '生物：「すみか」の欄の地名（黒霧の森）のまわりを、地図のすみかにできる');
+  await page.locator('#toast .toast-action', { hasText: '取り消す' }).click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => { const p = Tsuzuri.App.project; const wolf = p.entries.find((e) => e.name === '霧狼'); const n = p.maps[0].areas.filter((a) => a.creature === wolf.id).length; p.maps[0].areas.push(...window.__habKeep); return n; }) === 0, '生物：描いたすみかを取り消せる');
+  await page.locator('.lore-tab', { hasText: '生物' }).click();
   // 設定資料集（印刷用）：生物の図・人物・世界観ルール・年表が入る
   const book = await page.evaluate(() => {
     const root = Tsuzuri.Lore.bookRoot(Tsuzuri.App.project, { character: true, place: true, term: true, org: true, creature: true, rules: true, timeline: true, figures: true });

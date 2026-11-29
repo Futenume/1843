@@ -663,7 +663,37 @@
           NS.App.navigate('map', { id: m.id });
         } })))
         : h('p', { class: 'muted small' }, '地図画面の「素材」に「生物（設定資料）」が出ます。この姿の図のまま、すみかなどに置けます。'));
-      if (!habs.length) form.appendChild(h('p', { class: 'muted small' }, '地図で「領域」を描き、「生き物のすみか」でこの生物を選ぶと、すむ範囲を網かけで示せます。'));
+      if (!habs.length) {
+        // 「すみか」の欄に、地図にある地名が書いてあれば、そのまわりをすみかにできる
+        const where = String(e.fields.habitat || '');
+        const cands = [];
+        if (where.trim()) p.maps.forEach((m) => (m.stamps || []).forEach((st) => {
+          const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
+          if (nm && nm.length >= 2 && where.includes(nm) && !cands.some((c) => c.m === m && c.nm === nm)) cands.push({ m, st, nm });
+        }));
+        if (cands.length) {
+          form.appendChild(h('div', { class: 'row wrap' }, cands.slice(0, 3).map((c) => btn(`${c.nm}のまわりをすみかにする`, { icon: 'polygon', small: true, ghost: true, title: `「${c.m.name}」に、${c.nm}を囲む網かけのすみかを描きます`, onClick: () => {
+            const cell = c.m.cell || 4;
+            const R = cell * 11;
+            const pts = [];
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2;
+              const rr = R * (1 + (i % 3 === 0 ? 0.12 : i % 3 === 1 ? -0.08 : 0.02));
+              pts.push([Math.round(c.st.x + Math.cos(a) * rr), Math.round(c.st.y + Math.sin(a) * rr * 0.75)]);
+            }
+            const ar = { id: UI.uid('ar'), points: pts, color: '#5b4a78', opacity: 0.24, name: '', land: true, creature: e.id };
+            c.m.areas = c.m.areas || [];
+            c.m.areas.push(ar);
+            changed(e);
+            renderDetail();
+            toast(`「${c.m.name}」に${e.name || '生物'}のすみかを描きました（地図で形を直せます）`, 'success', { label: '取り消す', onClick: () => {
+              c.m.areas = (c.m.areas || []).filter((x) => x.id !== ar.id);
+              touch();
+              renderDetail();
+            } });
+          } }))));
+        } else form.appendChild(h('p', { class: 'muted small' }, '地図で「領域」を描き、「生き物のすみか」でこの生物を選ぶと、すむ範囲を網かけで示せます。'));
+      }
     }
     // 地図との連携（場所）
     if (e.type === 'place') {
