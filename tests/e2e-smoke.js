@@ -114,6 +114,8 @@ function assert(cond, msg) {
   await page.locator('.lore-tab', { hasText: '年表' }).click();
   assert(await page.locator('.tl-place select').count() >= 3 && (await page.locator('.tl-place select').nth(1).inputValue()) !== '', '年表：出来事ごとに場所を選べる（サンプルの2つ目は王都ルーネ）');
   assert(JSON.stringify(await page.locator('.tl-gap').allTextContents()) === JSON.stringify(['15年後', '1年6か月後']), '年表：出来事の間（15年後・1年6か月後）を出す');
+  const ages = (await page.locator('.tl-ages').allTextContents()).map((x) => x.replace(/\s+/g, ''));
+  assert(ages[0] === 'このとき（主な人物）：リオ0歳セレナ1歳' && ages[1] === 'このとき：リオ15歳ガルド51歳', `年表：「物語の今」から、出来事のときの人物の年齢を出す（${ages.slice(0, 2).join('／')}）`);
   await page.evaluate(() => { Tsuzuri.App.project.timeline.push({ id: 'tsort', when: '王国暦320年', title: '北の砦の戦い', desc: '' }); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
   await page.waitForTimeout(300);
   assert((await page.locator('.tl-gap-back').count()) === 1, '年表：時期が前に戻る出来事に気づく');

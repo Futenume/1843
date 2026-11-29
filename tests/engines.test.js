@@ -981,6 +981,11 @@ test('年表の時期：暦・年・月・季節・日を読み、出来事の�
   assert.equal(g('王国暦312年', '聖暦120年'), null, '暦が違えば比べない');
   assert.equal(g('王国暦1年 1月', '王国暦2年 2月', 13).text, '1年1か月後', 'この世界の1年の月の数で数える');
   assert.ok(W.whenRank(W.parseWhen('312年 秋')) > W.whenRank(W.parseWhen('312年 春')));
+  // 物語の今の年齢から、ほかの時期の年齢を出す（暦が違えば出さない）
+  const now = W.parseWhen('王国暦328年 秋');
+  assert.deepEqual(W.ageAt({ min: 16, max: 16 }, now, W.parseWhen('王国暦312年')), { min: 0, max: 0 });
+  assert.deepEqual(W.ageAt({ min: 16, max: 17 }, now, W.parseWhen('王国暦300年')), { min: -12, max: -11 }, 'まだ生まれていなければ負の数');
+  assert.equal(W.ageAt({ min: 16, max: 16 }, now, W.parseWhen('聖暦12年')), null);
 });
 
 test('地図の到達圏：道は速く、森や山は遅く、海は渡らずに日数を数え、区切りの線を引く', () => {

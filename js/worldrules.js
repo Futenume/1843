@@ -500,11 +500,20 @@
     if (dy === 0) return { text: '同じ年', back: false };
     return { text: `${Math.abs(dy)}年${dy > 0 ? '後' : '前'}`, back: dy < 0 };
   }
+  /**
+   * 「物語の今」の年齢 age（{ min, max }）の人が、時期 at のとき何歳か。暦が違えば null。
+   * 月が両方わかるときは、年をまたいだ分だけ数える（誕生日は分からないので年の差で）
+   */
+  function ageAt(age, now, at) {
+    if (!age || !now || !at || now.era !== at.era) return null;
+    const dy = at.y - now.y;
+    return { min: age.min + dy, max: age.max + dy };
+  }
   /** 並べ替えの順番（同じ数え方の年どうし） */
   function whenRank(w) { return w.y * 10000 + (w.m || 0) * 100 + (w.d || 0); }
 
   NS.WorldRules = {
-    parseNum, parseWhen, whenGap, whenRank, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
+    parseNum, parseWhen, whenGap, whenRank, ageAt, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
     REAL_UNITS, TECH, TECH_PRESETS, LOANWORDS, KIND_LABEL, BASE_LABEL, REAL_ERAS,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

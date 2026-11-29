@@ -296,6 +296,12 @@ select.input { padding-right: 28px; }
 .tl-gap:empty { display: none; }
 .tl-gap-line { width: 2px; height: 16px; background: var(--line-strong); }
 .tl-gap-back { color: var(--sev-warning, #b26a00); }
+.tl-ages { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.tl-ages:empty { display: none; }
+.tl-age { white-space: nowrap; }
+.tl-age.unborn { color: var(--sev-warning, #b26a00); }
+.tl-now { font: inherit; font-size: 11px; line-height: 1; padding: 5px 6px; margin-bottom: 2px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); cursor: pointer; }
+.tl-now.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tl-place { display: flex; align-items: center; gap: 8px; }
 .tl-place .input { flex: 1 1 auto; min-width: 0; max-width: 320px; padding-top: 4px; padding-bottom: 4px; }
 .history-no { background: #f4e2b0; color: #5a3d12; border: 1px solid #5a3d12; border-radius: 3px 0 0 3px; min-width: 1.8em; text-align: center; }

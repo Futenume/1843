@@ -229,6 +229,8 @@
       t.when = str(t.when); t.title = str(t.title); t.desc = str(t.desc);
       // 出来事の場所（設定資料の「場所」の id）
       if (t.place != null && !okId(t.place)) delete t.place;
+      // 「物語の今」（年齢の基準）。印があるときだけ残す
+      if (t.now === true) t.now = true; else delete t.now;
     });
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');
     p.ideas.forEach((i) => {

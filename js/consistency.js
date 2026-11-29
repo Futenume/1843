@@ -877,6 +877,6 @@
 
   NS.Consistency = {
     RULES, RULE_MAP, check, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
-    normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES,
+    normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES, parseAgeSetting,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

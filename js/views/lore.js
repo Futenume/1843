@@ -267,7 +267,7 @@
       }
       if (p.timeline.length) {
         out.push('## 年表', '');
-        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
+        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.now ? '【物語の今】' : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
         out.push('');
       }
       return out.join('\n');
@@ -1279,7 +1279,7 @@
     const p = P();
     const box = h('div', { class: 'entry-form' });
     box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
-    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。'));
+    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
     const list = h('div', { class: 'timeline' });
     const places = p.entries.filter((e) => e.type === 'place');
     const W = NS.WorldRules;
@@ -1303,7 +1303,33 @@
       el.classList.toggle('tl-gap-back', g.back);
       el.append(h('span', { class: 'tl-gap-line', 'aria-hidden': 'true' }), g.back ? `${g.text}（前の出来事より前の時期です。順番を確かめてください）` : g.text);
     };
-    const refreshGaps = () => list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap')));
+    const refreshGaps = () => { list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap'))); list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i'))); };
+    // 「物語の今」の年齢から、その出来事のときの人物の年齢を出す（出来事に名前が出てくる人物を先に）
+    const C = NS.Consistency;
+    const people = () => p.entries.filter((e) => e.type === 'character').map((e) => ({ e, age: C && C.parseAgeSetting ? C.parseAgeSetting(e.fields.age) : null })).filter((x) => x.age);
+    const fmtAge = (a) => (a.min === a.max ? `${a.min}歳` : `${a.min}〜${a.max}歳`);
+    const fillAges = (el, i) => {
+      clear(el);
+      const t = p.timeline[i];
+      const nowI = p.timeline.findIndex((x) => x.now);
+      if (!W || !t || nowI < 0 || nowI === i) return;
+      const pw = parsed();
+      if (!pw[i] || !pw[nowI] || pw[i].era !== pw[nowI].era) return;
+      const text = (t.title || '') + ' ' + (t.desc || '');
+      const all = people();
+      const named = all.filter((x) => [x.e.name].concat(x.e.aliases || []).some((n) => n && n.length >= 2 && text.includes(n)));
+      const main = all.filter((x) => /主人公|ヒロイン/.test(x.e.fields.role || ''));
+      const list0 = (named.length ? named : main.length ? main : all).slice(0, 5);
+      if (!list0.length) return;
+      const items = list0.map((x) => {
+        const a = W.ageAt(x.age, pw[nowI], pw[i]);
+        if (!a) return null;
+        const short = x.e.name.split(/[・＝=\s]/)[0] || x.e.name;
+        if (a.max < 0) return h('span', { class: 'tl-age unborn', title: x.e.name }, `${short}：まだ生まれていない（${-a.max}年後に生まれる）`);
+        return h('span', { class: 'tl-age', title: x.e.name }, `${short} ${fmtAge({ min: Math.max(0, a.min), max: a.max })}`);
+      }).filter(Boolean);
+      if (items.length) el.append(h('span', { class: 'muted' }, named.length ? 'このとき：' : 'このとき（主な人物）：'), ...items);
+    };
     const render = () => {
       clear(list);
       p.timeline.forEach((t, i) => {
@@ -1315,15 +1341,19 @@
               textInput(t.when, (v) => { t.when = v; touch(); refreshGaps(); }, { placeholder: '時期', class: 'tl-when' }),
               textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
             textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
+            h('div', { class: 'tl-ages small', 'data-i': i }),
             places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'),
               h('select', { class: 'input', 'aria-label': '出来事の場所', onchange: (ev) => { if (ev.target.value) t.place = ev.target.value; else delete t.place; touch(); } },
                 [h('option', { value: '' }, '（名前・詳細に出てくる地名）')].concat(places.map((e) => h('option', { value: e.id, selected: t.place === e.id }, e.name || '（名前なし）'))))) : null),
           h('div', { class: 'tl-actions' },
+            h('button', { type: 'button', class: 'tl-now' + (t.now ? ' on' : ''), 'aria-pressed': String(!!t.now), title: t.now ? '物語の今（人物の年齢はこの時のもの）。もう一度押すと外します' : 'この出来事を「物語の今」にする（人物の設定の年齢を、この時の年齢として数えます）',
+              onclick: () => { const was = !!t.now; p.timeline.forEach((x) => { delete x.now; }); if (!was) t.now = true; touch(); render(); } }, '今'),
             btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => { if (i > 0) { p.timeline.splice(i - 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
             btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => { if (i < p.timeline.length - 1) { p.timeline.splice(i + 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
             btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { p.timeline.splice(i, 1); touch(); render(); renderTabs(); } }))));
       });
       if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
+      list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i')));
     };
     render();
     // 時期で並べ替え：「〇〇年」と読める出来事だけを、同じ暦どうしで年・月・日の順に。読めない出来事はその場所のまま

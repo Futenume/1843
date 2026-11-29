@@ -134,7 +134,7 @@
     p.timeline = [
       { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた' },
       { id: UI.uid('t'), when: '王国暦327年 春', title: 'リオ、見習い騎士になる', desc: 'ガルドに弟子入り', place: rune.id },
-      { id: UI.uid('t'), when: '王国暦328年 秋', title: '物語の始まり', desc: '第一話' },
+      { id: UI.uid('t'), when: '王国暦328年 秋', title: '物語の始まり', desc: '第一話', now: true },
     ];
     const now = Date.now();
     p.ideas = [
