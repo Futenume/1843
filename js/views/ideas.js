@@ -236,7 +236,7 @@
   let PS = null;
 
   Plot.mount = function (view) {
-    PS = { view };
+    PS = { view, mode: UI.lsGet('tsuzuri.plotMode', 'board') === 'outline' ? 'outline' : 'board' };
     build2();
   };
   Plot.unmount = function () { PS = null; };
@@ -251,9 +251,77 @@
   }
   let plotFilter = { status: '', q: '' };
 
+  /** ボードと構成表の切り替え */
+  function modeTabs() {
+    return h('div', { class: 'tabs plot-mode', role: 'tablist' }, [['board', 'ボード'], ['outline', '構成表（話の一覧）']].map(([k, l]) => h('button', {
+      type: 'button', role: 'tab', class: 'tab' + (PS.mode === k ? ' active' : ''), 'aria-selected': String(PS.mode === k),
+      onclick: () => { PS.mode = k; UI.lsSet('tsuzuri.plotMode', k); build2(); },
+    }, l)));
+  }
+
+  /**
+   * 構成表：全話を一覧に。文字数・メモ（その場で書ける）・出てくる人物と場所・つないだカード・伏線
+   */
+  function outline() {
+    const p = P();
+    const C = NS.Consistency;
+    const wrap = h('div', { class: 'plot outline' });
+    const texts = p.chapters.map((c) => c.body || '');
+    const counts = C && C.countMentionsByEntry ? C.countMentionsByEntry(texts, p.entries) : texts.map(() => ({}));
+    const byId = {};
+    p.entries.forEach((e) => { byId[e.id] = e; });
+    const lens = p.chapters.map((c) => (NS.Text.countChars ? NS.Text.countChars(c.body) : (c.body || '').length));
+    const maxLen = Math.max(1, ...lens);
+    const total = lens.reduce((a, b) => a + b, 0);
+    const fs = (p.ideas || []).filter((i) => i.kind === '伏線');
+    const top = (cnt, type, n) => Object.keys(cnt).filter((id) => byId[id] && byId[id].type === type).sort((a, b) => cnt[b] - cnt[a]).slice(0, n);
+    const rows = p.chapters.map((c, i) => {
+      const cards = p.plot.cards.filter((x) => x.chapterId === c.id);
+      const chars = top(counts[i] || {}, 'character', 6);
+      const places = top(counts[i] || {}, 'place', 4);
+      const planted = fs.filter((x) => x.plantedIn === c.id);
+      const paid = fs.filter((x) => x.payoffIn === c.id);
+      const memo = h('textarea', { class: 'input outline-memo', rows: 2, value: c.memo || '', placeholder: 'この話のあらすじ・メモ', 'aria-label': `第${i + 1}話のメモ`,
+        oninput: (e) => { c.memo = e.target.value; touch(); } });
+      return h('div', { class: 'outline-row' },
+        h('div', { class: 'outline-head' },
+          h('button', { type: 'button', class: 'linkish outline-title', title: 'この話を開く', onclick: () => NS.App.navigate('write', { id: c.id }) }, `第${i + 1}話　${c.title || '（無題）'}`),
+          h('div', { class: 'outline-len small' }, h('span', null, `${UI.fmtNum(lens[i])}字`), h('span', { class: 'meter' }, h('span', { style: { width: Math.round(lens[i] / maxLen * 100) + '%' } })))),
+        memo,
+        h('div', { class: 'outline-meta small' },
+          chars.length ? h('span', null, h('span', { class: 'muted' }, '人物 '), chars.map((id) => `${byId[id].name}（${counts[i][id]}）`).join('、')) : h('span', { class: 'muted' }, '人物の名前は出てきません'),
+          places.length ? h('span', null, h('span', { class: 'muted' }, '場所 '), places.map((id) => byId[id].name).join('、')) : null,
+          cards.length ? h('span', null, h('span', { class: 'muted' }, 'プロット '), cards.map((x) => h('span', { class: 'outline-card' }, x.title || '（無題）', h('span', { class: 'plot-st st-' + statusOf(x) }, STATUS.find(([k]) => k === statusOf(x))[1])))) : null,
+          planted.length || paid.length ? h('span', null, h('span', { class: 'muted' }, '伏線 '), [planted.length ? `張る${planted.length}` : '', paid.length ? `回収${paid.length}` : ''].filter(Boolean).join('・')) : null));
+    });
+    // テキストで書き出す（ほかのアプリで見直したり、人に見せたりするときに）
+    const exportText = () => {
+      const lines = [`# ${p.title}　構成表`, '', `全${p.chapters.length}話・${UI.fmtNum(total)}字`, ''];
+      p.chapters.forEach((c, i) => {
+        lines.push(`## 第${i + 1}話　${c.title || '（無題）'}（${UI.fmtNum(lens[i])}字）`);
+        if ((c.memo || '').trim()) lines.push('', c.memo.trim());
+        const chars = top(counts[i] || {}, 'character', 8).map((id) => byId[id].name);
+        if (chars.length) lines.push('', '- 人物：' + chars.join('、'));
+        const places = top(counts[i] || {}, 'place', 6).map((id) => byId[id].name);
+        if (places.length) lines.push('- 場所：' + places.join('、'));
+        const cards = p.plot.cards.filter((x) => x.chapterId === c.id);
+        if (cards.length) lines.push('- プロット：' + cards.map((x) => `${x.title || '（無題）'}［${STATUS.find(([k]) => k === statusOf(x))[1]}］`).join('、'));
+        lines.push('');
+      });
+      UI.download(UI.safeFilename(p.title + '_構成表') + '.md', lines.join('\n'), 'text/markdown');
+    };
+    wrap.appendChild(h('div', { class: 'plot-head' },
+      modeTabs(),
+      h('p', { class: 'muted small' }, `全${p.chapters.length}話・${UI.fmtNum(total)}字。話ごとのメモはここでも書けます（執筆画面の「資料」の「この話のメモ」と同じです）。人物の（ ）は、その話に名前が出てくる回数です。`),
+      h('div', { class: 'row' }, btn('テキストで書き出す', { icon: 'download', small: true, ghost: true, title: '構成表を Markdown（.md）で保存します', onClick: exportText }))));
+    wrap.appendChild(h('div', { class: 'outline-list' }, rows.length ? rows : h('p', { class: 'muted' }, 'まだ話がありません。')));
+    return wrap;
+  }
+
   function build2() {
     const p = P();
     clear(PS.view);
+    if (PS.mode === 'outline') { PS.view.appendChild(outline()); return; }
     const wrap = h('div', { class: 'plot' });
     // 進み具合のまとめ
     const counts = { idea: 0, draft: 0, done: 0 };
@@ -269,6 +337,7 @@
       onclick: () => { plotFilter.status = k; build2(); },
     }, l)));
     wrap.appendChild(h('div', { class: 'plot-head' },
+      modeTabs(),
       h('p', { class: 'muted small' }, '場面や出来事をカードにして、起承転結（列）に並べます。カードはドラッグで移動でき、話と結びつけられます。カードに人物の名前を書くと、登場する人物も分かります。'),
       summary,
       h('div', { class: 'row wrap plot-tools' }, search, chips),

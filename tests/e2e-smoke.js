@@ -253,6 +253,16 @@ function assert(cond, msg) {
   await page.locator('.plot-tools .chip', { hasText: '完成' }).click();
   assert(await page.locator('.plot-card:not([hidden])').count() === 2, 'プロット：進み具合で絞り込める');
   await page.locator('.plot-tools .chip', { hasText: 'すべて' }).click();
+  // 構成表：全話を一覧に（文字数・メモ・人物と場所・つないだカード・伏線）
+  await page.getByRole('tab', { name: '構成表（話の一覧）' }).click();
+  await page.waitForTimeout(200);
+  const ol = (await page.locator('.outline-row').first().textContent()).replace(/\s+/g, '');
+  assert(await page.locator('.outline-row').count() === await page.evaluate(() => Tsuzuri.App.project.chapters.length) && /人物リオ・アルベイン（\d+）/.test(ol) && ol.includes('見習い騎士の朝完成') && ol.includes('伏線張る'), '構成表：話ごとの文字数・人物・プロット・伏線を一覧にする');
+  await page.locator('.outline-memo').nth(1).fill('リオが森で魔物に出会う');
+  assert(await page.evaluate(() => Tsuzuri.App.project.chapters[1].memo) === 'リオが森で魔物に出会う', '構成表：話のメモをその場で書ける');
+  const [dlOl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'テキストで書き出す' }).click()]);
+  assert(fs.readFileSync(await dlOl.path(), 'utf8').includes('## 第2話'), '構成表：テキストで書き出せる');
+  await page.getByRole('tab', { name: 'ボード' }).click();
 
   console.log('地図');
   await page.locator('.nav-item[data-route="map"]').click();
