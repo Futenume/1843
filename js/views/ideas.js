@@ -141,6 +141,47 @@
     list.forEach((it) => IS.grid.appendChild(ideaCard(it)));
   }
 
+  /**
+   * メモを設定資料の項目にする：1行目を名前、残りを説明（人物は「経歴」、生物は「姿の特徴」）に。
+   * 種類は、メモの種類やタグから見当を付けて選べるようにする。元のメモは残す
+   */
+  function toLore(it) {
+    const p = P();
+    const lines = it.body.split('\n');
+    const guess = it.kind === '台詞' ? 'character' : /竜|獣|魔物|生き物|生物/.test(it.body) ? 'creature' : /国|町|村|城|森|山|海|都/.test(lines[0]) ? 'place' : /団|ギルド|組織|学院|教会/.test(lines[0]) ? 'org' : 'term';
+    const types = [['character', '人物'], ['place', '場所'], ['term', '用語・アイテム'], ['org', '組織'], ['creature', '生物']];
+    const DESC_KEY = { character: 'background', place: 'desc', term: 'desc', org: 'desc', creature: 'looks' };
+    let type = guess;
+    const name = h('input', { class: 'input', type: 'text', value: lines[0].replace(/^[#＃\s]+/, '').slice(0, 40), placeholder: '名前' });
+    const chips = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '種類' }, types.map(([k, l]) => h('button', {
+      type: 'button', class: 'chip' + (type === k ? ' active' : ''), 'aria-pressed': String(type === k),
+      onclick: (e) => { type = k; chips.querySelectorAll('.chip').forEach((x) => { x.classList.remove('active'); x.setAttribute('aria-pressed', 'false'); }); e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-pressed', 'true'); },
+    }, l)));
+    const same = () => p.entries.find((e) => e.name === name.value.trim());
+    UI.modal({
+      title: '設定資料にする',
+      body: h('div', { class: 'stack' },
+        UI.field('名前', name), UI.field('種類', chips),
+        h('p', { class: 'small muted' }, '2行目からは、説明（人物は「経歴」、生物は「姿の特徴」）に入ります。タグは「メモ」に残します。元のメモはそのまま残ります。')),
+      actions: [
+        { label: 'やめる' },
+        { label: '作る', primary: true, onClick: () => {
+          const nm = name.value.trim();
+          if (!nm) { toast('名前を入れてください', 'error'); return false; }
+          if (same()) { toast(`「${nm}」はもう設定資料にあります`, 'error'); return false; }
+          const e = NS.Lore.newEntry(type, nm);
+          const rest = lines.slice(1).join('\n').trim();
+          if (rest) e.fields[DESC_KEY[type]] = rest;
+          if ((it.tags || []).length) e.notes = 'タグ：' + it.tags.join('、');
+          p.entries.push(e);
+          touch();
+          toast(`設定資料の「${types.find(([k]) => k === type)[1]}」に「${nm}」を作りました`, 'success', { label: '開く', onClick: () => NS.App.navigate('lore', { id: e.id }) });
+        } },
+      ],
+    });
+    setTimeout(() => { name.focus(); name.select(); }, 50);
+  }
+
   function ideaCard(it) {
     const p = P();
     const lines = it.body.split('\n');
@@ -156,6 +197,7 @@
           touch();
           toast('プロットボードの「' + p.plot.columns[0].title + '」に追加しました');
         } },
+        { label: '設定資料にする', icon: 'users', onClick: () => toLore(it) },
         { label: '今の話のメモに追記', icon: 'pen', onClick: () => {
           const ch = NS.App.currentChapter();
           if (!ch) return;
@@ -338,7 +380,7 @@
     }, l)));
     wrap.appendChild(h('div', { class: 'plot-head' },
       modeTabs(),
-      h('p', { class: 'muted small' }, '場面や出来事をカードにして、起承転結（列）に並べます。カードはドラッグで移動でき、話と結びつけられます。カードに人物の名前を書くと、登場する人物も分かります。'),
+      h('p', { class: 'muted small' }, '場面や出来事をカードにして、起承転結（列）に並べます。カードはドラッグで移動でき（スマートフォンでは、カードを開いて「列」を選びます）、話と結びつけられます。カードに人物の名前を書くと、登場する人物も分かります。'),
       summary,
       h('div', { class: 'row wrap plot-tools' }, search, chips),
       h('div', { class: 'row' },

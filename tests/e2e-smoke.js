@@ -257,6 +257,15 @@ function assert(cond, msg) {
   await page.locator('.quick-input').fill('新しいアイデアのテスト');
   await page.getByRole('button', { name: 'メモする' }).click();
   assert(await page.locator('.idea-card', { hasText: '新しいアイデアのテスト' }).count() === 1, 'アイデアをメモできる');
+  // アイデア → 設定資料：1行目が名前、残りが説明に
+  await page.locator('.quick-input').fill('霧の灯台\n黒霧の森の奥に立つ、光らない灯台');
+  await page.getByRole('button', { name: 'メモする' }).click();
+  await page.locator('.idea-card', { hasText: '霧の灯台' }).locator('button[title="その他"]').click();
+  await page.getByText('設定資料にする').click();
+  await page.locator('.modal .chip', { hasText: '場所' }).click();
+  await page.locator('.modal').getByRole('button', { name: '作る' }).click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '霧の灯台'); return e && e.type === 'place' && e.fields.desc === '黒霧の森の奥に立つ、光らない灯台'; }), 'アイデア：メモを設定資料の項目にできる（1行目が名前、残りが説明）');
   await page.locator('.nav-item[data-route="plot"]').click();
   assert(await page.locator('.plot-card').count() >= 5, 'プロットカードが表示される');
   assert((await page.locator('.plot-summary').textContent()).replace(/\s+/g, '').includes('構想2執筆中1完成2') && await page.locator('.plot-card').first().locator('.plot-person').count() === 3, 'プロット：進み具合のまとめと、カードに登場する人物を出す');
@@ -466,6 +475,11 @@ function assert(cond, msg) {
   await page.keyboard.press('Escape');
 
   console.log('保存と再読み込み');
+  // 開き直しても、前に書いていた位置から（カーソルとスクロール）
+  await page.evaluate(() => Tsuzuri.App.navigate('write', { id: Tsuzuri.App.project.chapters[0].id }));
+  await page.waitForSelector('.editor-input');
+  await page.evaluate(() => { const ta = document.querySelector('.editor-input'); ta.focus(); ta.setSelectionRange(120, 120); ta.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' })); });
+  await page.waitForTimeout(1500);
   await page.waitForTimeout(1200);
   await page.reload();
   await page.waitForTimeout(800);
@@ -475,6 +489,8 @@ function assert(cond, msg) {
   await page.locator('.nav-item[data-route="write"]').click();
   await page.waitForTimeout(300);
   assert((await page.locator('.editor-input').inputValue()).includes('今日は来れない'), '再読み込み後も本文が残る');
+  await page.waitForTimeout(300);
+  assert(await page.evaluate(() => document.querySelector('.editor-input').selectionStart) === 120, '再読み込み後も、前に書いていた位置（カーソル）から続けられる');
 
   console.log('スマートフォン表示');
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

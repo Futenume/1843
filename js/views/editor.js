@@ -16,7 +16,22 @@
   const PREF = Object.assign({ panelTab: 'proof', hideChapters: null, hidePanel: null, vertical: false, typewriter: true }, UI.lsGet('tsuzuri.editorPref', {}));
   const savePref = () => UI.lsSet('tsuzuri.editorPref', PREF);
   // この画面を開いている間の、話ごとのスクロール位置とカーソル
-  const VIEWPOS = new Map();
+  // 話ごとの、前に見ていた位置（カーソルとスクロール）。開き直しても続きから書けるよう、この端末に覚えておく
+  const VIEWPOS = new Map(Object.entries(UI.lsGet('tsuzuri.viewpos', {}) || {}).filter(([, v]) => v && typeof v === 'object'));
+  let posTimer = 0;
+  function persistPos() {
+    clearTimeout(posTimer);
+    posTimer = 0;
+    const list = Array.from(VIEWPOS.entries()).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
+    UI.lsSet('tsuzuri.viewpos', Object.fromEntries(list));
+  }
+  /** 今の位置を覚える（すぐに書き込まず、少しまとめてから） */
+  function rememberPos(now) {
+    if (!S || !S.scroll || !S.textarea) return;
+    VIEWPOS.set(S.ch.id, { scroll: S.scroll.scrollTop, scrollX: S.scroll.scrollLeft, caret: S.textarea.selectionStart, at: Date.now() });
+    if (now) persistPos();
+    else if (!posTimer) posTimer = setTimeout(persistPos, 1200);
+  }
   // 話ごとの文字数のキャッシュ
   const COUNT = new Map();
   function countOf(c, body) {
@@ -51,16 +66,25 @@
     if (pos) {
       requestAnimationFrame(() => {
         if (!S || S.ch.id !== ch.id) return;
-        if (S.vertical) S.scroll.scrollLeft = pos.scrollX || 0; else S.scroll.scrollTop = pos.scroll;
-        try { S.textarea.setSelectionRange(pos.caret, pos.caret); } catch (e) { /* 無視 */ }
+        if (S.vertical) S.scroll.scrollLeft = pos.scrollX || 0; else S.scroll.scrollTop = pos.scroll || 0;
+        const c = Math.max(0, Math.min(S.textarea.value.length, pos.caret || 0));
+        try { S.textarea.setSelectionRange(c, c); } catch (e) { /* 無視 */ }
       });
     }
+    // スクロール・カーソルが動いたら覚える。閉じるときにも
+    S.scroll.addEventListener('scroll', () => rememberPos(), { passive: true });
+    S.textarea.addEventListener('keyup', () => rememberPos());
+    S.textarea.addEventListener('click', () => rememberPos());
+    S.onHide = (ev) => { if (document.visibilityState === 'hidden' || (ev && ev.type === 'pagehide')) rememberPos(true); };
+    document.addEventListener('visibilitychange', S.onHide);
+    window.addEventListener('pagehide', S.onHide);
   };
 
   V.unmount = function () {
     if (!S) return;
     stopSpeak(true);
-    VIEWPOS.set(S.ch.id, { scroll: S.scroll.scrollTop, scrollX: S.scroll.scrollLeft, caret: S.textarea.selectionStart });
+    rememberPos(true);
+    if (S.onHide) { document.removeEventListener('visibilitychange', S.onHide); window.removeEventListener('pagehide', S.onHide); }
     autoSnapshot();
     setFocusMode(false);
     if (S.analysisTimer) clearTimeout(S.analysisTimer);

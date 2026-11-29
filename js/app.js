@@ -386,7 +386,8 @@
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    body.append(tabBar, pane);
+    const help = NS.Tour ? h('div', { class: 'row settings-help' }, btn('使い方（ツアー・よくある質問・キー操作）', { icon: 'info', small: true, ghost: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } })) : null;
+    body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
       clear(pane);

@@ -45,7 +45,9 @@ async function run(browser, label, ctxOpts) {
   }
   assert((await page.evaluate(() => Tsuzuri.Tour.done().length)) === ids.length, '見終えたツアーに印が付く');
   // 「使い方」から開き、Esc で途中で終える
-  await page.locator('.nav-help').click().catch(async () => { await page.evaluate(() => Tsuzuri.Tour.menu()); });
+  // パソコンは左の列の「使い方」、スマートフォンは「設定」の中から開く
+  if (await page.locator('.nav-help').isVisible()) await page.locator('.nav-help').click();
+  else { await page.locator('.nav-settings').click(); await page.getByRole('button', { name: /使い方（ツアー/ }).click(); }
   await page.waitForTimeout(200);
   assert(await page.locator('.modal .tour-item').count() === ids.length && await page.locator('.modal .tour-faq details').count() >= 3, '「使い方」にツアーの一覧とよくある質問が出る');
   await page.locator('.modal .tour-item').nth(1).click();
