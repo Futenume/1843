@@ -4065,11 +4065,17 @@
           e.fields.kind = a.label;
           if (obj.note) e.fields.desc = obj.note;
           p.entries.push(e);
-          beginEdit();
+          // 設定資料の項目は地図の「元に戻す」では消えないので、取り消しは知らせの「取り消す」で
+          const hadName = !!obj.name;
           obj.entryId = e.id;
           if (!obj.name) obj.name = name;
           changed(true);
-          toast(`「${name}」を設定資料の「場所」に登録しました`);
+          toast(`「${name}」を設定資料の「場所」に登録しました`, null, { label: '取り消す', onClick: () => {
+            p.entries = p.entries.filter((x) => x.id !== e.id);
+            if (obj.entryId === e.id) obj.entryId = '';
+            if (!hadName) obj.name = '';
+            if (M && M.map) { commit(); draw(); renderInspector(); } else NS.App.touch();
+          } });
         } }));
       }
       parts.push(UI.field('メモ', h('textarea', { class: 'input', rows: 2, value: obj.note || '', oninput: (e) => { obj.note = e.target.value; commit(); } })));

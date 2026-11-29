@@ -937,13 +937,16 @@
   /** 多頭の生物：首の付け根から、扇のように首を足す（奇数番は胴の奥に暗く、偶数番は手前に） */
   function extraHeads(m, c, o) {
     const n = clamp(c.heads | 0, 1, 9);
+    // 首の短い生き物は、頭どうしが重ならないよう首を長めにして大きく開く
+    const short = o.neckLen < o.headLen * 1.6;
     for (let k = 1; k < n; k++) {
       const rank = Math.ceil(k / 2);
       const side = k % 2 ? 1 : -1;
       const far = k % 2 === 1;
-      const a = o.angle + side * rank * o.spread;
-      const L = o.neckLen * (1 - 0.06 * rank) * (far ? 1.04 : 0.94);
-      const b0 = add(o.base, [far ? 0.03 : -0.01, far ? 0.02 : 0]);
+      const a = o.angle + side * rank * o.spread * (short ? 1.25 : 1);
+      const L0 = short ? Math.max(o.neckLen * 1.05, o.headLen * (1.05 + 0.3 * rank)) : o.neckLen;
+      const L = L0 * (1 - 0.06 * rank) * (far ? 1.04 : 0.94);
+      const b0 = add(o.base, [far ? 0.03 - (short ? 0.04 * rank : 0) : -0.01, far ? 0.02 : 0]);
       const mid = add(b0, mul(dir(a + 10), L * 0.5));
       const end = add(mid, mul(dir(a - (o.bend || 18)), L * 0.5));
       const pts = crSample([b0, mid, end], 8).pts;
@@ -953,7 +956,11 @@
       m.shape(ly, outline, far ? 'far' : 'skin', { tex: !far, noStroke: true });
       m.line(ly, outline.slice(1, -1), far ? 'farLine' : 'ink', 1, { smooth: 1, edge: true });
       for (let i = 0; i + 2 < pts.length; i += 2) m.bone(pts[i], pts[i + 2], Math.max(o.w1 * 0.35, 0.01), { far });
-      placeHead(m, o.type, end, o.headA + side * rank * 5, o.headLen * (1 - 0.04 * rank), c, far ? { far: true } : { near: true });
+      const hA = o.headA + side * rank * 5;
+      const hL = o.headLen * (1 - 0.04 * rank);
+      // 獅子は、どの頭にもたてがみを
+      if (c.head === 'feline' && c.ridge === 'mane') lionMane(m, end, hL * 0.92, hA, Object.assign({}, c, { seed: c.seed + k * 13 }), far ? ['far', 'far'] : ['near', 'near'], far);
+      placeHead(m, o.type, end, hA, hL, c, far ? { far: true } : { near: true });
     }
   }
 
@@ -1068,7 +1075,7 @@
     placeHead(m, c.head, B, headA, headLen, c);
     if (c.heads > 1) {
       const nt = (0.18 + 0.11 * bulk) * neckThick;
-      extraHeads(m, c, { base: add(S, mul(dir(neckA), neckLen * 0.1)), angle: neckA, neckLen, headLen, headA, w0: nt * 1.1, w1: headLen * 0.5, type: c.head, spread: reptile ? 17 : 24, bend: reptile ? 22 : 8 });
+      extraHeads(m, c, { base: add(S, mul(dir(neckA), neckLen * 0.1)), angle: neckA, neckLen, headLen, headA, w0: Math.max(nt * 1.1, reptile ? 0 : headLen * 0.62), w1: headLen * (reptile ? 0.5 : 0.56), type: c.head, spread: reptile ? 17 : 26, bend: reptile ? 22 : 8 });
     }
     legAt(m, hindNear.chain, hindNear.widths, 'near', 'skin', c.feet, { top: true });
     // たてがみのある獅子は、前脚の付け根がたてがみの下に入る
@@ -1085,7 +1092,7 @@
   }
 
   /** 獅子のたてがみ：頭の後ろから首・胸までをおおう、ふさふさの毛（波打つ縁と毛の流れの線） */
-  function lionMane(m, B, headLen, headA, c) {
+  function lionMane(m, B, headLen, headA, c, layers, dim) {
     const r = rng(c.seed + 21);
     const ctr = add(B, mul(dir(headA + 175), headLen * 0.12));
     const ph = r() * 6;
@@ -1101,7 +1108,7 @@
         const rr = headLen * scale * wave * (1 + down * 0.55 + back);
         pts.push(add(ctr, mul(dir(a), rr)));
       }
-      m.shape('mane', pts, fill, { smooth: 1 });
+      m.shape(layers ? layers[fill === 'mane' ? 0 : 1] : 'mane', pts, dim ? 'far' : fill, { smooth: 1 });
       return pts;
     };
     ruff(0.8, 'mane', 11);
@@ -1115,7 +1122,7 @@
       const p0 = add(ctr, mul(dir(a), r0));
       const p1 = add(ctr, mul(dir(a + 6), (r0 + r1) / 2));
       const p2 = add(ctr, mul(dir(a - 4), r1));
-      m.line('mane', [p0, p1, p2], 'ink', 0.5, { smooth: 1 });
+      m.line(layers ? layers[1] : 'mane', [p0, p1, p2], dim ? 'farLine' : 'ink', 0.5, { smooth: 1 });
     }
   }
 
