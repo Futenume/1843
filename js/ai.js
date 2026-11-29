@@ -551,6 +551,38 @@
     try { return JSON.parse(text); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
   }
 
-  NS.AI = { getKey, setKey, proofread, checkConsistency, ask, askWord, locate, creatureShape, synopsis, MODELS };
+  /** 生態の項目（設定資料の「生態」の欄） */
+  const ECO_KEYS = { active: '活動する時間', social: '群れ・暮らし方', breed: '繁殖・子育て', growth: '成長・一生', season: '季節の行動・渡り', voice: '鳴き声・合図', chain: '天敵・ほかの生き物との関係', body: '体のしくみ' };
+  /**
+   * 生物の設定（と、作者が描いた絵があればその絵）から、生態の案を出す。
+   * 返り値：{ active, social, ... }（それぞれ短い文。空文字は「案なし」）
+   */
+  async function creatureEcology(project, entry, signal) {
+    const props = {};
+    Object.keys(ECO_KEYS).forEach((k) => { props[k] = { type: 'string', description: ECO_KEYS[k] }; });
+    const schema = { type: 'object', additionalProperties: false, required: Object.keys(ECO_KEYS), properties: props };
+    const filled = Object.keys(ECO_KEYS).filter((k) => String((entry.fields || {})[k] || '').trim());
+    const system = [
+      'あなたは小説家の相棒として、空想の生き物の生態を考える係です。設定資料に書かれたことと矛盾しない、もっともらしい生態の案を出してください。',
+      '- それぞれ1〜2文、全体で読み物として楽しい具体さで。体の大きさ・すみか・食べものなど、書かれた設定から筋の通る理由を持たせる。',
+      '- 作者の絵が添えられていたら、体の形（翼・脚・尾・目・口など）をよく見て、その形に合う暮らし方にする。',
+      '- すでに書かれている項目は、その内容と矛盾しないように、ほかの項目を考える（書かれている項目の答えは空文字でよい）。',
+      '- 世界観ルールにない現実の地名・人名は出さない。',
+    ].join('\n');
+    const lines = NS.LoreFormat.entryLines(entry, project).join('\n');
+    const text = `## 生物の設定\n${lines}\n\n## すでに書かれている生態の項目\n${filled.length ? filled.map((k) => ECO_KEYS[k]).join('、') : 'なし'}${project.rules && project.rules.world ? `\n\n## 世界観\n${String(project.rules.world).slice(0, 2000)}` : ''}`;
+    const params = baseParams(system, text, 6000);
+    params.output_config.effort = 'low';
+    params.output_config.format = { type: 'json_schema', schema };
+    const art = NS.Creature && NS.Creature.artOf ? NS.Creature.artOf(entry, { source: 'art' }) : null;
+    if (art) {
+      const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(art.src);
+      if (m) params.messages[0].content = [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: '（上の絵は作者が描いたこの生き物です）\n\n' + text }];
+    }
+    const out = await run(params, { signal });
+    try { return JSON.parse(out); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
+  }
+
+  NS.AI = { getKey, setKey, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, MODELS };
   NS.AIPanel = Panel;
 })(window.Tsuzuri = window.Tsuzuri || {});

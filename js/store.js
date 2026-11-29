@@ -118,6 +118,9 @@
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
   const TRASH_DAYS = 30;
+  // 生物の絵：data URL の形と大きさ（文字数）の上限
+  const ART_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  const ART_MAX = 3000000;
   function normChapter(c) {
     c.id = okId(c.id) ? c.id : UI.uid('ch');
     c.title = c.title == null ? '無題' : str(c.title);
@@ -163,11 +166,27 @@
         const fg = obj(e.figure);
         const out = {};
         ['preset', 'view', 'compare', 'horns', 'wings', 'wingPose', 'ridge', 'tailTip'].forEach((k) => { if (typeof fg[k] === 'string' && /^[a-z]{1,16}$/i.test(fg[k])) out[k] = fg[k]; });
+        if (fg.source === 'art' || fg.source === 'model') out.source = fg.source;
         ['neck', 'tail', 'legs', 'bulk', 'head', 'wing'].forEach((k) => { if (Number.isFinite(+fg[k]) && fg[k] !== '' && fg[k] !== null) out[k] = Math.max(0, Math.min(1, +fg[k])); });
         ['color', 'belly'].forEach((k) => { if (typeof fg[k] === 'string' && /^#[0-9a-f]{6}$/i.test(fg[k])) out[k] = fg[k]; });
         if (Number.isFinite(+fg.seed)) out.seed = Math.max(0, Math.min(1e6, Math.round(+fg.seed)));
         if (Number.isFinite(+fg.heads) && fg.heads !== null && fg.heads !== '') out.heads = Math.max(1, Math.min(9, Math.round(+fg.heads)));
         e.figure = out;
+      }
+      // 作者が描いた生き物の絵（PNG・JPEG・WebP の data URL だけ。大きすぎるものは捨てる）
+      if (e.art != null) {
+        const a = obj(e.art);
+        const size = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(8000, Math.round(+v)) : 0);
+        if (typeof a.src === 'string' && a.src.length <= ART_MAX && ART_RE.test(a.src) && size(a.w) && size(a.h)) {
+          e.art = { src: a.src, w: size(a.w), h: size(a.h), clear: !!a.clear, flip: !!a.flip, by: a.by === 'h' ? 'h' : 'len' };
+        } else delete e.art;
+      }
+      // 図の書き込み（生き物の枠に対する位置と文）
+      if (e.pins != null) {
+        const pos = (v) => Math.max(-0.25, Math.min(1.25, +v));
+        e.pins = arr(e.pins).filter((q) => q && typeof q === 'object' && Number.isFinite(+q.x) && Number.isFinite(+q.y) && q.x !== null && q.y !== null && q.x !== '' && q.y !== '')
+          .slice(0, 40).map((q) => ({ x: pos(q.x), y: pos(q.y), t: str(q.t).slice(0, 300) }));
+        if (!e.pins.length) delete e.pins;
       }
     });
     p.rules = obj(p.rules);

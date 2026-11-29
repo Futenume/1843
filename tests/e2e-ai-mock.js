@@ -23,8 +23,9 @@ export default class Anthropic {
       const isCons = params.system.includes('整合性');
       const isAsk = !params.output_config.format;
       const isCreature = params.system.includes('幻想生物');
+      const isEco = params.system.includes('生態を考える');
       const isSyn = params.system.includes('あらすじ');
-      const payload = isSyn ? '王都ルーネの見習い騎士リオは、黒霧の森の異変を追い、師匠ガルドを失う。リオは幼なじみのセレナとともに真相を探り、星降りの夜の秘密にたどり着く。' : isCreature ? JSON.stringify({ preset: 'wyvern', neck: 0.7, tail: 0.8, legs: 0.4, bulk: 0.3, head: 0.6, wing: 0.9, horns: 'ram', wings: 'bat', ridge: 'spikes', tailTip: 'spade', color: '#8a2f2a', belly: '#d9c27a', length: '20m' }) : isAsk ? '展開には無理がありません。ラスト案：1. ……' : JSON.stringify(isCons
+      const payload = isEco ? JSON.stringify({ active: '霧の濃い夜明け前', social: '母と子の小さな群れ', breed: '春に二頭を産む', growth: '', season: '冬は谷へ下りる', voice: '低い遠吠え', chain: '若い個体は大鷲に狙われる', body: '湿った毛で霧を集める' }) : isSyn ? '王都ルーネの見習い騎士リオは、黒霧の森の異変を追い、師匠ガルドを失う。リオは幼なじみのセレナとともに真相を探り、星降りの夜の秘密にたどり着く。' : isCreature ? JSON.stringify({ preset: 'wyvern', neck: 0.7, tail: 0.8, legs: 0.4, bulk: 0.3, head: 0.6, wing: 0.9, horns: 'ram', wings: 'bat', ridge: 'spikes', tailTip: 'spade', color: '#8a2f2a', belly: '#d9c27a', length: '20m' }) : isAsk ? '展開には無理がありません。ラスト案：1. ……' : JSON.stringify(isCons
         ? { summary: 'セレナの髪色に食い違いがあります。', items: [{ quote: 'セレナの金色の髪', problem: '髪色が設定と違います', setting: '銀色のロングヘア', suggestion: 'セレナの銀色の髪', severity: 'warning' }] }
         : { summary: 'テンポのよい導入です。', items: [{ quote: '違和感を感じたのは', suggestion: '違和感を覚えたのは', reason: '「違和感」と「感じる」が重複', category: '表現', severity: 'warning' }, { quote: '存在しない引用', suggestion: '', reason: 'テスト', category: 'その他', severity: 'info' }] });
       const handlers = {};
@@ -97,6 +98,25 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   const fig = await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '紅の翼竜'); return { figure: e.figure, length: e.fields.length }; });
   assert(fig.figure.preset === 'wyvern' && fig.figure.horns === 'ram' && fig.figure.color === '#8a2f2a' && fig.length === '20m', 'AIの答えで図の形・色・全長が決まる');
   assert((await page.locator('.cf-stage').textContent()).includes('全長 20m'), '決まった形と大きさで図を描き直す');
+  // 生物：作者の絵と設定から生態の案（空いている欄だけ）
+  await page.evaluate(() => {
+    const e = Tsuzuri.App.project.entries.find((x) => x.name === '紅の翼竜');
+    e.fields.social = '一頭で暮らす';
+    e.art = { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', w: 10, h: 5, clear: true, flip: false, by: 'len' };
+    e.figure.source = 'art';
+    Tsuzuri.App.navigate('lore', { id: e.id });
+  });
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: '絵と設定から生態の案を出す（AI）' }).click();
+  await page.waitForTimeout(600);
+  const cEco = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
+  const blocks = cEco.messages[0].content;
+  assert(Array.isArray(blocks) && blocks[0].type === 'image' && blocks[0].source.media_type === 'image/png' && blocks[1].text.includes('紅の翼竜') && blocks[1].text.includes('群れ・暮らし方'), '生態の案：作者の絵（画像）と設定をAIに送る');
+  const eco = await page.evaluate(() => Tsuzuri.App.project.entries.find((x) => x.name === '紅の翼竜').fields);
+  assert(eco.social === '一頭で暮らす' && eco.active === '霧の濃い夜明け前' && eco.body === '湿った毛で霧を集める' && !eco.growth, '生態の案：書いてある欄はそのまま、空いている欄だけを埋める');
+  await page.locator('#toast .toast-action', { hasText: '取り消す' }).click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => !Tsuzuri.App.project.entries.find((x) => x.name === '紅の翼竜').fields.active), '生態の案：取り消せる');
   // 応募用のあらすじ（世界観ルールのタブ）
   await page.locator('.lore-tab', { hasText: '世界観' }).click();
   await page.waitForTimeout(200);

@@ -127,12 +127,43 @@ function assert(cond, msg) {
   const [dlc] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '画像で保存（PNG）' }).click()]);
   const pngHead = fs.readFileSync(await dlc.path()).slice(0, 4);
   assert(pngHead[0] === 0x89 && pngHead[1] === 0x50, '生物：図を PNG で保存できる');
+  // 生物：自分で描いた絵を貼る（白い紙の背景は透明にして余白を切る）・書き込み
+  const drawing = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 800; c.height = 500;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, 800, 500);
+    g.fillStyle = '#7a3b52'; g.strokeStyle = '#222'; g.lineWidth = 6;
+    g.beginPath(); g.ellipse(400, 260, 250, 90, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(560, 230, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+    return c.toDataURL('image/png');
+  });
+  const [fcArt] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '自分の絵を貼る' }).click()]);
+  await fcArt.setFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: Buffer.from(drawing.split(',')[1], 'base64') });
+  await page.waitForTimeout(900);
+  const artInfo = await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '星喰らいの黒竜'); return e.art && { w: e.art.w, h: e.art.h, clear: e.art.clear }; });
+  assert(artInfo && artInfo.clear && artInfo.w < 520 && artInfo.w > 490 && artInfo.h < 200, `生物：貼った絵の紙の背景を透明にし、余白を切る（${JSON.stringify(artInfo)}）`);
+  assert(await page.locator('.cf-stage svg image').count() === 1 && (await page.locator('.cf-stage').textContent()).includes('全長 40m'), '生物：貼った絵を、全長の設定（旅客機ほど）の大きさで旅客機と並べる');
+  await page.getByRole('button', { name: '書き込みを足す' }).click();
+  await page.waitForTimeout(600);
+  const stBox = await page.locator('.cf-stage svg').boundingBox();
+  await page.mouse.click(stBox.x + stBox.width * 0.5, stBox.y + stBox.height * 0.55);
+  await page.locator('.modal input').fill('鱗のすき間から星の光が漏れる');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  assert(await page.locator('.cf-stage .cf-pin').count() === 1 && await page.locator('.cf-pin-row').count() === 1, '生物：図を押して番号つきの書き込みを足せる');
+  await page.getByRole('button', { name: '書き込みを終える' }).click();
+  await page.locator('.cf-art .chip', { hasText: '自動の図' }).click();
+  assert(await page.locator('.cf-stage svg image').count() === 0, '生物：自動の図に切り替えられる（絵は残る）');
+  await page.locator('.cf-art .chip', { hasText: '自分の絵' }).click();
+  assert(await page.locator('.field', { hasText: '繁殖・子育て' }).count() === 1, '生物：生態（繁殖・子育てなど）を書く欄がある');
+  await page.locator('.field', { hasText: '繁殖・子育て' }).locator('textarea').fill('百年に一度、星の落ちた湖に卵を産む');
   // 設定資料集（印刷用）：生物の図・人物・世界観ルール・年表が入る
   const book = await page.evaluate(() => {
     const root = Tsuzuri.Lore.bookRoot(Tsuzuri.App.project, { character: true, place: true, term: true, org: true, creature: true, rules: true, timeline: true, figures: true });
     return { sections: root.querySelectorAll('.book-section').length, entries: root.querySelectorAll('.book-entry').length, svgs: root.querySelectorAll('.book-figure svg').length, text: root.textContent.slice(0, 20000) };
   });
   assert(book.sections === 7 && book.entries === (await page.evaluate(() => Tsuzuri.App.project.entries.length)) && book.svgs === 2 && book.text.includes('通貨・物価'), `設定資料集：7章・全項目・生物の図2枚（${JSON.stringify({ s: book.sections, e: book.entries, f: book.svgs })}）`);
+  assert(book.text.includes('鱗のすき間から星の光が漏れる') && book.text.includes('百年に一度、星の落ちた湖に卵を産む'), '設定資料集：生物の書き込みと生態が入る');
   await page.locator('.lore-tab', { hasText: '世界観' }).click();
   assert(await page.locator('.ng-card').count() === 1, '世界観ルール：NGワードが1語ずつ表示される');
   assert((await page.locator('.ng-card').nth(0).locator('input').nth(1).getAttribute('placeholder')) === '言い換え', '世界観ルール：空欄に紛らわしい見本を出さない');

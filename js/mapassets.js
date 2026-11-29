@@ -2396,31 +2396,86 @@
   // ───── 設定資料の生物（地図に置く素材） ─────
   const CREATURE_CAT = '生物（設定資料）';
   /** 作品の「生物」を素材として登録し直す（形が変わった生物は描き直す）。登録した素材の id を返す */
-  function syncCreatures(entries) {
+  let artReady = null;
+  const dropSprites = (id) => Array.from(cache.keys()).forEach((key) => { if (key.startsWith(id + ':')) cache.delete(key); });
+  /**
+   * 作者の絵を地図の素材用に下ごしらえする：小さめに縮め、背景が残っている絵は背景を抜く。
+   * 墨絵の配色用の灰色版も作っておく
+   */
+  function prepareArt(img, art) {
+    const Cr = NS.Creature;
+    const s = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * s)); const hh = Math.max(1, Math.round(img.naturalHeight * s));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = hh;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, hh);
+    const id = g.getImageData(0, 0, w, hh);
+    if (!art.clear && Cr.cutBackground) Cr.cutBackground(id.data, w, hh);
+    g.putImageData(id, 0, 0);
+    const gray = document.createElement('canvas');
+    gray.width = w; gray.height = hh;
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) { const v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; d[i] = d[i + 1] = d[i + 2] = v; }
+    gray.getContext('2d').putImageData(id, 0, 0);
+    return { color: c, gray };
+  }
+  /** 作者の絵を地図に描く（地面は y=0） */
+  function drawArt(ctx, a, art, C, box) {
+    const pic = a.pic && (C && C.mono ? a.pic.gray : a.pic.color);
+    if (!pic) return;
+    const [x0, y0, x1, y1] = box;
+    const k = Math.min((x1 - x0) / art.w, (y1 - y0) / art.h);
+    const w = art.w * k; const hh = art.h * k;
+    const dx = (x0 + x1) / 2 - w / 2; const dy = y1 - hh;
+    ctx.save();
+    ctx.fillStyle = 'rgba(40,30,20,0.16)';
+    ctx.beginPath();
+    ctx.ellipse((x0 + x1) / 2, y1 - 0.2, w * 0.4, Math.max(0.6, w * 0.05), 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (art.flip) { ctx.translate(dx * 2 + w, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(pic, dx, dy, w, hh);
+    ctx.restore();
+  }
+  function syncCreatures(entries, onReady) {
     const Cr = NS.Creature;
     if (!Cr) return [];
+    if (onReady) artReady = onReady;
     const ids = [];
     (entries || []).forEach((e) => {
       if (!e || e.type !== 'creature' || !e.id) return;
       const id = 'creature:' + e.id;
       ids.push(id);
       const fig = Cr.figureOf(e);
-      const sig = JSON.stringify(fig);
+      const art = Cr.artOf ? Cr.artOf(e, fig) : null;
+      const sig = JSON.stringify(fig) + (art ? `|art:${art.src.length}:${art.src.slice(-40)}:${art.flip ? 1 : 0}:${art.clear ? 1 : 0}` : '');
       const old = BY_ID[id];
       if (old && old.sig === sig) { old.label = e.name || '生物'; return; }
-      if (old) Array.from(cache.keys()).forEach((key) => { if (key.startsWith(id + ':')) cache.delete(key); });
+      if (old) dropSprites(id);
       let asp = 1.6;
-      try { asp = Cr.aspect(fig); } catch (err) { /* 既定の比で */ }
+      try { asp = Cr.aspect(fig, e); } catch (err) { /* 既定の比で */ }
       const S0 = 34;
       let w = S0; let hh = S0 / asp;
       if (hh > S0 * 0.9) { hh = S0 * 0.9; w = hh * asp; }
       const preset = Cr.PRESETS[fig.preset] || {};
       const entry = { name: e.name, fields: {}, figure: fig };
-      BY_ID[id] = {
+      const asset = {
         id, cat: CREATURE_CAT, label: e.name || '生物', box: [-w / 2, -hh - 1, w / 2, 2], variants: 1, size: Math.max(w, hh) * 0.55, labelPos: 'below',
-        creature: e.id, sig, water: preset.plan === 'fish',
-        draw: (ctx, rnd, C) => Cr.drawCanvas(ctx, entry, C, [-w / 2, -hh - 0.5, w / 2, 0.6]),
+        creature: e.id, sig, water: !art && preset.plan === 'fish',
+        draw: art ? (ctx, rnd, C) => drawArt(ctx, asset, art, C, [-w / 2, -hh - 0.5, w / 2, 0.6]) : (ctx, rnd, C) => Cr.drawCanvas(ctx, entry, C, [-w / 2, -hh - 0.5, w / 2, 0.6]),
       };
+      BY_ID[id] = asset;
+      // 絵は読み込みに少し時間がかかる。読めたら素材を描き直してもらう
+      if (art && typeof Image !== 'undefined') {
+        const img = new Image();
+        img.onload = () => {
+          if (BY_ID[id] !== asset) return;
+          try { asset.pic = prepareArt(img, art); } catch (err) { return; }
+          dropSprites(id);
+          if (artReady) artReady(id);
+        };
+        img.src = art.src;
+      }
     });
     // 消えた生物の素材は外す（置いた素材は目印の形で残る）
     Object.keys(BY_ID).forEach((id) => { if (/^creature:/.test(id) && !ids.includes(id)) delete BY_ID[id]; });

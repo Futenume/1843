@@ -93,11 +93,19 @@
     };
     const id = params.id || p.lastMapId;
     // 設定資料の生物を、地図に置ける素材にする
-    AS.syncCreatures(p.entries);
+    AS.syncCreatures(p.entries, onCreatureArt);
     const map = p.maps.find((m) => m.id === id) || p.maps[0];
     if (!map) { renderEmpty(); return; }
     openMap(map);
   };
+
+  /** 生物の絵が読み込めたら、地図と素材の一覧を描き直す */
+  function onCreatureArt() {
+    if (!M || !M.ctx) return;
+    draw();
+    const ae = document.activeElement;
+    if (M.inspector && M.inspector.querySelector('.asset-grid') && !(ae && M.inspector.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) renderInspector();
+  }
 
   V.unmount = function () {
     if (!M) return;

@@ -924,6 +924,67 @@ test('生物の図：地図に置く素材として登録し、形が変われ�
   assert.ok(!AS.CATEGORIES.includes(AS.CREATURE_CAT), 'ふつうの素材の分類は変えない');
 });
 
+test('生物の図：作者が描いた絵を大きさに合わせて並べ、書き込みの印を付ける', () => {
+  require('../js/worldrules.js');
+  require('../js/creature.js');
+  require('../js/mapassets.js');
+  const C = globalThis.Tsuzuri.Creature;
+  const AS = globalThis.Tsuzuri.MapAssets;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const e = { id: 'e9', type: 'creature', name: '描いた竜', fields: { length: '10m' }, figure: { preset: 'dragon' }, art: { src: png, w: 400, h: 200, clear: true }, pins: [{ x: 0.5, y: 0.2, t: '角<script>' }, { x: 0.1, y: 0.9, t: '尾' }] };
+  // 全長＝絵の横幅、高さは絵の縦横比から
+  const ms = C.measureArt(C.artOf(e), e.figure, e.fields);
+  assert.equal(ms.length, 10);
+  assert.equal(ms.height, 5);
+  assert.equal(C.measureArt(C.artOf(Object.assign({}, e, { art: Object.assign({}, e.art, { by: 'h' }) })), e.figure, { length: '3m' }).height, 3, '身長として測る');
+  assert.equal(C.measureArt(C.artOf(e), e.figure, { height: '4m' }).length, 8, '高さだけ決まっていれば、横幅は縦横比から');
+  const svg = C.render(e, { notes: true });
+  assert.match(svg, /<image href="data:image\/png;base64,/);
+  assert.match(svg, /全長 10m/);
+  assert.equal((svg.match(/class="cf-pin"/g) || []).length, 2, '書き込みの印');
+  assert.ok(svg.includes('角&lt;script&gt;') && !svg.includes('<script>'), '書き込みの文は文字として扱う');
+  const cb = /data-cbox="([^"]+)"/.exec(svg)[1].split(',').map(Number);
+  assert.ok(cb[2] > 0 && Math.abs(cb[2] / cb[3] - 2) < 0.02, '生き物の枠は絵の縦横比');
+  // 「自動の図」に切り替えれば、絵は使わない。危ない形の画像も使わない
+  assert.doesNotMatch(C.render(Object.assign({}, e, { figure: { preset: 'dragon', source: 'model' } })), /<image/);
+  ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,AAA" onload="x', 'data:text/html;base64,AAAA'].forEach((src) => {
+    assert.equal(C.artOf(Object.assign({}, e, { art: { src, w: 1, h: 1 } })), null, src);
+  });
+  assert.doesNotMatch(C.thumb(e), /cf-pin/, '小さな見本には印を付けない');
+  // 地図の素材：絵の縦横比の枠で登録し、絵が変われば登録し直す
+  AS.syncCreatures([e]);
+  const a = AS.BY_ID['creature:e9'];
+  assert.ok(Math.abs((a.box[2] - a.box[0]) / (a.box[3] - a.box[1] - 3) - 2) < 0.3, '絵の縦横比の素材');
+  const sig = a.sig;
+  e.art = Object.assign({}, e.art, { flip: true });
+  AS.syncCreatures([e]);
+  assert.notEqual(AS.BY_ID['creature:e9'].sig, sig, '絵を反転したら登録し直す');
+  AS.syncCreatures([]);
+});
+
+test('生物の図：絵の背景を透明にする（縁からつながる紙の色だけを消し、線で囲まれた白は残す）', () => {
+  require('../js/creature.js');
+  const C = globalThis.Tsuzuri.Creature;
+  const w = 60; const h = 40;
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { d[i * 4] = 248; d[i * 4 + 1] = 244; d[i * 4 + 2] = 236; d[i * 4 + 3] = 255; }
+  const px = (x, y, c) => { const i = (y * w + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; };
+  for (let y = 10; y < 30; y++) for (let x = 15; x < 45; x++) px(x, y, (y === 10 || y === 29 || x === 15 || x === 44) ? [20, 20, 20] : [255, 255, 255]);
+  // 少しむらのある紙
+  px(2, 2, [236, 232, 224]);
+  const removed = C.cutBackground(d, w, h);
+  assert.ok(removed > w * h * 0.6, '紙の部分を消す');
+  assert.equal(d[(2 * w + 2) * 4 + 3], 0, '紙のむらも消す');
+  assert.equal(d[(20 * w + 30) * 4 + 3], 255, '線で囲まれた白は残す');
+  assert.equal(d[(10 * w + 20) * 4 + 3], 255, '線は残す');
+  assert.deepEqual(C.alphaBox(d, w, h), [15, 10, 45, 30], '絵のある所を囲む枠');
+  // すでに背景が透明な絵はそのまま
+  const t = new Uint8ClampedArray(w * h * 4);
+  t[(5 * w + 5) * 4 + 3] = 255;
+  assert.equal(C.cutBackground(t, w, h), 0);
+  assert.deepEqual(C.alphaBox(t, w, h), [5, 5, 6, 6]);
+});
+
 test('設定チェック：生物の大きさの描写が設定と大きく違うと知らせる（距離は見ない・この世界の単位も換算）', () => {
   require('../js/worldrules.js');
   require('../js/creature.js');

@@ -76,6 +76,15 @@
       { key: 'ability', label: '能力・習性', type: 'textarea', placeholder: '火を吐く、群れで狩る、人の言葉を話す など' },
       { key: 'weakness', label: '弱点', type: 'textarea' },
       { key: 'desc', label: '人との関わり・言い伝え', type: 'textarea' },
+      { section: '生態', hint: 'ふだんの暮らしぶり' },
+      { key: 'active', label: '活動する時間', placeholder: '夜行性／明け方と夕暮れ／冬は眠る など' },
+      { key: 'social', label: '群れ・暮らし方', type: 'textarea', placeholder: '単独で縄張りを持つ、十数頭の群れで長は雌 など' },
+      { key: 'breed', label: '繁殖・子育て', type: 'textarea', placeholder: '卵を火山の熱で温める、子は三年親と過ごす など' },
+      { key: 'growth', label: '成長・一生', type: 'textarea', placeholder: '幼体→若竜→成竜、脱皮のたびに色が濃くなる など' },
+      { key: 'season', label: '季節の行動・渡り', type: 'textarea', placeholder: '秋に南の海へ渡る、春に角が生え変わる など' },
+      { key: 'voice', label: '鳴き声・合図', type: 'textarea', placeholder: '低い唸りで仲間を呼ぶ、尾を打ち鳴らして威嚇する など' },
+      { key: 'chain', label: '天敵・ほかの生き物との関係', type: 'textarea', placeholder: '幼体は大鷲に狙われる、苔鹿と共に暮らす など' },
+      { key: 'body', label: '体のしくみ', type: 'textarea', placeholder: '骨が空洞で軽い、喉の袋で油を作り火を吐く など' },
     ],
   };
 
@@ -96,7 +105,7 @@
     const dl = h('dl', { class: 'kv' });
     if (e.type === 'creature' && NS.Creature) {
       const th = h('div', { class: 'cf-thumb', role: 'img', 'aria-label': e.name + 'の姿' });
-      try { th.innerHTML = NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, units: (p.rules.units && p.rules.units.list) || [] }); } catch (err) { /* 図が描けなくても資料は出す */ }
+      try { th.innerHTML = NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, pins: false, units: (p.rules.units && p.rules.units.list) || [] }); } catch (err) { /* 図が描けなくても資料は出す */ }
       dl.appendChild(h('dd', { class: 'cf-thumb-row' }, th));
     }
     const add = (k, v) => { if (v && String(v).trim()) dl.append(h('dt', null, k), h('dd', null, v)); };
@@ -138,8 +147,13 @@
         try {
           const C = NS.Creature;
           const fig = C.figureOf(e);
-          const ms = C.measure(fig, e.fields, (p.rules.units && p.rules.units.list) || []);
-          lines.push(`  - 体の形: ${C.PRESETS[fig.preset].label}（図から見積もった体重 約${C.fmtWeight(ms.weight)}${ms.wingspan ? '、翼を広げた幅 約' + C.fmtLen(ms.wingspan) : ''}）`);
+          if (C.artOf(e, fig)) lines.push('  - 姿: 作者が描いた絵があります');
+          else {
+            const ms = C.measure(fig, e.fields, (p.rules.units && p.rules.units.list) || []);
+            lines.push(`  - 体の形: ${C.PRESETS[fig.preset].label}（図から見積もった体重 約${C.fmtWeight(ms.weight)}${ms.wingspan ? '、翼を広げた幅 約' + C.fmtLen(ms.wingspan) : ''}）`);
+          }
+          const notes = C.pinsOf(e).filter((q) => String(q.t || '').trim());
+          if (notes.length) lines.push(`  - 図の書き込み: ${notes.map((q, i) => `${i + 1}. ${String(q.t).replace(/\n/g, ' ')}`).join('／')}`);
         } catch (err) { /* 見積もれなくても書き出す */ }
       }
       if (e.appear.from) lines.push(`  - 初登場: 第${e.appear.from}話`);
@@ -538,6 +552,7 @@
     (SCHEMA[e.type] || []).forEach((f) => {
       if (f.section) {
         form.appendChild(h('h3', { class: 'form-section' }, f.section, f.hint ? h('span', { class: 'check-note' }, f.hint) : null));
+        if (e.type === 'creature' && f.section === '生態') form.appendChild(ecologyAI(e));
         grid = h('div', { class: 'grid-2' });
         form.appendChild(grid);
         return;
@@ -1214,40 +1229,259 @@
 
   // ───── 生物の図 ─────
   let figTimer = 0;
+  /** 生態の案を AI に出してもらう（空いている欄だけを埋める。取り消せる） */
+  function ecologyAI(e) {
+    const p = P();
+    const b = btn(e.art ? '絵と設定から生態の案を出す（AI）' : '設定から生態の案を出す（AI）', { small: true, ghost: true, icon: 'sparkles', title: '空いている欄だけを埋めます。書いてある欄はそのままです', onClick: async () => {
+      if (!NS.AI || !NS.AI.getKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+      const keys = Object.keys(NS.AI.ECO_KEYS);
+      if (keys.every((k) => String(e.fields[k] || '').trim())) { toast('生態の欄はすべて書かれています'); return; }
+      b.disabled = true;
+      const label = b.textContent;
+      b.textContent = 'AIが考えています…';
+      try {
+        const res = await NS.AI.creatureEcology(p, e);
+        const before = {};
+        let n = 0;
+        keys.forEach((k) => {
+          const v = typeof res[k] === 'string' ? res[k].trim().slice(0, 1000) : '';
+          if (!v || String(e.fields[k] || '').trim()) return;
+          before[k] = e.fields[k];
+          e.fields[k] = v;
+          n++;
+        });
+        if (!n) { toast('新しい案はありませんでした'); return; }
+        changed(e);
+        renderDetail();
+        toast(`生態の空いていた${n}つの欄に案を入れました`, 'success', { label: '取り消す', onClick: () => {
+          Object.keys(before).forEach((k) => { if (before[k] == null) delete e.fields[k]; else e.fields[k] = before[k]; });
+          changed(e);
+          renderDetail();
+        } });
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        b.disabled = false;
+        b.textContent = label;
+      }
+    } });
+    return h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます'));
+  }
+
+  /**
+   * 作者が描いた絵を取り込む：縮めて、（選べば）背景を透明にし、余白を切って PNG（大きければ WebP）の data URL にする
+   */
+  async function artFromBlob(blob, clearBg) {
+    if (!blob || !/^image\//.test(blob.type || '')) throw new Error('画像ファイル（PNG・JPEG など）を選んでください');
+    if (blob.size > 30e6) throw new Error('画像が大きすぎます（30MBまで）');
+    const url = URL.createObjectURL(blob);
+    let img;
+    try {
+      img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('この画像は読み込めませんでした')); im.src = url; });
+    } finally { URL.revokeObjectURL(url); }
+    const C = NS.Creature;
+    const w0 = img.naturalWidth; const h0 = img.naturalHeight;
+    if (!w0 || !h0) throw new Error('この画像は読み込めませんでした');
+    const encode = (maxSide) => {
+      const s = Math.min(1, maxSide / Math.max(w0, h0));
+      const cw = Math.max(1, Math.round(w0 * s)); const ch = Math.max(1, Math.round(h0 * s));
+      const cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, cw, ch);
+      const id = ctx.getImageData(0, 0, cw, ch);
+      const cut = clearBg ? C.cutBackground(id.data, cw, ch) : 0;
+      const b = C.alphaBox(id.data, cw, ch) || [0, 0, cw, ch];
+      if (cut) ctx.putImageData(id, 0, 0);
+      // 余白を切る（少しだけ残す）
+      const pad = 2;
+      const x0 = Math.max(0, b[0] - pad); const y0 = Math.max(0, b[1] - pad);
+      const x1 = Math.min(cw, b[2] + pad); const y1 = Math.min(ch, b[3] + pad);
+      const out = document.createElement('canvas');
+      out.width = x1 - x0; out.height = y1 - y0;
+      out.getContext('2d').drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+      let src = out.toDataURL('image/png');
+      if (src.length > 2400000) { const wp = out.toDataURL('image/webp', 0.9); if (/^data:image\/webp/.test(wp) && wp.length < src.length) src = wp; }
+      return { src, w: out.width, h: out.height, clear: !!cut };
+    };
+    let res = encode(1200);
+    for (let side = 900; res.src.length > 2400000 && side >= 300; side -= 300) res = encode(side);
+    if (res.src.length > 2900000) throw new Error('画像が大きすぎて取り込めませんでした');
+    return res;
+  }
+
   function creatureFigure(e) {
     const p = P();
     const C = NS.Creature;
     const units = () => (p.rules.units && p.rules.units.list) || [];
     const fig = () => { if (!e.figure || typeof e.figure !== 'object') e.figure = {}; return e.figure; };
     const box = h('section', { class: 'creature-fig' });
-    const stage = h('div', { class: 'cf-stage' });
+    const stage = h('div', { class: 'cf-stage', title: '' });
     const note = h('p', { class: 'small muted cf-note' });
     const tools = h('div', { class: 'cf-tools' });
+    const pinList = h('ol', { class: 'cf-pins' });
     const current = () => C.figureOf(e);
+    const usingArt = () => !!C.artOf(e, current());
+    let pinMode = false; // 書き込みを足す（図を押した所に印）
+    let movePin = -1; // 場所を直す書き込み
     const draw = () => {
       const f = current();
       try {
         // 狭い画面では小さめの図にして、文字が読める大きさを保つ
         const W = narrow() ? 480 : 900;
-        stage.innerHTML = C.render({ name: e.name, fields: e.fields, figure: f }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() });
+        stage.innerHTML = C.render({ name: e.name, fields: e.fields, figure: f, art: e.art, pins: e.pins }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() });
       } catch (err) {
         stage.textContent = '図を描けませんでした';
         return;
       }
-      const ms = C.measure(f, e.fields, units());
+      stage.classList.toggle('pin-mode', pinMode || movePin >= 0);
       const bits = [];
-      if (ms.basis === 'default') bits.push(`大きさが未入力なので、${C.PRESETS[f.preset].label}の目安（${C.fmtLen(ms.length)}）で描いています。下の「全長」に「40m」「旅客機ほど」「象の3倍」のように書くと、その大きさになります。`);
-      else bits.push(`${{ length: ms.lengthLabel, height: '高さ', wingspan: '翼を広げた幅' }[ms.basis]}の設定（${e.fields[ms.basis]}）から描いています。`);
-      bits.push(`体の大きさから見積もった体重：約${C.fmtWeight(ms.weight)}${ms.weightSet ? `（設定は${C.fmtWeight(ms.weightSet)}）` : ''}`);
-      const fl = C.flightNote(ms);
-      if (fl) bits.push(`飛ぶこと：${fl}`);
+      const art = C.artOf(e, f);
+      if (art) {
+        const ms = C.measureArt(art, f, e.fields, units());
+        const side = art.by === 'h' ? '高さ' : '横幅';
+        if (ms.basis === 'default') bits.push(`大きさが未入力なので、仮に${ms.lengthLabel}${C.fmtLen(ms.length)}で描いています。下の「全長」に「8m」「象の3倍」のように書くと、絵の${side}がその長さになります。`);
+        else bits.push(`${{ length: ms.lengthLabel, height: '高さ', wingspan: '翼を広げた幅' }[ms.basis]}の設定（${e.fields[ms.basis]}）に合わせて、絵の${ms.basis === 'length' ? side : ms.basis === 'height' ? '高さ' : '横幅'}をその長さにしています（高さ 約${C.fmtLen(ms.height)}）。`);
+        if (ms.weightSet) bits.push(`体重：${C.fmtWeight(ms.weightSet)}`);
+      } else {
+        const ms = C.measure(f, e.fields, units());
+        if (ms.basis === 'default') bits.push(`大きさが未入力なので、${C.PRESETS[f.preset].label}の目安（${C.fmtLen(ms.length)}）で描いています。下の「全長」に「40m」「旅客機ほど」「象の3倍」のように書くと、その大きさになります。`);
+        else bits.push(`${{ length: ms.lengthLabel, height: '高さ', wingspan: '翼を広げた幅' }[ms.basis]}の設定（${e.fields[ms.basis]}）から描いています。`);
+        bits.push(`体の大きさから見積もった体重：約${C.fmtWeight(ms.weight)}${ms.weightSet ? `（設定は${C.fmtWeight(ms.weightSet)}）` : ''}`);
+        const fl = C.flightNote(ms);
+        if (fl) bits.push(`飛ぶこと：${fl}`);
+      }
+      if (pinMode) bits.unshift('【書き込み】図の、説明を付けたい所を押してください。');
+      else if (movePin >= 0) bits.unshift(`【場所を直す】${movePin + 1}番の印を置き直す所を押してください。`);
       note.textContent = bits.join('　');
+      renderPins();
     };
-    const keepView = (nf) => { ['view', 'compare'].forEach((k) => { if (e.figure && e.figure[k]) nf[k] = e.figure[k]; }); return nf; };
+    const keepView = (nf) => { ['view', 'compare', 'source'].forEach((k) => { if (e.figure && e.figure[k]) nf[k] = e.figure[k]; }); return nf; };
     const set = (k, v, rebuild) => { const f = fig(); if (!f.preset) f.preset = current().preset; f[k] = v; changed(e); draw(); if (rebuild) renderTools(); };
     S.refreshFigure = () => {
       clearTimeout(figTimer);
       figTimer = setTimeout(() => { if (S && S.refreshFigure && stage.isConnected) draw(); }, 150);
+    };
+    // ── 自分の絵を取り込む ──
+    const clearPref = () => UI.lsGet('tsuzuri.artClear', true) !== false;
+    let busy = false;
+    const takeArt = async (blob) => {
+      if (busy) return;
+      busy = true;
+      stage.classList.add('busy');
+      try {
+        const res = await artFromBlob(blob, clearPref());
+        const had = !!e.art;
+        const old = e.art;
+        e.art = { src: res.src, w: res.w, h: res.h, clear: res.clear, flip: false, by: (old && old.by) || (C.PRESETS[current().preset].plan === 'humanoid' ? 'h' : 'len') };
+        const f = fig();
+        if (!f.preset) f.preset = current().preset;
+        f.source = 'art';
+        changed(e);
+        draw(); renderTools();
+        toast(had ? '絵を差し替えました' : '絵を貼りました。大きさは「全長」などの設定に合わせます', 'success', had && old ? { label: '元に戻す', onClick: () => { e.art = old; changed(e); if (stage.isConnected) { draw(); renderTools(); } } } : null);
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        busy = false;
+        stage.classList.remove('busy');
+      }
+    };
+    const imageFrom = (dt) => {
+      if (!dt) return null;
+      const files = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (files.length) return files[0];
+      const it = Array.from(dt.items || []).find((x) => x.kind === 'file' && /^image\//.test(x.type));
+      return it ? it.getAsFile() : null;
+    };
+    stage.addEventListener('dragover', (ev) => { if (Array.from((ev.dataTransfer && ev.dataTransfer.types) || []).includes('Files')) { ev.preventDefault(); stage.classList.add('drop'); } });
+    stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+    stage.addEventListener('drop', (ev) => {
+      stage.classList.remove('drop');
+      const f = imageFrom(ev.dataTransfer);
+      if (!f) return;
+      ev.preventDefault();
+      takeArt(f);
+    });
+    // Ctrl+V：画像だけを受け取る（文字の貼り付けはそのまま）
+    const onPaste = (ev) => {
+      if (!box.isConnected) { document.removeEventListener('paste', onPaste); return; }
+      const f = imageFrom(ev.clipboardData);
+      if (!f) return;
+      const t = ev.target;
+      if (t && t.closest && t.closest('.modal-overlay')) return;
+      // 文字の入力欄に、文字も一緒にコピーされたもの（Word の文章など）を貼るときは、文字の貼り付けを優先する
+      const editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+      if (editable && String(ev.clipboardData.getData('text/plain') || '').trim()) return;
+      ev.preventDefault();
+      takeArt(f);
+    };
+    document.addEventListener('paste', onPaste);
+    const pasteBtn = async () => {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
+        const items = await navigator.clipboard.read();
+        for (const it of items) {
+          const type = it.types.find((t) => /^image\//.test(t));
+          if (type) { await takeArt(await it.getType(type)); return; }
+        }
+        toast('クリップボードに画像がありません。絵をコピーしてから押してください', 'error');
+      } catch (err) {
+        toast('このブラウザーではボタンから貼り付けられません。図の上で Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error');
+      }
+    };
+    // ── 書き込み（番号つきの印） ──
+    const pins = () => { if (!Array.isArray(e.pins)) e.pins = []; return e.pins; };
+    const posFromEvent = (ev) => {
+      const svg = stage.querySelector('svg');
+      if (!svg) return null;
+      const r = svg.getBoundingClientRect();
+      const vb = svg.viewBox.baseVal;
+      const cb = (svg.getAttribute('data-cbox') || '').split(',').map(Number);
+      if (!r.width || cb.length !== 4 || !(cb[2] > 0) || !(cb[3] > 0)) return null;
+      const sx = (ev.clientX - r.left) / r.width * vb.width;
+      const sy = (ev.clientY - r.top) / r.height * vb.height;
+      const cl = (v) => Math.round(Math.max(-0.25, Math.min(1.25, v)) * 1000) / 1000;
+      return { x: cl((sx - cb[0]) / cb[2]), y: cl((sy - cb[1]) / cb[3]) };
+    };
+    stage.addEventListener('click', async (ev) => {
+      const g = ev.target.closest && ev.target.closest('.cf-pin');
+      if (!pinMode && movePin < 0) {
+        if (g) { const inp = pinList.querySelectorAll('input')[+g.getAttribute('data-pin')]; if (inp) { inp.focus(); inp.select(); } }
+        return;
+      }
+      const pos = posFromEvent(ev);
+      if (!pos) return;
+      if (movePin >= 0) {
+        const q = pins()[movePin];
+        if (q) { q.x = pos.x; q.y = pos.y; changed(e); }
+        movePin = -1;
+        draw(); renderTools();
+        return;
+      }
+      const t = await UI.prompt(`書き込み ${pins().length + 1}`, '', { placeholder: '例：角は年に一度生え変わる', message: '印の説明（体のしくみ・習性など）を書いてください' });
+      if (t == null || !t.trim()) return;
+      pins().push({ x: pos.x, y: pos.y, t: t.trim().slice(0, 300) });
+      changed(e);
+      if (pins().length >= 40) pinMode = false;
+      if (stage.isConnected) { draw(); renderTools(); }
+    });
+    const renderPins = () => {
+      clear(pinList);
+      const list = Array.isArray(e.pins) ? e.pins : [];
+      pinList.hidden = !list.length;
+      list.forEach((q, i) => {
+        pinList.appendChild(h('li', { class: 'cf-pin-row' },
+          h('span', { class: 'cf-pin-no', 'aria-hidden': 'true' }, String(i + 1)),
+          h('input', { class: 'input', type: 'text', value: q.t, maxlength: 300, 'aria-label': `書き込み ${i + 1}`, oninput: (ev) => { q.t = ev.target.value; changed(e); S.refreshFigure && S.refreshFigure(); } }),
+          btn('', { small: true, ghost: true, icon: 'pin', title: '印の場所を直す', onClick: () => { movePin = i; pinMode = false; draw(); renderTools(); stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }),
+          btn('', { small: true, ghost: true, icon: 'trash', title: 'この書き込みを消す', onClick: () => {
+            const removed = list.splice(i, 1)[0];
+            if (!list.length) delete e.pins;
+            changed(e); draw(); renderTools();
+            toast(`書き込み ${i + 1} を消しました`, 'info', { label: '元に戻す', onClick: () => { pins().splice(i, 0, removed); changed(e); if (stage.isConnected) { draw(); renderTools(); } } });
+          } })));
+      });
     };
     const sel = (label, list, value, onChange) => UI.field(label, h('select', { class: 'input', onchange: (ev) => onChange(ev.target.value) },
       list.map(([v, l]) => h('option', { value: v, selected: v === value }, l))));
@@ -1259,50 +1493,83 @@
       const f = current();
       const r = C.resolve(f);
       const plan = C.PRESETS[r.preset].plan;
-      const views = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '表し方' }, C.VIEWS.map(([v, l]) => h('button', {
-        type: 'button', class: 'chip' + ((f.view || 'figure') === v ? ' active' : ''), 'aria-pressed': String((f.view || 'figure') === v),
-        onclick: () => set('view', v, true),
-      }, l)));
-      tools.appendChild(h('div', { class: 'cf-row' },
-        sel('体の形', Object.keys(C.PRESETS).map((k) => [k, C.PRESETS[k].label]), f.preset, (v) => { e.figure = keepView({ preset: v }); changed(e); draw(); renderTools(); }),
-        sel('比べるもの', C.COMPARE_LIST, f.compare || 'auto', (v) => set('compare', v)),
-        UI.field('表し方', views)));
-      // 細かな形と色
-      const more = h('details', { class: 'cf-more', ontoggle: (ev) => { open = ev.target.open; } });
-      if (open) more.open = true;
-      more.appendChild(h('summary', null, '形や色を細かく変える'));
-      const grid = h('div', { class: 'cf-sliders' });
-      SLIDERS.forEach(([k, label]) => {
-        if ((SKIP[plan] || []).includes(k)) return;
-        if (k === 'wing' && r.wings === 'none') return;
-        const val = Math.round(r[k === 'head' ? 'headSize' : k] * 100);
-        const out = h('span', { class: 'small muted cf-val' }, String(val));
-        grid.appendChild(h('label', { class: 'cf-slider' }, h('span', null, label),
-          h('input', { type: 'range', min: 0, max: 100, step: 1, value: val,
-            oninput: (ev) => { out.textContent = ev.target.value; const fo = fig(); if (!fo.preset) fo.preset = r.preset; fo[k] = +ev.target.value / 100; changed(e); draw(); } }), out));
-      });
-      more.appendChild(grid);
-      const opts = h('div', { class: 'cf-row' });
-      if (!['serpent', 'fish', 'spider', 'blob'].includes(plan)) opts.appendChild(sel('角', C.OPTIONS.horns, r.horns, (v) => set('horns', v)));
-      if (['quad', 'biped', 'bird', 'humanoid'].includes(plan)) {
-        opts.appendChild(sel('翼', C.OPTIONS.wings, r.wings, (v) => set('wings', v, true)));
-        if (r.wings !== 'none') opts.appendChild(sel('翼の姿勢', C.OPTIONS.wingPose, r.wingPose, (v) => set('wingPose', v)));
+      const art = usingArt();
+      // 絵の取り込み・切り替え
+      const artRow = h('div', { class: 'cf-art' });
+      if (e.art) {
+        artRow.appendChild(UI.field('図にするもの', h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '図にするもの' },
+          [['art', '自分の絵'], ['model', '自動の図']].map(([v, l]) => h('button', {
+            type: 'button', class: 'chip' + ((art ? 'art' : 'model') === v ? ' active' : ''), 'aria-pressed': String((art ? 'art' : 'model') === v),
+            onclick: () => { const fo = fig(); if (!fo.preset) fo.preset = r.preset; fo.source = v; changed(e); draw(); renderTools(); },
+          }, l)))));
       }
-      if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('頭の数', C.HEADS_LIST.map((n) => [String(n), n === 1 ? '1つ' : n + 'つ']), String(r.heads), (v) => set('heads', +v)));
-      if (['quad', 'biped', 'serpent', 'fish'].includes(plan)) opts.appendChild(sel('背', C.OPTIONS.ridge, r.ridge, (v) => set('ridge', v)));
-      if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('尾の先', C.OPTIONS.tailTip.filter((o) => !/fluke|fin|fan/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
-      if (plan === 'fish') opts.appendChild(sel('尾びれ', C.OPTIONS.tailTip.filter((o) => /fluke|fin/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
-      more.appendChild(opts);
-      const swatch = (key, list, cur) => h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': key === 'color' ? '体の色' : '腹・模様の色' },
-        list.map((col) => h('button', { type: 'button', class: 'swatch' + (cur === col ? ' active' : ''), style: { background: col }, title: col, 'aria-label': col,
-          onclick: () => set(key, col, true) })),
-        h('input', { type: 'color', class: 'cf-color', value: cur, title: 'ほかの色', 'aria-label': 'ほかの色', onchange: (ev) => set(key, ev.target.value, true) }));
-      more.appendChild(h('div', { class: 'grid-2' }, UI.field('体の色', swatch('color', C.COLORS, r.color)), UI.field('腹・模様の色', swatch('belly', C.BELLIES, r.belly))));
-      more.appendChild(h('div', { class: 'row wrap' },
-        btn('ひな形に戻す', { small: true, ghost: true, icon: 'undo', onClick: () => { e.figure = keepView({ preset: r.preset }); changed(e); draw(); renderTools(); } })));
-      tools.appendChild(more);
-      // 保存・AI
-      const aiBtn = btn('説明から形を決める（AI）', { small: true, ghost: true, icon: 'sparkles', title: '設定の文章を読んで、体の形・角・翼・色などをAIが選びます', onClick: async () => {
+      artRow.appendChild(h('div', { class: 'row wrap cf-art-btns' },
+        btn(e.art ? '絵を差し替える' : '自分の絵を貼る', { small: true, icon: 'image', title: '自分で描いた生き物の絵（PNG・JPEG など）を選びます', onClick: async () => { const file = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (file) takeArt(file); } }),
+        btn('コピーした絵を貼る', { small: true, ghost: true, icon: 'copy', title: 'クリップボードの画像を貼ります（図の上で Ctrl+V でも貼れます）', onClick: pasteBtn }),
+        h('label', { class: 'cf-check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (ev) => UI.lsSet('tsuzuri.artClear', ev.target.checked) }), '白い紙などの背景を透明にする')));
+      if (e.art && art) {
+        artRow.appendChild(h('div', { class: 'cf-row' },
+          sel('「全長」の測り方', [['len', '絵の横幅を全長にする'], ['h', '絵の高さを身長にする']], e.art.by === 'h' ? 'h' : 'len', (v) => { e.art.by = v; changed(e); draw(); }),
+          sel('比べるもの', C.COMPARE_LIST, f.compare || 'auto', (v) => set('compare', v)),
+          h('div', { class: 'row wrap cf-art-btns' },
+            btn('左右を反転', { small: true, ghost: true, icon: 'flip', onClick: () => { e.art.flip = !e.art.flip; changed(e); draw(); } }),
+            btn('絵を外す', { small: true, ghost: true, icon: 'trash', onClick: () => {
+              const old = e.art;
+              delete e.art;
+              if (e.figure) delete e.figure.source;
+              changed(e); draw(); renderTools();
+              toast('絵を外しました（自動の図に戻りました）', 'info', { label: '元に戻す', onClick: () => { e.art = old; fig().source = 'art'; changed(e); if (stage.isConnected) { draw(); renderTools(); } } });
+            } }))));
+      } else if (!e.art) {
+        artRow.appendChild(h('p', { class: 'small muted cf-art-hint' }, '自分で描いた絵を貼ると、その絵を「全長」などの大きさで、人や乗り物と並べて表示します。画像は図の枠に落とすか、図の上で Ctrl+V でも貼れます。'));
+      }
+      tools.appendChild(artRow);
+      if (!art) {
+        const views = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '表し方' }, C.VIEWS.map(([v, l]) => h('button', {
+          type: 'button', class: 'chip' + ((f.view || 'figure') === v ? ' active' : ''), 'aria-pressed': String((f.view || 'figure') === v),
+          onclick: () => set('view', v, true),
+        }, l)));
+        tools.appendChild(h('div', { class: 'cf-row' },
+          sel('体の形', Object.keys(C.PRESETS).map((k) => [k, C.PRESETS[k].label]), f.preset, (v) => { e.figure = keepView({ preset: v }); changed(e); draw(); renderTools(); }),
+          sel('比べるもの', C.COMPARE_LIST, f.compare || 'auto', (v) => set('compare', v)),
+          UI.field('表し方', views)));
+        // 細かな形と色
+        const more = h('details', { class: 'cf-more', ontoggle: (ev) => { open = ev.target.open; } });
+        if (open) more.open = true;
+        more.appendChild(h('summary', null, '形や色を細かく変える'));
+        const grid = h('div', { class: 'cf-sliders' });
+        SLIDERS.forEach(([k, label]) => {
+          if ((SKIP[plan] || []).includes(k)) return;
+          if (k === 'wing' && r.wings === 'none') return;
+          const val = Math.round(r[k === 'head' ? 'headSize' : k] * 100);
+          const out = h('span', { class: 'small muted cf-val' }, String(val));
+          grid.appendChild(h('label', { class: 'cf-slider' }, h('span', null, label),
+            h('input', { type: 'range', min: 0, max: 100, step: 1, value: val,
+              oninput: (ev) => { out.textContent = ev.target.value; const fo = fig(); if (!fo.preset) fo.preset = r.preset; fo[k] = +ev.target.value / 100; changed(e); draw(); } }), out));
+        });
+        more.appendChild(grid);
+        const opts = h('div', { class: 'cf-row' });
+        if (!['serpent', 'fish', 'spider', 'blob'].includes(plan)) opts.appendChild(sel('角', C.OPTIONS.horns, r.horns, (v) => set('horns', v)));
+        if (['quad', 'biped', 'bird', 'humanoid'].includes(plan)) {
+          opts.appendChild(sel('翼', C.OPTIONS.wings, r.wings, (v) => set('wings', v, true)));
+          if (r.wings !== 'none') opts.appendChild(sel('翼の姿勢', C.OPTIONS.wingPose, r.wingPose, (v) => set('wingPose', v)));
+        }
+        if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('頭の数', C.HEADS_LIST.map((n) => [String(n), n === 1 ? '1つ' : n + 'つ']), String(r.heads), (v) => set('heads', +v)));
+        if (['quad', 'biped', 'serpent', 'fish'].includes(plan)) opts.appendChild(sel('背', C.OPTIONS.ridge, r.ridge, (v) => set('ridge', v)));
+        if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('尾の先', C.OPTIONS.tailTip.filter((o) => !/fluke|fin|fan/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
+        if (plan === 'fish') opts.appendChild(sel('尾びれ', C.OPTIONS.tailTip.filter((o) => /fluke|fin/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
+        more.appendChild(opts);
+        const swatch = (key, list, cur) => h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': key === 'color' ? '体の色' : '腹・模様の色' },
+          list.map((col) => h('button', { type: 'button', class: 'swatch' + (cur === col ? ' active' : ''), style: { background: col }, title: col, 'aria-label': col,
+            onclick: () => set(key, col, true) })),
+          h('input', { type: 'color', class: 'cf-color', value: cur, title: 'ほかの色', 'aria-label': 'ほかの色', onchange: (ev) => set(key, ev.target.value, true) }));
+        more.appendChild(h('div', { class: 'grid-2' }, UI.field('体の色', swatch('color', C.COLORS, r.color)), UI.field('腹・模様の色', swatch('belly', C.BELLIES, r.belly))));
+        more.appendChild(h('div', { class: 'row wrap' },
+          btn('ひな形に戻す', { small: true, ghost: true, icon: 'undo', onClick: () => { e.figure = keepView({ preset: r.preset }); changed(e); draw(); renderTools(); } })));
+        tools.appendChild(more);
+      }
+      // 保存・書き込み・AI
+      const aiBtn = art ? null : btn('説明から形を決める（AI）', { small: true, ghost: true, icon: 'sparkles', title: '設定の文章を読んで、体の形・角・翼・色などをAIが選びます', onClick: async () => {
         if (!NS.AI || !NS.AI.getKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
         aiBtn.disabled = true;
         const label = aiBtn.textContent;
@@ -1329,12 +1596,15 @@
           aiBtn.textContent = label;
         }
       } });
+      const pinBtn = btn(pinMode ? '書き込みを終える' : '書き込みを足す', { small: true, ghost: !pinMode, icon: 'marker', title: '図の上に番号の印を置いて、体のしくみや習性の説明を書き込みます', onClick: () => { pinMode = !pinMode; movePin = -1; draw(); renderTools(); if (pinMode) stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+      if ((e.pins || []).length >= 40 && !pinMode) pinBtn.disabled = true;
       tools.appendChild(h('div', { class: 'row wrap cf-actions' },
+        pinBtn,
         btn('画像で保存（PNG）', { small: true, icon: 'download', onClick: () => saveFigure(e, 'png') }),
         btn('SVGで保存', { small: true, ghost: true, icon: 'download', onClick: () => saveFigure(e, 'svg') }),
         aiBtn));
     };
-    box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます')), stage, note, tools);
+    box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます。自分の絵も貼れます')), stage, note, pinList, tools);
     renderTools();
     draw();
     return box;
@@ -1345,7 +1615,7 @@
     const p = P();
     const C = NS.Creature;
     const W = 1800; const H = 1080;
-    const svg = C.render(e, { width: W, height: H, view: C.figureOf(e).view, units: (p.rules.units && p.rules.units.list) || [] });
+    const svg = C.render(e, { width: W, height: H, view: C.figureOf(e).view, notes: true, units: (p.rules.units && p.rules.units.list) || [] });
     const name = UI.safeFilename(e.name || '生物');
     if (kind === 'svg') { UI.download(name + '.svg', svg, 'image/svg+xml'); return; }
     try {
@@ -1526,6 +1796,8 @@
           if (type === 'creature' && sel.figures && NS.Creature) {
             const fig = h('div', { class: 'book-figure' });
             try { fig.innerHTML = NS.Creature.render(e, { width: 900, height: 520, units }); card.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+            const notes = NS.Creature.pinsOf(e);
+            if (notes.length) card.appendChild(h('ol', { class: 'book-pins' }, notes.map((q) => h('li', null, String(q.t || '')))));
           }
           card.appendChild(kv(rows));
           sec.appendChild(card);

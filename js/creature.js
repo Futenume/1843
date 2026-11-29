@@ -1999,18 +1999,115 @@
    * 図を SVG の文字列で返す。
    * entry：{ name, fields, figure }。opts：{ width, height, view, compare, units（この世界の長さの単位）, title（false で名前を出さない）, dims（false で寸法なし） }
    */
+  // ───── 作者が描いた絵 ─────
+  const ART_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  /** 作者が貼った絵（使わない設定・絵がないときは null） */
+  function artOf(entry, fig) {
+    const a = entry && entry.art;
+    if (!a || typeof a !== 'object' || typeof a.src !== 'string' || !ART_RE.test(a.src)) return null;
+    if ((fig || figureOf(entry)).source === 'model') return null;
+    const w = Number.isFinite(+a.w) && +a.w > 0 ? +a.w : 1;
+    const h = Number.isFinite(+a.h) && +a.h > 0 ? +a.h : 1;
+    return { src: a.src, w, h, flip: !!a.flip, clear: !!a.clear, by: a.by === 'h' ? 'h' : 'len' };
+  }
+  /** 絵の大きさ（m）：全長は絵の横幅（身長なら絵の高さ）、高さは絵の高さとして測る */
+  function measureArt(art, fig, fields, units) {
+    fields = fields || {};
+    const asp = art.w / art.h;
+    const L = parseSize(fields.length, units);
+    const Hh = parseSize(fields.height, units);
+    const Wg = parseSize(fields.wingspan, units);
+    let w;
+    let basis;
+    if (L) { w = art.by === 'h' ? L * asp : L; basis = 'length'; } else if (Hh) { w = Hh * asp; basis = 'height'; } else if (Wg) { w = Wg; basis = 'wingspan'; } else {
+      const pr = PRESETS[fig && fig.preset] || PRESETS.dragon;
+      w = art.by === 'h' ? pr.size * asp : pr.size; basis = 'default';
+    }
+    const h = w / asp;
+    const box = { x0: 0, x1: w, y0: 0, y1: h };
+    return {
+      art: true, k: 1, basis, length: art.by === 'h' ? h : w, height: h, wingspan: 0, wingArea: 0, weight: 0,
+      weightSet: parseWeight(fields.weight), lengthLabel: art.by === 'h' ? '身長' : '全長',
+      model: { box, bodyBox: box, measure: art.by === 'h' ? 'h' : 'x', c: { preset: (fig && fig.preset) || 'dragon' } },
+    };
+  }
+  /**
+   * 絵の背景を透明にする（RGBA の画素の配列をその場で書き換える）。
+   * 縁の色を背景の色とみなし、縁からつながる似た色の所だけを消す（目の白など、線で囲まれた所は残す）。
+   * 線のまわりは少しずつ透かして、白いふちが残らないようにする。消した画素の数を返す
+   */
+  function cutBackground(d, w, h, tol) {
+    const n = w * h;
+    if (!n) return 0;
+    const T = tol || 46;
+    // 縁の画素から背景の色を決める（すでに透明な縁が多い絵は、そのまま）
+    const border = [];
+    for (let x = 0; x < w; x++) { border.push(x, (h - 1) * w + x); }
+    for (let y = 1; y < h - 1; y++) { border.push(y * w, y * w + w - 1); }
+    let clearCount = 0;
+    const rs = []; const gs = []; const bs = [];
+    border.forEach((i) => { if (d[i * 4 + 3] < 24) clearCount++; else { rs.push(d[i * 4]); gs.push(d[i * 4 + 1]); bs.push(d[i * 4 + 2]); } });
+    if (clearCount > border.length * 0.5 || !rs.length) return 0;
+    const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+    const bg = [med(rs), med(gs), med(bs)];
+    const dist = (i) => Math.max(Math.abs(d[i * 4] - bg[0]), Math.abs(d[i * 4 + 1] - bg[1]), Math.abs(d[i * 4 + 2] - bg[2]));
+    const mark = new Uint8Array(n); // 1：背景
+    const stack = [];
+    border.forEach((i) => { if (!mark[i] && (d[i * 4 + 3] < 24 || dist(i) <= T)) { mark[i] = 1; stack.push(i); } });
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % w;
+      const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+      for (let j = 0; j < 4; j++) {
+        const q = nb[j];
+        if (q < 0 || q >= n || mark[q]) continue;
+        if (d[q * 4 + 3] < 24 || dist(q) <= T) { mark[q] = 1; stack.push(q); }
+      }
+    }
+    let removed = 0;
+    for (let i = 0; i < n; i++) if (mark[i]) { d[i * 4 + 3] = 0; removed++; }
+    // 背景に接する画素：背景の色に近いほど透かし、色から背景の混ざりを抜く
+    for (let i = 0; i < n; i++) {
+      if (mark[i]) continue;
+      const x = i % w;
+      if (!((x > 0 && mark[i - 1]) || (x < w - 1 && mark[i + 1]) || (i >= w && mark[i - w]) || (i + w < n && mark[i + w]))) continue;
+      const dd = dist(i);
+      if (dd >= T * 2.5) continue;
+      const a = Math.max(0.2, Math.min(1, (dd - T * 0.5) / (T * 2)));
+      for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.max(0, Math.min(255, Math.round((d[i * 4 + c] - bg[c] * (1 - a)) / a)));
+      d[i * 4 + 3] = Math.round(d[i * 4 + 3] * a);
+    }
+    return removed;
+  }
+  /** 透明でない所を囲む枠 [x0, y0, x1, y1]（何もなければ null） */
+  function alphaBox(d, w, h, min) {
+    const lim = min == null ? 16 : min;
+    let x0 = w; let y0 = h; let x1 = -1; let y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] > lim) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+      }
+    }
+    return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
+  }
+  /** 図の書き込み（番号つきの印）。x・y は生き物を囲む枠の中の位置（0〜1） */
+  function pinsOf(entry) {
+    return ((entry && Array.isArray(entry.pins)) ? entry.pins : []).filter((q) => q && Number.isFinite(+q.x) && Number.isFinite(+q.y)).slice(0, 40);
+  }
+
   function render(entry, opts) {
     opts = opts || {};
     entry = entry || {};
     const fig = figureOf(entry);
     const W = Math.round(opts.width || 900);
     const Hh = Math.round(opts.height || 560);
-    const view = ['figure', 'skeleton', 'xray'].includes(opts.view || fig.view) ? (opts.view || fig.view) : 'figure';
-    const ms = measure(fig, entry.fields || {}, opts.units);
+    const art = artOf(entry, fig);
+    const view = art ? 'figure' : ['figure', 'skeleton', 'xray'].includes(opts.view || fig.view) ? (opts.view || fig.view) : 'figure';
+    const ms = art ? measureArt(art, fig, entry.fields || {}, opts.units) : measure(fig, entry.fields || {}, opts.units);
     const m = ms.model;
     const c = m.c;
     const k = ms.k; // モデル → m
-    const pal = palette(c, view);
+    const pal = art ? null : palette(c, view);
     const dark = view !== 'figure';
     // 比べるもの
     const size = Math.max(ms.length, ms.height);
@@ -2032,9 +2129,13 @@
     // 余白：上に題名、下に寸法と目盛り
     const titleOn = opts.title !== false && !!(entry.name || '').trim();
     const dimsOn = opts.dims !== false;
+    const pins = opts.pins === false ? [] : pinsOf(entry);
+    // 書き込みの文（保存する画像では図の下に並べる）
+    const noteCols = W >= 700 ? 2 : 1;
+    const noteRows = opts.notes && pins.length ? Math.ceil(pins.length / noteCols) : 0;
     const padL = W * 0.05; const padR = W * 0.04 + (dimsOn ? 78 : 0);
     const padT = (titleOn ? 64 : 22) + 6;
-    const padB = dimsOn ? 82 : 30;
+    const padB = (dimsOn ? 82 : 30) + (noteRows ? noteRows * 18 + 10 : 0);
     const sc = Math.min((W - padL - padR) / sceneW, (Hh - padT - padB) / sceneH);
     const ox = padL + ((W - padL - padR) - sceneW * sc) / 2;
     const groundY = Hh - padB;
@@ -2044,23 +2145,29 @@
     const lw = clamp(Math.min(W, Hh) / 480, 0.7, 2.2);
     const out = [];
     const uid = 'cr' + (++renderCount);
-    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${esc((entry.name || '生物') + 'の図')}">`);
+    // 生き物を囲む枠（画面の座標）。書き込みの位置はこの枠に対する割合で持つ
+    const B0 = m.box;
+    const rx0 = X(creatureX + B0.x0 * k); const rx1 = X(creatureX + B0.x1 * k);
+    const ry0 = Y(B0.y1 * k); const ry1 = Y(Math.min(0, B0.y0) * k);
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${esc((entry.name || '生物') + 'の図')}" data-cbox="${f1(rx0)},${f1(ry0)},${f1(rx1 - rx0)},${f1(ry1 - ry0)}">`);
     // 下地
     const bg = dark ? '#1c2228' : '#f3ecdc';
     const bg2 = dark ? '#0f1418' : '#e4d9c2';
     out.push('<defs>');
     out.push(`<radialGradient id="${uid}bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${bg2}"/></radialGradient>`);
     const topY = Y(m.bodyBox.y1 * k);
-    out.push(`<linearGradient id="${uid}skin" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(topY)}" x2="0" y2="${f1(groundY)}"><stop offset="0" stop-color="${pal.skinLight}"/><stop offset="0.55" stop-color="${pal.skin}"/><stop offset="1" stop-color="${pal.skinDark}"/></linearGradient>`);
-    const ps = clamp(sc * k * m.unit * 0.09, 3, 9);
-    const texs = {
-      scale: `<pattern id="${uid}tex" width="${f1(ps * 1.6)}" height="${f1(ps)}" patternUnits="userSpaceOnUse"><path d="M0 ${f1(ps)}Q${f1(ps * 0.8)} 0 ${f1(ps * 1.6)} ${f1(ps)}M${f1(-ps * 0.8)} ${f1(ps * 0.5)}Q0 ${f1(-ps * 0.5)} ${f1(ps * 0.8)} ${f1(ps * 0.5)}Q${f1(ps * 1.6)} ${f1(-ps * 0.5)} ${f1(ps * 2.4)} ${f1(ps * 0.5)}" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".7"/></pattern>`,
-      fur: `<pattern id="${uid}tex" width="${f1(ps * 1.4)}" height="${f1(ps * 1.2)}" patternUnits="userSpaceOnUse"><path d="M${f1(ps * 0.2)} ${f1(ps * 0.9)}l${f1(ps * 0.35)} ${f1(-ps * 0.5)}M${f1(ps * 0.9)} ${f1(ps * 0.5)}l${f1(ps * 0.3)} ${f1(-ps * 0.4)}" stroke="#000" stroke-opacity=".16" stroke-width=".7" stroke-linecap="round"/></pattern>`,
-      feather: `<pattern id="${uid}tex" width="${f1(ps * 2)}" height="${f1(ps * 1.4)}" patternUnits="userSpaceOnUse"><path d="M0 ${f1(ps * 0.7)}a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0M${f1(-ps)} ${f1(ps * 1.4)}a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0" fill="none" stroke="#000" stroke-opacity=".16" stroke-width=".7"/></pattern>`,
-      shell: `<pattern id="${uid}tex" width="${f1(ps * 3)}" height="${f1(ps * 3)}" patternUnits="userSpaceOnUse"><circle cx="${f1(ps)}" cy="${f1(ps)}" r=".8" fill="#fff" fill-opacity=".18"/></pattern>`,
-    };
-    if (texs[c.skin]) out.push(texs[c.skin]);
-    out.push(`<radialGradient id="${uid}jelly" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="${mix(c.color, '#ffffff', 0.55)}" stop-opacity=".95"/><stop offset="1" stop-color="${c.color}" stop-opacity=".85"/></radialGradient>`);
+    if (!art) {
+      out.push(`<linearGradient id="${uid}skin" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(topY)}" x2="0" y2="${f1(groundY)}"><stop offset="0" stop-color="${pal.skinLight}"/><stop offset="0.55" stop-color="${pal.skin}"/><stop offset="1" stop-color="${pal.skinDark}"/></linearGradient>`);
+      const ps = clamp(sc * k * m.unit * 0.09, 3, 9);
+      const texs = {
+        scale: `<pattern id="${uid}tex" width="${f1(ps * 1.6)}" height="${f1(ps)}" patternUnits="userSpaceOnUse"><path d="M0 ${f1(ps)}Q${f1(ps * 0.8)} 0 ${f1(ps * 1.6)} ${f1(ps)}M${f1(-ps * 0.8)} ${f1(ps * 0.5)}Q0 ${f1(-ps * 0.5)} ${f1(ps * 0.8)} ${f1(ps * 0.5)}Q${f1(ps * 1.6)} ${f1(-ps * 0.5)} ${f1(ps * 2.4)} ${f1(ps * 0.5)}" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".7"/></pattern>`,
+        fur: `<pattern id="${uid}tex" width="${f1(ps * 1.4)}" height="${f1(ps * 1.2)}" patternUnits="userSpaceOnUse"><path d="M${f1(ps * 0.2)} ${f1(ps * 0.9)}l${f1(ps * 0.35)} ${f1(-ps * 0.5)}M${f1(ps * 0.9)} ${f1(ps * 0.5)}l${f1(ps * 0.3)} ${f1(-ps * 0.4)}" stroke="#000" stroke-opacity=".16" stroke-width=".7" stroke-linecap="round"/></pattern>`,
+        feather: `<pattern id="${uid}tex" width="${f1(ps * 2)}" height="${f1(ps * 1.4)}" patternUnits="userSpaceOnUse"><path d="M0 ${f1(ps * 0.7)}a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0M${f1(-ps)} ${f1(ps * 1.4)}a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0a${f1(ps)} ${f1(ps * 0.7)} 0 0 0 ${f1(ps * 2)} 0" fill="none" stroke="#000" stroke-opacity=".16" stroke-width=".7"/></pattern>`,
+        shell: `<pattern id="${uid}tex" width="${f1(ps * 3)}" height="${f1(ps * 3)}" patternUnits="userSpaceOnUse"><circle cx="${f1(ps)}" cy="${f1(ps)}" r=".8" fill="#fff" fill-opacity=".18"/></pattern>`,
+      };
+      if (texs[c.skin]) out.push(texs[c.skin]);
+      out.push(`<radialGradient id="${uid}jelly" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="${mix(c.color, '#ffffff', 0.55)}" stop-opacity=".95"/><stop offset="1" stop-color="${c.color}" stop-opacity=".85"/></radialGradient>`);
+    }
     out.push('</defs>');
     out.push(`<rect width="${W}" height="${Hh}" fill="url(#${uid}bg)"/>`);
     // 方眼（1・2・5 の刻み）
@@ -2095,7 +2202,12 @@
     const lowest = m.bodyBox.y0 * k * sc;
     out.push(`<ellipse cx="${f1((fx0 + fx1) / 2)}" cy="${f1(shY)}" rx="${f1((fx1 - fx0) * 0.46)}" ry="${f1(Math.max(2, (fx1 - fx0) * 0.03))}" fill="#000" fill-opacity="${lowest > 20 ? 0.06 : 0.14}"/>`);
     // 生き物
-    out.push(drawCreature(m, cx, pal, view, lw, k * sc, uid));
+    if (art) {
+      const iw = rx1 - rx0; const ih = ry1 - ry0;
+      const flip = art.flip ? ` transform="translate(${f1(rx0 * 2 + iw)} 0) scale(-1 1)"` : '';
+      // 背景を消していない絵は、紙の色に溶け込むように重ねる
+      out.push(`<image href="${esc(art.src)}" x="${f1(rx0)}" y="${f1(ry0)}" width="${f1(iw)}" height="${f1(ih)}" preserveAspectRatio="none"${flip}${art.clear ? '' : ' style="mix-blend-mode:multiply"'}/>`);
+    } else out.push(drawCreature(m, cx, pal, view, lw, k * sc, uid));
     // 寸法
     if (dimsOn) {
       const dimC = dark ? '#c9d6de' : '#4a3c2a';
@@ -2129,12 +2241,37 @@
     if (titleOn) {
       const tc = dark ? '#e8eef2' : '#3a2e20';
       out.push(`<text x="${f1(padL)}" y="34" font-family="${FONT}" font-size="22" font-weight="700" fill="${tc}">${esc(entry.name)}</text>`);
-      const kind = (entry.fields && entry.fields.kind) || PRESETS[c.preset].label;
-      const bits = [kind, `推定 約${fmtWeight(ms.weight)}`];
+      const kind = (entry.fields && entry.fields.kind) || (art ? '' : PRESETS[c.preset].label);
+      const bits = kind ? [kind] : [];
+      if (art) { if (ms.weightSet) bits.push(`体重 ${fmtWeight(ms.weightSet)}`); } else bits.push(`推定 約${fmtWeight(ms.weight)}`);
       if (ms.wingspan) bits.push(`翼を広げた幅 約${fmtLen(ms.wingspan)}`);
       out.push(`<text x="${f1(padL)}" y="54" font-family="${SANS}" font-size="12" fill="${dark ? '#a9b8c2' : '#6d5d45'}">${esc(bits.join('　・　'))}</text>`);
     }
-    const viewLabel = { figure: '姿', skeleton: '骨格', xray: '透かし' }[view];
+    // 書き込み（番号の印）
+    if (pins.length) {
+      const pc = dark ? '#e0a458' : '#a8432c';
+      pins.forEach((q, i) => {
+        const px = clamp(rx0 + (+q.x) * (rx1 - rx0), 10, W - 10);
+        const py = clamp(ry0 + (+q.y) * (ry1 - ry0), 10, Hh - 10);
+        const r = clamp(Math.min(W, Hh) / 48, 7, 13);
+        out.push(`<g class="cf-pin" data-pin="${i}"><circle cx="${f1(px)}" cy="${f1(py)}" r="${f1(r)}" fill="${pc}" stroke="#fff" stroke-width="${f1(Math.max(1.2, r * 0.18))}"/><text x="${f1(px)}" y="${f1(py + r * 0.38)}" font-family="${SANS}" font-size="${f1(r * 1.05)}" font-weight="700" fill="#fff" text-anchor="middle">${i + 1}</text></g>`);
+      });
+      if (noteRows) {
+        const tc = dark ? '#c9d6de' : '#4a3c2a';
+        const colW = (W - padL * 2) / noteCols;
+        const maxCh = Math.max(6, Math.floor((colW - 30) / 12.5));
+        const y0 = groundY + (dimsOn ? 58 : 22);
+        pins.forEach((q, i) => {
+          const col = Math.floor(i / noteRows); const row = i % noteRows;
+          const tx = padL + col * colW; const ty = y0 + row * 18;
+          let t = String(q.t || '').replace(/\s+/g, ' ').trim();
+          if (t.length > maxCh) t = t.slice(0, maxCh - 1) + '…';
+          out.push(`<circle cx="${f1(tx + 8)}" cy="${f1(ty - 4)}" r="8" fill="${pc}"/><text x="${f1(tx + 8)}" y="${f1(ty)}" font-family="${SANS}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">${i + 1}</text>`);
+          out.push(`<text x="${f1(tx + 22)}" y="${f1(ty)}" font-family="${SANS}" font-size="12.5" fill="${tc}">${esc(t)}</text>`);
+        });
+      }
+    }
+    const viewLabel = art ? '作者の絵' : { figure: '姿', skeleton: '骨格', xray: '透かし' }[view];
     out.push(`<text x="${f1(W - 12)}" y="${f1(Hh - 10)}" font-family="${SANS}" font-size="10" fill="${dark ? '#6f8290' : '#a08e70'}" text-anchor="end">${esc(viewLabel)}</text>`);
     out.push('</svg>');
     return out.join('');
@@ -2326,7 +2463,9 @@
 
   // ───── 地図に置く（キャンバスに地図の絵柄で描く） ─────
   /** 姿の横幅÷高さ（地図の素材の枠を決める） */
-  function aspect(fig) {
+  function aspect(fig, entry) {
+    const art = entry ? artOf(entry, fig) : null;
+    if (art) return Math.max(0.2, Math.min(6, art.w / art.h));
     const m = build(Object.assign({}, fig, { view: 'figure' }));
     const B = m.box;
     return Math.max(0.3, (B.x1 - B.x0) / Math.max(1e-6, B.y1 - Math.min(0, B.y0)));
@@ -2416,8 +2555,8 @@
 
   /** 小さな見本（一覧・資料パネル用）：寸法や題名なし */
   function thumb(entry, size) {
-    return render(entry, { width: size || 160, height: Math.round((size || 160) * 0.62), title: false, dims: false, compare: 'none' });
+    return render(entry, { width: size || 160, height: Math.round((size || 160) * 0.62), title: false, dims: false, compare: 'none', pins: false });
   }
 
-  NS.Creature = { PRESETS, OPTIONS, VIEWS, HEADS_LIST, COLORS, BELLIES, COMPARE_LIST, resolve, build, render, thumb, measure, parseSize, parseWeight, fmtLen, fmtWeight, flightNote, guessPreset, figureOf, aspect, drawCanvas, esc };
+  NS.Creature = { PRESETS, OPTIONS, VIEWS, HEADS_LIST, COLORS, BELLIES, COMPARE_LIST, ART_RE, resolve, build, render, thumb, measure, artOf, measureArt, pinsOf, cutBackground, alphaBox, parseSize, parseWeight, fmtLen, fmtWeight, flightNote, guessPreset, figureOf, aspect, drawCanvas, esc };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
