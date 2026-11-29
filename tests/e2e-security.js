@@ -18,7 +18,7 @@ const evil = JSON.parse(JSON.stringify({ app: 'tsuzuri', version: 1, project: {
   entries: [{ id: 'e1', type: 'character', name: X, aliases: [X, 3], color: 'red;background:url(https://evil.example/leak)', fields: { role: X, age: 17 }, relations: [{ targetId: 'e1', calls: X }], custom: [{ k: X, v: X }] }, { id: 'e2', type: 'creature', name: X, fields: { kind: X, length: X + '40m', looks: X }, figure: { preset: '<svg onload=alert(1)>', color: '"/><script>window.__xss=5</script>', belly: 'url(javascript:alert(1))', neck: 'x', horns: X, view: 'xray', source: '<b>' }, art: { src: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+', w: 10, h: 10 }, pins: [{ x: 0.5, y: '0.5', t: X }, { x: 'NaN', y: 1, t: 'x' }, 'bad', { x: 99, y: -99, t: { a: 1 } }] }, { id: 'e3', type: 'creature', name: 'b', fields: {}, art: { src: 'data:image/png;base64,AAAA" onerror="window.__xss=6', w: 1, h: 1 } }, 'bad'],
   ideas: [{ id: 'i1', body: X, kind: '読み方', word: X, reading: X, tags: [X], color: 'url(javascript:alert(1))' }],
   rules: { ng: [{ word: X, reason: X, suggestion: X, scope: 'evil' }, 'x'], style: 'nope', world: X, narrator: '<b>' },
-  timeline: [{ when: X, title: X, desc: X }],
+  timeline: [{ when: X, title: X, desc: X, place: '"><img src=x onerror="window.__xss=7">' }, { when: X, title: X, desc: X, place: 'e2' }],
   plot: { columns: [{ id: 'col1', title: X }], cards: [{ id: 'k1', columnId: 'col1', title: X, body: X, color: 'expression(alert(1))' }] },
   maps: 'not-an-array', goal: { daily: 'abc', total: -5 }, log: [1, 2],
 } }));
@@ -93,6 +93,7 @@ fs.writeFileSync(evilPath, text);
   ok(fig.svg && fig.fig && !('color' in fig.fig) && !('belly' in fig.fig) && !('neck' in fig.fig) && !('preset' in fig.fig) && !('horns' in fig.fig) && !('source' in fig.fig), '生物の図：細工した形・色の値は捨て、図は描ける');
   const art = await page.evaluate(() => { const cs = Tsuzuri.App.project.entries.filter((x) => x.type === 'creature'); return { art: cs.map((e) => 'art' in e), pins: cs[0].pins, img: document.querySelectorAll('.cf-stage image').length }; });
   ok(art.art.every((x) => !x) && art.img === 0, '生物の絵：PNG・JPEG・WebP 以外や、形の崩れた画像は読み込まない');
+  ok(await page.evaluate(() => { const t = Tsuzuri.App.project.timeline; return !('place' in t[0]) && t[1].place === 'e2'; }), '年表：出来事の場所は設定資料の id の形だけを残す');
   ok(art.pins.length === 2 && art.pins[0].y === 0.5 && art.pins[1].x === 1.25 && art.pins[1].y === -0.25 && typeof art.pins[1].t === 'string', '生物の書き込み：位置は範囲内に収め、文は文字にする');
   await page.evaluate(() => Tsuzuri.App.navigate('write'));
   await page.waitForTimeout(300);

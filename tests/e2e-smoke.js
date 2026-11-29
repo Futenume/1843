@@ -110,6 +110,9 @@ function assert(cond, msg) {
   assert(await page.locator('.entry-item', { hasText: 'アレン・ウォーカー' }).count() === 1, '人物を追加できる');
   await page.locator('.lore-tab', { hasText: '年表' }).click();
   assert(await page.evaluate(() => document.querySelector('.tl-fields').getBoundingClientRect().width) > 200, '年表の入力欄が表示される');
+  // 年表：出来事の場所を選べる（地図の「年表の出来事」に使う）
+  await page.locator('.lore-tab', { hasText: '年表' }).click();
+  assert(await page.locator('.tl-place select').count() >= 3 && (await page.locator('.tl-place select').nth(1).inputValue()) !== '', '年表：出来事ごとに場所を選べる（サンプルの2つ目は王都ルーネ）');
   await page.locator('.lore-tab', { hasText: '出番表' }).click();
   assert(await page.locator('.cast-table tbody tr').count() === 4 && (await page.locator('.cast-warn').textContent()).includes('ガルド：第2話で死亡'), '出番表：人物ごとの登場と、死亡後の登場を表示');
   // 生物：大きさの設定（この世界の単位・たとえ）から図を描く
@@ -278,6 +281,12 @@ function assert(cond, msg) {
   await page.waitForTimeout(200);
   if (await page.locator('.reach-note').count()) await page.locator('.reach-note').getByRole('button', { name: '消す' }).click();
   assert(await page.locator('.reach-note').count() === 0, '到達圏：選択を外しても、詳細パネルから消せる');
+  // 年表の出来事：年表で選んだ場所、または出来事の文に出てくる地名に、番号の印を立てる
+  await page.locator('label.check', { hasText: '年表の出来事' }).locator('input').check();
+  await page.waitForTimeout(400);
+  const histTxt = (await page.locator('.journey-list', { hasText: '年表の出来事を' }).textContent()).replace(/\s+/g, ' ');
+  assert(/星降りの夜 黒霧の森（文から）/.test(histTxt) && /リオ、見習い騎士になる 王都ルーネ/.test(histTxt) && /場所の分からない出来事が1件/.test(histTxt), `年表の出来事：年表の場所・文の地名から地図の場所を決めて一覧にする（${histTxt.slice(0, 120)}）`);
+  await page.locator('label.check', { hasText: '年表の出来事' }).locator('input').uncheck();
   // 生き物のすみか：領域を生物とつなぐと網かけで描き、設定資料に分布が出る
   const habInfo = await page.evaluate(() => {
     const p = Tsuzuri.App.project;

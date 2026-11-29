@@ -225,7 +225,11 @@
     Object.keys(bb).forEach((k) => { if (/^[a-z]{2,20}$/.test(k)) p.rules.bible[k] = str(bb[k]); });
     p.rules.narrator = ['auto', 'first', 'third', 'omniscient'].includes(p.rules.narrator) ? p.rules.narrator : 'auto';
     p.timeline = arr(p.timeline).filter((t) => t && typeof t === 'object');
-    p.timeline.forEach((t) => { t.when = str(t.when); t.title = str(t.title); t.desc = str(t.desc); });
+    p.timeline.forEach((t) => {
+      t.when = str(t.when); t.title = str(t.title); t.desc = str(t.desc);
+      // 出来事の場所（設定資料の「場所」の id）
+      if (t.place != null && !okId(t.place)) delete t.place;
+    });
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');
     p.ideas.forEach((i) => {
       if (!okId(i.id)) i.id = UI.uid('i');

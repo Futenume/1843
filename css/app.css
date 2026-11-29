@@ -292,6 +292,9 @@ select.input { padding-right: 28px; }
 .journey-legs { display: flex; flex-direction: column; gap: 3px; }
 .journey-leg { display: grid; grid-template-columns: 3.6em 1fr; gap: 0 6px; font-size: 12.5px; }
 .journey-leg > span:nth-child(n+3) { grid-column: 2; font-size: 12px; }
+.tl-place { display: flex; align-items: center; gap: 8px; }
+.tl-place .input { flex: 1 1 auto; min-width: 0; max-width: 320px; padding-top: 4px; padding-bottom: 4px; }
+.history-no { background: #f4e2b0; color: #5a3d12; border: 1px solid #5a3d12; border-radius: 3px 0 0 3px; min-width: 1.8em; text-align: center; }
 .reach-note { align-items: center; gap: 6px; padding: 8px 12px; margin: 8px 12px 0; border-radius: 8px; background: rgba(176, 68, 44, 0.1); }
 .reach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
 .reach-list li { border-left: 3px solid rgba(176, 68, 44, 0.55); padding-left: 8px; }

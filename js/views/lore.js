@@ -267,7 +267,7 @@
       }
       if (p.timeline.length) {
         out.push('## 年表', '');
-        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
+        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
         out.push('');
       }
       return out.join('\n');
@@ -290,6 +290,7 @@
       const e = p.entries.find((x) => x.id === params.id);
       if (e) { tab = e.type; selected = e.id; }
     } else openedFromList = false;
+    if (params.tab && TABS.some((t) => t.id === params.tab)) tab = params.tab;
     S = { view, tab, selected, q: '', mentionCache: null, linesCache: null };
     build();
   };
@@ -1278,8 +1279,9 @@
     const p = P();
     const box = h('div', { class: 'entry-form' });
     box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
-    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。'));
+    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。'));
     const list = h('div', { class: 'timeline' });
+    const places = p.entries.filter((e) => e.type === 'place');
     const render = () => {
       clear(list);
       p.timeline.forEach((t, i) => {
@@ -1289,7 +1291,10 @@
             h('div', { class: 'tl-row' },
               textInput(t.when, (v) => { t.when = v; touch(); }, { placeholder: '時期', class: 'tl-when' }),
               textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
-            textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' })),
+            textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
+            places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'),
+              h('select', { class: 'input', 'aria-label': '出来事の場所', onchange: (ev) => { if (ev.target.value) t.place = ev.target.value; else delete t.place; touch(); } },
+                [h('option', { value: '' }, '（名前・詳細に出てくる地名）')].concat(places.map((e) => h('option', { value: e.id, selected: t.place === e.id }, e.name || '（名前なし）'))))) : null),
           h('div', { class: 'tl-actions' },
             btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => { if (i > 0) { p.timeline.splice(i - 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
             btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => { if (i < p.timeline.length - 1) { p.timeline.splice(i + 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
@@ -1927,7 +1932,7 @@
       } else if (type === 'timeline') {
         if (!p.timeline.length) return;
         root.appendChild(h('section', { class: 'book-section' }, h('h2', null, label),
-          h('table', { class: 'book-table' }, h('tbody', null, p.timeline.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, h('strong', null, t.title || ''), t.desc ? h('div', null, t.desc) : null)))))));
+          h('table', { class: 'book-table' }, h('tbody', null, p.timeline.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, h('strong', null, t.title || ''), t.place && entryName(p, t.place) ? h('span', { class: 'book-reading' }, '（' + entryName(p, t.place) + '）') : null, t.desc ? h('div', null, t.desc) : null)))))));
       }
     });
     return root;

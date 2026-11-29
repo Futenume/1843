@@ -2012,6 +2012,7 @@
       });
     }
     if (reach) drawReachLabels(ctx, pl, reach, textRects);
+    if (st.history && !layerHidden('labels')) drawHistory(ctx, pl, textRects);
     if (st.journey && !layerHidden('paths')) drawJourneyBadges(ctx, pl, textRects);
     if (!layerHidden('deco')) {
       if (st.texture) {
@@ -3211,6 +3212,33 @@
     }
     ctx.stroke();
     ctx.restore();
+    // 番地（列は A・B・C…、行は 1・2・3…）。「黒霧の森は F7」のように場所を言える
+    if (st.grid === 'square' && st.gridLabels) {
+      const inset = (st.frame || 'simple') === 'none' ? 6 : (st.frame === 'ornate' ? 22 : 12);
+      const fs = Math.max(7, Math.min(16, size * 0.3));
+      const col = (i) => { let t = ''; i += 1; while (i > 0) { const r = (i - 1) % 26; t = String.fromCharCode(65 + r) + t; i = Math.floor((i - 1) / 26); } return t; };
+      const ink = st.palette === 'night' ? '#e8dcc0' : '#3a2e24';
+      const lab = (t, x, y) => drawText(ctx, t, x, y, { size: fs, weight: 700, color: ink, halo: pl.halo });
+      for (let i = 0; i * size < M.W; i++) {
+        const cx = Math.min(i * size + size / 2, M.W - inset - fs);
+        if (cx < inset + fs * 0.6) continue;
+        lab(col(i), cx, inset + fs * 0.7);
+      }
+      for (let j = 0; j * size < M.Hpx; j++) {
+        const cy = Math.min(j * size + size / 2, M.Hpx - inset - fs);
+        if (cy < inset + fs * 2.4) continue; // 左上の角は列の文字と重なるので省く
+        lab(String(j + 1), inset + fs * 0.8, cy);
+      }
+    }
+  }
+  /** 地図の上の位置の番地（マス目が方眼のとき。例：F7） */
+  function gridRef(x, y) {
+    const st = M.map.style;
+    if (st.grid !== 'square') return '';
+    const size = (st.gridSize || 12) * M.map.cell;
+    let i = Math.floor(x / size) + 1; let t = '';
+    while (i > 0) { const r = (i - 1) % 26; t = String.fromCharCode(65 + r) + t; i = Math.floor((i - 1) / 26); }
+    return t + (Math.floor(y / size) + 1);
   }
 
   function stampName(s) {
@@ -3451,6 +3479,7 @@
     const usedL = new Set(m.lines.map((l) => (l.kind === 'stream' ? 'river' : l.kind)));
     LEGEND_LINES.forEach((k) => { if (usedL.has(k)) rows.push({ kind: 'line', line: k, label: (PATH_KINDS[k] || {}).label || k }); });
     if (m.style.journey && storyJourney().length > 1) rows.push({ kind: 'journey', label: '物語の足どり' });
+    if (m.style.history && historyEvents().length) rows.push({ kind: 'history', label: '年表の出来事（番号は年表の順）' });
     if (M.reach && M.reach.levels && M.reach.origin) rows.push({ kind: 'reach', color: M.reach.color, label: `${stampName(M.reach.origin) || 'ここ'}から${reachTravel(M.reach).t.label}で${M.reach.levels.map((L) => fmtReach(L, M.reach.sp)).join('・')}` });
     // 国・領域（名前のあるものを、色つきで）
     const seen = new Set();
@@ -3530,6 +3559,17 @@
         ctx.moveTo(ix + 1 * u, cy + 3 * u);
         ctx.quadraticCurveTo(ix + icon / 2, cy - 6 * u, ix + icon - 1 * u, cy + 3 * u);
         ctx.stroke();
+        ctx.restore();
+      } else if (r.kind === 'history') {
+        const dark = pl === E.PALETTES.night;
+        const x0 = ix + 4 * u; const y0 = cy - 7 * u; const dW = icon - 8 * u; const dH = 14 * u;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x0 + dW, y0); ctx.lineTo(x0 + dW - 4 * u, y0 + dH / 2); ctx.lineTo(x0 + dW, y0 + dH); ctx.lineTo(x0, y0 + dH); ctx.closePath();
+        ctx.fillStyle = dark ? '#3a2c12' : '#f4e2b0'; ctx.fill();
+        ctx.strokeStyle = dark ? '#f0d79a' : '#5a3d12'; ctx.lineWidth = 1.1 * u; ctx.stroke();
+        ctx.fillStyle = dark ? '#f0d79a' : '#5a3d12'; ctx.textAlign = 'center'; ctx.font = `700 ${9 * u}px serif`;
+        ctx.fillText('1', x0 + (dW - 4 * u) / 2, cy + 0.5 * u);
         ctx.restore();
       } else if (r.kind === 'reach') {
         const c = r.color;
@@ -4542,6 +4582,110 @@
     ctx.restore();
   }
 
+  // ───── 年表の出来事（歴史地図） ─────
+  /**
+   * 年表の出来事を、地図の上の場所に結びつける。
+   * 年表で場所を選んだ出来事はその場所、選んでいなければ出来事の名前・詳細に出てくる地名（地図にある素材の名前）
+   */
+  function historyEvents() {
+    const p = P();
+    const m = M.map;
+    const named = m.stamps.map((st) => ({ st, name: stampName(st) })).filter((x) => x.name && x.name.length >= 2);
+    const out = [];
+    (p.timeline || []).forEach((t, i) => {
+      let hit = null; let auto = false;
+      if (t.place) {
+        const e = p.entries.find((x) => x.id === t.place);
+        if (e) {
+          const names = [e.name].concat(e.aliases || []).filter(Boolean);
+          const st = m.stamps.find((x) => x.entryId === e.id) || (named.find((x) => names.includes(x.name)) || {}).st;
+          if (st) hit = { st, name: e.name };
+        }
+      } else {
+        // 名前を先に、なければ詳細から。長い名前を優先（「王都ルーネ」と「ルーネ」なら前者）
+        for (const text of [t.title || '', t.desc || '']) {
+          const found = named.filter((x) => text.includes(x.name)).sort((a, b) => b.name.length - a.name.length || text.indexOf(a.name) - text.indexOf(b.name))[0];
+          if (found) { hit = { st: found.st, name: found.name }; auto = true; break; }
+        }
+      }
+      if (hit) out.push({ n: i + 1, t, st: hit.st, place: hit.name, auto });
+    });
+    return out;
+  }
+  /** 出来事の番号の札（菱形の印）と、年代・出来事の短い文 */
+  function drawHistory(ctx, pl, rects) {
+    const evs = historyEvents();
+    if (!evs.length) return;
+    const dark = pl === E.PALETTES.night;
+    const ink = dark ? '#f0d79a' : '#5a3d12';
+    const fill = dark ? '#3a2c12' : '#f4e2b0';
+    const u = Math.max(1, Math.min(2, M.W / 1100));
+    // 同じ場所の出来事はまとめる
+    const groups = new Map();
+    evs.forEach((ev) => { if (!groups.has(ev.st.id)) groups.set(ev.st.id, []); groups.get(ev.st.id).push(ev); });
+    const taken = rects.slice();
+    const hit = (r) => taken.some((o) => r.x0 < o.x1 + 2 && r.x1 > o.x0 - 2 && r.y0 < o.y1 + 2 && r.y1 > o.y0 - 2);
+    ctx.save();
+    groups.forEach((list) => {
+      const st = list[0].st;
+      const a = AS.BY_ID[st.a];
+      const sc = st.s || 1;
+      const top = a ? st.y + a.box[1] * sc : st.y - 20;
+      const right = a ? st.x + a.box[2] * sc : st.x + 12;
+      const left = a ? st.x + a.box[0] * sc : st.x - 12;
+      const nums = list.map((ev) => ev.n).join('・');
+      ctx.font = `700 ${10 * u}px "Noto Serif JP", "Hiragino Mincho ProN", serif`;
+      const dW = Math.max(16 * u, ctx.measureText(nums).width + 12 * u); const dH = 16 * u;
+      // 印：絵の右上、だめなら左上・真上
+      const cands = [[right + 2 * u, top + dH * 0.2], [left - dW - 2 * u, top + dH * 0.2], [st.x - dW / 2, top - dH - 2 * u], [right + 2 * u, st.y - dH]];
+      let pos = cands[0];
+      for (const c of cands) { const r = { x0: c[0], x1: c[0] + dW, y0: c[1], y1: c[1] + dH }; if (!hit(r)) { pos = c; break; } }
+      taken.push({ x0: pos[0], x1: pos[0] + dW, y0: pos[1], y1: pos[1] + dH });
+      // 旗の形（左に三角の切れ込み）
+      const [x0, y0] = pos;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0 + dW, y0); ctx.lineTo(x0 + dW - 4 * u, y0 + dH / 2); ctx.lineTo(x0 + dW, y0 + dH); ctx.lineTo(x0, y0 + dH); ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.2 * u; ctx.stroke();
+      ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(nums, x0 + (dW - 4 * u) / 2, y0 + dH / 2 + 0.5 * u);
+      // 短い文（いちばん古い出来事）：「312年 星降りの夜」
+      const ev = list[0];
+      const when = String(ev.t.when || '').replace(/^(王国暦|帝国暦|聖暦|新暦|旧暦|暦)/, '').trim();
+      let text = [when, ev.t.title].filter(Boolean).join(' ');
+      if (list.length > 1) text += ` ほか${list.length - 1}件`;
+      if (text.length > 18) text = text.slice(0, 17) + '…';
+      if (!text) return;
+      ctx.font = `600 ${10.5 * u}px "Noto Serif JP", "Hiragino Mincho ProN", serif`;
+      const tw = ctx.measureText(text).width;
+      const onRight = pos[0] >= st.x;
+      const tx = onRight ? x0 + dW + 3 * u : x0 - 3 * u - tw;
+      const r = { x0: tx, x1: tx + tw, y0: y0, y1: y0 + dH };
+      if (hit(r) || r.x0 < 4 || r.x1 > M.W - 4) return;
+      taken.push(r);
+      drawText(ctx, text, tx + tw / 2, y0 + dH / 2, { size: 10.5 * u, weight: 600, color: ink, halo: pl.halo });
+    });
+    ctx.restore();
+    taken.slice(rects.length).forEach((r) => rects.push(r));
+  }
+  /** 年表の出来事の一覧（地図の設定） */
+  function historyPane() {
+    const p = P();
+    const evs = historyEvents();
+    const unplaced = (p.timeline || []).length - evs.length;
+    if (!(p.timeline || []).length) return h('p', { class: 'small muted' }, '設定資料の「年表」に出来事を書くと、地図のその場所に年代つきの印を立てられます。');
+    return h('div', { class: 'journey-list' },
+      h('p', { class: 'small muted' }, '年表の出来事を、年表で選んだ場所（選んでいなければ、出来事の名前・詳細に出てくる地図の地名）に、年表の順の番号で示します。'),
+      evs.map((ev) => h('div', { class: 'journey-row' },
+        h('span', { class: 'journey-ch history-no' }, String(ev.n)),
+        h('span', null, h('strong', null, ev.t.when || ''), ' ', ev.t.title || '（名前なし）', '　',
+          h('button', { type: 'button', class: 'linkish', onclick: () => { M.sel = [{ k: 'stamp', id: ev.st.id }]; centerOn(ev.st.x, ev.st.y); renderInspector(); draw(); } }, ev.place),
+          ev.auto ? h('span', { class: 'muted small' }, '（文から）') : null,
+          gridRef(ev.st.x, ev.st.y) ? h('span', { class: 'muted small' }, `［${gridRef(ev.st.x, ev.st.y)}］`) : null))),
+      unplaced > 0 ? h('p', { class: 'small muted' }, `場所の分からない出来事が${unplaced}件あります（設定資料の「年表」で場所を選べます）。`,
+        btn('年表を開く', { small: true, ghost: true, icon: 'clock', onClick: () => { NS.App.navigate('lore', { tab: 'timeline' }); } })) : null);
+  }
+
   /** 物語の足どりの一覧（話ごとの行き先。押すとその場所へ） */
   function journeyPane() {
     const v = storyJourney();
@@ -4898,11 +5042,15 @@
         toggle('hillshade', '起伏の陰影', true), toggle('ripples', '海の波紋', true),
         toggle('scale', '縮尺'), toggle('vignette', '周辺を暗く'), toggle('texture', '紙の質感'), toggle('ice', '極地の氷', true), toggle('rhumb', '方位線'),
         h('label', { class: 'check', title: '各話の本文に出てくる場所を、出てくる順に赤い点線でつなぎ、話の番号を付けます' }, h('input', { type: 'checkbox', checked: !!st.journey, onchange: (e) => { set('journey', e.target.checked); renderInspector(); } }), '物語の足どり'),
+        h('label', { class: 'check', title: '設定資料の年表の出来事を、その場所に年代つきの印で示します' }, h('input', { type: 'checkbox', checked: !!st.history, onchange: (e) => { set('history', e.target.checked); renderInspector(); } }), '年表の出来事'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.legend, onchange: (e) => { set('legend', e.target.checked); renderInspector(); } }), '凡例'),
         h('label', { class: 'check', title: '町や城の名前が、ほかの名前・文字・町の絵と重ならないよう、下・右・左・上から置き場所を自動で選びます（名前の位置を決めた素材はそのまま）' },
           h('input', { type: 'checkbox', checked: st.declutter !== false, onchange: (e) => set('declutter', e.target.checked) }), '地名を重ねない')),
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
       st.journey ? journeyPane() : null,
+      st.history ? historyPane() : null,
+      st.grid === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
+        h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
         btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }),
