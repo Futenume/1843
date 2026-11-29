@@ -245,7 +245,12 @@
     p.maps = arr(p.maps).filter((m) => m && typeof m === 'object' && okId(m.id));
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';
-      arr(m.areas).forEach((a) => { if (a && typeof a === 'object') a.color = color(a.color) || '#8c3b5e'; });
+      arr(m.areas).forEach((a) => {
+        if (!a || typeof a !== 'object') return;
+        a.color = color(a.color) || '#8c3b5e';
+        // 生き物のすみか：設定資料の生物の id だけを残す
+        if (a.creature != null && !(typeof a.creature === 'string' && okId(a.creature))) delete a.creature;
+      });
     });
     p.log = obj(p.log);
     p.goal = obj(p.goal);

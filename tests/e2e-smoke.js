@@ -151,6 +151,11 @@ function assert(cond, msg) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   assert(await page.locator('.cf-stage .cf-pin').count() === 1 && await page.locator('.cf-pin-row').count() === 1, '生物：図を押して番号つきの書き込みを足せる');
+  await page.locator('.cf-pin-row input').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('。夜だけ', { delay: 120 });
+  await page.waitForTimeout(500);
+  assert(await page.evaluate(() => document.activeElement && document.activeElement.closest('.cf-pin-row') !== null) && (await page.locator('.cf-pin-row input').inputValue()).endsWith('。夜だけ'), '生物：書き込みの文を続けて打っても入力欄から外れない');
   await page.getByRole('button', { name: '書き込みを終える' }).click();
   await page.locator('.cf-art .chip', { hasText: '自動の図' }).click();
   assert(await page.locator('.cf-stage svg image').count() === 0, '生物：自動の図に切り替えられる（絵は残る）');
@@ -236,6 +241,14 @@ function assert(cond, msg) {
   await page.keyboard.press('Escape');
   // 設定資料の生物を、その姿のまま地図に置ける
   assert(await page.evaluate(() => Tsuzuri.App.project.maps[0].stamps.filter((s) => /^creature:/.test(s.a)).length) === 2, 'サンプルの地図に霧狼と黒竜が置いてある');
+  // 生き物のすみか：領域を生物とつなぐと網かけで描き、設定資料に分布が出る
+  const habInfo = await page.evaluate(() => {
+    const p = Tsuzuri.App.project;
+    const wolf = p.entries.find((e) => e.name === '霧狼');
+    const ar = p.maps[0].areas.find((a) => a.creature === wolf.id);
+    return { has: !!ar, lines: Tsuzuri.LoreFormat.entryLines(wolf, p).join('\n') };
+  });
+  assert(habInfo.has && /地図に描いたすみか: エルミナ王国全図の(南東|東|南)部（黒霧の森のあたり）/.test(habInfo.lines), `サンプルの地図に霧狼のすみかがあり、設定資料に方角と近くの地名で出る（${(habInfo.lines.match(/地図に描いたすみか: [^\n]+/) || [''])[0]}）`);
   await page.locator('.map-tool[data-tool="stamp"]').click();
   await page.locator('.chip', { hasText: '生物（設定資料）' }).click();
   await page.locator('.asset-btn', { hasText: '霧狼' }).click();

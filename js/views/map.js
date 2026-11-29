@@ -341,7 +341,8 @@
     if (focus && focus.mapId === map.id) {
       NS.App.pendingMapFocus = null;
       const st = map.stamps.find((x) => x.id === (focus.stampId || focus.markerId));
-      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; centerOn(st.x, st.y, 2.5); setSheet(true); renderInspector(); }
+      const ar = focus.areaId ? map.areas.find((x) => x.id === focus.areaId) : null;
+      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; centerOn(st.x, st.y, 2.5); setSheet(true); renderInspector(); } else if (ar) { const c = centroid(ar.points); M.sel = [{ k: 'area', id: ar.id }]; centerOn(c[0], c[1], 1.6); setSheet(true); renderInspector(); }
     }
   }
 
@@ -1967,11 +1968,17 @@
     if (!layerHidden('labels')) {
       const shown = new Set();
       m.areas.forEach((ar) => {
-        if (!ar.name || layerHidden('areas')) return;
+        const title = layerHidden('areas') ? '' : areaTitle(ar);
+        if (!title) return;
         if (ar.nameLabel != null && ar.nameLabel !== '') return; // 国名は「文字」として置いてある
         if (ar.group) { if (shown.has(ar.group)) return; shown.add(ar.group); }
         const c = centroid(ar.points);
-        drawText(ctx, ar.name, c[0], c[1], { size: 16, weight: 700, color: hexA(ar.color, 0.95), spacing: 0.4, halo: pl.halo, font: 'shippori' });
+        // すみかは、国名より小さく控えめに、範囲の下の縁の内側へ（真ん中の地名や絵と重ならないように）
+        if (habitatOf(ar)) {
+          const bottom = Math.max(...ar.points.map((q) => q[1]));
+          drawText(ctx, title, c[0], Math.max(c[1], bottom - 12), { size: 12, weight: 600, color: hexA(ar.color, 0.95), spacing: 0.2, halo: pl.halo });
+        }
+        else drawText(ctx, title, c[0], c[1], { size: 16, weight: 700, color: hexA(ar.color, 0.95), spacing: 0.4, halo: pl.halo, font: 'shippori' });
       });
       if (!layerHidden('stamps')) {
         // 地名どうし・文字・町の絵と重ならない向きを選んでから描く
@@ -2226,6 +2233,7 @@
         for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
         c.closePath();
         const op = ar.opacity != null ? ar.opacity : 0.22;
+        if (habitatOf(ar)) { hatchArea(c, ar, pts); c.restore(); return; }
         if (look === 'edge') {
           // 境の内側だけを、外から内へうすれていく色の帯で示す（中はほとんど塗らず、地形の絵を活かす）
           c.fillStyle = hexA(ar.color, op * 0.22);
@@ -2865,6 +2873,51 @@
     ctx.restore();
   }
 
+  /** 領域が「生き物のすみか」なら、その生物（設定資料）を返す */
+  function habitatOf(ar) {
+    if (!ar || !ar.creature) return null;
+    const e = P().entries.find((x) => x.id === ar.creature);
+    return e && e.type === 'creature' ? e : null;
+  }
+  /** 領域の名前（すみかで名前がなければ「〇〇のすみか」） */
+  function areaTitle(ar) {
+    if (ar.name) return ar.name;
+    const e = habitatOf(ar);
+    return e && e.name ? e.name + 'のすみか' : '';
+  }
+  /**
+   * すみかの塗り：斜線の網かけと点線のふち（国の塗り分けの上に重ねても見分けられるように）。
+   * c にはすでに領域の形の道筋がある
+   */
+  function hatchArea(c, ar, pts) {
+    const op = ar.opacity != null ? ar.opacity : 0.22;
+    const cell = M.map.cell;
+    const shape = new Path2D();
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+    shape.closePath();
+    c.save();
+    c.fillStyle = hexA(ar.color, op * 0.35);
+    c.fill(shape);
+    c.clip(shape);
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    pts.forEach((q) => { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+    const gap = Math.max(5, cell * 1.6);
+    c.strokeStyle = hexA(ar.color, Math.min(0.8, 0.25 + op * 2.2));
+    c.lineWidth = Math.max(0.9, cell * 0.3);
+    const lines = new Path2D();
+    for (let t = x0 - (y1 - y0); t < x1; t += gap) { lines.moveTo(t, y1); lines.lineTo(t + (y1 - y0), y0); }
+    c.stroke(lines);
+    c.restore();
+    // ふちは丸い点の列
+    c.save();
+    c.setLineDash([0.01, Math.max(4, cell * 1.3)]);
+    c.lineCap = 'round';
+    c.lineWidth = Math.max(2, cell * 0.65);
+    c.strokeStyle = hexA(ar.color, 0.9);
+    c.stroke(shape);
+    c.restore();
+  }
   function drawArea(ctx, ar) {
     if (ar.points.length < 3) return;
     const pts = sampleSpline(ar.points, true, 3);
@@ -2873,6 +2926,7 @@
     ctx.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
+    if (habitatOf(ar)) { hatchArea(ctx, ar, pts); ctx.restore(); return; }
     ctx.fillStyle = hexA(ar.color, ar.opacity != null ? ar.opacity : 0.22);
     ctx.fill();
     ctx.setLineDash([6, 3.5]);
@@ -3185,9 +3239,17 @@
     const seen = new Set();
     m.areas.forEach((ar) => {
       const key = ar.group || ar.id;
-      if (!ar.name || seen.has(key) || seen.size >= 10) return;
+      if (!ar.name || habitatOf(ar) || seen.has(key) || seen.size >= 10) return;
       seen.add(key);
       rows.push({ kind: 'area', color: ar.color, label: ar.name });
+    });
+    // 生き物のすみか（網かけ）
+    const seenC = new Set();
+    m.areas.forEach((ar) => {
+      const e = habitatOf(ar);
+      if (!e || seenC.has(e.id) || seenC.size >= 8) return;
+      seenC.add(e.id);
+      rows.push({ kind: 'habitat', color: ar.color, label: (e.name || '生物') + 'のすみか' });
     });
     return rows;
   }
@@ -3251,6 +3313,26 @@
         ctx.moveTo(ix + 1 * u, cy + 3 * u);
         ctx.quadraticCurveTo(ix + icon / 2, cy - 6 * u, ix + icon - 1 * u, cy + 3 * u);
         ctx.stroke();
+        ctx.restore();
+      } else if (r.kind === 'habitat') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ix + 3 * u, cy - 6 * u, icon - 6 * u, 12 * u);
+        ctx.fillStyle = hexA(r.color, 0.12);
+        ctx.fill();
+        ctx.clip();
+        ctx.strokeStyle = hexA(r.color, 0.8);
+        ctx.lineWidth = 1 * u;
+        ctx.beginPath();
+        for (let t = -12 * u; t < icon; t += 4 * u) { ctx.moveTo(ix + t, cy + 6 * u); ctx.lineTo(ix + t + 12 * u, cy - 6 * u); }
+        ctx.stroke();
+        ctx.restore();
+        ctx.save();
+        ctx.setLineDash([0.01, 3 * u]);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 2 * u;
+        ctx.strokeStyle = hexA(r.color, 0.9);
+        ctx.strokeRect(ix + 3 * u, cy - 6 * u, icon - 6 * u, 12 * u);
         ctx.restore();
       } else {
         ctx.fillStyle = hexA(r.color, 0.45);
@@ -4139,6 +4221,18 @@
       parts.push(UI.field('塗りの濃さ', range(obj.opacity != null ? obj.opacity : 0.22, 0, 0.8, 0.02, (v) => { beginEdit(); mates().forEach((a) => { a.opacity = v; }); changed(); }, (v) => Math.round(v * 100) + '%')));
       parts.push(h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!obj.land, onchange: (e) => { beginEdit(); mates().forEach((a) => { a.land = e.target.checked; }); changed(); } }),
         '陸だけを塗る（海にはみ出さない）'));
+      // 生き物のすみか：設定資料の生物とつなぐと、網かけで描き、凡例と設定資料にも出る
+      const creatures = P().entries.filter((x) => x.type === 'creature');
+      if (creatures.length || obj.creature) {
+        const hab = habitatOf(obj);
+        parts.push(UI.field('生き物のすみか', h('select', { class: 'input', onchange: (e) => {
+          beginEdit();
+          const v = e.target.value;
+          mates().forEach((a) => { if (v) a.creature = v; else delete a.creature; });
+          changed(true);
+        } }, [h('option', { value: '' }, '（すみかにしない）')].concat(creatures.map((c) => h('option', { value: c.id, selected: obj.creature === c.id }, c.name || '（名前なし）')))),
+        hab ? `斜線の網かけで描きます。名前が空なら「${hab.name}のすみか」と表示します` : '設定資料の生物を選ぶと、その生き物がすむ範囲（分布）として描きます'));
+      }
       const km2 = mates().reduce((a, ar) => a + areaKm2(ar), 0);
       if (km2 > 0) {
         const JP = 377975;

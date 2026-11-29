@@ -95,6 +95,7 @@
     Object.assign(wolf.fields, {
       kind: '魔獣', habitat: '黒霧の森', diet: '肉食。霧にまぎれて群れで狩る', danger: '一頭なら騎士一人で互角。群れは手に負えない', rarity: '十頭ほどの群れで暮らす',
       length: '三歩ほど', looks: '灰色の毛並みに赤い瞳。霧の中では姿がほとんど見えない', ability: '霧を吐いて姿を隠す', weakness: '強い光（星晶石の光）を嫌う',
+      active: '霧の出る夜明け前と夕暮れ', social: '年長の雌が率いる十頭ほどの群れ。狩りの間、若い個体は巣穴の番をする', voice: '低く短い遠吠えで、霧の中の仲間と位置を知らせ合う',
     });
     wolf.figure = { preset: 'wolf', color: '#5c5a58', belly: '#cfc8bb' };
     const dragon = NS.Lore.newEntry('creature', '星喰らいの黒竜');
@@ -202,6 +203,15 @@
     map.stamps.push({ id: E.sid(), a: 'banner', x: flagPt.x - 8, y: flagPt.y + 6, s: 1.5, r: 0, f: false, v: 8, tint: '#7d2620', name: '', entryId: '', note: '', lp: 'none' });
     // 設定資料の生物：森の霧狼と、北の山に棲む黒竜
     map.stamps.push({ id: E.sid(), a: 'creature:' + wolf.id, x: Math.round(forestPt.x + 30), y: Math.round(forestPt.y + 14), s: 0.75, r: 0, f: true, v: 0, name: '', entryId: '', note: '', lp: 'none' });
+    // 霧狼のすみか（黒霧の森とそのまわり。網かけで描く）
+    map.areas = map.areas || [];
+    const hab = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2;
+      const rr = 1 + (i % 3 === 0 ? 0.12 : i % 3 === 1 ? -0.08 : 0.03);
+      hab.push([Math.round(forestPt.x + 6 + Math.cos(a) * 62 * rr), Math.round(forestPt.y + 4 + Math.sin(a) * 44 * rr)]);
+    }
+    map.areas.push({ id: UI.uid('ar'), points: hab, color: '#5b4a78', opacity: 0.24, name: '', land: true, creature: wolf.id });
     let peak = null;
     for (let y = 2; y < Math.floor(map.gh * 0.45); y++) {
       for (let x = 2; x < map.gw - 2; x++) {

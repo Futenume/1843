@@ -100,6 +100,37 @@
     return e ? e.name : '';
   }
 
+  /**
+   * 生物のすみか（地図で「生き物のすみか」にした領域）を、地図の名前と方角・近くの地名で言い表す。
+   * 例：「エルミナ王国全図の南東（黒霧の森のあたり）」
+   */
+  function habitatsOf(p, e) {
+    const out = [];
+    (p.maps || []).forEach((m) => {
+      (m.areas || []).forEach((ar) => {
+        if (ar.creature !== e.id || !Array.isArray(ar.points) || ar.points.length < 3) return;
+        const W = (m.gw || 1) * (m.cell || 1); const Hh = (m.gh || 1) * (m.cell || 1);
+        const cx = ar.points.reduce((a, q) => a + q[0], 0) / ar.points.length;
+        const cy = ar.points.reduce((a, q) => a + q[1], 0) / ar.points.length;
+        const ns = cy < Hh / 3 ? '北' : cy > Hh * 2 / 3 ? '南' : '';
+        const ew = cx < W / 3 ? '西' : cx > W * 2 / 3 ? '東' : '';
+        const dir = ns + ew || '中央';
+        // 範囲の中か近くにある、名前のある地点
+        let best = null;
+        (m.stamps || []).forEach((st) => {
+          const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
+          if (!nm) return;
+          const d = Math.hypot(st.x - cx, st.y - cy);
+          if (!best || d < best.d) best = { d, nm };
+        });
+        const span = Math.max(...ar.points.map((q) => Math.hypot(q[0] - cx, q[1] - cy)));
+        const near = best && best.d < span * 1.3 ? `（${best.nm}のあたり）` : '';
+        out.push({ m, ar, text: `${m.name || '地図'}の${dir}${dir === '中央' ? '' : '部'}${near}${ar.name ? '「' + ar.name + '」' : ''}` });
+      });
+    });
+    return out;
+  }
+
   /** 資料パネル用の要約 */
   function summaryList(e, p) {
     const dl = h('dl', { class: 'kv' });
@@ -152,6 +183,8 @@
             const ms = C.measure(fig, e.fields, (p.rules.units && p.rules.units.list) || []);
             lines.push(`  - 体の形: ${C.PRESETS[fig.preset].label}（図から見積もった体重 約${C.fmtWeight(ms.weight)}${ms.wingspan ? '、翼を広げた幅 約' + C.fmtLen(ms.wingspan) : ''}）`);
           }
+          const habs = habitatsOf(p, e);
+          if (habs.length) lines.push(`  - 地図に描いたすみか: ${habs.map((x) => x.text).join('／')}`);
           const notes = C.pinsOf(e).filter((q) => String(q.t || '').trim());
           if (notes.length) lines.push(`  - 図の書き込み: ${notes.map((q, i) => `${i + 1}. ${String(q.t).replace(/\n/g, ' ')}`).join('／')}`);
         } catch (err) { /* 見積もれなくても書き出す */ }
@@ -522,6 +555,8 @@
         p.entries.splice(p.entries.indexOf(e), 1);
         p.entries.forEach((x) => { x.relations = x.relations.filter((r) => r.targetId !== e.id); });
         if (onMaps) p.maps.forEach((m) => { m.stamps = (m.stamps || []).filter((st) => st.a !== 'creature:' + e.id); });
+        // すみかにした領域は、ふつうの領域に戻す（描いた形は残す）
+        p.maps.forEach((m) => (m.areas || []).forEach((ar) => { if (ar.creature === e.id) delete ar.creature; }));
         S.selected = null;
         touch();
         if (NS.App.params && NS.App.params.id) { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore'); return; }
@@ -607,17 +642,26 @@
         })())));
     }
 
-    // 地図との連携（生物：置いた地図へ）
+    // 地図との連携（生物：置いた地図・すみかの範囲へ）
     if (e.type === 'creature') {
       const links = [];
       p.maps.forEach((m) => (m.stamps || []).forEach((mk) => { if (mk.a === 'creature:' + e.id) links.push({ m, mk }); }));
+      const habs = habitatsOf(p, e);
       form.appendChild(h('h3', { class: 'form-section' }, '地図'));
+      if (habs.length) {
+        form.appendChild(h('p', { class: 'small habitat-note' }, 'すみか（地図に描いた範囲）：' + habs.map((x) => x.text).join('／')));
+        form.appendChild(h('div', { class: 'row wrap' }, habs.slice(0, 6).map((x) => btn(`${x.m.name}のすみかを表示`, { icon: 'polygon', small: true, ghost: true, onClick: () => {
+          NS.App.pendingMapFocus = { mapId: x.m.id, areaId: x.ar.id };
+          NS.App.navigate('map', { id: x.m.id });
+        } }))));
+      }
       form.appendChild(links.length
         ? h('div', { class: 'row wrap' }, links.slice(0, 6).map(({ m, mk }) => btn(`${m.name}で表示`, { icon: 'map', small: true, onClick: () => {
           NS.App.pendingMapFocus = { mapId: m.id, stampId: mk.id };
           NS.App.navigate('map', { id: m.id });
         } })))
         : h('p', { class: 'muted small' }, '地図画面の「素材」に「生物（設定資料）」が出ます。この姿の図のまま、すみかなどに置けます。'));
+      if (!habs.length) form.appendChild(h('p', { class: 'muted small' }, '地図で「領域」を描き、「生き物のすみか」でこの生物を選ぶと、すむ範囲を網かけで示せます。'));
     }
     // 地図との連携（場所）
     if (e.type === 'place') {
@@ -1354,7 +1398,8 @@
       if (pinMode) bits.unshift('【書き込み】図の、説明を付けたい所を押してください。');
       else if (movePin >= 0) bits.unshift(`【場所を直す】${movePin + 1}番の印を置き直す所を押してください。`);
       note.textContent = bits.join('　');
-      renderPins();
+      // 書き込みの文を入力している間は、一覧を作り直さない（入力中の欄から外れないように）
+      if (!pinList.contains(document.activeElement)) renderPins();
     };
     const keepView = (nf) => { ['view', 'compare', 'source'].forEach((k) => { if (e.figure && e.figure[k]) nf[k] = e.figure[k]; }); return nf; };
     const set = (k, v, rebuild) => { const f = fig(); if (!f.preset) f.preset = current().preset; f[k] = v; changed(e); draw(); if (rebuild) renderTools(); };
@@ -1789,6 +1834,7 @@
             const t = entryName(p, r.targetId);
             if (t) rows.push(['→ ' + t, [r.note, r.calls ? `「${r.calls}」と呼ぶ` : ''].filter(Boolean).join('／') || '（関係あり）']);
           });
+          if (type === 'creature') { const habs = habitatsOf(p, e); if (habs.length) rows.push(['地図のすみか', habs.map((x) => x.text).join('\n')]); }
           if (e.appear.from || e.appear.until) rows.push(['登場', `${e.appear.from ? '第' + e.appear.from + '話から' : ''}${e.appear.until ? '　第' + e.appear.until + '話で' + (e.appear.reason || '退場') : ''}`]);
           rows.push(['メモ', e.notes]);
           const card = h('article', { class: 'book-entry' },
