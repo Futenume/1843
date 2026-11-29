@@ -16,6 +16,21 @@ test('文・会話文の分割', () => {
   assert.equal(a.sentences[0].text, '彼は「行こう」と言った。');
 });
 
+test('補助動詞・形式名詞をひらく（オンにしたときだけ。表記ゆれとは食い違わない）', () => {
+  const t = '　彼は見る事が出来なかった。その時、扉を開けて見ると、何かが走って行った。「待って下さい」';
+  const off = rules(t);
+  assert.ok(!off.some((i) => i.ruleId === 'hiraku'), 'ふだんはオフ');
+  const on = rules(t, { rules: { hiraku: true } }).filter((i) => i.ruleId === 'hiraku');
+  const pairs = on.map((i) => i.text + '→' + i.suggestion);
+  ['事→こと', '出来→でき', '時→とき', '見→み', '行→い', '下さ→くださ'].forEach((p) => assert.ok(pairs.includes(p), p + ' ' + pairs.join(' ')));
+  // 「大事」「仕事」「三時」などはそのまま
+  const safe = rules('　大事な仕事が三時に終わった。', { rules: { hiraku: true } }).filter((i) => i.ruleId === 'hiraku');
+  assert.equal(safe.length, 0);
+  // オンのとき、ひらがなに揃えた語を表記ゆれで「漢字に戻す」とは言わない
+  const mixed = rules('　見ることができる。見る事が出来る。することが、できる。', { rules: { hiraku: true } });
+  assert.ok(!mixed.some((i) => i.ruleId === 'hyouki' && /こと|でき/.test(i.text)));
+});
+
 test('文字数だけを速く数える（統計の文字数と同じ値）', () => {
   const samples = ['　|漢字《かんじ》の\n「テスト」　です。 abc', '', '《《傍点》》と魔法《まほう》\n\n　改行　', 'ABC　ｄｅｆ\t終わり'];
   samples.forEach((t) => assert.equal(Text.countChars(t), Text.stats(t).charsNoSpace, JSON.stringify(t)));

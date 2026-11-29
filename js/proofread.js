@@ -47,6 +47,8 @@
       desc: '地の文で、同じ言葉（漢字2字以上・カタカナ3字以上）が同じ文や隣の文ですぐに繰り返される箇所を検出します。人物名など設定資料の名前は除きます。' },
     { id: 'hyouki', name: '表記ゆれ', category: '表記', severity: 'info', default: true, fix: true,
       desc: '「出来る／できる」「子供／子ども」など、作品内で表記が揺れている語を検出します。' },
+    { id: 'hiraku', name: '補助動詞・形式名詞をひらく', category: '表記', severity: 'info', default: false, fix: true,
+      desc: '「〜して下さい」「〜て見る」「〜て行く」「する事」「出来る」「その時」「〜の様に」などを、小説や出版でよく使われるひらがなの書き方（ください・てみる・ていく・こと・できる・とき・ように）にする提案をします。オンにすると、これらの語は「表記ゆれ」では数えません。' },
     { id: 'style-rule', name: '表記統一ルール', category: '表記', severity: 'warning', default: true, fix: true,
       desc: '設定資料の「表記統一ルール」に登録した置き換えをチェックします。' },
     { id: 'ruby', name: 'ルビの確認', category: '表記', severity: 'info', default: true, fix: true,
@@ -252,6 +254,10 @@
     variants: variants.map(([form, src]) => ({ form, re: new RegExp(src, 'g') })),
   }));
 
+  // ひらがなにひらくことが多い語（補助動詞・形式名詞など）。表記ゆれのグループの見出しで指定する
+  const HIRAKU = new Set(['できる', 'こと', 'とき', 'ため', 'ように', 'ください', 'いただく', '〜ている', '〜てみる', '〜ていく', '〜てくる', '〜てしまう', '〜ておく', '〜てほしい', 'はず', 'ほとんど', 'かもしれない']);
+  const isKana = (s) => /^[ぁ-ゖー]+$/.test(s);
+
   const CONJUNCTIONS = ['しかし', 'だが', 'そして', 'それから', 'けれど', 'けれども', 'でも', 'ところが', 'また', 'さらに',
     'つまり', 'だから', 'なので', 'ただ', 'すると', 'それでも', 'とはいえ', 'そのため', 'ところで', 'やがて'];
 
@@ -450,7 +456,8 @@
     }
 
     if (enabled('word-repeat')) checkWordRepeat(a, m, add, opts.names);
-    if (enabled('hyouki')) checkHyouki(m, add, opts.corpus, text || '');
+    if (enabled('hiraku')) checkHiraku(m, add);
+    if (enabled('hyouki')) checkHyouki(m, add, opts.corpus, text || '', enabled('hiraku') ? HIRAKU : null);
 
     if (enabled('style-rule') && Array.isArray(opts.styleRules)) {
       opts.styleRules.forEach((r) => {
@@ -684,10 +691,26 @@
     });
   }
 
-  function checkHyouki(m, add, corpus, text) {
+  /** 補助動詞・形式名詞をひらく：漢字で書いた所に、ひらがなの書き方を提案する */
+  function checkHiraku(m, add) {
+    HYOUKI_GROUPS.forEach((g) => {
+      if (!HIRAKU.has(g.label)) return;
+      const kana = g.variants.find((v) => isKana(v.form));
+      if (!kana) return;
+      g.variants.forEach((v) => {
+        if (v === kana) return;
+        eachMatch(v.re, m, (mm) => {
+          add('hiraku', mm.index, mm.index + mm[0].length, `「${g.label}」は、ひらがなで書くことが多い言葉です（補助動詞・形式名詞）`, kana.form);
+        });
+      });
+    });
+  }
+
+  function checkHyouki(m, add, corpus, text, skip) {
     const texts = Array.isArray(corpus) && corpus.length ? corpus : [text];
     const per = texts.map(hyoukiCounts);
     HYOUKI_GROUPS.forEach((g, gi) => {
+      if (skip && skip.has(g.label)) return;
       const counts = g.variants.map((_, vi) => per.reduce((a, c) => a + c[gi][vi], 0));
       const used = counts.filter((n) => n > 0).length;
       if (used < 2) return;

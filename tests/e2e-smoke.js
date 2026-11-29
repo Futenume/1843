@@ -23,6 +23,19 @@ function assert(cond, msg) {
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await page.route(/wik(ipedia|tionary)\.org/, (r) => r.abort()); // ネット辞書はテストでは使わない
+  // フォルダへの自動バックアップの確認用に、フォルダ選びを手元の入れ物で置き換える
+  await page.addInitScript(() => {
+    class FakeDir {
+      constructor(name) { this.name = name; this.kind = 'directory'; this.files = {}; this.dirs = {}; }
+      async getFileHandle(n) { const dir = this; return { name: n, async createWritable() { let data = ''; return { async write(blob) { data = await blob.text(); }, async close() { dir.files[n] = data; } }; } }; }
+      async getDirectoryHandle(n) { if (!this.dirs[n]) this.dirs[n] = new FakeDir(n); return this.dirs[n]; }
+      async *entries() { for (const k of Object.keys(this.files)) yield [k, {}]; }
+      async removeEntry(n) { delete this.files[n]; }
+      async queryPermission() { return 'granted'; }
+      async requestPermission() { return 'granted'; }
+    }
+    window.showDirectoryPicker = async () => (window.__dir = new FakeDir('原稿バックアップ'));
+  });
   await page.goto(BASE);
 
   console.log('作品の作成');
@@ -441,6 +454,16 @@ function assert(cond, msg) {
   const head = fs.readFileSync(dpath).subarray(0, 4);
   fs.unlinkSync(dpath);
   assert(/\.docx$/.test(dl3.suggestedFilename()) && head[0] === 0x50 && head[1] === 0x4b, 'Word（.docx）を書き出せる（' + dl3.suggestedFilename() + '）');
+
+  console.log('フォルダへの自動バックアップ');
+  await page.evaluate(() => Tsuzuri.App.openSettings());
+  await page.locator('.modal').getByRole('tab', { name: 'データ' }).click();
+  await page.getByRole('button', { name: 'フォルダを選んで始める' }).click();
+  await page.waitForTimeout(400);
+  const abFiles = await page.evaluate(() => ({ files: Object.keys(window.__dir.files), days: Object.keys(((window.__dir.dirs || {})['日ごと'] || {}).files || {}), json: Object.values(window.__dir.files)[0] || '' }));
+  assert(abFiles.files.length === 1 && /サンプル）\.tsuzuri\.json$/.test(abFiles.files[0]) && abFiles.days.length === 1 && JSON.parse(abFiles.json).project.chapters.length >= 3, '自動バックアップ：選んだフォルダに、最新の版と日ごとの版を書き出す');
+  assert((await page.locator('.auto-backup').textContent()).includes('「原稿バックアップ」フォルダに自動で書き出しています'), '自動バックアップ：設定に様子が出る');
+  await page.keyboard.press('Escape');
 
   console.log('保存と再読み込み');
   await page.waitForTimeout(1200);

@@ -65,6 +65,7 @@
     try {
       updateLog(App.project);
       await Store.saveProject(App.project);
+      if (NS.AutoBackup) NS.AutoBackup.onSaved(App.project);
       UI.lsSet('tsuzuri.current', App.project.id);
       UI.lsSet('tsuzuri.saved', { id: App.project.id, tab: TAB_ID, at: App.project.updatedAt });
       // 保存中に書き足された分があれば、まだ「編集中」のまま（このあと続けて保存される）
@@ -439,10 +440,26 @@
             : App.isIOS() ? 'iPhone・iPad では、Safari の共有ボタン →「ホーム画面に追加」で、アプリのように使えます。'
               : /^https?:$/.test(location.protocol) ? 'Chrome・Edge では、アドレスバーの「インストール」ボタンからアプリとして入れられます。'
                 : '1ファイル版（ファイルを直接開いた状態）ではアプリとして入れられません。https のサイト（GitHub Pages など）で公開すると入れられます。';
+        const AB = NS.AutoBackup;
+        const abBox = h('div', { class: 'stack-sm auto-backup' });
+        const renderAB = () => {
+          UI.clear(abBox);
+          if (!AB) return;
+          abBox.append(h('h3', { class: 'form-section' }, 'フォルダへの自動バックアップ'),
+            h('p', { class: 'small' + (AB.state === 'on' ? '' : ' muted') }, AB.statusText()),
+            h('p', { class: 'muted small' }, 'パソコンのフォルダ（クラウドと同期しているフォルダでも）を選ぶと、書いている作品のバックアップを数分おきに自動で書き出します。「作品名.tsuzuri.json」はいつも最新、「日ごと」フォルダには14日分の版が残ります。ブラウザのデータが消えても、ここから「バックアップから読み込む」で戻せます。'),
+            AB.supported() ? h('div', { class: 'row wrap' },
+              AB.state === 'need-permission' ? btn('続ける（書き込みを許可）', { icon: 'check', primary: true, onClick: async () => { await AB.resume(); renderAB(); } }) : null,
+              btn(AB.state === 'off' ? 'フォルダを選んで始める' : '別のフォルダにする', { icon: 'save', primary: AB.state === 'off', onClick: async () => { await AB.choose(); renderAB(); } }),
+              AB.state === 'on' ? btn('今すぐ書き出す', { small: true, ghost: true, onClick: async () => { if (await AB.writeNow(true)) toast('バックアップを書き出しました'); renderAB(); } }) : null,
+              AB.state !== 'off' ? btn('やめる', { small: true, ghost: true, onClick: async () => { await AB.stop(); renderAB(); } }) : null) : null);
+        };
+        renderAB();
         return h('div', { class: 'stack' }, info,
           h('div', { class: 'row wrap' },
             btn('すべての作品をバックアップ', { icon: 'save', onClick: App.exportAll }),
             btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
+          abBox,
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null);
@@ -519,6 +536,13 @@
             btn('ツアーを始める', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start('intro'); } }),
             btn('あとで', { ghost: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); card.remove(); } })));
         notice.appendChild(card);
+      }
+      if (NS.AutoBackup && NS.AutoBackup.state === 'need-permission') {
+        const ab = h('div', { class: 'backup-notice' },
+          h('span', null, `フォルダ（${NS.AutoBackup.folder}）への自動バックアップを続けるには、書き込みを許可してください。`),
+          btn('続ける', { icon: 'check', small: true, primary: true, onClick: async () => { if (await NS.AutoBackup.resume()) { ab.remove(); toast('自動バックアップを続けます'); } } }),
+          btn('やめる', { small: true, ghost: true, onClick: async () => { await NS.AutoBackup.stop(); ab.remove(); } }));
+        notice.appendChild(ab);
       }
       const due = list.filter((m) => App.backupDue(m));
       if (due.length) {
@@ -664,6 +688,7 @@
     setupPWA();
     App.applySettings();
     await Store.init();
+    if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
     window.addEventListener('popstate', () => {
       const r = parseHash();
       render(r.route, r.params);
@@ -681,7 +706,7 @@
       }
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && App.saveState === 'dirty') App.saveNow();
+      if (document.visibilityState === 'hidden' && App.saveState === 'dirty') App.saveNow().then(() => { if (NS.AutoBackup) NS.AutoBackup.writeNow(); });
     });
     const lastId = UI.lsGet('tsuzuri.current', null);
     if (lastId) {

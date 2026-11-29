@@ -1424,5 +1424,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-faq details { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .tour-faq summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .tour-faq p { margin: 6px 0 2px; line-height: 1.75; }
+.tour-keys-box > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 6px 0; }
+.tour-keys { margin-top: 8px; }
 .tour-welcome { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px; margin: 0 0 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
 .tour-welcome p { margin: 4px 0 0; }
