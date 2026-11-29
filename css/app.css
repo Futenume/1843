@@ -333,6 +333,8 @@ select.input { padding-right: 28px; }
 .cf-pins[hidden] { display: none; }
 .cf-pin-row { display: flex; align-items: center; gap: 6px; }
 .cf-pin-row .input { flex: 1 1 auto; min-width: 0; }
+.cf-lineup { line-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #efe6d2; }
+.cf-lineup svg { width: 100%; height: auto; display: block; }
 .cf-pin-no { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #a8432c; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
 :root[data-theme="dark"] .type-badge { filter: brightness(1.6); }
 .spinner {

@@ -162,12 +162,20 @@ function assert(cond, msg) {
   await page.locator('.cf-art .chip', { hasText: '自分の絵' }).click();
   assert(await page.locator('.field', { hasText: '繁殖・子育て' }).count() === 1, '生物：生態（繁殖・子育てなど）を書く欄がある');
   await page.locator('.field', { hasText: '繁殖・子育て' }).locator('textarea').fill('百年に一度、星の落ちた湖に卵を産む');
+  // 生物の大きさくらべ：生物ぜんぶと人を同じ縮尺で並べる（小さなものは拡大した枠にも）
+  await page.getByRole('button', { name: '大きさくらべ' }).click();
+  await page.waitForTimeout(300);
+  const lu = await page.locator('.modal .cf-lineup').textContent();
+  assert(lu.includes('霧狼') && lu.includes('星喰らいの黒竜') && lu.includes('人') && lu.includes('小さなものを拡大') && await page.locator('.modal .cf-lineup image').count() === 1, `大きさくらべ：生物ぜんぶと人を同じ縮尺で並べ、小さなものは拡大して添える（${lu.slice(0, 80)} / 絵 ${await page.locator('.modal .cf-lineup image').count()}）`);
+  const [dlLu] = await Promise.all([page.waitForEvent('download'), page.locator('.modal').getByRole('button', { name: '画像で保存（PNG）' }).click()]);
+  assert(fs.readFileSync(await dlLu.path()).slice(0, 2).toString('hex') === '8950', '大きさくらべ：PNG で保存できる');
+  await page.keyboard.press('Escape');
   // 設定資料集（印刷用）：生物の図・人物・世界観ルール・年表が入る
   const book = await page.evaluate(() => {
     const root = Tsuzuri.Lore.bookRoot(Tsuzuri.App.project, { character: true, place: true, term: true, org: true, creature: true, rules: true, timeline: true, figures: true });
     return { sections: root.querySelectorAll('.book-section').length, entries: root.querySelectorAll('.book-entry').length, svgs: root.querySelectorAll('.book-figure svg').length, text: root.textContent.slice(0, 20000) };
   });
-  assert(book.sections === 7 && book.entries === (await page.evaluate(() => Tsuzuri.App.project.entries.length)) && book.svgs === 2 && book.text.includes('通貨・物価'), `設定資料集：7章・全項目・生物の図2枚（${JSON.stringify({ s: book.sections, e: book.entries, f: book.svgs })}）`);
+  assert(book.sections === 7 && book.entries === (await page.evaluate(() => Tsuzuri.App.project.entries.length)) && book.svgs === 3 && book.text.includes('通貨・物価'), `設定資料集：7章・全項目・生物の図2枚と大きさくらべ（${JSON.stringify({ s: book.sections, e: book.entries, f: book.svgs })}）`);
   assert(book.text.includes('鱗のすき間から星の光が漏れる') && book.text.includes('百年に一度、星の落ちた湖に卵を産む'), '設定資料集：生物の書き込みと生態が入る');
   await page.locator('.lore-tab', { hasText: '世界観' }).click();
   assert(await page.locator('.ng-card').count() === 1, '世界観ルール：NGワードが1語ずつ表示される');

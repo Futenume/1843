@@ -962,6 +962,28 @@ test('生物の図：作者が描いた絵を大きさに合わせて並べ、�
   AS.syncCreatures([]);
 });
 
+test('生物の大きさくらべ：同じ縮尺で小さい順に並べ、小さなものは拡大して添える', () => {
+  require('../js/worldrules.js');
+  require('../js/creature.js');
+  const C = globalThis.Tsuzuri.Creature;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const es = [
+    { type: 'creature', name: '黒竜<b>', fields: { length: '40m' }, figure: { preset: 'dragon' } },
+    { type: 'creature', name: '霧狼', fields: { length: '2.3m' }, figure: { preset: 'wolf' } },
+    { type: 'creature', name: '描いた鳥', fields: { length: '1m' }, art: { src: png, w: 200, h: 100, clear: true } },
+    { type: 'place', name: '森' },
+  ];
+  const svg = C.lineup(es, { width: 1100, height: 560 });
+  assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
+  assert.ok(svg.includes('黒竜&lt;b&gt;') && !svg.includes('黒竜<b>'), '名前は文字として扱う');
+  assert.ok(!svg.includes('>森<'), '生物だけを並べる');
+  const order = ['描いた鳥', '人', '霧狼', '黒竜'].map((n) => svg.lastIndexOf('>' + n));
+  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '小さい順');
+  assert.match(svg, /小さなものを拡大（約[\d.]+倍）/);
+  assert.equal((svg.match(/<image /g) || []).length, 2, '絵の生物は、本体と拡大の枠の両方に絵で描く');
+  assert.doesNotMatch(C.lineup(es.slice(1, 2), { width: 1100, height: 560 }), /拡大/, '大きさが近ければ拡大の枠はいらない');
+});
+
 test('生物の図：絵の背景を透明にする（縁からつながる紙の色だけを消し、線で囲まれた白は残す）', () => {
   require('../js/creature.js');
   const C = globalThis.Tsuzuri.Creature;

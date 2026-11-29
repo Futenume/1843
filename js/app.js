@@ -72,7 +72,9 @@
     } catch (e) {
       console.error(e);
       App.setSaveState('error');
-      toast('保存できませんでした：' + (e && e.message ? e.message : e), 'error');
+      // 容量が足りないときは、何をすればよいかを伝える（大きな画像が原因になりやすい）
+      const full = e && (e.name === 'QuotaExceededError' || /quota|容量/i.test(String(e.message || '')));
+      toast(full ? '保存の容量が足りません。生物の絵など大きな画像を外すか、バックアップを書き出してから使っていない作品をごみ箱から消してください' : '保存できませんでした：' + (e && e.message ? e.message : e), 'error');
     }
   };
   const saveDebounced = UI.debounce(doSave, 700);

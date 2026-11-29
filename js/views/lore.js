@@ -413,7 +413,9 @@
         const nameInput = S && S.detail.querySelector('.entry-name-input');
         if (nameInput) { nameInput.focus(); nameInput.select(); }
       } })),
-      h('div', { class: 'row' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) })),
+      h('div', { class: 'row' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) }),
+        S.tab === 'creature' && NS.Creature && p.entries.some((e) => e.type === 'creature')
+          ? btn('大きさくらべ', { icon: 'ruler', small: true, ghost: true, title: '生物ぜんぶを、人と同じ縮尺で並べた図', onClick: lineupDialog }) : null),
       items);
     renderItems();
   }
@@ -1655,14 +1657,27 @@
     return box;
   }
 
-  /** 生物の図を PNG・SVG で保存 */
-  async function saveFigure(e, kind) {
+  /** 生物ぜんぶを同じ縮尺で並べた「大きさくらべ」 */
+  function lineupDialog() {
     const p = P();
     const C = NS.Creature;
-    const W = 1800; const H = 1080;
-    const svg = C.render(e, { width: W, height: H, view: C.figureOf(e).view, notes: true, units: (p.rules.units && p.rules.units.list) || [] });
-    const name = UI.safeFilename(e.name || '生物');
-    if (kind === 'svg') { UI.download(name + '.svg', svg, 'image/svg+xml'); return; }
+    const units = (p.rules.units && p.rules.units.list) || [];
+    const list = p.entries.filter((e) => e.type === 'creature');
+    const stage = h('div', { class: 'cf-lineup' });
+    try { stage.innerHTML = C.lineup(list, { width: 1100, height: 560, units }); } catch (err) { stage.textContent = '図を描けませんでした'; }
+    const name = UI.safeFilename((p.title || '作品') + '_生物の大きさくらべ');
+    UI.modal({
+      title: '生物の大きさくらべ', wide: true,
+      body: h('div', { class: 'stack' }, stage, h('p', { class: 'small muted' }, `${list.length}種の生物と人を、同じ縮尺で小さい順に並べています。大きさは各生物の「全長」などの設定から決めています（自分の絵を貼った生物はその絵で描きます）。`)),
+      actions: [
+        { label: 'SVGで保存', onClick: () => { UI.download(name + '.svg', C.lineup(list, { width: 2200, height: 1120, units }), 'image/svg+xml'); return false; } },
+        { label: '画像で保存（PNG）', primary: true, onClick: () => { svgToPng(C.lineup(list, { width: 2200, height: 1120, units }), 2200, 1120, name); return false; } },
+      ],
+    });
+  }
+
+  /** SVG を PNG にして保存する */
+  async function svgToPng(svg, W, H, name) {
     try {
       const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
       const img = new Image();
@@ -1677,6 +1692,16 @@
     }
   }
 
+  /** 生物の図を PNG・SVG で保存 */
+  async function saveFigure(e, kind) {
+    const p = P();
+    const C = NS.Creature;
+    const W = 1800; const H = 1080;
+    const svg = C.render(e, { width: W, height: H, view: C.figureOf(e).view, notes: true, units: (p.rules.units && p.rules.units.list) || [] });
+    const name = UI.safeFilename(e.name || '生物');
+    if (kind === 'svg') { UI.download(name + '.svg', svg, 'image/svg+xml'); return; }
+    svgToPng(svg, W, H, name);
+  }
   /**
    * 出番表：人物（や場所・用語・組織）が、どの話に何回出てくるかを一覧にする。
    * 退場・死亡したあとに名前が出る話、初登場より前に出る話には印を付ける。
@@ -1820,6 +1845,11 @@
         const items = p.entries.filter((e) => e.type === type);
         if (!items.length) return;
         const sec = h('section', { class: 'book-section' }, h('h2', null, label));
+        // 生物が2種以上なら、はじめに大きさくらべの図
+        if (type === 'creature' && sel.figures && NS.Creature && items.length >= 2) {
+          const fig = h('div', { class: 'book-figure book-lineup' });
+          try { fig.innerHTML = NS.Creature.lineup(items, { width: 1100, height: 560, units }); sec.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+        }
         items.forEach((e) => {
           const rows = [];
           if (e.aliases.length) rows.push(['別名', e.aliases.join('、')]);
