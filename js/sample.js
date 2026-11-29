@@ -48,6 +48,7 @@
 
   function create() {
     const p = NS.Store.newProject('星降る王国の見習い騎士（サンプル）');
+    p.sample = true;
     p.synopsis = '王都ルーネで暮らす見習い騎士リオは、ある朝、黒霧の森から広がる異変に気づく。師匠ガルドを失ったリオは、幼なじみのセレナとともに「星降りの夜」の真実を追う。';
     const c1 = NS.Store.newChapter('第一話　黒い空', CH1);
     c1.memo = '・リオとセレナの掛け合いで日常を見せる\n・ガルドは厳しいが情に厚い\n・最後に異変の予兆';

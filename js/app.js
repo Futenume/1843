@@ -237,6 +237,9 @@
     });
     nav.appendChild(h('div', { class: 'nav-spacer' }));
     nav.appendChild(h('a', {
+      href: '#', class: 'nav-item nav-help', title: '使い方（画面を照らして案内するツアーと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
+    }, icon('info', 20), h('span', null, '使い方')));
+    nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-settings', onclick: (e) => { e.preventDefault(); App.openSettings(); },
     }, icon('sliders', 20), h('span', null, '設定')));
 
@@ -461,6 +464,7 @@
             await Store.saveProject(p);
             App.openProject(p.id, 'write');
           } }),
+          btn('使い方を見る', { icon: 'info', ghost: true, title: 'サンプル作品の上で、画面を照らしながら使い方を案内します', onClick: () => NS.Tour && NS.Tour.menu() }),
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
           App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));
@@ -470,6 +474,15 @@
       wrap.appendChild(h('h2', { class: 'section-title' }, '作品'));
       wrap.appendChild(listEl);
       const list = await Store.listProjects();
+      // はじめて開いた人へ：ツアーのおすすめ（「あとで」を押すか、一度ツアーを見たら出さない）
+      if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
+        const card = h('div', { class: 'tour-welcome' },
+          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, 'サンプル作品の上で、書く・調べる・地図を描くまでを、画面を照らしながら1分ほどで案内します。')),
+          h('div', { class: 'row wrap' },
+            btn('ツアーを始める', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start('intro'); } }),
+            btn('あとで', { ghost: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); card.remove(); } })));
+        notice.appendChild(card);
+      }
       const due = list.filter((m) => App.backupDue(m));
       if (due.length) {
         const d = App.backupDue(due[0]);
