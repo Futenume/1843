@@ -1282,14 +1282,37 @@
     box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。'));
     const list = h('div', { class: 'timeline' });
     const places = p.entries.filter((e) => e.type === 'place');
+    const W = NS.WorldRules;
+    const months = () => ((p.rules.calendar || {}).months || []).filter(Boolean);
+    const parsed = () => p.timeline.map((t) => (W ? W.parseWhen(t.when, months()) : null));
+    // 前の出来事との間（「15年後」など）。時期の欄を書き換えたら、その下の間も書き直す
+    const gapEl = (i) => {
+      const el = h('div', { class: 'tl-gap small', 'data-gap': i });
+      fillGap(el, i);
+      return el;
+    };
+    const fillGap = (el, i) => {
+      clear(el);
+      if (!W || i === 0) return;
+      const pw = parsed();
+      // 時期の読めない出来事は飛ばして、その前の読める出来事と比べる
+      let j = i - 1;
+      while (j >= 0 && !pw[j]) j--;
+      const g = j >= 0 ? W.whenGap(pw[j], pw[i], months().length) : null;
+      if (!g) return;
+      el.classList.toggle('tl-gap-back', g.back);
+      el.append(h('span', { class: 'tl-gap-line', 'aria-hidden': 'true' }), g.back ? `${g.text}（前の出来事より前の時期です。順番を確かめてください）` : g.text);
+    };
+    const refreshGaps = () => list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap')));
     const render = () => {
       clear(list);
       p.timeline.forEach((t, i) => {
+        if (i > 0) list.appendChild(gapEl(i));
         list.appendChild(h('div', { class: 'tl-item' },
           h('div', { class: 'tl-dot' }),
           h('div', { class: 'tl-fields' },
             h('div', { class: 'tl-row' },
-              textInput(t.when, (v) => { t.when = v; touch(); }, { placeholder: '時期', class: 'tl-when' }),
+              textInput(t.when, (v) => { t.when = v; touch(); refreshGaps(); }, { placeholder: '時期', class: 'tl-when' }),
               textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
             textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
             places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'),
@@ -1303,6 +1326,23 @@
       if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
     };
     render();
+    // 時期で並べ替え：「〇〇年」と読める出来事だけを、同じ暦どうしで年・月・日の順に。読めない出来事はその場所のまま
+    const sortBtn = btn('時期の順に並べ替え', { icon: 'list', small: true, ghost: true, title: '「王国暦312年 春」のように年が書いてある出来事を、古い順に並べます（年の読めない出来事は動かしません）', onClick: () => {
+      const pw = parsed();
+      const idx = pw.map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
+      if (idx.length < 2) { toast('年の書いてある出来事が2つ以上ないと並べ替えられません'); return; }
+      const eras = [];
+      idx.forEach((i) => { if (!eras.includes(pw[i].era)) eras.push(pw[i].era); });
+      const sorted = idx.slice().sort((a, b) => eras.indexOf(pw[a].era) - eras.indexOf(pw[b].era) || W.whenRank(pw[a]) - W.whenRank(pw[b]) || a - b);
+      if (sorted.every((v, k) => v === idx[k])) { toast('もう時期の順に並んでいます'); return; }
+      const before = p.timeline.slice();
+      const items = sorted.map((i) => before[i]);
+      idx.forEach((pos, k) => { p.timeline[pos] = items[k]; });
+      touch();
+      render();
+      toast('時期の順に並べ替えました', 'success', { label: '元に戻す', onClick: () => { p.timeline = before; touch(); if (S && S.tab === 'timeline') { renderDetail(); } } });
+    } });
+    box.appendChild(h('div', { class: 'row wrap' }, sortBtn));
     box.appendChild(list);
     box.appendChild(btn('出来事を追加', { icon: 'plus', onClick: () => { p.timeline.push({ id: UI.uid('t'), when: '', title: '', desc: '' }); touch(); render(); renderTabs(); } }));
     return box;

@@ -962,6 +962,27 @@ test('生物の図：作者が描いた絵を大きさに合わせて並べ、�
   AS.syncCreatures([]);
 });
 
+test('年表の時期：暦・年・月・季節・日を読み、出来事の間（「15年後」など）を出す', () => {
+  require('../js/worldrules.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const months = ['睦月', '如月', '弥生', '卯月', '皐月', '水無月', '文月', '葉月', '長月', '神無月', '霜月', '師走'];
+  assert.deepEqual(W.parseWhen('王国暦312年'), { era: '王国暦', y: 312, m: 0, d: 0 });
+  assert.deepEqual(W.parseWhen('王国暦327年 春'), { era: '王国暦', y: 327, m: 3, d: 0 });
+  assert.deepEqual(W.parseWhen('三百二十八年五月三日'), { era: '', y: 328, m: 5, d: 3 });
+  assert.deepEqual(W.parseWhen('聖暦１２０年 霜月十日', months), { era: '聖暦', y: 120, m: 11, d: 10 });
+  assert.equal(W.parseWhen('第3話の三日後'), null, '年のない書き方は読まない');
+  const g = (a, b, n) => W.whenGap(W.parseWhen(a, months), W.parseWhen(b, months), n);
+  assert.equal(g('王国暦312年', '王国暦327年 春').text, '15年後');
+  assert.equal(g('王国暦327年 春', '王国暦328年 秋').text, '1年6か月後');
+  assert.equal(g('王国暦327年 春', '王国暦327年 秋').text, '6か月後');
+  assert.equal(g('王国暦327年 5月3日', '王国暦327年 5月10日').text, '7日後');
+  const back = g('王国暦328年 秋', '王国暦320年');
+  assert.ok(back.back && back.text === '8年前', '時期が前に戻っていれば知らせる');
+  assert.equal(g('王国暦312年', '聖暦120年'), null, '暦が違えば比べない');
+  assert.equal(g('王国暦1年 1月', '王国暦2年 2月', 13).text, '1年1か月後', 'この世界の1年の月の数で数える');
+  assert.ok(W.whenRank(W.parseWhen('312年 秋')) > W.whenRank(W.parseWhen('312年 春')));
+});
+
 test('地図の到達圏：道は速く、森や山は遅く、海は渡らずに日数を数え、区切りの線を引く', () => {
   require('../js/mapengine.js');
   const E = globalThis.Tsuzuri.MapEngine;

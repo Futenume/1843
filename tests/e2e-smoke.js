@@ -113,6 +113,18 @@ function assert(cond, msg) {
   // 年表：出来事の場所を選べる（地図の「年表の出来事」に使う）
   await page.locator('.lore-tab', { hasText: '年表' }).click();
   assert(await page.locator('.tl-place select').count() >= 3 && (await page.locator('.tl-place select').nth(1).inputValue()) !== '', '年表：出来事ごとに場所を選べる（サンプルの2つ目は王都ルーネ）');
+  assert(JSON.stringify(await page.locator('.tl-gap').allTextContents()) === JSON.stringify(['15年後', '1年6か月後']), '年表：出来事の間（15年後・1年6か月後）を出す');
+  await page.evaluate(() => { Tsuzuri.App.project.timeline.push({ id: 'tsort', when: '王国暦320年', title: '北の砦の戦い', desc: '' }); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
+  await page.waitForTimeout(300);
+  assert((await page.locator('.tl-gap-back').count()) === 1, '年表：時期が前に戻る出来事に気づく');
+  await page.getByRole('button', { name: '時期の順に並べ替え' }).click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.when).join('/')) === '王国暦312年/王国暦320年/王国暦327年 春/王国暦328年 秋', '年表：時期の順に並べ替えられる');
+  await page.locator('#toast .toast-action', { hasText: '元に戻す' }).click();
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => { const t = Tsuzuri.App.project.timeline; const ok = t[t.length - 1].id === 'tsort'; t.pop(); return ok; }), '年表：並べ替えを元に戻せる');
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' }));
+  await page.waitForTimeout(200);
   await page.locator('.lore-tab', { hasText: '出番表' }).click();
   assert(await page.locator('.cast-table tbody tr').count() === 4 && (await page.locator('.cast-warn').textContent()).includes('ガルド：第2話で死亡'), '出番表：人物ごとの登場と、死亡後の登場を表示');
   // 生物：大きさの設定（この世界の単位・たとえ）から図を描く

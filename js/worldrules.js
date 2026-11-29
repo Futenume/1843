@@ -454,8 +454,57 @@
     return units.filter((u) => u.kind === kind && u.amount > 0).map((u) => ({ name: u.name, value: amount / u.amount }));
   }
 
+  // ───── 年表の時期 ─────
+  const WHEN_NUM = '[0-9０-９]+|[〇零一二三四五六七八九十百千万]+';
+  /**
+   * 年表の「時期」を読む：「王国暦312年 春」「328年秋」「王国暦三百二十八年 五月三日」「霜月十日」など。
+   * 戻り値：{ era, y, m, d } （m・d は分からなければ 0）。年が読めなければ null
+   * months：この世界の月の名前（暦の設定）
+   */
+  function parseWhen(when, months) {
+    const s = String(when || '').trim();
+    const ym = new RegExp('^(.*?)(' + WHEN_NUM + ')\\s*年').exec(s);
+    if (!ym) return null;
+    const y = parseNum(ym[2]);
+    if (!Number.isFinite(y)) return null;
+    const era = ym[1].replace(/[\s　]+/g, '').replace(/^(西暦|AD)$/, '');
+    const rest = s.slice(ym.index + ym[0].length);
+    let m = 0; let d = 0;
+    const mm = new RegExp('(' + WHEN_NUM + ')\\s*月').exec(rest);
+    if (mm) m = parseNum(mm[1]) || 0;
+    else {
+      const names = (months || []).map((x) => String(x || '').trim()).filter(Boolean);
+      const k = names.findIndex((n) => rest.includes(n));
+      if (k >= 0) m = k + 1;
+      else if (/春/.test(rest)) m = 3; else if (/夏/.test(rest)) m = 6; else if (/秋/.test(rest)) m = 9; else if (/冬/.test(rest)) m = 12;
+    }
+    const dd = new RegExp('(' + WHEN_NUM + ')\\s*日').exec(rest);
+    if (dd) d = parseNum(dd[1]) || 0;
+    if (m > 24) m = 0;
+    return { era, y, m, d };
+  }
+  /** 2つの時期の間（「15年後」「1年6か月後」「3か月後」「同じ年」）。比べられなければ ''。前に戻っていれば back: true */
+  function whenGap(a, b, monthsPerYear) {
+    if (!a || !b || a.era !== b.era) return null;
+    const mpy = monthsPerYear > 0 ? monthsPerYear : 12;
+    if (a.m && b.m) {
+      const total = (b.y - a.y) * mpy + (b.m - a.m);
+      const n = Math.abs(total);
+      const yy = Math.floor(n / mpy); const mo = n % mpy;
+      const dd = total === 0 && a.d && b.d ? b.d - a.d : 0;
+      if (total === 0) return dd ? { text: `${Math.abs(dd)}日${dd > 0 ? '後' : '前'}`, back: dd < 0 } : { text: '同じ月', back: false };
+      const t = `${yy ? yy + '年' : ''}${mo ? mo + 'か月' : ''}`;
+      return { text: t + (total > 0 ? '後' : '前'), back: total < 0 };
+    }
+    const dy = b.y - a.y;
+    if (dy === 0) return { text: '同じ年', back: false };
+    return { text: `${Math.abs(dy)}年${dy > 0 ? '後' : '前'}`, back: dy < 0 };
+  }
+  /** 並べ替えの順番（同じ数え方の年どうし） */
+  function whenRank(w) { return w.y * 10000 + (w.m || 0) * 100 + (w.d || 0); }
+
   NS.WorldRules = {
-    parseNum, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
+    parseNum, parseWhen, whenGap, whenRank, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
     REAL_UNITS, TECH, TECH_PRESETS, LOANWORDS, KIND_LABEL, BASE_LABEL, REAL_ERAS,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
