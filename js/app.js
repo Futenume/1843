@@ -715,9 +715,13 @@
       if (p) App.project = p;
     }
     renderChrome();
+    // はじめて開いたときは、使い方ツアーを自動で始める（この端末で一度だけ。途中で閉じても、次からは始まらない）
+    const firstRun = !!NS.Tour && !UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length;
+    if (firstRun) { UI.lsSet('tsuzuri.tourAutoStarted', true); UI.lsSet('tsuzuri.tourOffered', true); }
     const r = parseHash();
     render(App.project ? r.route : 'home', r.params);
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
+    if (firstRun) setTimeout(() => NS.Tour.start('intro', { auto: true }), 400);
   }
 
   NS.App = App;

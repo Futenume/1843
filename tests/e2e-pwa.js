@@ -6,6 +6,7 @@ function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) process.
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));

@@ -17,6 +17,7 @@ function assert(cond, msg) {
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -494,6 +495,7 @@ function assert(cond, msg) {
 
   console.log('スマートフォン表示');
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await phone.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
   const mp = await phone.newPage();
   await mp.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   mp.on('pageerror', (e) => errors.push('mobile: ' + e.message));

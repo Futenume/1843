@@ -116,10 +116,10 @@
 
   // ───── サンプル作品を開く ─────
   const isSample = (p) => !!(p && (p.sample || /（サンプル）$/.test(p.title || '')));
-  async function ensureSample() {
+  async function ensureSample(auto) {
     const app = A();
     if (isSample(app.project)) return true;
-    if (app.project && !(await UI.confirm('ツアーはサンプル作品で案内します。サンプル作品を開きますか？（今の作品は保存してあります。ツアーのあとで作品一覧から戻れます）', { okLabel: 'サンプル作品を開く' }))) return false;
+    if (app.project && !auto && !(await UI.confirm('ツアーはサンプル作品で案内します。サンプル作品を開きますか？（今の作品は保存してあります。ツアーのあとで作品一覧から戻れます）', { okLabel: 'サンプル作品を開く' }))) return false;
     const list = await NS.Store.listProjects();
     const s = list.find((m) => /（サンプル）$/.test(m.title || ''));
     if (s) { await app.openProject(s.id, 'write'); return true; }
@@ -131,16 +131,22 @@
 
   // ───── 画面に重ねる案内 ─────
   let cur = null;
+  // 続けて次のツアーを見るときも、元の作品を覚えておく
+  const CARRY = { prev: null };
   function done() { return UI.lsGet('tsuzuri.toursDone', []) || []; }
   function markDone(id) { const d = done(); if (!d.includes(id)) { d.push(id); UI.lsSet('tsuzuri.toursDone', d); } }
 
-  async function start(id) {
+  async function start(id, opts) {
+    opts = opts || {};
     const T = TOURS[id];
     if (!T) return;
     stop();
     // 開いているダイアログは閉じる
     document.querySelectorAll('.modal-overlay').forEach((o) => o.remove());
-    if (!(await ensureSample())) return;
+    // ツアーの前に開いていた作品（サンプルでなければ、終わったあとに戻れるように）
+    const app = A();
+    const prev = app.project && !isSample(app.project) ? { id: app.project.id, title: app.project.title } : null;
+    if (!(await ensureSample(opts.auto))) return;
     const layer = h('div', { class: 'tour-layer' });
     const catcher = h('div', { class: 'tour-catch' });
     const spot = h('div', { class: 'tour-spot', 'aria-hidden': 'true' });
@@ -148,7 +154,8 @@
     layer.append(catcher, spot, pop);
     document.body.appendChild(layer);
     document.documentElement.classList.add('touring');
-    cur = { id, T, i: -1, layer, catcher, spot, pop, el: null, token: 0 };
+    cur = { id, T, i: -1, layer, catcher, spot, pop, el: null, token: 0, prev: prev || (CARRY.prev || null) };
+    CARRY.prev = null;
     cur.onKey = (e) => {
       if (!cur) return;
       if (document.querySelector('.modal-overlay')) return;
@@ -165,6 +172,9 @@
     if (!cur) return;
     if (finished) markDone(cur.id);
     if (cur.revealed) { try { REVEAL[cur.revealed].close(); } catch (e) { /* なし */ } }
+    const prev = cur.prev;
+    if (prev && !finished) setTimeout(() => backToPrev(prev), 0);
+    CARRY.prev = finished ? prev : null;
     document.removeEventListener('keydown', cur.onKey, true);
     window.removeEventListener('resize', cur.onMove);
     window.removeEventListener('scroll', cur.onMove, true);
@@ -268,10 +278,19 @@
     pop.style.top = top + 'px';
   }
 
-  /** ツアーを終えたら、次のツアーをすすめる */
+  /** ツアーを終えたら、次のツアーをすすめる（ツアーの前に自分の作品を開いていたら、戻るボタンも） */
   function finishedCard(id) {
     const rest = ORDER.filter((k) => k !== id && !done().includes(k));
+    const prev = CARRY.prev;
+    if (prev && !rest.length) { CARRY.prev = null; backToPrev(prev, 'すべてのツアーを見終えました'); return; }
     UI.toast(rest.length ? `「${TOURS[id].title}」のツアーはおしまいです` : 'すべてのツアーを見終えました', 'success', rest.length ? { label: `次：${TOURS[rest[0]].title}`, onClick: () => start(rest[0]) } : null);
+    // 次のツアーを選ばなければ、元の作品へ戻るボタンを出す
+    if (prev && rest.length) setTimeout(() => { if (!cur && CARRY.prev === prev) { CARRY.prev = null; backToPrev(prev); } }, 7200);
+  }
+  /** ツアーの前に開いていた作品へ戻る知らせ */
+  function backToPrev(prev, msg) {
+    if (!prev || cur) return;
+    UI.toast(msg || 'ツアーはサンプル作品で行いました', 'info', { label: `「${prev.title}」に戻る`, onClick: () => A().openProject(prev.id) });
   }
 
   // ───── 「使い方」の一覧 ─────

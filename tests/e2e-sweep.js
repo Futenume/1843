@@ -8,6 +8,7 @@ const BAD = /\bnull\b|\bundefined\b|\bNaN\b|\[object Object\]/;
   const found = [];
   for (const [label, opts] of [['desk', { viewport: { width: 1360, height: 860 } }], ['phone', devices['iPhone 13']]]) {
     const ctx = await browser.newContext(opts);
+    await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
