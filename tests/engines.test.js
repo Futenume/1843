@@ -1309,3 +1309,48 @@ test('地図と舞台：世界地図の横幅が星の一周と違う・水の�
   assert.ok(is.some((i) => i.mapId === 'l' && i.level === 'warning'), '地球が舞台でも、国の地図が地球の半周より広ければ知らせる');
   assert.equal(W.settingIssues(p({ kind: 'space' }, [world])).filter((i) => i.mapId).length, 0, '宇宙が舞台なら地図の大きさは比べない');
 });
+
+test('生物の図：実際の体のつくりに合わせた比率（馬・狼の尾・鯨の尾びれ・鮫の尾・甲虫の脚・鳥の脚）', () => {
+  require('../js/creature.js');
+  const C = globalThis.Tsuzuri.Creature;
+  const body = (m) => m.prims.find((p) => p.body);
+  const withersOf = (m) => {
+    const S = m.marks.S;
+    return Math.max(...body(m).pts.filter((p) => p[0] >= S[0] - 0.12 && p[0] <= S[0] + 0.04).map((p) => p[1]));
+  };
+  // 馬：体高 ≒ 体長（正方形）、胸の深さ ≒ 胸の下から地面まで、球節（足首）は地面から上
+  const horse = C.build({ preset: 'horse' });
+  const S = horse.marks.S; const H = horse.marks.H;
+  const top = withersOf(horse);
+  const floor = Math.min(...body(horse).pts.filter((p) => p[0] >= S[0] - 0.2 && p[0] <= S[0] - 0.02).map((p) => p[1]));
+  const trunk = body(horse).pts.filter((p) => p[1] > floor + 0.05 && p[1] < top - 0.02 && p[0] > H[0] - 0.6 && p[0] < S[0] + 0.4);
+  const len = Math.max(...trunk.filter((p) => p[1] < S[1]).map((p) => p[0])) - Math.min(...trunk.map((p) => p[0]));
+  assert.ok(len / top > 0.9 && len / top < 1.15, '馬は体高と体長がほぼ同じ ' + (len / top).toFixed(2));
+  assert.ok((top - floor) / floor > 0.8 && (top - floor) / floor < 1.3, '胸の深さ ≒ 胸の下から地面まで');
+  assert.ok(horse.nearLegs.every((lg) => lg.chain[4][1] > top * 0.08), '球節は地面から上にある');
+  // 獣の尾：尻の上（腰より上）から出て、下へ垂れる
+  const wolf = C.build({ preset: 'wolf' });
+  const tail = wolf.prims.filter((p) => p.layer === 'body' && p.fill === 'skin' && !p.body)[0];
+  const ty = tail.pts.map((p) => p[1]);
+  assert.ok(Math.max(...ty) > wolf.marks.H[1] && Math.min(...ty) < wolf.marks.H[1] * 0.6, '狼の尾は尻の上から下へ垂れる');
+  // 鯨の尾びれは水平：横から見ると細い板（高さは体の高さの1割ほど）
+  const whale = C.build({ preset: 'whale' });
+  const fl = whale.prims.filter((p) => p.layer === 'body' && !p.body && p.fill === 'skin')[0];
+  const fh = Math.max(...fl.pts.map((p) => p[1])) - Math.min(...fl.pts.map((p) => p[1]));
+  assert.ok(fh < whale.modelHeight * 0.12, '鯨の尾びれは横から見ると細い ' + (fh / whale.modelHeight).toFixed(2));
+  // 鮫の尾は異尾：上の葉が下の葉より長い
+  const shark = C.build({ preset: 'fish' });
+  const tl = shark.prims.filter((p) => p.layer === 'body' && !p.body && p.fill === 'skin')[0];
+  const mid = shark.spine[0].p[1];
+  assert.ok(Math.max(...tl.pts.map((p) => p[1])) - mid > (mid - Math.min(...tl.pts.map((p) => p[1]))) * 1.4, '鮫の尾は上の葉が長い');
+  assert.ok(shark.prims.filter((p) => p.layer === 'ridge').length === 2, '鮫の背びれは2つ');
+  // 甲虫：脚は片側3本ずつ（手前と奥）
+  const beetle = C.build({ preset: 'insect' });
+  assert.equal(beetle.prims.filter((p) => p.layer === 'near' && p.fill === 'skin').length, 3, '手前の脚3本');
+  assert.equal(beetle.prims.filter((p) => p.layer === 'far' && p.fill === 'far').length, 3, '奥の脚3本');
+  // 鳥：脚（足先）は胴の中ほどの下にある
+  const bird = C.build({ preset: 'bird' });
+  const toes = bird.prims.filter((p) => p.layer === 'near' && p.fill === 'skin').flatMap((p) => p.pts).filter((p) => p[1] < 0.05).map((p) => p[0]);
+  const footX = toes.reduce((a, b) => a + b, 0) / toes.length;
+  assert.ok(footX > bird.marks.H[0] + 0.1 && footX < bird.marks.S[0], '鳥の足は胴の中ほどの下');
+});
