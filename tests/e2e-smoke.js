@@ -258,6 +258,18 @@ function assert(cond, msg) {
   await page.locator('#rules-stage textarea').last().fill('人はドームの街に住み、外では呼吸器を使う');
   await page.waitForTimeout(500);
   assert(!(await page.locator('.stage-issues').textContent()).includes('人は外で息ができません'), '舞台：理由（ドームの街・呼吸器）を書くと、その知らせは消える');
+  // 主人公の出自：地球から体ごと来た人は、大気のない星では息ができない
+  await page.locator('#rules-stage textarea').last().fill('');
+  await page.locator('#rules-stage select[aria-label="主人公の出自"]').selectOption('transfer');
+  await page.waitForTimeout(400);
+  assert((await page.locator('.stage-issues').textContent()).includes('地球から体ごと来たリオ・アルベインは'), '舞台：主人公の出自（異世界転移）を決めると、体ごと来た人が息できない大気を知らせる');
+  await page.locator('#rules-stage .field', { hasText: '大きさ（直径が地球の何倍）' }).locator('input').fill('0.3');
+  await page.locator('#rules-stage .field', { hasText: '重力（地球の何倍）' }).locator('input').fill('2');
+  await page.waitForTimeout(500);
+  assert((await page.locator('.stage-issues').textContent()).includes('ありえない重さ') && (await page.locator('.stage-summary').textContent()).includes('一周 約12,'), '舞台：惑星の大きさと重力から、ありえない星の重さを知らせる');
+  await page.locator('#rules-stage .field', { hasText: '大きさ（直径が地球の何倍）' }).locator('input').fill('1');
+  await page.locator('#rules-stage .field', { hasText: '重力（地球の何倍）' }).locator('input').fill('1');
+  await page.locator('#rules-stage select[aria-label="主人公の出自"]').selectOption('native');
   await page.locator('#rules-stage select[aria-label="大気"]').selectOption('earth');
   await page.locator('#rules-stage select[aria-label="舞台"]').selectOption('isekai');
   await page.locator('#rules-stage textarea').last().fill('地球によく似た気候。魔法は星晶石の力を借りて使う');

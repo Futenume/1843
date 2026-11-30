@@ -470,7 +470,8 @@
 
     // 世界観ルール（通貨・単位・暦と時刻・文明の水準・外来語）
     if (enabled('world') && NS.WorldRules && ctx.rules && NS.WorldRules.active(ctx.rules)) {
-      NS.WorldRules.scan(m, ctx.rules, { names: index.list }).forEach((f) => {
+      const earthlings = (ctx.entries || []).some((e) => e && e.type === 'character' && ['reborn', 'transfer', 'time'].includes((e.fields || {}).origin));
+      NS.WorldRules.scan(m, ctx.rules, { names: index.list, earthlings }).forEach((f) => {
         if (ngRanges.some(([s0, e0]) => f.start < e0 && f.end > s0)) return; // NGワードと同じ所は1つにまとめる
         const lv = levelAt(f.start, f.scope);
         if (!lv) return;

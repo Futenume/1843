@@ -20,6 +20,11 @@
     { id: 'cast', label: '出番表', icon: 'list' },
   ];
 
+  // 人物の出自（舞台の設定と照らし合わせる）
+  const ORIGINS = [['', '決めていない'], ['native', 'その世界・時代の生まれ'], ['reborn', '異世界転生（前世の記憶がある）'], ['transfer', '異世界転移・召喚（体ごと来た）'], ['time', '過去・未来から来た（時間移動）'], ['reverse', '異世界から地球・日本へ来た'], ['other', 'その他']];
+  /** 選ぶ欄は、保存した値ではなく見出しで書き出す */
+  const fieldText = (f, v) => (f.type === 'select' ? ((f.options || []).find(([k]) => k === v) || [])[1] || '' : v);
+
   const SCHEMA = {
     character: [
       { section: '基本' },
@@ -38,6 +43,10 @@
       { key: 'personality', label: '性格', type: 'textarea' },
       { key: 'background', label: '経歴', type: 'textarea' },
       { key: 'goal', label: '目的・動機', type: 'textarea' },
+      { section: '出自（どこから来たか）', hint: '舞台の設定と照らし合わせます' },
+      { key: 'origin', label: '出自', type: 'select', options: ORIGINS },
+      { key: 'originWorld', label: '元の世界・前世', placeholder: '例：現代の日本（前世は会社員）' },
+      { key: 'arrival', label: '転生・転移した時期', placeholder: '例：王国暦327年 春（年表の時期）' },
     ],
     place: [
       { key: 'kind', label: '種類', placeholder: '国／都市／村／建物／地形 など' },
@@ -148,6 +157,7 @@
       if (!f.key) return;
       let v = e.fields[f.key];
       if (f.type === 'entry') v = entryName(p, v);
+      else if (f.type === 'select') v = v ? fieldText(f, v) : '';
       add(f.label, v);
     });
     e.custom.forEach((c) => add(c.k, c.v));
@@ -170,6 +180,8 @@
         if (!f.key) return;
         let v = e.fields[f.key];
         if (f.type === 'entry') v = entryName(p, v);
+        else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+      else if (f.type === 'select') v = v ? fieldText(f, v) : '';
         if (v && String(v).trim()) lines.push(`  - ${f.label}: ${String(v).replace(/\n/g, ' ')}`);
       });
       e.custom.forEach((c) => { if (c.k || c.v) lines.push(`  - ${c.k}: ${String(c.v || '').replace(/\n/g, ' ')}`); });
@@ -202,7 +214,7 @@
       const W = NS.WorldRules;
       const r = p.rules;
       const out = [];
-      const stLines = W && W.settingLines ? W.settingLines(r.setting) : [];
+      const stLines = W && W.settingLines ? W.settingLines(r.setting, p) : [];
       if (stLines.length) out.push('## 舞台', '', ...stLines, '');
       const coins = (r.currency.units || []).filter((u) => u.name && u.value > 0).sort((a, b) => b.value - a.value);
       if (coins.length || r.currency.prices.some((x) => x.item && x.price)) {
@@ -613,7 +625,10 @@
       }
       let input;
       if (f.type === 'entry') input = entrySelect(p, f.entryType, e.fields[f.key], (v) => { e.fields[f.key] = v; changed(e); }, e.id);
-      else {
+      else if (f.type === 'select') {
+        input = h('select', { class: 'input', 'aria-label': f.label, onchange: (ev) => { if (ev.target.value) e.fields[f.key] = ev.target.value; else delete e.fields[f.key]; changed(e); } },
+          (f.options || []).map(([v, l]) => h('option', { value: v, selected: (e.fields[f.key] || '') === v }, l)));
+      } else {
         input = textInput(e.fields[f.key], (v) => {
           e.fields[f.key] = v;
           changed(e, f.key === 'role' || f.key === 'kind' || f.key === 'age' || f.key === 'length');
@@ -889,11 +904,35 @@
     const txt = (key, ph) => textInput(st[key], (v) => { st[key] = v; touch(); later(); }, { placeholder: ph });
     let timer = 0;
     const later = () => { clearTimeout(timer); timer = setTimeout(() => { renderIssues(); renderSummary(); }, 300); };
-    const summary = h('p', { class: 'rule-summary stage-summary' });
+    const summary = h('div', { class: 'rule-summary stage-summary' });
     const renderSummary = () => {
-      if (!W.isOtherWorld(st)) { summary.textContent = ''; return; }
+      clear(summary);
+      if (!W.isOtherWorld(st)) return;
       const yr = st.yearDays * st.dayHours / (365.25 * 24);
-      summary.textContent = `一年＝${UI.fmtNum(Math.round(st.yearDays * 10) / 10)}日 × ${Math.round(st.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${st.gravity}倍（体重60kgの人が${Math.round(60 * st.gravity)}kgぶんの重さに感じる）`;
+      const pl = W.planetFacts(st);
+      summary.append(
+        h('div', null, `大きさ：直径 約${UI.fmtNum(pl.diameter)}km・一周 約${UI.fmtNum(pl.circumference)}km・表面積 約${pl.areaText}（地球の${pl.areaRatio}倍）`),
+        h('div', null, `地平線まで：約${pl.horizon}km（地球は約4.5km）・星の重さの密度：地球の${pl.densityRatio}倍（約${pl.density}g/cm³）`),
+        h('div', null, `一年＝${UI.fmtNum(Math.round(st.yearDays * 10) / 10)}日 × ${Math.round(st.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${st.gravity}倍（体重60kgの人が${Math.round(60 * st.gravity)}kgぶんの重さに感じる）`));
+    };
+    // 主人公（どこから来たか）。人物の「出自」の欄と同じもの
+    const heroBox = () => {
+      const people = p.entries.filter((e) => e.type === 'character');
+      const box = h('div', { class: 'stage-hero' });
+      if (!people.length) { box.appendChild(h('p', { class: 'small muted' }, '設定資料に人物を登録すると、主人公がその世界の生まれか、転生・転移してきたかを決められます。')); return box; }
+      const hero = W.heroOf(p);
+      const heroSel = sel([['', '（選ぶ）']].concat(people.map((e) => [e.id, e.name || '（名前なし）'])), hero ? hero.id : '', (v) => { if (v) st.heroId = v; else delete st.heroId; touch(); render(); }, '主人公');
+      const originField = (SCHEMA.character.find((f) => f.key === 'origin') || {});
+      box.appendChild(h('div', { class: 'grid-2' }, UI.field('主人公', heroSel, hero && !st.heroId ? '役割が「主人公」の人物です' : null),
+        hero ? UI.field('主人公の出自', sel(originField.options, hero.fields.origin || '', (v) => { if (v) hero.fields.origin = v; else delete hero.fields.origin; touch(); render(); }, '主人公の出自'), '人物の「出自」の欄と同じです') : h('span')));
+      if (hero && ['reborn', 'transfer', 'time', 'reverse'].includes(hero.fields.origin)) {
+        box.appendChild(h('div', { class: 'grid-2' },
+          UI.field(hero.fields.origin === 'reborn' ? '前世（元の世界）' : '元の世界・時代', textInput(hero.fields.originWorld, (v) => { hero.fields.originWorld = v; touch(); later(); }, { placeholder: '例：現代の日本（前世は会社員）' })),
+          UI.field('転生・転移した時期', textInput(hero.fields.arrival, (v) => { hero.fields.arrival = v; touch(); }, { placeholder: '例：王国暦327年 春' }))));
+      }
+      const others = people.filter((e) => e !== hero && ['reborn', 'transfer', 'time', 'reverse'].includes(e.fields.origin));
+      if (others.length) box.appendChild(h('p', { class: 'small muted' }, `ほかに転生・転移などの人物：${others.map((e) => `${e.name}（${((SCHEMA.character.find((f) => f.key === 'origin') || {}).options || []).find(([k]) => k === e.fields.origin)[1].replace(/（.*/, '')}）`).join('、')}`));
+      return box;
     };
     const renderIssues = () => {
       clear(issuesBox);
@@ -913,10 +952,12 @@
       clear(body);
       body.appendChild(UI.field('舞台', sel(W.SETTING_KINDS, st.kind, (v) => { st.kind = v; touch(); render(); }, '舞台'),
         st.kind === 'japan' || st.kind === 'japan-past' || st.kind === 'earth' ? '地球が舞台なので、重力・大気・月日などは地球と同じです' : '異世界・別の惑星・宇宙を選ぶと、重力・大気・月日などを決められます'));
+      body.appendChild(heroBox());
       if (!W.isOtherWorld(st)) { renderIssues(); renderSummary(); return; }
       body.append(
-        h('div', { class: 'grid-2' },
+        h('div', { class: 'grid-3' },
           UI.field('世界・惑星の名前', txt('name', '例：アルテア')),
+          UI.field('大きさ（直径が地球の何倍）', num('size', { min: 0.01, step: 0.1 }), '月は0.27倍、火星は0.53倍'),
           UI.field('重力（地球の何倍）', num('gravity', { min: 0.01, step: 0.1 }), '月は0.17倍、火星は0.38倍')),
         h('div', { class: 'grid-3' },
           UI.field('一日の長さ（時間）', num('dayHours', { min: 0.1, step: 1 })),
@@ -2157,6 +2198,9 @@
             if (!f.key) return;
             let v = e.fields[f.key];
             if (f.type === 'entry') v = entryName(p, v);
+            else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+        else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+      else if (f.type === 'select') v = v ? fieldText(f, v) : '';
             rows.push([f.label, v]);
           });
           e.custom.forEach((c) => rows.push([c.k || '（項目）', c.v]));

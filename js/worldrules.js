@@ -442,7 +442,7 @@
     }
 
     // 舞台（惑星）：月・太陽の数、一日・一年の長さ、季節、地球の地名
-    scanSetting(s, rules.setting, push, each);
+    scanSetting(s, rules.setting, push, each, opts);
 
     // 重なる指摘は、長い方（先に見つけた方）だけ残す
     out.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
@@ -477,6 +477,8 @@
       kind: pick(o.kind, SETTING_KINDS, ''),
       name: str(o.name, 60),
       gravity: numOr(o.gravity, 1, 0.01, 50),
+      size: numOr(o.size, 1, 0.001, 500),
+      heroId: typeof o.heroId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(o.heroId) ? o.heroId : '',
       dayHours: numOr(o.dayHours, 24, 0.1, 100000),
       yearDays: numOr(o.yearDays, 365, 1, 1000000),
       moons: Math.round(numOr(o.moons, 1, 0, 99)),
@@ -504,8 +506,9 @@
   const toCount = (w) => { const h = toHalf(w || ''); return /^\d+$/.test(h) ? +h : KNUM[w] || parseSmall(w) || 0; };
   const fmtH = (n) => (Math.round(n * 10) / 10).toString();
   /** 本文の、月や太陽の数・一日や一年の長さ・季節・地球の地名を、舞台の設定と照らし合わせる */
-  function scanSetting(s, st, push, each) {
+  function scanSetting(s, st, push, each, opts) {
     if (!isOtherWorld(st)) return;
+    const earthlings = !!(opts && opts.earthlings);
     const CN = '([0-9０-９]+|[一二三四五六七八九十])';
     const countRe = (thing) => new RegExp(`${CN}つの${thing}|${thing}が${CN}つ|(双子|ふたご|ふたつ|二連)の${thing}`, 'g');
     const where = st.name ? `「${st.name}」` : 'この世界';
@@ -544,10 +547,38 @@
     // 地球・日本の地名
     if (st.noEarth) {
       each(/地球|日本(?!語)|東京|大阪|京都|アメリカ|イギリス|フランス|ドイツ|中国|ヨーロッパ|ロシア/g, (m) => {
-        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'auto', severity: 'warning', message: `${where}は地球と関わりのない世界の設定ですが、「${m[0]}」が出てきます`, suggestion: null });
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: earthlings ? 'all' : 'auto', severity: earthlings ? 'info' : 'warning',
+          message: `${where}は地球と関わりのない世界の設定ですが、「${m[0]}」が出てきます${earthlings ? '（地球から来た人物の回想や台詞なら問題ありません）' : ''}`, suggestion: null });
       });
     }
   }
+
+  /**
+   * 惑星の大きさから分かること：直径・一周・表面積、重力から求めた星の密度、地平線までの距離。
+   * 表面の重力は「密度 × 半径」に比例するので、密度＝地球の密度 × 重力 ÷ 大きさ
+   */
+  function planetFacts(st) {
+    const size = st && st.size > 0 ? st.size : 1;
+    const g = st && st.gravity > 0 ? st.gravity : 1;
+    const r = 6371 * size;
+    const round = (v, d) => Math.round(v * Math.pow(10, d)) / Math.pow(10, d);
+    const densityRatio = g / size;
+    return {
+      diameter: Math.round(2 * r), circumference: Math.round(2 * Math.PI * r), radius: Math.round(r),
+      areaMkm2: Math.round(4 * Math.PI * r * r / 10000), areaRatio: round(size * size, 2),
+      areaText: (() => { const a = 4 * Math.PI * r * r; return a >= 1e8 ? `${round(a / 1e8, 1)}億km²` : `${Math.round(a / 1e4).toLocaleString('ja-JP')}万km²`; })(),
+      densityRatio: round(densityRatio, 2), density: round(5.51 * densityRatio, 1),
+      horizon: round(Math.sqrt(2 * r * 0.0016), 1), // 目の高さ 1.6m
+    };
+  }
+  /** 主人公：舞台で選んだ人物、なければ役割が「主人公」の人物 */
+  function heroOf(project) {
+    const people = ((project && project.entries) || []).filter((e) => e.type === 'character');
+    const st = project && project.rules && project.rules.setting;
+    return (st && st.heroId && people.find((e) => e.id === st.heroId)) || people.find((e) => /主人公/.test((e.fields || {}).role || '')) || null;
+  }
+  const EARTH_BODY = ['transfer', 'time']; // 地球の体のまま来た
+  const FROM_EARTH = ['reborn', 'transfer', 'time']; // 地球の記憶がある
 
   /**
    * 舞台の設定どうしの食い違い（生き物が生きられない・水がないのに海の生き物がいる・重力で飛べない など）。
@@ -556,8 +587,19 @@
   function settingIssues(project) {
     const out = [];
     const st = project && project.rules && project.rules.setting;
-    if (!isOtherWorld(st)) return out;
+    if (!st) return out;
     const entries = (project.entries || []);
+    // 出自と舞台（地球が舞台なのに異世界へ転生・転移した、など）は、どの舞台でも確かめる
+    const chars = entries.filter((e) => e.type === 'character');
+    const onEarth = ['japan', 'japan-past', 'earth'].includes(st.kind);
+    chars.forEach((e) => {
+      const o = (e.fields || {}).origin;
+      const nm = e.name || '（名前のない人物）';
+      if (onEarth && (o === 'reborn' || o === 'transfer')) out.push({ about: 'people', entryId: e.id, level: 'warning', message: `舞台が地球（日本）なのに、${nm}は異世界へ転生・転移した設定です。物語が異世界で進むなら舞台を「異世界」に、地球に来たのなら出自を「異世界から地球・日本へ来た」にしましょう` });
+      if (isOtherWorld(st) && o === 'reverse') out.push({ about: 'people', entryId: e.id, level: 'warning', message: `舞台が異世界なのに、${nm}は「異世界から地球・日本へ来た」設定です。物語が地球で進むなら舞台を「現代の日本」などに` });
+      if (st.kind === 'japan' && o === 'time' && /未来|過去/.test((e.fields || {}).originWorld || '') === false) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${nm}は時間を移動してきた人物です。「元の世界・前世」の欄に、いつの時代から来たかを書いておきましょう` });
+    });
+    if (!isOtherWorld(st)) return out;
     const Cr = NS.Creature;
     const where = st.name ? `「${st.name}」` : 'この星';
     const reasons = [st.note, project.rules.world].join('\n');
@@ -568,7 +610,6 @@
     const COLD_OK = /寒|氷|雪|冬眠|毛皮|凍|耐寒|地熱|温泉/;
     const LIQ_OK = /地熱|塩分?が濃|温泉|火山|魔力|理由/;
     const text = (e) => [e.name, ...Object.values(e.fields || {}), e.notes, ...((e.custom || []).map((c) => c.k + ' ' + c.v))].join('\n');
-    const people = entries.filter((e) => e.type === 'character');
     const creatures = entries.filter((e) => e.type === 'creature');
     const atm = st.atmosphere;
     // 1. 惑星そのもの
@@ -577,7 +618,30 @@
     if (atm === 'none' && ['sea', 'other'].includes(st.water)) out.push({ level: 'warning', message: `大気がない（真空の）星では、液体の海はすぐに蒸発するか凍ってしまいます` });
     if (atm !== 'none' && st.pressure <= 0.01) out.push({ level: 'info', message: `気圧がほとんどゼロなので、「大気がない」とほぼ同じです` });
     if (st.gravity < 0.3 && (atm === 'rich' || st.pressure > 1) ) out.push({ level: 'info', message: `重力が弱い星（地球の${st.gravity}倍）は、厚い大気を宇宙へ逃がしやすいです。大気が濃い理由があると説得力が増します` });
+    // 1b. 大きさと重力（星の密度）
+    const pf = planetFacts(st);
+    if (st.size !== 1 || st.gravity !== 1) {
+      if (pf.density > 20 && !has(reasons, /中性子|縮退|魔力|理由/)) out.push({ level: 'warning', message: `大きさ（地球の${st.size}倍）と重力（${st.gravity}倍）から、${where}の密度は約${pf.density}g/cm³です。鉄（7.9）や鉛（11.3）よりずっと重く、岩の星ではありえない重さです（大きさを大きくするか、重力を弱くするとそろいます）` });
+      else if (pf.density > 11) out.push({ level: 'info', message: `${where}の密度は約${pf.density}g/cm³で、鉛（11.3）なみに重い星です。重い金属でできた星、などの理由があると説得力が増します` });
+      else if (pf.density < 1 && !has(reasons, /ガス|雲|浮|空中|魔力|理由/)) out.push({ level: 'warning', message: `大きさ（地球の${st.size}倍）に比べて重力（${st.gravity}倍）が弱く、${where}は密度が約${pf.density}g/cm³の、水より軽い星になります。地面のない、ガスの星の重さです（重力を強くするか、大きさを小さくするとそろいます）` });
+      else if (pf.density < 2.2) out.push({ level: 'info', message: `${where}の密度は約${pf.density}g/cm³で、岩より軽い（氷や水が多い）星です` });
+    }
     // 2. 人物
+    const people = chars;
+    // 地球から体ごと来た人物（転移・時間移動）は、地球の体のまま
+    chars.filter((e) => EARTH_BODY.includes((e.fields || {}).origin)).forEach((e) => {
+      const t = text(e);
+      const nm = e.name || '（名前のない人物）';
+      const ok = has(t + '\n' + reasons, BREATH_OK);
+      if ((atm === 'none' || atm === 'no-oxygen' || atm === 'toxic') && !ok) out.push({ about: 'people', entryId: e.id, level: 'error', message: `地球から体ごと来た${nm}は、${where}の大気（${atm === 'none' ? '真空' : atm === 'toxic' ? '有毒' : '酸素がない'}）では息ができません（召喚の魔法で守られている、などの理由を書いておきましょう）` });
+      else if (atm === 'thin' && !ok) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${where}は酸素が薄く、地球から来た${nm}ははじめ息苦しく感じるはずです` });
+      if (st.gravity >= 1.4) out.push({ about: 'people', entryId: e.id, level: 'info', message: `地球の重力に慣れた${nm}には、${where}（重力${st.gravity}倍）では体が重く感じられます（体重60kgなら${Math.round(60 * st.gravity)}kgぶん）` });
+      else if (st.gravity <= 0.6) out.push({ about: 'people', entryId: e.id, level: 'info', message: `地球の重力に慣れた${nm}は、${where}（重力${st.gravity}倍）では軽く高く跳べるはずです` });
+      if (Math.abs(st.dayHours - 24) >= 3) out.push({ about: 'people', entryId: e.id, level: 'info', message: `一日が${fmtH(st.dayHours)}時間の${where}で、地球から来た${nm}ははじめ眠る時間がずれるはずです（時差ぼけのような描写のきっかけに）` });
+    });
+    // 地球の記憶がある人物と「地球の地名が出てこない世界」
+    const earthlings = chars.filter((e) => FROM_EARTH.includes((e.fields || {}).origin));
+    if (st.noEarth && earthlings.length) out.push({ about: 'people', level: 'info', message: `「地球・日本の地名が出てこない世界」にしていますが、${earthlings.map((e) => e.name).join('、')}は地球の記憶がある人物です。回想や台詞では地球・日本が出てきても自然なので、本文の知らせは「参考」として出します` });
     if (people.length) {
       const peopleOk = has(reasons, BREATH_OK) || people.some((e) => has(text(e), BREATH_OK));
       if (atm === 'none' && !peopleOk) out.push({ about: 'people', level: 'error', message: `${where}には大気がなく、人は外で息ができません。人物（${people.length}人）が外でどう過ごすか（宇宙服・ドームの街・魔法など）を設定メモに書いておきましょう` });
@@ -622,11 +686,20 @@
   }
 
   /** 舞台の設定を文章に（AI・設定資料集・Markdown 用） */
-  function settingLines(st) {
-    if (!st || !st.kind) return [];
-    const label = (SETTING_KINDS.find(([k]) => k === st.kind) || [])[1] || '';
-    const lines = [`- 舞台：${label}${st.name ? `（${st.name}）` : ''}`];
+  function settingLines(st, project) {
+    if (!st) return [];
+    const lines = [];
+    if (st.kind) {
+      const label = (SETTING_KINDS.find(([k]) => k === st.kind) || [])[1] || '';
+      lines.push(`- 舞台：${label}${st.name ? `（${st.name}）` : ''}`);
+    }
+    const hero = project ? heroOf(project) : null;
+    const ORIGIN_LABEL = { native: 'その世界・時代の生まれ', reborn: '異世界転生（前世の記憶がある）', transfer: '異世界転移・召喚（体ごと来た）', time: '過去・未来から来た', reverse: '異世界から地球・日本へ来た', other: 'その他' };
+    if (hero && hero.fields.origin) lines.push(`- 主人公：${hero.name}（${ORIGIN_LABEL[hero.fields.origin] || ''}${hero.fields.originWorld ? `・元の世界：${hero.fields.originWorld}` : ''}${hero.fields.arrival ? `・${hero.fields.arrival}` : ''}）`);
+    if (!lines.length) return [];
     if (isOtherWorld(st)) {
+      const pf = planetFacts(st);
+      lines.push(`- 大きさ：直径が地球の${st.size}倍（約${pf.diameter}km・一周約${pf.circumference}km）`);
       const atm = (ATMOS.find(([k]) => k === st.atmosphere) || [])[1];
       const wat = (WATERS.find(([k]) => k === st.water) || [])[1];
       lines.push(`- 重力：地球の${st.gravity}倍／一日：${fmtH(st.dayHours)}時間／一年：${fmtH(st.yearDays)}日（地球の約${fmtH(st.yearDays * st.dayHours / (365.25 * 24))}年）`);
@@ -703,7 +776,7 @@
   function whenRank(w) { return w.y * 10000 + (w.m || 0) * 100 + (w.d || 0); }
 
   NS.WorldRules = {
-    parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, isOtherWorld, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
+    parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, isOtherWorld, planetFacts, heroOf, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
     REAL_UNITS, TECH, TECH_PRESETS, LOANWORDS, KIND_LABEL, BASE_LABEL, REAL_ERAS,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -81,6 +81,44 @@ test('舞台（惑星）：設定どうしの矛盾（大気・水・重力・�
   assert.ok(W.settingLines(W.normSetting({ kind: 'planet', name: 'アルテア', elements: [{ name: '星晶石', desc: '光る石' }] })).some((l) => l.includes('星晶石')));
 });
 
+test('舞台（惑星）：大きさと重力から星の密度を出し、主人公の出自（転生・転移）と照らし合わせる', () => {
+  require('../js/worldrules.js');
+  require('../js/creature.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const mk = (setting, entries) => ({ rules: { setting: W.normSetting(setting), world: '' }, entries: entries || [] });
+  // 地球と同じ大きさ・重力なら、地球と同じ数字
+  const e1 = W.planetFacts(W.normSetting({ kind: 'planet' }));
+  assert.equal(e1.circumference, 40030); assert.equal(e1.density, 5.5); assert.equal(e1.horizon, 4.5);
+  // 直径2倍・重力1倍：密度は半分、表面積は4倍、地平線は遠い
+  const e2 = W.planetFacts(W.normSetting({ kind: 'planet', size: 2, gravity: 1 }));
+  assert.equal(e2.densityRatio, 0.5); assert.equal(e2.areaRatio, 4); assert.ok(e2.horizon > 6);
+  // 小さいのに重力が強い（ありえないほど重い）／大きいのに重力が弱い（ガスの星）
+  assert.ok(W.settingIssues(mk({ kind: 'planet', size: 0.3, gravity: 2 })).some((i) => i.level === 'warning' && /ありえない重さ/.test(i.message)));
+  assert.ok(W.settingIssues(mk({ kind: 'planet', size: 4, gravity: 0.5 })).some((i) => i.level === 'warning' && /水より軽い/.test(i.message)));
+  assert.equal(W.settingIssues(mk({ kind: 'planet', size: 1.5, gravity: 1.4 })).length, 0, 'ありえる組み合わせ');
+  // 主人公：役割が「主人公」の人物。舞台で選んだらその人物
+  const hero = { id: 'h1', type: 'character', name: 'ユウト', fields: { role: '主人公', origin: 'transfer' } };
+  const other = { id: 'h2', type: 'character', name: 'リナ', fields: { origin: 'native' } };
+  assert.equal(W.heroOf(mk({ kind: 'planet' }, [other, hero])).id, 'h1');
+  assert.equal(W.heroOf(mk({ kind: 'planet', heroId: 'h2' }, [other, hero])).id, 'h2');
+  // 地球から体ごと来た人は、酸素のない星では息ができない（理由を書けば消える）
+  let is = W.settingIssues(mk({ kind: 'planet', atmosphere: 'no-oxygen' }, [hero, other]));
+  assert.ok(is.some((i) => i.level === 'error' && i.entryId === 'h1' && /体ごと来た/.test(i.message)));
+  const heroOk = Object.assign({}, hero, { fields: { role: '主人公', origin: 'transfer', background: '召喚の魔法の結界で守られ、息ができる' } });
+  is = W.settingIssues(mk({ kind: 'planet', atmosphere: 'no-oxygen', note: 'この星の人は硫化霧を吸う体' }, [heroOk, other]));
+  assert.ok(!is.some((i) => i.entryId === 'h1' && i.level === 'error'), JSON.stringify(is));
+  // 舞台が日本なのに異世界へ転生、異世界なのに「異世界から日本へ」
+  assert.ok(W.settingIssues(mk({ kind: 'japan' }, [Object.assign({}, hero, { fields: { origin: 'reborn' } })])).some((i) => /舞台が地球（日本）なのに/.test(i.message)));
+  assert.ok(W.settingIssues(mk({ kind: 'isekai' }, [Object.assign({}, hero, { fields: { origin: 'reverse' } })])).some((i) => /舞台が異世界なのに/.test(i.message)));
+  // 地球から来た人物がいれば、地球の地名は「参考」に
+  const st = W.normSetting({ kind: 'planet', noEarth: true });
+  assert.equal(W.scan('地球が恋しい。', { setting: st })[0].severity, 'warning');
+  assert.equal(W.scan('地球が恋しい。', { setting: st }, { earthlings: true })[0].severity, 'info');
+  // 設定の文章に主人公と大きさ
+  const lines = W.settingLines(W.normSetting({ kind: 'planet', size: 2 }), mk({ kind: 'planet' }, [hero])).join('\n');
+  assert.ok(lines.includes('主人公：ユウト（異世界転移') && lines.includes('直径が地球の2倍'));
+});
+
 test('文字数だけを速く数える（統計の文字数と同じ値）', () => {
   const samples = ['　|漢字《かんじ》の\n「テスト」　です。 abc', '', '《《傍点》》と魔法《まほう》\n\n　改行　', 'ABC　ｄｅｆ\t終わり'];
   samples.forEach((t) => assert.equal(Text.countChars(t), Text.stats(t).charsNoSpace, JSON.stringify(t)));
