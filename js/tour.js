@@ -77,7 +77,7 @@
         { route: 'lore', params: () => { const e = sampleEntry('セレナ') || sampleEntry('リオ'); return e ? { id: e.id } : {}; }, el: () => byText('.lore-detail .form-section', '台詞集'), title: '台詞集', text: 'その人物の台詞を話ごとに集めます。口調や一人称のぶれを読み比べられます。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '出番表')), el: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。退場したあとに名前が出る話は赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), el: () => q('.lore-detail'), title: '相関図', text: '人物どうしの関係を図にします。ドラッグで配置を変え、PNG で保存できます。' },
-        { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), el: () => q('.lore-detail'), title: '世界観ルール', text: '通貨・単位・暦・文明の水準・この世界にない言葉などを決めると、本文の「円」「メートル」「スマホ」などに気づけます。' },
+        { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), el: () => q('.lore-detail'), title: '世界観ルール', text: '舞台（日本・地球・別の惑星）や、惑星の重力・大気・月日、通貨・単位・暦・文明の水準・この世界にない言葉などを決めると、本文の「円」「メートル」「月が二つ」や、設定どうしの食い違い（大気がないのに息をする生き物など）に気づけます。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), el: () => q('.timeline') || q('.lore-detail'), title: '年表', text: '出来事を並べます。「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出し、時期の順に並べ替えられます。場所を選ぶと地図にも印が立ちます。', last: true },
       ],
     },

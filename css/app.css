@@ -349,6 +349,20 @@ select.input { padding-right: 28px; }
 .plot-people { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .plot-person { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; overflow: hidden; background: #6c7a96; }
 .plot-person img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: #f3ecdc; }
+.stage-summary { margin-top: 4px; }
+.stage-issue .linkish { font: inherit; font-size: 12.5px; background: none; border: 0; padding: 0; color: var(--accent-ink, var(--accent)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.stage-issues-h { margin: 10px 0 6px; font-size: 14px; }
+.stage-issue-list, .stage-warn ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stage-issue { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); line-height: 1.65; font-size: 13px; }
+.stage-lv { flex: none; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: #fff; background: #6c7a96; }
+.stage-issue.lv-error .stage-lv { background: var(--sev-error, #b3261e); }
+.stage-issue.lv-warning .stage-lv { background: var(--sev-warning, #b26a00); }
+.stage-warn { border: 1px solid var(--sev-warning, #b26a00); border-left-width: 4px; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.65; }
+.stage-warn li.lv-error::before { content: '矛盾：'; font-weight: 700; color: var(--sev-error, #b3261e); }
+.stage-warn li.lv-warning::before { content: '注意：'; font-weight: 700; color: var(--sev-warning, #b26a00); }
+.stage-warn li.lv-info::before { content: '参考：'; font-weight: 700; color: var(--muted); }
+.el-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 6px; align-items: end; }
+@media (max-width: 700px) { .el-row { grid-template-columns: minmax(0, 1fr); } }
 .reach-note { align-items: center; gap: 6px; padding: 8px 12px; margin: 8px 12px 0; border-radius: 8px; background: rgba(176, 68, 44, 0.1); }
 .reach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
 .reach-list li { border-left: 3px solid rgba(176, 68, 44, 0.55); padding-left: 8px; }

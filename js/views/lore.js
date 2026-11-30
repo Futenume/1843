@@ -202,6 +202,8 @@
       const W = NS.WorldRules;
       const r = p.rules;
       const out = [];
+      const stLines = W && W.settingLines ? W.settingLines(r.setting) : [];
+      if (stLines.length) out.push('## 舞台', '', ...stLines, '');
       const coins = (r.currency.units || []).filter((u) => u.name && u.value > 0).sort((a, b) => b.value - a.value);
       if (coins.length || r.currency.prices.some((x) => x.item && x.price)) {
         out.push('## 通貨・物価', '');
@@ -587,6 +589,16 @@
     form.appendChild(UI.field('色', colorRow));
     if (e.type === 'creature' && NS.Creature) form.appendChild(creatureFigure(e));
     else if (NS.Creature) form.appendChild(entryArt(e));
+    // 舞台（惑星）の設定との食い違い（生物はその生物のこと、人物は人が暮らせるか）
+    if ((e.type === 'creature' || e.type === 'character') && NS.WorldRules && NS.WorldRules.settingIssues) {
+      const list = NS.WorldRules.settingIssues(p).filter((it) => (e.type === 'creature' ? it.entryId === e.id : it.about === 'people'));
+      if (list.length) {
+        form.appendChild(h('div', { class: 'stage-warn' },
+          h('strong', null, '舞台の設定との食い違い'),
+          h('ul', null, list.map((it) => h('li', { class: 'lv-' + it.level }, it.message))),
+          btn('舞台の設定を開く', { small: true, ghost: true, icon: 'shield', onClick: () => { NS.App.navigate('lore', { tab: 'rules' }); setTimeout(() => { const el = document.getElementById('rules-stage'); if (el) el.scrollIntoView({ block: 'start' }); }, 300); } })));
+      }
+    }
 
     // 項目
     let grid = h('div', { class: 'grid-2' });
@@ -864,6 +876,99 @@
   const PRICE_ITEMS = ['パン1個', '酒1杯', '宿1泊（食事つき）', '剣1振り', '馬1頭', '職人の日当', '兵士のひと月の給金', '本1冊'];
   const roundShow = (v) => (v >= 100 ? UI.fmtNum(Math.round(v)) : String(Math.round(v * 100) / 100));
 
+  /** 世界観ルール：舞台。惑星の性質と、その設定どうしの矛盾の確かめ */
+  function secStage(sec) {
+    const p = P();
+    const W = NS.WorldRules;
+    if (!p.rules.setting) p.rules.setting = W.normSetting({});
+    const st = p.rules.setting;
+    const body = h('div', { class: 'stack stage-body' });
+    const issuesBox = h('div', { class: 'stage-issues' });
+    const sel = (list, value, onChange, label) => h('select', { class: 'input', 'aria-label': label, onchange: (e) => onChange(e.target.value) }, list.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+    const num = (key, opts) => h('input', Object.assign({ class: 'input input-num', type: 'number', step: 'any', value: st[key], oninput: (e) => { if (e.target.value === '') return; st[key] = +e.target.value; touch(); later(); } }, opts || {}));
+    const txt = (key, ph) => textInput(st[key], (v) => { st[key] = v; touch(); later(); }, { placeholder: ph });
+    let timer = 0;
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => { renderIssues(); renderSummary(); }, 300); };
+    const summary = h('p', { class: 'rule-summary stage-summary' });
+    const renderSummary = () => {
+      if (!W.isOtherWorld(st)) { summary.textContent = ''; return; }
+      const yr = st.yearDays * st.dayHours / (365.25 * 24);
+      summary.textContent = `一年＝${UI.fmtNum(Math.round(st.yearDays * 10) / 10)}日 × ${Math.round(st.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${st.gravity}倍（体重60kgの人が${Math.round(60 * st.gravity)}kgぶんの重さに感じる）`;
+    };
+    const renderIssues = () => {
+      clear(issuesBox);
+      if (!W.isOtherWorld(st)) return;
+      const list = W.settingIssues(p);
+      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : '設定の確かめ：食い違いは見つかりません'));
+      if (!list.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
+      issuesBox.appendChild(h('ul', { class: 'stage-issue-list' }, list.map((it) => {
+        const e = it.entryId ? p.entries.find((x) => x.id === it.entryId) : null;
+        return h('li', { class: 'stage-issue lv-' + it.level },
+          h('span', { class: 'stage-lv' }, { error: '矛盾', warning: '注意', info: '参考' }[it.level]),
+          h('span', null, it.message),
+          e ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('lore', { id: e.id }) }, `${e.name}を開く`) : null);
+      })));
+    };
+    const render = () => {
+      clear(body);
+      body.appendChild(UI.field('舞台', sel(W.SETTING_KINDS, st.kind, (v) => { st.kind = v; touch(); render(); }, '舞台'),
+        st.kind === 'japan' || st.kind === 'japan-past' || st.kind === 'earth' ? '地球が舞台なので、重力・大気・月日などは地球と同じです' : '異世界・別の惑星・宇宙を選ぶと、重力・大気・月日などを決められます'));
+      if (!W.isOtherWorld(st)) { renderIssues(); renderSummary(); return; }
+      body.append(
+        h('div', { class: 'grid-2' },
+          UI.field('世界・惑星の名前', txt('name', '例：アルテア')),
+          UI.field('重力（地球の何倍）', num('gravity', { min: 0.01, step: 0.1 }), '月は0.17倍、火星は0.38倍')),
+        h('div', { class: 'grid-3' },
+          UI.field('一日の長さ（時間）', num('dayHours', { min: 0.1, step: 1 })),
+          UI.field('一年の長さ（日）', num('yearDays', { min: 1, step: 1 })),
+          UI.field('季節', sel([['', '決めていない'], ['yes', 'ある'], ['no', 'ない']], st.seasons, (v) => { st.seasons = v; touch(); later(); }, '季節'))),
+        h('div', { class: 'grid-3' },
+          UI.field('月（衛星）の数', num('moons', { min: 0, step: 1 })),
+          UI.field('月の名前', txt('moonNames', '、で区切る')),
+          UI.field('太陽（恒星）の数', num('suns', { min: 0, step: 1 }))),
+        h('div', { class: 'grid-3' },
+          UI.field('太陽の光の色', sel(W.SUN_COLORS.map((c) => [c, c || '決めていない']), st.sunColor, (v) => { st.sunColor = v; touch(); }, '太陽の光の色')),
+          UI.field('平均気温（℃）', num('tempC', { step: 1 }), '地球は約15℃'),
+          UI.field('気圧（地球の何倍）', num('pressure', { min: 0, step: 0.1 }))),
+        h('div', { class: 'grid-2' },
+          UI.field('大気', sel(W.ATMOS, st.atmosphere, (v) => { st.atmosphere = v; touch(); later(); }, '大気')),
+          UI.field('呼吸に使う気体', txt('breath', '空欄なら酸素。例：硫化霧'), 'その星の生き物が吸うもの')),
+        h('div', { class: 'grid-2' },
+          UI.field('水', sel(W.WATERS, st.water, (v) => { st.water = v; touch(); render(); }, '水')),
+          st.water === 'other' ? UI.field('海の液体', txt('liquid', '例：メタン、溶けた銀')) : h('span')),
+        h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: st.noEarth, onchange: (e) => { st.noEarth = e.target.checked; touch(); } }), '地球・日本の地名が出てこない世界（本文の「地球」「日本」「東京」などを知らせます）'));
+      // 地球にない元素・物質
+      const elBox = h('div', { class: 'rule-rows' });
+      const renderEl = (focusLast) => {
+        clear(elBox);
+        st.elements.forEach((x, i) => {
+          const nameIn = textInput(x.name, (v) => { x.name = v.trim(); touch(); }, { placeholder: '例：星晶石、エーテル' });
+          const registered = x.name && p.entries.some((e) => e.name === x.name);
+          elBox.appendChild(h('div', { class: 'el-row' },
+            h('label', { class: 'mini-field' }, h('span', { class: 'mini-label' }, '名前'), nameIn),
+            h('label', { class: 'mini-field el-desc' }, h('span', { class: 'mini-label' }, '性質'), textInput(x.desc, (v) => { x.desc = v; touch(); }, { placeholder: '例：光を吸うと浮く、魔力をためる' })),
+            h('div', { class: 'row-del' },
+              x.name && !registered ? btn('用語に登録', { small: true, ghost: true, title: '設定資料の「用語」にも登録して、本文の表記ゆれなども確かめます', onClick: () => {
+                const e = NS.Lore.newEntry('term', x.name);
+                e.fields.kind = '元素・物質';
+                if (x.desc) e.fields.desc = x.desc;
+                p.entries.push(e); touch(); renderEl(); toast(`「${x.name}」を用語に登録しました`);
+              } }) : null,
+              btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { st.elements.splice(i, 1); touch(); renderEl(); } }))));
+          if (focusLast && i === st.elements.length - 1) nameIn.focus();
+        });
+        elBox.appendChild(btn('元素・物質を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { st.elements.push({ name: '', desc: '' }); touch(); renderEl(true); } }));
+      };
+      renderEl();
+      body.append(UI.field('地球にない元素・物質', elBox),
+        UI.field('舞台のメモ（理由づけ）', textInput(st.note, (v) => { st.note = v; touch(); later(); }, { textarea: true, rows: 3, placeholder: '例：人はドームの街に住み、外では呼吸器を使う。海は地熱で凍らない。' }), '呼吸のしかたや、凍らない理由などを書くと、下の確かめに反映されます'));
+      renderIssues();
+      renderSummary();
+    };
+    sec.append(h('p', { class: 'muted small' }, '物語の舞台が日本か・地球か・別の惑星かを決めます。別の惑星なら、重力・一日や一年の長さ・月や太陽の数・大気・水などを決め、人物や生物の設定と食い違っていないか（大気がないのに息をする生き物がいる、など）を確かめます。'), body, summary, issuesBox);
+    render();
+  }
+
   function rulesPane() {
     const p = P();
     const W = NS.WorldRules;
@@ -935,6 +1040,9 @@
       }
     } });
     secBase.appendChild(UI.field('作品のあらすじ', h('div', { class: 'stack-sm' }, synIn, h('div', { class: 'row wrap syn-row' }, synLen, synChars, synBtn))));
+
+    // 舞台（どこの世界か・惑星の性質）と、設定どうしの食い違い
+    secStage(section('stage', '舞台', '舞台（どこの世界か・惑星）', false, '設定の矛盾チェック'));
 
     // 通貨
     const cur = p.rules.currency;

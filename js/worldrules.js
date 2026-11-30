@@ -280,7 +280,7 @@
     const cal = rules.calendar || {};
     const t = rules.tech || {};
     return !!((c.units && c.units.length) || (u.list && u.list.length) || cal.era || (cal.months && cal.months.length) || (cal.weekdays && cal.weekdays.length) || cal.noWeek || cal.noClock ||
-      (t.cats && t.cats.length) || t.loanwords || (t.extra && splitWords(t.extra).length));
+      (t.cats && t.cats.length) || t.loanwords || (t.extra && splitWords(t.extra).length) || settingActive(rules.setting));
   }
 
   /**
@@ -441,12 +441,202 @@
       });
     }
 
+    // 舞台（惑星）：月・太陽の数、一日・一年の長さ、季節、地球の地名
+    scanSetting(s, rules.setting, push, each);
+
     // 重なる指摘は、長い方（先に見つけた方）だけ残す
     out.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
     const kept = [];
     let lastEnd = -1;
     out.forEach((f) => { if (f.start >= lastEnd) { kept.push(f); lastEnd = f.end; } });
     return kept;
+  }
+
+  // ───── 舞台（どこの世界か・惑星の性質） ─────
+  const SETTING_KINDS = [
+    ['', '決めていない'],
+    ['japan', '現代の日本'],
+    ['japan-past', '昔の日本（時代もの・架空の歴史）'],
+    ['earth', '地球（日本以外の国・架空の国）'],
+    ['isekai', '地球によく似た別の世界（異世界）'],
+    ['planet', '地球ではない惑星'],
+    ['space', '宇宙（宇宙船・宇宙基地）'],
+  ];
+  const ATMOS = [['earth', '地球と同じ（酸素がある）'], ['thin', '酸素が薄い（高い山の上のよう）'], ['rich', '酸素が濃い'], ['no-oxygen', '酸素がない（二酸化炭素・窒素など）'], ['toxic', '有毒（硫黄・メタンなど）'], ['none', '大気がない（真空）']];
+  const WATERS = [['sea', '海がある（液体の水）'], ['little', '水が少ない（砂漠の星）'], ['ice', '水は凍っている（氷の星）'], ['none', '水がない'], ['other', '水ではない液体の海（メタンなど）']];
+  const SUN_COLORS = ['', '白', '黄', 'オレンジ', '赤', '青'];
+  /** 舞台が惑星（地球以外の世界）か：重力・大気などの項目を使う */
+  const isOtherWorld = (st) => !!st && ['isekai', 'planet', 'space'].includes(st.kind);
+  const numOr = (v, d, lo, hi) => (Number.isFinite(+v) && v !== '' && v !== null ? Math.max(lo, Math.min(hi, +v)) : d);
+  /** 保存するときの形に揃える（読み込んだ作品の変な値も直す） */
+  function normSetting(raw) {
+    const o = raw && typeof raw === 'object' ? raw : {};
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n || 200) : '');
+    const pick = (v, list, d) => (list.some(([k]) => k === v) ? v : d);
+    return {
+      kind: pick(o.kind, SETTING_KINDS, ''),
+      name: str(o.name, 60),
+      gravity: numOr(o.gravity, 1, 0.01, 50),
+      dayHours: numOr(o.dayHours, 24, 0.1, 100000),
+      yearDays: numOr(o.yearDays, 365, 1, 1000000),
+      moons: Math.round(numOr(o.moons, 1, 0, 99)),
+      moonNames: str(o.moonNames, 200),
+      suns: Math.round(numOr(o.suns, 1, 0, 9)),
+      sunColor: SUN_COLORS.includes(o.sunColor) ? o.sunColor : '',
+      seasons: ['yes', 'no'].includes(o.seasons) ? o.seasons : '',
+      tempC: numOr(o.tempC, 15, -273, 1000),
+      atmosphere: pick(o.atmosphere, ATMOS, 'earth'),
+      pressure: numOr(o.pressure, 1, 0, 1000),
+      breath: str(o.breath, 40),
+      water: pick(o.water, WATERS, 'sea'),
+      liquid: str(o.liquid, 40),
+      noEarth: !!o.noEarth,
+      note: str(o.note, 4000),
+      elements: (Array.isArray(o.elements) ? o.elements : []).filter((x) => x && typeof x === 'object').slice(0, 50).map((x) => ({ name: str(x.name, 40), desc: str(x.desc, 400) })),
+    };
+  }
+  /** 本文で調べることがあるか（地球の時間と違う・月や太陽の数が違う・季節がない・地球の地名を出さない） */
+  function settingActive(st) {
+    if (!isOtherWorld(st)) return false;
+    return st.dayHours !== 24 || st.yearDays !== 365 || st.moons !== 1 || st.suns !== 1 || st.seasons === 'no' || st.noEarth;
+  }
+  const KNUM = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, ふた: 2, み: 3, よ: 4 };
+  const toCount = (w) => { const h = toHalf(w || ''); return /^\d+$/.test(h) ? +h : KNUM[w] || parseSmall(w) || 0; };
+  const fmtH = (n) => (Math.round(n * 10) / 10).toString();
+  /** 本文の、月や太陽の数・一日や一年の長さ・季節・地球の地名を、舞台の設定と照らし合わせる */
+  function scanSetting(s, st, push, each) {
+    if (!isOtherWorld(st)) return;
+    const CN = '([0-9０-９]+|[一二三四五六七八九十])';
+    const countRe = (thing) => new RegExp(`${CN}つの${thing}|${thing}が${CN}つ|(双子|ふたご|ふたつ|二連)の${thing}`, 'g');
+    const where = st.name ? `「${st.name}」` : 'この世界';
+    // 月の数
+    each(countRe('月'), (m) => {
+      const n = m[3] ? 2 : toCount(m[1] || m[2]);
+      if (n && n !== st.moons) push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'warning', message: `${where}の月（衛星）は${st.moons}つの設定です（本文：「${m[0]}」）`, suggestion: null });
+    });
+    if (st.moons === 0) {
+      each(/満月|新月|三日月|半月|月明かり|月光|月夜|月の光|月が(?:昇|のぼ|沈|出|輝|照|浮か|雲)/g, (m) => {
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'warning', message: `${where}には月（衛星）がない設定です（本文：「${m[0]}」）`, suggestion: null });
+      });
+    }
+    // 太陽の数
+    each(countRe('太陽'), (m) => {
+      const n = m[3] ? 2 : toCount(m[1] || m[2]);
+      if (n && n !== st.suns) push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'warning', message: `${where}の太陽（恒星）は${st.suns}つの設定です（本文：「${m[0]}」）`, suggestion: null });
+    });
+    // 一日・一年の長さ
+    if (st.dayHours !== 24) {
+      each(/(?:一日|1日|１日)(?:は|が|の長さは|中|じゅう)?[^。\n]{0,8}?(二十四|24|２４)時間|(二十四|24|２４)時間(?:で|が)?[^。\n]{0,4}?(?:一日|1日|１日)/g, (m) => {
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'warning', message: `${where}の一日は${fmtH(st.dayHours)}時間の設定です（本文：「${m[0]}」）`, suggestion: null });
+      });
+    }
+    if (st.yearDays !== 365) {
+      each(/(三百六十五|365|３６５)日/g, (m) => {
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'warning', message: `${where}の一年は${fmtH(st.yearDays)}日の設定です（本文：「${m[0]}」）`, suggestion: null });
+      });
+    }
+    // 季節がない
+    if (st.seasons === 'no') {
+      each(/四季|季節が(?:巡|めぐ|移|変わ)|季節の変わり目|(?:春|夏|秋|冬)(?:が来|が訪れ|がやって|になっ|になる|めい|らし|の(?:日差し|陽射し|風|夜|朝|空|終わり|訪れ|花|雨|雪|宵))/g, (m) => {
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'all', severity: 'info', message: `${where}には季節がない設定です（本文：「${m[0]}」）`, suggestion: null });
+      });
+    }
+    // 地球・日本の地名
+    if (st.noEarth) {
+      each(/地球|日本(?!語)|東京|大阪|京都|アメリカ|イギリス|フランス|ドイツ|中国|ヨーロッパ|ロシア/g, (m) => {
+        push({ start: m.index, end: m.index + m[0].length, kind: 'setting', scope: 'auto', severity: 'warning', message: `${where}は地球と関わりのない世界の設定ですが、「${m[0]}」が出てきます`, suggestion: null });
+      });
+    }
+  }
+
+  /**
+   * 舞台の設定どうしの食い違い（生き物が生きられない・水がないのに海の生き物がいる・重力で飛べない など）。
+   * project：作品（entries と rules.setting を使う）。戻り値：[{ level: 'error'|'warning'|'info', message, entryId? }]
+   */
+  function settingIssues(project) {
+    const out = [];
+    const st = project && project.rules && project.rules.setting;
+    if (!isOtherWorld(st)) return out;
+    const entries = (project.entries || []);
+    const Cr = NS.Creature;
+    const where = st.name ? `「${st.name}」` : 'この星';
+    const reasons = [st.note, project.rules.world].join('\n');
+    const has = (text, re) => re.test(String(text || ''));
+    const BREATH_OK = /呼吸しない|呼吸を?必要としない|息をしない|息を?しなくて|真空|宇宙服|防護服|ドーム|呼吸器|マスク|酸素ボンベ|結界|魔力で(?:生き|息|呼吸)|適応|〜?を吸って生き|吸って生きる|光合成|鉱物の体|結晶の体|機械の体/;
+    const FLY_OK = /魔力|魔法|浮く|浮か|浮遊|ガス袋|気嚢|反重力|風を操/;
+    const STRONG_OK = /骨が太|重力に強|重力に耐|水中|海で暮ら|魔力|魔法|低い姿勢/;
+    const COLD_OK = /寒|氷|雪|冬眠|毛皮|凍|耐寒|地熱|温泉/;
+    const LIQ_OK = /地熱|塩分?が濃|温泉|火山|魔力|理由/;
+    const text = (e) => [e.name, ...Object.values(e.fields || {}), e.notes, ...((e.custom || []).map((c) => c.k + ' ' + c.v))].join('\n');
+    const people = entries.filter((e) => e.type === 'character');
+    const creatures = entries.filter((e) => e.type === 'creature');
+    const atm = st.atmosphere;
+    // 1. 惑星そのもの
+    if (st.water === 'sea' && st.tempC <= -30 && !has(reasons, LIQ_OK)) out.push({ level: 'warning', message: `${where}の平均気温は${st.tempC}℃ですが、液体の水の海があります。凍らない理由（塩分が濃い・地熱で温かい・海の場所だけ暖かいなど）を設定メモに書いておきましょう` });
+    if (st.water === 'sea' && st.tempC >= 100 && st.pressure <= 1.5 && !has(reasons, LIQ_OK)) out.push({ level: 'warning', message: `${where}の平均気温は${st.tempC}℃で、水は沸騰してしまいます。液体の水の海があるなら、気圧が高い・海の場所だけ涼しいなどの理由が要ります` });
+    if (atm === 'none' && ['sea', 'other'].includes(st.water)) out.push({ level: 'warning', message: `大気がない（真空の）星では、液体の海はすぐに蒸発するか凍ってしまいます` });
+    if (atm !== 'none' && st.pressure <= 0.01) out.push({ level: 'info', message: `気圧がほとんどゼロなので、「大気がない」とほぼ同じです` });
+    if (st.gravity < 0.3 && (atm === 'rich' || st.pressure > 1) ) out.push({ level: 'info', message: `重力が弱い星（地球の${st.gravity}倍）は、厚い大気を宇宙へ逃がしやすいです。大気が濃い理由があると説得力が増します` });
+    // 2. 人物
+    if (people.length) {
+      const peopleOk = has(reasons, BREATH_OK) || people.some((e) => has(text(e), BREATH_OK));
+      if (atm === 'none' && !peopleOk) out.push({ about: 'people', level: 'error', message: `${where}には大気がなく、人は外で息ができません。人物（${people.length}人）が外でどう過ごすか（宇宙服・ドームの街・魔法など）を設定メモに書いておきましょう` });
+      else if ((atm === 'no-oxygen' || atm === 'toxic') && !peopleOk) out.push({ about: 'people', level: 'warning', message: `${where}の大気は${atm === 'toxic' ? '有毒' : '酸素がなく'}、地球の人は息ができません。人物が何を吸って生きるか（その星の人の体のしくみ・呼吸器など）を書いておきましょう` });
+      else if (atm === 'thin' && !peopleOk) out.push({ about: 'people', level: 'info', message: `${where}は酸素が薄く、地球の人なら高い山の上のように息苦しくなります（その星で生まれた人なら、体が慣れている、と書いておけます）` });
+      if (st.gravity >= 2 && !has(reasons, STRONG_OK)) out.push({ about: 'people', level: 'warning', message: `重力が地球の${st.gravity}倍あり、地球の人は立っているのもつらい重さです。その星の人の体のつくり（背が低い・骨が太いなど）を決めておきましょう` });
+      else if (st.gravity <= 0.3) out.push({ about: 'people', level: 'info', message: `重力が地球の${st.gravity}倍しかなく、人は軽く跳ねるように歩きます。物を投げる・落とす場面の描き方に気をつけましょう` });
+      if (st.tempC <= -40 && !has(reasons, COLD_OK)) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${st.tempC}℃です。人が寒さをしのぐ方法（暖かい街・特別な服など）を決めておきましょう` });
+      if (st.tempC >= 60 && !has(reasons, /暑|熱|冷|日陰|地下|夜/)) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${st.tempC}℃です。人が暑さをしのぐ方法（地下の街・夜に動くなど）を決めておきましょう` });
+    }
+    // 3. 生き物
+    let coldN = 0;
+    creatures.forEach((e) => {
+      const t = text(e);
+      const nm = e.name || '（名前のない生物）';
+      const fig = Cr ? Cr.figureOf(e) : {};
+      const plan = Cr && Cr.PRESETS[fig.preset] ? Cr.PRESETS[fig.preset].plan : '';
+      const aquatic = plan === 'fish' || /^(whale|fish)$/.test(fig.preset || '') || /海|湖|川|水中|沼|深海|水辺|泳/.test((e.fields || {}).habitat || '');
+      const breathOk = has(t, BREATH_OK) || aquatic && atm !== 'none' && st.water !== 'none';
+      if (atm === 'none' && !breathOk) out.push({ level: 'error', entryId: e.id, message: `大気のない${where}で、${nm}は息ができません（体のしくみの欄に「呼吸しない」などのしくみを書くと消えます）` });
+      else if ((atm === 'no-oxygen' || atm === 'toxic') && !breathOk && !st.breath) out.push({ level: 'warning', entryId: e.id, message: `${where}の大気は${atm === 'toxic' ? '有毒' : '酸素がない'}設定です。${nm}が何を吸って生きるかを、体のしくみの欄か「呼吸に使う気体」に書いておきましょう` });
+      if (aquatic && st.water === 'none') out.push({ level: 'error', entryId: e.id, message: `水のない${where}に、水の中・水辺で暮らす${nm}がいます` });
+      else if (aquatic && st.water === 'ice' && !has(t, /氷の下|氷の中|地底湖|温泉|地熱/)) out.push({ level: 'warning', entryId: e.id, message: `${where}の水は凍っている設定ですが、${nm}は水の中で暮らします（氷の下の海・地底湖など、暮らせる場所を書いておきましょう）` });
+      else if (aquatic && st.water === 'other' && !has(t, new RegExp(st.liquid ? st.liquid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : 'メタン'))) out.push({ level: 'info', entryId: e.id, message: `${where}の海は${st.liquid || '水ではない液体'}です。${nm}がその中で暮らせるしくみを書いておくと説得力が増します` });
+      // 体の重さと翼（重力が強い・空気が薄いと飛びにくい）
+      if (Cr) {
+        let ms = null;
+        try { ms = Cr.artOf && Cr.artOf(e, fig) ? null : Cr.measure(fig, e.fields || {}); } catch (err) { ms = null; }
+        const weight = ms ? (ms.weightSet || ms.weight) : (Cr.parseWeight ? Cr.parseWeight((e.fields || {}).weight) : 0);
+        if (ms && ms.wingArea && (st.gravity > 1.05 || st.pressure < 0.95) && !has(t, FLY_OK)) {
+          const load = weight * st.gravity / (ms.wingArea * Math.max(0.05, st.pressure));
+          const loadEarth = weight / ms.wingArea;
+          if (load > 25 && loadEarth <= 25 * 1.6) out.push({ level: 'warning', entryId: e.id, message: `重力（地球の${st.gravity}倍）と気圧（${st.pressure}倍）の${where}では、この翼の大きさで${nm}が飛ぶのは難しそうです（魔力で浮くなどの理由を、能力か体のしくみの欄に書くと消えます）` });
+        }
+        if (weight > 50000 && st.gravity >= 1.5 && !aquatic && !has(t, STRONG_OK)) out.push({ level: 'warning', entryId: e.id, message: `重力が地球の${st.gravity}倍の${where}で、${nm}（約${Math.round(weight / 1000)}t）が体を支えるのは難しそうです（骨が太い・水の中で暮らすなどの理由があれば書いておきましょう）` });
+      }
+      if (st.tempC <= -40 && !has(t, COLD_OK)) coldN++;
+    });
+    if (coldN) out.push({ level: 'info', message: `平均${st.tempC}℃の${where}で、${coldN}種の生き物の寒さへの備え（毛皮・冬眠・地熱の近くに住むなど）がまだ書かれていません` });
+    const order = { error: 0, warning: 1, info: 2 };
+    return out.sort((a, b) => order[a.level] - order[b.level]);
+  }
+
+  /** 舞台の設定を文章に（AI・設定資料集・Markdown 用） */
+  function settingLines(st) {
+    if (!st || !st.kind) return [];
+    const label = (SETTING_KINDS.find(([k]) => k === st.kind) || [])[1] || '';
+    const lines = [`- 舞台：${label}${st.name ? `（${st.name}）` : ''}`];
+    if (isOtherWorld(st)) {
+      const atm = (ATMOS.find(([k]) => k === st.atmosphere) || [])[1];
+      const wat = (WATERS.find(([k]) => k === st.water) || [])[1];
+      lines.push(`- 重力：地球の${st.gravity}倍／一日：${fmtH(st.dayHours)}時間／一年：${fmtH(st.yearDays)}日（地球の約${fmtH(st.yearDays * st.dayHours / (365.25 * 24))}年）`);
+      lines.push(`- 月（衛星）：${st.moons}つ${st.moonNames ? `（${st.moonNames}）` : ''}／太陽：${st.suns}つ${st.sunColor ? `（${st.sunColor}い光）`.replace('黄い', '黄色い').replace('オレンジい', 'オレンジ色の') : ''}／季節：${st.seasons === 'yes' ? 'ある' : st.seasons === 'no' ? 'ない' : '決めていない'}／平均気温：${st.tempC}℃`);
+      lines.push(`- 大気：${atm}（気圧：地球の${st.pressure}倍）${st.breath ? `／呼吸に使う気体：${st.breath}` : ''}／水：${wat}${st.water === 'other' && st.liquid ? `（${st.liquid}）` : ''}`);
+      st.elements.filter((x) => x.name).forEach((x) => lines.push(`- 地球にない元素・物質「${x.name}」${x.desc ? '：' + x.desc.replace(/\n/g, ' ') : ''}`));
+      if (st.noEarth) lines.push('- 地球・日本の地名は出てこない世界');
+    }
+    if (st.note) lines.push(`- 舞台のメモ：${st.note.replace(/\n/g, ' ')}`);
+    return lines;
   }
 
   /** 換算表（設定資料の画面用）。amount を kind の基本単位で */
@@ -513,7 +703,7 @@
   function whenRank(w) { return w.y * 10000 + (w.m || 0) * 100 + (w.d || 0); }
 
   NS.WorldRules = {
-    parseNum, parseWhen, whenGap, whenRank, ageAt, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
+    parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, isOtherWorld, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
     REAL_UNITS, TECH, TECH_PRESETS, LOANWORDS, KIND_LABEL, BASE_LABEL, REAL_ERAS,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -31,6 +31,56 @@ test('補助動詞・形式名詞をひらく（オンにしたときだけ。�
   assert.ok(!mixed.some((i) => i.ruleId === 'hyouki' && /こと|でき/.test(i.text)));
 });
 
+test('舞台（惑星）：本文の月・太陽の数、一日・一年の長さ、季節、地球の地名を照らし合わせる', () => {
+  require('../js/worldrules.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const st = W.normSetting({ kind: 'planet', name: 'アルテア', dayHours: 30, yearDays: 400, moons: 2, suns: 1, seasons: 'no', noEarth: true });
+  const rules = { setting: st };
+  assert.ok(W.active(rules));
+  const msgs = W.scan('　二つの月が昇る。月が三つ見えた。一日は二十四時間しかない。三百六十五日が過ぎた。春が来た。地球が恋しい。日本語で話した。', rules).map((f) => f.message);
+  assert.ok(!msgs.some((m) => m.includes('本文：「二つの月」')), '設定と同じ数は言わない');
+  ['月が三つ', '一日は二十四時間', '三百六十五日', '春が来', '「地球」'].forEach((k) => assert.ok(msgs.some((m) => m.includes(k)), k + ' / ' + msgs.join('|')));
+  assert.ok(!msgs.some((m) => m.includes('日本')), '「日本語」は言葉の名前なので言わない');
+  // 地球が舞台なら調べない
+  assert.equal(W.scan('月が三つ見えた。一日は二十四時間。', { setting: W.normSetting({ kind: 'japan' }) }).length, 0);
+  // 月のない星
+  assert.ok(W.scan('　満月の夜だった。', { setting: W.normSetting({ kind: 'planet', moons: 0 }) }).length === 1);
+  // 変な値は直す
+  const n = W.normSetting({ kind: 'x', gravity: 'abc', moons: -3, atmosphere: 'zzz', elements: [{ name: 5 }, 'bad'] });
+  assert.equal(n.kind, ''); assert.equal(n.gravity, 1); assert.equal(n.moons, 0); assert.equal(n.atmosphere, 'earth'); assert.equal(n.elements.length, 1);
+});
+
+test('舞台（惑星）：設定どうしの矛盾（大気・水・重力・気温と、人物・生物）', () => {
+  require('../js/worldrules.js');
+  require('../js/creature.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const mk = (setting, entries, world) => ({ rules: { setting: W.normSetting(setting), world: world || '' }, entries });
+  const people = [{ id: 'c1', type: 'character', name: 'リオ', fields: {} }];
+  const fish = { id: 'f1', type: 'creature', name: '大魚', fields: { habitat: '深い海' }, figure: { preset: 'fish' } };
+  const dragon = { id: 'd1', type: 'creature', name: '黒竜', fields: { length: '40m' }, figure: { preset: 'dragon' } };
+  // 大気がない：人も生き物も息ができない（理由を書けば消える）
+  let is = W.settingIssues(mk({ kind: 'planet', atmosphere: 'none', water: 'none' }, people.concat([dragon])));
+  assert.ok(is.some((i) => i.level === 'error' && i.about === 'people'));
+  assert.ok(is.some((i) => i.level === 'error' && i.entryId === 'd1'));
+  is = W.settingIssues(mk({ kind: 'planet', atmosphere: 'none', water: 'none', note: '人はドームの街に住む' }, people.concat([Object.assign({}, dragon, { fields: { length: '40m', body: '呼吸しない結晶の体' } })])));
+  assert.ok(!is.some((i) => i.level === 'error'), JSON.stringify(is));
+  // 水がない星の、水の生き物
+  is = W.settingIssues(mk({ kind: 'planet', water: 'none' }, [fish]));
+  assert.ok(is.some((i) => i.level === 'error' && i.entryId === 'f1' && /水のない/.test(i.message)));
+  // 凍る星の液体の海
+  is = W.settingIssues(mk({ kind: 'planet', tempC: -60, water: 'sea' }, []));
+  assert.ok(is.some((i) => /液体の水の海/.test(i.message)));
+  assert.ok(!W.settingIssues(mk({ kind: 'planet', tempC: -60, water: 'sea', note: '海は地熱で温かい' }, [])).some((i) => /液体の水の海/.test(i.message)));
+  // 重力が強い星の巨大な生き物
+  is = W.settingIssues(mk({ kind: 'planet', gravity: 1.8 }, [dragon]));
+  assert.ok(is.some((i) => i.entryId === 'd1' && /体を支える/.test(i.message)));
+  // 地球と同じなら何も言わない
+  assert.equal(W.settingIssues(mk({ kind: 'isekai' }, people.concat([dragon, fish]))).length, 0);
+  assert.equal(W.settingIssues(mk({ kind: 'japan', atmosphere: 'none' }, people)).length, 0, '地球が舞台なら惑星の値は使わない');
+  // 設定の文章
+  assert.ok(W.settingLines(W.normSetting({ kind: 'planet', name: 'アルテア', elements: [{ name: '星晶石', desc: '光る石' }] })).some((l) => l.includes('星晶石')));
+});
+
 test('文字数だけを速く数える（統計の文字数と同じ値）', () => {
   const samples = ['　|漢字《かんじ》の\n「テスト」　です。 abc', '', '《《傍点》》と魔法《まほう》\n\n　改行　', 'ABC　ｄｅｆ\t終わり'];
   samples.forEach((t) => assert.equal(Text.countChars(t), Text.stats(t).charsNoSpace, JSON.stringify(t)));

@@ -248,6 +248,19 @@ function assert(cond, msg) {
   assert(await page.locator('.ng-card').count() === 1, '世界観ルール：NGワードが1語ずつ表示される');
   assert((await page.locator('.ng-card').nth(0).locator('input').nth(1).getAttribute('placeholder')) === '言い換え', '世界観ルール：空欄に紛らわしい見本を出さない');
   assert(await page.locator('.rules-nav .chip').count() >= 8, '世界観ルール：項目へ移るボタンがある');
+  // 舞台：別の惑星にして、大気をなくすと、息をする人物・生物との矛盾を知らせる
+  assert((await page.locator('#rules-stage select[aria-label="舞台"]').inputValue()) === 'isekai' && (await page.locator('.stage-issues').textContent()).includes('食い違いは見つかりません'), '舞台：サンプルは地球によく似た異世界で、食い違いはない');
+  await page.locator('#rules-stage select[aria-label="舞台"]').selectOption('planet');
+  await page.locator('#rules-stage select[aria-label="大気"]').selectOption('none');
+  await page.waitForTimeout(500);
+  const stageTxt = await page.locator('.stage-issues').textContent();
+  assert(/設定の確かめ：\d+件/.test(stageTxt) && stageTxt.includes('霧狼は息ができません') && stageTxt.includes('人は外で息ができません'), '舞台：大気のない惑星に、息をする人物・生物がいると知らせる');
+  await page.locator('#rules-stage textarea').last().fill('人はドームの街に住み、外では呼吸器を使う');
+  await page.waitForTimeout(500);
+  assert(!(await page.locator('.stage-issues').textContent()).includes('人は外で息ができません'), '舞台：理由（ドームの街・呼吸器）を書くと、その知らせは消える');
+  await page.locator('#rules-stage select[aria-label="大気"]').selectOption('earth');
+  await page.locator('#rules-stage select[aria-label="舞台"]').selectOption('isekai');
+  await page.locator('#rules-stage textarea').last().fill('地球によく似た気候。魔法は星晶石の力を借りて使う');
   assert((await page.locator('#rules-currency .rule-summary').textContent()).includes('金貨1枚 ＝ 銀貨100枚'), '世界観ルール：通貨の換算が表示される');
   await page.getByRole('button', { name: '全話を調べる' }).last().click();
   await page.waitForTimeout(400);

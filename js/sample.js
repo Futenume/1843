@@ -131,6 +131,13 @@
       politics: 'エルミナ王国は国王と騎士団が治める。騎士は見習い → 従騎士 → 騎士の順に昇格する。',
     };
     p.rules.style = [{ from: '魔方陣', to: '魔法陣' }];
+    // 舞台：地球によく似た別の世界。月と太陽は1つずつ、季節がある。星降りの夜に降った「星晶石」がある
+    p.rules.setting = NS.WorldRules.normSetting({
+      kind: 'isekai', name: 'エルミナ', gravity: 1, dayHours: 24, yearDays: 365, moons: 1, suns: 1, seasons: 'yes', tempC: 14,
+      atmosphere: 'earth', pressure: 1, water: 'sea', noEarth: true,
+      elements: [{ name: '星晶石', desc: '星降りの夜に空から降った石。光と魔力をため、持ち主の感情に反応して光る' }],
+      note: '地球によく似た気候。魔法は星晶石の力を借りて使う',
+    });
     p.timeline = [
       { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた' },
       { id: UI.uid('t'), when: '王国暦327年 春', title: 'リオ、見習い騎士になる', desc: 'ガルドに弟子入り', place: rune.id },

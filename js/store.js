@@ -194,6 +194,8 @@
       .map((r) => ({ word: str(r.word), reason: str(r.reason), suggestion: str(r.suggestion), scope: ['auto', 'all', 'dialogue'].includes(r.scope) ? r.scope : 'auto' }));
     p.rules.style = arr(p.rules.style).filter((r) => r && typeof r === 'object').map((r) => ({ from: str(r.from), to: str(r.to) }));
     p.rules.world = str(p.rules.world);
+    // 舞台（どこの世界か・惑星の性質）
+    if (NS.WorldRules && NS.WorldRules.normSetting) p.rules.setting = NS.WorldRules.normSetting(p.rules.setting);
     // 世界観ルール：通貨・単位・暦と時刻・文明の水準・設定メモ
     const num = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
     const cur = obj(p.rules.currency);
