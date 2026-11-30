@@ -584,6 +584,28 @@
    * 舞台の設定どうしの食い違い（生き物が生きられない・水がないのに海の生き物がいる・重力で飛べない など）。
    * project：作品（entries と rules.setting を使う）。戻り値：[{ level: 'error'|'warning'|'info', message, entryId? }]
    */
+  /** 地図と舞台：世界地図の横幅（＝赤道一周）が星の大きさと合うか、水のない星に川がないか */
+  function mapIssues(project, raw, out) {
+    const st = normSetting(raw);
+    if (!st.kind || st.kind === 'space') return;
+    const other = isOtherWorld(st);
+    const circ = planetFacts(other ? st : { size: 1, gravity: 1 }).circumference;
+    const where = other ? (st.name ? `「${st.name}」` : 'この星') : '地球';
+    const fmt = (v) => Math.round(v).toLocaleString('ja-JP');
+    (project.maps || []).forEach((m) => {
+      if (!m || !(m.gw > 0)) return;
+      const nm = `地図「${m.name || '地図'}」`;
+      const kpc = (m.style && m.style.kmPerCell) || 4;
+      const width = m.gw * kpc;
+      const world = m.style && (m.style.world || m.style.grid === 'latlon');
+      if (world && Math.abs(width / circ - 1) > 0.1) out.push({ level: 'info', mapId: m.id, message: `${nm}は世界地図ですが、横幅（約${fmt(width)}km）が${where}の赤道一周（約${fmt(circ)}km）と合っていません。地図の設定の「惑星の大きさに合わせる」で揃えると、距離や旅の日数が${where}の大きさで出ます` });
+      else if (!world && width > circ * 0.5) out.push({ level: 'warning', mapId: m.id, message: `${nm}の横幅（約${fmt(width)}km）が、${where}の一周（約${fmt(circ)}km）の半分を超えています。縮尺（1マス＝何km）を確かめてください` });
+      if (other && st.water === 'none') {
+        const rivers = (m.lines || []).filter((ln) => ln && (ln.kind === 'river' || ln.kind === 'stream')).length;
+        if (rivers && !/川|流れ|液|溶岩|砂の/.test(st.note || '')) out.push({ level: 'warning', mapId: m.id, message: `${where}は水がない星ですが、${nm}に川が${rivers}本あります。水ではないもの（溶岩・砂など）の流れなら、舞台のメモに書いておきましょう` });
+      }
+    });
+  }
   function settingIssues(project) {
     const out = [];
     const st = project && project.rules && project.rules.setting;
@@ -599,6 +621,7 @@
       if (isOtherWorld(st) && o === 'reverse') out.push({ about: 'people', entryId: e.id, level: 'warning', message: `舞台が異世界なのに、${nm}は「異世界から地球・日本へ来た」設定です。物語が地球で進むなら舞台を「現代の日本」などに` });
       if (st.kind === 'japan' && o === 'time' && /未来|過去/.test((e.fields || {}).originWorld || '') === false) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${nm}は時間を移動してきた人物です。「元の世界・前世」の欄に、いつの時代から来たかを書いておきましょう` });
     });
+    mapIssues(project, st, out);
     if (!isOtherWorld(st)) return out;
     const Cr = NS.Creature;
     const where = st.name ? `「${st.name}」` : 'この星';

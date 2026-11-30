@@ -356,10 +356,29 @@
     dry: { label: '乾いた（荒れ地と砂漠）', base: 0.62, grad: 0.2, hk: 0.55, jungle: false, desertT: 0.5, mShift: -0.12, conifer: 0.5 },
   };
   /** 高さと乱数から地面の種類を自動で塗る。climate：'world'（緯度で）か CLIMATES の名前（標準は温帯） */
-  function autoBiome(H, gw, gh, seed, climate) {
+  /**
+   * planet：世界地図のとき、舞台の惑星の { tempC: 平均気温, water: 'sea'|'little'|'ice'|'none'|'other' }。
+   * 暑い星は極の雪が狭く砂漠が広く、寒い星は雪と針葉樹が赤道近くまで広がる。
+   */
+  /** 舞台の星に極の氷があるか（暑い星・水のない星にはない） */
+  function planetIce(pl) {
+    return !(pl && ((+pl.tempC >= 25 && pl.water !== 'ice') || pl.water === 'none'));
+  }
+  /** 海氷の縁の緯度：寒い星ほど広く、水が凍っている星はほとんど氷 */
+  function planetIceEdge(pl) {
+    if (!pl) return 0.86;
+    if (pl.water === 'ice') return 0.25;
+    const dt = Number.isFinite(+pl.tempC) ? +pl.tempC - 15 : 0;
+    return dt >= 0 ? 0.86 : Math.round(Math.max(0.35, 0.86 + dt * 0.011) * 100) / 100;
+  }
+  /** 1マスの km を読みやすい数に丸める（3桁ほど） */
+  function cellKm(v) {
+    return v > 0 ? Number(v.toPrecision(3)) : 1;
+  }
+  function autoBiome(H, gw, gh, seed, climate, planet) {
     const B = new Uint8Array(gw * gh);
     const moist = makeNoise(((seed >>> 0) || 1) + 104729);
-    if (climate === 'world') return worldBiome(H, gw, gh, moist, B);
+    if (climate === 'world') return worldBiome(H, gw, gh, moist, B, planet);
     const K = CLIMATES[climate] || CLIMATES.temperate;
     for (let y = 0; y < gh; y++) {
       // 地図の上（北）ほど少し寒い
@@ -387,8 +406,17 @@
    * 世界地図の気候帯：赤道は密林、その少し外は乾いた砂漠の帯、中緯度は草原と森、
    * 高緯度は針葉樹林、その先はツンドラ（荒れ地）と雪原。海から遠い内陸は乾きやすい。
    */
-  function worldBiome(H, gw, gh, moist, B) {
-    // 海からの距離（内陸ほど乾く）を粗く求める
+  function worldBiome(H, gw, gh, moist, B, planet) {
+    // 舞台の惑星の気温と水：地球（平均15℃・海がある）からのずれで、気候帯の境目を動かす
+    const pl = planet || {};
+    const dt = Number.isFinite(+pl.tempC) && pl.tempC !== '' ? Math.max(-60, Math.min(45, +pl.tempC - 15)) : 0;
+    const water = pl.water || 'sea';
+    // 気温は「何度ぶん極に近いか」に置き換える：寒い星は赤道でも温帯や針葉樹林、暑い星は極まで雪がない
+    const shift = -dt * 0.011;
+    const peak = Math.min(0.97, Math.max(0.4, 0.8 + dt * 0.008)); // 山の雪
+    const arid = Math.min(0.62, 0.42 + Math.max(0, dt) * 0.009); // 亜熱帯の乾燥帯の外側（暑い星ほど広い）
+    const dry = water === 'little' ? 0.17 : 0;
+    // 海から遠い内陸は乾く：海からの距離を粗く求める
     const dist = new Float32Array(gw * gh).fill(1e9);
     const q = [];
     for (let i = 0; i < H.length; i++) if (H[i] <= 0) { dist[i] = 0; q.push(i); }
@@ -410,13 +438,20 @@
         if (h <= 0) continue;
         const lat = latRaw + (moist(x / gw * 9 + 3.3, y / gh * 9, 2) - 0.5) * 0.12;
         const inland = Math.min(1, dist[i] / (gw * 0.06));
-        const m = moist(x / gw * 5, y / gh * 5, 4) - inland * 0.18;
+        const m = moist(x / gw * 5, y / gh * 5, 4) - inland * 0.18 - dry;
+        const le = lat + shift; // 気温で見た緯度
         let b = 0;
-        if (h > 0.8 || lat > 0.82) b = 4; // 雪
-        else if (lat > 0.7) b = m > 0.5 ? 1 : 6; // 針葉樹林 か ツンドラ
+        if (water === 'none') {
+          // 水のない星：雪も森もなく、岩山と砂漠と荒れ地だけ
+          b = h > 0.62 ? 7 : (m > 0.5 ? 6 : 2);
+        } else if (water === 'ice') {
+          // 水が凍っている星：雪原と、雪の少ない凍土（荒れ地）、岩山
+          b = h > 0.62 ? 7 : (le > 0.45 || m > 0.55 ? 4 : 6);
+        } else if (h > peak || le > 0.82) b = 4; // 雪
+        else if (le > 0.7) b = m > 0.5 ? 1 : 6; // 針葉樹林 か ツンドラ
         else if (h > 0.62) b = 7; // 岩山
-        else if (lat < 0.2) b = m > 0.42 ? 5 : (m > 0.32 ? 0 : 2); // 赤道：密林
-        else if (lat < 0.42) b = m < 0.5 ? 2 : (m > 0.6 ? 1 : 0); // 亜熱帯の乾燥帯
+        else if (lat < 0.2) b = le < 0.24 ? (m > 0.42 ? 5 : (m > 0.32 ? 0 : 2)) : (m > 0.45 ? 1 : 0); // 赤道：密林（寒い星では森と草原）
+        else if (lat < arid) b = m < 0.5 ? (le < 0.5 ? 2 : 6) : (m > 0.6 ? 1 : 0); // 亜熱帯の乾燥帯（寒い星では荒れ地）
         else if (m > 0.62 && h < 0.12) b = 3; // 湿地
         else if (m > 0.5) b = 1; // 温帯の森
         else if (m < 0.36) b = 6;
@@ -715,6 +750,8 @@
     const shade = !map.style || map.style.hillshade !== false;
     const ripples = !map.style || map.style.ripples !== false;
     const ice = !!(map.style && map.style.ice);
+    // 海氷の縁の緯度（0.86＝地球くらい。寒い星ほど赤道に近づく）
+    const iceEdge = map.style && map.style.iceEdge > 0 ? Math.min(0.97, Math.max(0.2, map.style.iceEdge)) : 0.86;
     const CD = coastDistance(H, map.gw, map.gh);
     const { gw, gh, cell } = map;
     const GR = cellGradients(H, gw, gh, cell);
@@ -900,7 +937,8 @@
         // 極地の氷（世界地図）
         if (ice) {
           const lat = Math.abs(wy / (gh * cell) - 0.5) * 2;
-          const edge = 0.86 + (vnoise(wx * 0.009 + 5, 1.7) - 0.5) * 0.12 + (vnoise(wx * 0.03, wy * 0.05) - 0.5) * 0.06 + (vnoise(wx * 0.11, wy * 0.13) - 0.5) * 0.02;
+          // 寒い星で海氷が広がっても、陸は地面の色（雪原・針葉樹林）を見せる：陸の上の氷は地球と同じ極の近くだけ
+          const edge = (h >= 0 ? Math.max(iceEdge, 0.86) : iceEdge) + (vnoise(wx * 0.009 + 5, 1.7) - 0.5) * 0.12 + (vnoise(wx * 0.03, wy * 0.05) - 0.5) * 0.06 + (vnoise(wx * 0.11, wy * 0.13) - 0.5) * 0.02;
           const t = (lat - edge) * gh * cell * 0.5; // 氷の縁からの距離（ワールド単位、内側が正）
           if (t > -1.2) {
             let ic = mix(pal.ice || [238, 243, 246], [255, 255, 255], 0.3 + vnoise(wx * 0.05, wy * 0.05) * 0.4);
@@ -1118,7 +1156,9 @@
       }
     }
     // 海の飾り：沖にまばらな波の印と、船を1〜2隻
-    const deepEnough = (x, y, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dy]) => sampleH(H, gw, gh, cell, x + dx, y + dy) < -0.12);
+    // 極の氷（世界地図）の上には、波も船も海の生き物も置かない
+    const iceLat = map.style && map.style.ice ? (map.style.iceEdge > 0 ? map.style.iceEdge : 0.86) - 0.1 : 9;
+    const deepEnough = (x, y, r) => Math.abs(y / Hpx - 0.5) * 2 < iceLat && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dy]) => sampleH(H, gw, gh, cell, x + dx, y + dy) < -0.12);
     const ws = 105;
     for (let y = ws * 0.6; y < Hpx - 20; y += ws * 0.75) {
       for (let x = ws * 0.5; x < W - 30; x += ws) {
@@ -1219,15 +1259,18 @@
     const seed = opts.seed || Math.floor(Math.random() * 1e9);
     const H = generate(gw, gh, { preset: opts.preset || 'continent', seed, land: opts.land });
     const climate = pr.world ? 'world' : (CLIMATES[opts.climate] ? opts.climate : 'temperate');
-    const B = opts.biome === false ? new Uint8Array(gw * gh) : autoBiome(H, gw, gh, seed, climate);
+    const B = opts.biome === false ? new Uint8Array(gw * gh) : autoBiome(H, gw, gh, seed, climate, opts.planet);
     const style = defaultStyle(opts.palette);
     if (!pr.world) style.climate = climate;
     if (pr.world) {
-      // 世界地図：経緯線・極地の氷・地球規模の縮尺（横幅＝一周およそ4万km）
+      // 世界地図：経緯線・極地の氷・惑星の縮尺（横幅＝赤道一周。地球ならおよそ4万km）
       style.grid = 'latlon';
       style.gridOpacity = 0.35;
-      style.ice = true;
-      style.kmPerCell = Math.round(40000 / gw);
+      const pl = opts.planet || {};
+      style.ice = planetIce(pl);
+      const edge = planetIceEdge(pl);
+      if (edge !== 0.86) style.iceEdge = edge;
+      style.kmPerCell = opts.circumference > 0 ? cellKm(opts.circumference / gw) : Math.round(40000 / gw);
       style.world = true;
     }
     const map = {
@@ -2719,7 +2762,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, cellKm, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

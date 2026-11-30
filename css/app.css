@@ -1444,3 +1444,10 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-keys { margin-top: 8px; }
 .tour-welcome { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px; margin: 0 0 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
 .tour-welcome p { margin: 4px 0 0; }
+/* 地図と舞台の星 */
+.planet-scale { margin: -4px 0 10px; }
+.planet-scale.warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #c98a00) 12%, var(--surface-2)); }
+.planet-scale.warn p { margin: 0 0 6px; line-height: 1.6; }
+.planet-scale.ok { color: var(--muted); }
+.planet-note { margin: -4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 6px 6px 0; line-height: 1.6; }
+.planet-day-note { margin: 6px 0; line-height: 1.6; color: var(--text); }

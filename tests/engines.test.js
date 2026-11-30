@@ -1263,3 +1263,49 @@ test('台詞集：人物ごとに台詞を集める・話さなかった形（�
   assert.deepEqual(txt('g'), ['行け']);
   assert.equal(d.r.find((l) => l.text === 'ありがとう').ch, 1, '何話目の台詞か');
 });
+
+test('地図と舞台：世界地図の縮尺・気候帯・極の氷が、舞台の星の大きさと気温・水に合う', () => {
+  require('../js/worldrules.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const E = MapEngine;
+  // 縮尺：横幅＝赤道一周
+  const small = W.planetFacts(W.normSetting({ kind: 'planet', size: 0.5 }));
+  const m = E.newMap('w', { preset: 'world', seed: 5, circumference: small.circumference, planet: { tempC: 15, water: 'sea' }, towns: false, stamps: false });
+  assert.ok(Math.abs(m.gw * m.style.kmPerCell / small.circumference - 1) < 0.01, '世界地図の横幅は星の一周');
+  assert.equal(E.newMap('w', { preset: 'world', seed: 5, stamps: false }).style.kmPerCell, Math.round(40000 / 420), '舞台がなければ今までどおり地球の大きさ');
+  assert.equal(E.cellKm(40030 / 420), 95.3);
+  // 気候帯：寒い星は雪原が広く密林がない、暑い星は雪がほとんどなく砂漠が広い、水のない星は雪も森もない
+  const H = E.generate(420, 210, { preset: 'world', seed: 7 });
+  const share = (pl, b) => { const B = E.autoBiome(H, 420, 210, 7, 'world', pl); let n = 0, k = 0; B.forEach((v, i) => { if (H[i] > 0) { n++; if (v === b) k++; } }); return k / n; };
+  const earth = { tempC: 15, water: 'sea' };
+  assert.deepEqual(E.autoBiome(H, 420, 210, 7, 'world', earth), E.autoBiome(H, 420, 210, 7, 'world'), '地球と同じ気温なら今までと同じ');
+  assert.ok(share({ tempC: -15, water: 'sea' }, 4) > share(earth, 4) * 4, '寒い星は雪原が広い');
+  assert.ok(share({ tempC: -15, water: 'sea' }, 5) < share(earth, 5) * 0.2, '寒い星の赤道に密林はほとんどない');
+  assert.ok(share({ tempC: 35, water: 'sea' }, 4) < share(earth, 4) * 0.4 && share({ tempC: 35, water: 'sea' }, 2) > share(earth, 2) * 1.5, '暑い星は雪が少なく砂漠が広い');
+  const none = E.autoBiome(H, 420, 210, 7, 'world', { tempC: 15, water: 'none' });
+  assert.ok(![1, 3, 4, 5].some((b) => none.includes(b)), '水のない星には森・湿地・雪・密林がない');
+  // 極の氷
+  assert.equal(E.planetIce({ tempC: 30, water: 'sea' }), false, '暑い星に極の氷はない');
+  assert.equal(E.planetIce({ tempC: -60, water: 'ice' }), true);
+  assert.ok(E.planetIceEdge({ tempC: -15, water: 'sea' }) < 0.6 && E.planetIceEdge({ tempC: 20, water: 'sea' }) === 0.86);
+  const cold = E.newMap('w', { preset: 'world', seed: 9, planet: { tempC: -15, water: 'sea' } });
+  assert.ok(cold.style.iceEdge < 0.6, '寒い星の世界地図は海氷が広い');
+  const iceLat = cold.style.iceEdge - 0.1;
+  assert.ok(cold.stamps.filter((st) => ['wave', 'ship', 'serpent', 'whale', 'kraken'].includes(st.a)).every((st) => Math.abs(st.y / (cold.gh * cold.cell) - 0.5) * 2 < iceLat), '氷の上に波や船を置かない');
+});
+
+test('地図と舞台：世界地図の横幅が星の一周と違う・水のない星に川がある、を知らせる', () => {
+  const W = globalThis.Tsuzuri.WorldRules;
+  const p = (setting, maps) => ({ rules: { setting: W.normSetting(setting) }, entries: [], maps });
+  const world = { id: 'w', name: '世界', gw: 420, gh: 210, style: { world: true, kmPerCell: 95 }, lines: [{ kind: 'river' }] };
+  const local = { id: 'l', name: '王国', gw: 300, gh: 195, style: { kmPerCell: 4 }, lines: [] };
+  let is = W.settingIssues(p({ kind: 'planet', size: 0.5, water: 'none' }, [world, local]));
+  assert.ok(is.some((i) => i.mapId === 'w' && i.level === 'info' && /赤道一周/.test(i.message)), '世界地図の横幅が一周と合わない');
+  assert.ok(is.some((i) => i.mapId === 'w' && i.level === 'warning' && /川が1本/.test(i.message)), '水のない星の川');
+  assert.ok(!is.some((i) => i.mapId === 'l'), '小さな国の地図は問題なし');
+  is = W.settingIssues(p({ kind: 'planet', size: 1, water: 'none', note: '溶岩の川が流れる' }, [world]));
+  assert.ok(!is.some((i) => i.mapId), '地球と同じ大きさで、川の理由がメモにあれば言わない');
+  is = W.settingIssues(p({ kind: 'japan' }, [Object.assign({}, local, { style: { kmPerCell: 100 } })]));
+  assert.ok(is.some((i) => i.mapId === 'l' && i.level === 'warning'), '地球が舞台でも、国の地図が地球の半周より広ければ知らせる');
+  assert.equal(W.settingIssues(p({ kind: 'space' }, [world])).filter((i) => i.mapId).length, 0, '宇宙が舞台なら地図の大きさは比べない');
+});

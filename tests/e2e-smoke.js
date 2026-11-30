@@ -479,6 +479,26 @@ function assert(cond, msg) {
   await page.evaluate(() => Tsuzuri.App.navigate('map', { id: Tsuzuri.App.project.maps[0].id }));
   await page.waitForTimeout(500);
 
+  // 舞台の星に合わせた世界地図：寒い小さな星なら、気候帯・海氷・縮尺（横幅＝赤道一周）を合わせる
+  const stage0 = await page.evaluate(() => JSON.stringify(Tsuzuri.App.project.rules.setting));
+  await page.evaluate(() => { Object.assign(Tsuzuri.App.project.rules.setting, { kind: 'planet', name: 'フリギア', size: 0.6, tempC: -12, water: 'sea' }); Tsuzuri.App.touch(); });
+  await page.locator('.map-select').selectOption('__new');
+  await page.locator('.modal select').first().selectOption('world');
+  await page.waitForTimeout(300);
+  assert((await page.locator('.modal .planet-note').textContent()).includes('舞台「フリギア」（平均-12℃・海がある・赤道一周 約24,018km）'), '新しい世界地図：舞台の星（気温・水・大きさ）に合わせると示す');
+  await page.locator('.modal').getByRole('button', { name: '作成' }).click();
+  await page.waitForTimeout(1500);
+  const wm = await page.evaluate(() => { const m = Tsuzuri.App.project.maps.at(-1); return { w: m.gw * m.style.kmPerCell, edge: m.style.iceEdge }; });
+  assert(Math.abs(wm.w - 24018) < 100 && wm.edge < 0.6, `新しい世界地図：横幅が星の一周、海氷が広い（${JSON.stringify(wm)}）`);
+  assert((await page.locator('.planet-scale').textContent()).includes('赤道一周（約24,018km）と同じ縮尺'), '地図の設定：星の一周と同じ縮尺だと示す');
+  await page.locator('.map-inspector .field', { hasText: '縮尺（1マス＝何km）' }).locator('input').fill('20');
+  await page.locator('.map-inspector .field', { hasText: '縮尺（1マス＝何km）' }).locator('input').press('Tab');
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: /惑星の大きさに合わせる（1マス＝57.2km）/ }).click();
+  assert(await page.evaluate(() => Tsuzuri.App.project.maps.at(-1).style.kmPerCell) === 57.2, '地図の設定：縮尺がずれたら「惑星の大きさに合わせる」で戻せる');
+  await page.evaluate((s0) => { Tsuzuri.App.project.maps.pop(); Tsuzuri.App.project.rules.setting = JSON.parse(s0); Tsuzuri.App.touch(); Tsuzuri.App.navigate('map', { id: Tsuzuri.App.project.maps[0].id }); }, stage0);
+  await page.waitForTimeout(500);
+
   // Word（.docx）：応募書式で書き出せる
   await page.locator('button[title="書き出し・バックアップ"]').click();
   await page.getByText('Word（.docx）で書き出す（応募書式）').click();

@@ -936,16 +936,18 @@
     };
     const renderIssues = () => {
       clear(issuesBox);
-      if (!W.isOtherWorld(st)) return;
       const list = W.settingIssues(p);
+      if (!W.isOtherWorld(st) && !list.length) return;
       issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : '設定の確かめ：食い違いは見つかりません'));
       if (!list.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
       issuesBox.appendChild(h('ul', { class: 'stage-issue-list' }, list.map((it) => {
         const e = it.entryId ? p.entries.find((x) => x.id === it.entryId) : null;
+        const mp = it.mapId ? (p.maps || []).find((x) => x.id === it.mapId) : null;
         return h('li', { class: 'stage-issue lv-' + it.level },
           h('span', { class: 'stage-lv' }, { error: '矛盾', warning: '注意', info: '参考' }[it.level]),
           h('span', null, it.message),
-          e ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('lore', { id: e.id }) }, `${e.name}を開く`) : null);
+          e ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('lore', { id: e.id }) }, `${e.name}を開く`) : null,
+          mp ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('map', { id: mp.id }) }, `地図「${mp.name}」を開く`) : null);
       })));
     };
     const render = () => {

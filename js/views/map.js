@@ -82,6 +82,24 @@
   function savePref() { UI.lsSet('tsuzuri.mapPref', PREF); }
 
   function P() { return NS.App.project; }
+  /**
+   * 舞台（設定資料 › 世界観ルール › 舞台）の惑星。世界地図の縮尺（横幅＝赤道一周）と気候を合わせるのに使う。
+   * 舞台を決めていない・宇宙が舞台のときは null。
+   */
+  function stagePlanet() {
+    const W = NS.WorldRules;
+    const raw = P() && P().rules && P().rules.setting;
+    if (!W || !W.normSetting || !raw || !raw.kind) return null;
+    const st = W.normSetting(raw);
+    if (!st.kind || st.kind === 'space') return null;
+    const other = W.isOtherWorld(st);
+    const f = W.planetFacts(other ? st : { size: 1, gravity: 1 });
+    const tempC = other ? st.tempC : 15;
+    const water = other ? st.water : 'sea';
+    const climate = !other ? '' : (water === 'little' || water === 'none') ? 'dry' : (water === 'ice' || tempC <= 4) ? 'cold' : tempC >= 24 ? 'warm' : 'temperate';
+    const waterText = { sea: '海がある', little: '水が少ない', ice: '水は凍っている', none: '水がない', other: (st.liquid || '水ではない液体') + 'の海' }[water] || '';
+    return { st, other, name: st.name || (other ? 'この星' : '地球'), circumference: f.circumference, diameter: f.diameter, tempC, water, waterText, climate, dayHours: other ? st.dayHours : 24 };
+  }
   const V = {};
   let M = null;
 
@@ -134,7 +152,22 @@
     const preset = h('select', { class: 'input' }, Object.keys(E.PRESETS).map((k) => h('option', { value: k }, E.PRESETS[k].label)));
     const size = h('select', { class: 'input' }, [['s', '小'], ['m', '中'], ['l', '大'], ['w', '世界（横長 2:1）']].map(([v, l]) => h('option', { value: v, selected: v === 'm' }, l)));
     const palette = h('select', { class: 'input' }, Object.keys(E.PALETTES).map((k) => h('option', { value: k, selected: regenerate ? M.map.style.palette === k : k === 'teal' }, E.PALETTES[k].label)));
-    const climate = h('select', { class: 'input' }, Object.keys(E.CLIMATES).map((k) => h('option', { value: k, selected: (regenerate ? (M.map.style.climate || 'temperate') : 'temperate') === k }, E.CLIMATES[k].label)));
+    const planet = stagePlanet();
+    const climate0 = regenerate ? (M.map.style.climate || 'temperate') : ((planet && planet.climate) || 'temperate');
+    const climate = h('select', { class: 'input' }, Object.keys(E.CLIMATES).map((k) => h('option', { value: k, selected: climate0 === k }, E.CLIMATES[k].label)));
+    // 舞台の惑星に合わせること（世界地図：気候帯と縮尺／国や地方の地図：気候の初めの選択）
+    const planetNote = h('p', { class: 'small muted planet-note' });
+    const planetOpt = planet && planet.other ? { tempC: planet.tempC, water: planet.water } : null;
+    const syncPlanetNote = () => {
+      const pr = E.PRESETS[preset.value] || {};
+      if (!planet) { planetNote.hidden = true; return; }
+      const facts = `${planet.other ? `平均${planet.tempC}℃・${planet.waterText}・` : ''}赤道一周 約${UI.fmtNum(planet.circumference)}km`;
+      planetNote.hidden = false;
+      planetNote.textContent = pr.world
+        ? `舞台「${planet.name}」（${facts}）に合わせて、${planet.other ? '気候帯（雪・森・砂漠の広さ）と、' : ''}縮尺（横幅＝赤道一周）を決めます。`
+        : (planet.other && !regenerate && climate.value === climate0 ? `気候は、舞台「${planet.name}」（平均${planet.tempC}℃・${planet.waterText}）から「${(E.CLIMATES[climate0] || {}).label || ''}」を選んでいます。` : '');
+      if (!planetNote.textContent) planetNote.hidden = true;
+    };
     const land = h('input', { type: 'range', min: 10, max: 80, value: 42, class: 'range' });
     const landOut = h('span', { class: 'muted small range-out' }, '42%');
     land.addEventListener('input', () => { landOut.textContent = land.value + '%'; });
@@ -151,7 +184,9 @@
       if (pr.world) {
         if (!sizeTouched) size.value = 'w';
         if (!paletteTouched) palette.value = 'watercolor';
-        land.value = Math.round((pr.land || 0.3) * 100);
+        // 水の少ない星は陸が広い
+        const wet = planetOpt ? ({ little: 0.6, none: 0.8, ice: 0.45 }[planetOpt.water] || 0) : 0;
+        land.value = Math.round(Math.max(pr.land || 0.3, wet) * 100);
       } else {
         if (!sizeTouched && size.value === 'w') size.value = 'm';
         if (!paletteTouched) palette.value = 'teal';
@@ -171,7 +206,7 @@
     const preview = h('canvas', { class: 'gen-preview', width: 300, height: 195, 'aria-label': 'プレビュー' });
     const drawPreview = () => {
       const isWorld = !!(E.PRESETS[preset.value] || {}).world;
-      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, compass: false });
+      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, compass: false });
       const ph = Math.round(300 * tmp.gh / tmp.gw);
       if (preview.height !== ph) preview.height = ph;
       const n = tmp.gw * tmp.gh;
@@ -244,11 +279,13 @@
       const pr = E.PRESETS[preset.value] || {};
       autoTLabel.textContent = pr.world ? '大陸と海に仮の名前を付ける（あとで変えられます）' : '町と道を置く（仮の地名つき。あとで名前を変えられます）';
       climate.closest('.field').hidden = !!pr.world;
+      syncPlanetNote();
       autoT.closest('label').hidden = !!pr.blank || !!regenerate;
       autoC.closest('label').hidden = !!pr.blank || !!regenerate;
       if (!autoCTouched) autoC.checked = !!pr.world; // 世界地図は国に分けて始める
     };
     preset.addEventListener('change', syncTownLabel);
+    climate.addEventListener('change', syncPlanetNote);
     UI.modal({
       title: regenerate ? '地形を作り直す' : '新しい地図', wide: true,
       body: h('div', { class: 'gen-dialog' },
@@ -257,6 +294,7 @@
           h('div', { class: 'grid-2' }, UI.field('地形', preset), regenerate ? UI.field('配色', palette) : UI.field('大きさ', size)),
           regenerate ? null : UI.field('配色', palette),
           UI.field('気候', climate, '地面の塗り分け（森・雪・砂漠・密林）と、木の種類が変わります'),
+          planetNote,
           UI.field('陸の割合', h('div', { class: 'row' }, land, landOut)),
           UI.field('シード（同じ数なら同じ地形）', h('div', { class: 'row' }, seed, btn('', { icon: 'dice', ghost: true, title: 'ランダム', onClick: () => { seed.value = Math.floor(Math.random() * 99999); drawPreview(); } }))),
           h('label', { class: 'check' }, autoB, '地面（森・砂漠・雪原など）を自動で塗る'),
@@ -275,8 +313,9 @@
             const prw = !!(E.PRESETS[preset.value] || {}).world;
             M.H = E.generate(m.gw, m.gh, { preset: preset.value, seed: sd, land: land.value / 100 });
             if (!prw) m.style.climate = climate.value;
-            M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value) : new Uint8Array(m.gw * m.gh);
-            m.style.ice = prw;
+            M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt) : new Uint8Array(m.gw * m.gh);
+            m.style.ice = prw && E.planetIce(planetOpt);
+            if (prw && planetOpt) m.style.iceEdge = E.planetIceEdge(planetOpt); else delete m.style.iceEdge;
             if (prw && (!m.style.grid || m.style.grid === 'none')) m.style.grid = 'latlon';
             m.seed = sd;
             const natural = new Set(['山・丘', '木・植物']);
@@ -295,7 +334,7 @@
             renderInspector();
             return;
           }
-          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: autoT.checked, names: autoT.checked, countries: autoC.checked });
+          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: autoT.checked, names: autoT.checked, countries: autoC.checked });
           P().maps.push(m);
           NS.App.touch();
           NS.App.navigate('map', { id: m.id });
@@ -4336,7 +4375,10 @@
         const info = routeInfo(ms.pts);
         parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '道のり'), h('strong', null, fmtKm(info.km))), terrainBar(info), tripTable(info),
           h('p', { class: 'small muted' }, '日数は、通る地形（山・森・湿地など）と、描いてある道を通るかどうかを考えた目安です。'));
-        if (M.map.style.world || M.map.style.grid === 'latlon') parts.push(h('p', { class: 'small muted' }, '世界地図では、地球のような球の上での距離として測ります（高緯度ほど、地図の見た目より近くなります）。'));
+        if (M.map.style.world || M.map.style.grid === 'latlon') {
+          const pl = stagePlanet();
+          parts.push(h('p', { class: 'small muted' }, `世界地図では、${pl && pl.other ? `舞台「${pl.name}」（赤道一周 約${UI.fmtNum(Math.round(M.map.gw * (M.map.style.kmPerCell || 4)))}km）` : '地球のような球'}の上での距離として測ります（高緯度ほど、地図の見た目より近くなります）。`));
+        }
       } else {
         parts.push(h('p', { class: 'small' }, '出発地をクリックし、曲がり角ごとにクリックしていくと、道のりと旅の日数が出ます。'));
       }
@@ -4356,6 +4398,7 @@
       };
       const det = h('details', { class: 'speed-box' }, h('summary', { class: 'small' }, '旅の速さを変える'), ...TRAVEL.map(speedRow),
         h('p', { class: 'small muted' }, '目安：徒歩は1日30km前後、馬は乗り継がなければ60km前後、荷を積んだ馬車や隊商は25km前後、帆船は風しだいで1日100〜200km。'),
+        dayNote(),
         btn('標準に戻す', { small: true, ghost: true, onClick: () => { PREF.travel = {}; savePref(); renderInspector(); updateHint(); draw(); } }));
       parts.push(det);
       parts.push(h('p', { class: 'small muted' }, `この地図の縮尺：1マス＝${M.map.style.kmPerCell || 4}km（地図の設定で変えられます）`));
@@ -5210,6 +5253,37 @@
     setTimeout(run, 20);
   }
 
+
+  /** 舞台の星の1日が地球と違うとき、旅の「1日」の数え方の注意 */
+  function dayNote() {
+    const pl = stagePlanet();
+    if (!pl || !pl.other || Math.abs(pl.dayHours - 24) < 2) return null;
+    const r = Math.round(pl.dayHours / 24 * 100) / 100;
+    return h('p', { class: 'small planet-day-note' }, `舞台「${pl.name}」の1日は${pl.dayHours}時間（地球の約${r}倍）です。旅の日数は「1日に進む距離」で数えるので、この星の1日で歩ける距離に直しておきましょう（目安：徒歩なら${Math.round(30 * Math.min(2, Math.max(0.5, r)))}km前後）。`);
+  }
+
+  /** 地図の縮尺を、舞台の惑星の大きさと比べる（世界地図は横幅＝赤道一周に合わせられる） */
+  function planetScaleRow() {
+    const pl = stagePlanet();
+    const m = M.map;
+    if (!pl || !m) return null;
+    const kpc = m.style.kmPerCell || 4;
+    const widthKm = m.gw * kpc;
+    const circ = pl.circumference;
+    const where = `舞台「${pl.name}」`;
+    if (m.style.world || m.style.grid === 'latlon') {
+      const want = E.cellKm(circ / m.gw);
+      const ratio = widthKm / circ;
+      if (Math.abs(ratio - 1) < 0.03) return h('p', { class: 'small muted planet-scale ok' }, `${where}の赤道一周（約${UI.fmtNum(circ)}km）と同じ縮尺です。距離や旅の日数は、この星の大きさで測られます。`);
+      return h('div', { class: 'planet-scale warn' },
+        h('p', { class: 'small' }, `この世界地図の横幅（約${UI.fmtNum(Math.round(widthKm))}km）は、${where}の赤道一周（約${UI.fmtNum(circ)}km）の${Math.round(ratio * 100) / 100}倍です。世界地図は、横幅をちょうど一周にすると、距離や旅の日数が正しく出ます。`),
+        btn(`惑星の大きさに合わせる（1マス＝${want}km）`, { small: true, icon: 'ruler', onClick: () => { pushUndo(); m.style.kmPerCell = want; commit(); draw(); renderInspector(); UI.toast(`縮尺を1マス＝${want}kmにしました（横幅＝${pl.name}の一周）`, 'success'); } }));
+    }
+    if (widthKm > circ * 0.5) {
+      return h('div', { class: 'planet-scale warn' }, h('p', { class: 'small' }, `この地図の横幅（約${UI.fmtNum(Math.round(widthKm))}km）は、${where}の一周（約${UI.fmtNum(circ)}km）の半分を超えています。国や地方の地図なら縮尺を小さくし、星全体の地図なら「マス目」を「経緯線（世界地図）」にしてください。`));
+    }
+    return null;
+  }
   function mapPane() {
     const p = P();
     const m = M.map;
@@ -5240,8 +5314,9 @@
       h('div', { class: 'grid-2' },
         sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）'], ['latlon', '経緯線（世界地図）']], 'マス目'),
         UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) }))),
-      UI.field('縮尺（1マス＝何km）', h('input', { class: 'input input-num', type: 'number', min: 0.01, step: 0.5, value: st.kmPerCell, onchange: (e) => set('kmPerCell', Math.max(0.01, parseFloat(e.target.value) || 1)) }),
-        `地図の横幅 ≒ ${UI.fmtNum(m.gw * st.kmPerCell)} km`),
+      UI.field('縮尺（1マス＝何km）', h('input', { class: 'input input-num', type: 'number', min: 0.01, step: 0.5, value: st.kmPerCell, onchange: (e) => { set('kmPerCell', Math.max(0.01, parseFloat(e.target.value) || 1)); renderInspector(); } }),
+        `地図の横幅 ≒ ${UI.fmtNum(Math.round(m.gw * st.kmPerCell))} km`),
+      planetScaleRow(),
       h('div', { class: 'check-grid' },
         toggle('hillshade', '起伏の陰影', true), toggle('ripples', '海の波紋', true),
         toggle('scale', '縮尺'), toggle('vignette', '周辺を暗く'), toggle('texture', '紙の質感'), toggle('ice', '極地の氷', true), toggle('rhumb', '方位線'),
@@ -5251,6 +5326,13 @@
         h('label', { class: 'check', title: '町や城の名前が、ほかの名前・文字・町の絵と重ならないよう、下・右・左・上から置き場所を自動で選びます（名前の位置を決めた素材はそのまま）' },
           h('input', { type: 'checkbox', checked: st.declutter !== false, onchange: (e) => set('declutter', e.target.checked) }), '地名を重ねない')),
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
+      st.ice && (st.world || st.grid === 'latlon') ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
+        (() => {
+          const cur = st.iceEdge > 0 ? st.iceEdge : 0.86;
+          const opts = [[0.93, 'せまい'], [0.86, '地球くらい'], [0.72, '広い（寒い星）'], [0.55, 'とても広い（氷河期の星）'], [0.25, 'ほとんど氷（凍った星）']];
+          if (!opts.some(([v]) => Math.abs(v - cur) < 0.005)) opts.push([cur, `舞台の星に合わせた広さ（緯度${Math.round(cur * 90)}度から）`]);
+          return opts.sort((a, b) => b[0] - a[0]).map(([v, l]) => h('option', { value: v, selected: Math.abs(v - cur) < 0.005 }, l));
+        })()), stagePlanet() && stagePlanet().other ? `舞台「${stagePlanet().name}」の平均気温は${stagePlanet().tempC}℃です` : '') : null,
       st.journey ? journeyPane() : null,
       st.history ? historyPane() : null,
       eraPane(),
