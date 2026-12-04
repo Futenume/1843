@@ -1455,7 +1455,8 @@
       map.stamps = map.stamps.filter((st) => !near(st)).concat(placed).sort((a, b) => a.y - b.y);
     }
     // 川・山脈・大きな森の仮の名前（国の地図で、町に名前を付けるとき）
-    if (towns && opts.names !== false) map.labels = map.labels.concat(autoFeatureNames(map, seed));
+    // 世界地図でも、大陸名・海の名前に加えて、山脈・大河・大きな森に名前を付ける（参考図の「〇〇山脈」のように）
+    if ((towns && opts.names !== false) || (pr.world && opts.names)) map.labels = map.labels.concat(autoFeatureNames(map, seed, H));
     if (opts.compass !== false) map.stamps.push({ id: sid(), a: 'compass', x: gw * cell - 56, y: 68, s: 1, r: 0, f: false, v: 0 });
     return map;
   }
@@ -1465,9 +1466,11 @@
    * 長い川は流れに沿って少し横に、山の連なりは連なりの向きに、大きな森は真ん中の小さな空き地に。
    * ほかの文字・町の名前と重ならない所だけに置き、文字の真下の木はどけて空き地にする。
    */
-  function autoFeatureNames(map, seed) {
+  function autoFeatureNames(map, seed, H) {
     const name = makeNamer((seed >>> 0) + 4243);
     const out = [];
+    const world = !!(map.style && map.style.world);
+    const K = symbolScale(map);
     const W = map.gw * map.cell;
     const Hh = map.gh * map.cell;
     const boxes = (map.labels || []).filter((lb) => lb && lb.text).map((lb) => {
@@ -1488,9 +1491,17 @@
       return { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey };
     };
     const free = (b) => b.x0 > 24 && b.y0 > 60 && b.x1 < W - 24 && b.y1 < Hh - 24 && !boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    // 山脈・森の名前は陸の上に収める（文字の両端と真ん中が陸）
+    const onLand = (x, y, text, size, rot) => {
+      if (!H) return true;
+      const hw = text.length * size * 0.55;
+      const a = (rot || 0) * Math.PI / 180;
+      return [-1, 0, 1].every((k) => sampleH(H, map.gw, map.gh, map.cell, x + Math.cos(a) * hw * k, y + Math.sin(a) * hw * k) > 0.01);
+    };
     const put = (x, y, text, style, size, rot) => {
       const b = boxOf(x, y, text, size, rot);
       if (!free(b)) return null;
+      if (style === 'range' && !onLand(x, y, text, size, rot)) return null;
       boxes.push(b);
       const lb = { id: sid(), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text, style, size, rotation: Math.round(rot || 0), vertical: false, curve: 0, gen: 'feature' };
       out.push(lb);
@@ -1516,7 +1527,7 @@
         if (Math.abs(rot) > 55) continue;
         const nx = -dy / l; const ny = dx / l;
         const side = ny > 0 ? 1 : -1; // 文字は川の下側に
-        if (put(P[i][0] + nx * 9 * side, P[i][1] + ny * 9 * side, text, 'river', 11, rot)) break;
+        if (put(P[i][0] + nx * 9 * side, P[i][1] + ny * 9 * side, text, 'river', world ? 12 : 11, rot)) break;
       }
     });
     // 山の連なり：近い山をまとめ、7つ以上の連なりに「〇〇山脈」
@@ -1524,7 +1535,7 @@
     const parent = mts.map((_, i) => i);
     const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
     for (let i = 0; i < mts.length; i++) for (let j = i + 1; j < mts.length; j++) {
-      if (Math.hypot(mts[i].x - mts[j].x, mts[i].y - mts[j].y) < 36) parent[find(i)] = find(j);
+      if (Math.hypot(mts[i].x - mts[j].x, mts[i].y - mts[j].y) < 36 * Math.max(0.6, K)) parent[find(i)] = find(j);
     }
     const groups = new Map();
     mts.forEach((st, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(st); });
@@ -1541,7 +1552,7 @@
       const maxY = Math.max(...g.map((q) => q.y));
       const minY = Math.min(...g.map((q) => q.y - 30 * (q.s || 1)));
       for (const dy of [maxY - cy + 10, 0, maxY - cy + 22, minY - cy - 10]) {
-        if (put(cx, cy + dy, text, 'range', 14, r2)) break;
+        if (put(cx, cy + dy, text, 'range', world ? 17 : 14, r2)) break;
       }
     });
     // 大きな森：木が密に集まった所に「〇〇の森」。文字の下の木はどけて小さな空き地に
@@ -1575,7 +1586,7 @@
         const spots = [[cx, cy], [(best.gx + 0.5) * G, (best.gy + 0.5) * G]].concat(blob.slice().sort((a, b) => b.c - a.c).slice(1, 6).map((q) => [(q.gx + 0.5) * G, (q.gy + 0.5) * G]));
         for (const [x, y] of spots) {
           if (onMountain(x, y)) continue;
-          const b = put(x, y, text, 'range', 13, 0);
+          const b = put(x, y, text, 'range', world ? 15 : 13, 0);
           if (b) {
             map.stamps = map.stamps.filter((st) => !(/^(tree|bush|grass)/.test(st.a) && st.x > b.x0 - 2 && st.x < b.x1 + 2 && st.y > b.y0 && st.y < b.y1 + 12));
             break;

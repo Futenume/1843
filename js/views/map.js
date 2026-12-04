@@ -61,7 +61,7 @@
     region: { label: '国名', font: 'shippori', size: 30, weight: 700, spacing: 0.55, color: 'ink' },
     area: { label: '地方・領地', font: 'shippori', size: 18, weight: 600, spacing: 0.4, color: 'ink' },
     sea: { label: '海・湖', font: 'shippori', size: 20, weight: 500, spacing: 0.7, color: 'water' },
-    range: { label: '山脈・森', font: 'antique', size: 15, weight: 400, spacing: 0.35, color: 'glyph' },
+    range: { label: '山脈・森', font: 'antique', size: 15, weight: 600, spacing: 0.35, color: 'glyph' },
     river: { label: '川', font: 'serif', size: 11, weight: 500, spacing: 0.2, color: 'water' },
     city: { label: '都市', font: 'serif', size: 13, weight: 700, spacing: 0.08, color: 'ink' },
     place: { label: '小さな地名', font: 'serif', size: 10.5, weight: 500, spacing: 0.05, color: 'ink' },
