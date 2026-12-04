@@ -1428,7 +1428,7 @@
     // 国（国境・国名・首都）
     let countries = null;
     if (opts.countries && !pr.blank) {
-      countries = autoCountries(map, H, B, seed, { count: opts.countryCount || 0, capitals: !towns });
+      countries = autoCountries(map, H, B, seed, { count: opts.countryCount || 0, capitals: !towns, obstacles: towns ? towns.stamps : [] });
       map.areas = countries.areas;
       map.lines = map.lines.concat(countries.borders);
       // 国名と重なるので、大陸の名前は外し、海の名前だけ残す
@@ -1437,7 +1437,13 @@
     if (opts.stamps !== false) map.stamps = autoStamps(map, H, B, seed);
     if (countries) {
       // 国名の真下の山・丘・木はどけて、文字を読みやすく
-      const boxes = countries.labels.map((lb) => { const hw = lb.text.length * lb.size * 0.78 + 2; return { x0: lb.x - hw, x1: lb.x + hw, y0: lb.y - lb.size * 0.6, y1: lb.y + lb.size * 0.6 }; });
+      const boxes = countries.labels.map((lb) => {
+        const hw = lb.text.length * lb.size * 0.78 + 2;
+        const a = (lb.rotation || 0) * Math.PI / 180;
+        const ex = Math.abs(Math.cos(a)) * hw + Math.abs(Math.sin(a)) * lb.size * 0.6;
+        const ey = Math.abs(Math.sin(a)) * hw + Math.abs(Math.cos(a)) * lb.size * 0.6;
+        return { x0: lb.x - ex, x1: lb.x + ex, y0: lb.y - ey, y1: lb.y + ey, a, hw, h: lb.size * 0.6, cx: lb.x, cy: lb.y };
+      });
       // 素材のおおよその大きさ（横の半分・高さ）
       const SZ = { mountain: [20, 32], volcano: [17, 38], hill: [17, 14], tree: [6, 15], bush: [5, 8], grass: [5, 7], rocks: [11, 10] };
       map.stamps = map.stamps.filter((st) => {
@@ -1445,7 +1451,13 @@
         if (!kind) return true;
         // 山脈を欠けさせないよう、文字の真下に根元がある絵だけをどける（木や丘は少し広めに）
         const [hw] = SZ[kind].map((v) => v * (st.s || 1) * (kind === 'mountain' || kind === 'volcano' ? 0.2 : 0.6));
-        return !boxes.some((b) => st.x + hw > b.x0 && st.x - hw < b.x1 && st.y > b.y0 - 2 && st.y - 6 * (st.s || 1) < b.y1 + 4);
+        // 傾いた国名は、文字の帯（回した長方形）の中にあるかで調べる
+        return !boxes.some((b) => {
+          if (!b.a) return st.x + hw > b.x0 && st.x - hw < b.x1 && st.y > b.y0 - 2 && st.y - 6 * (st.s || 1) < b.y1 + 4;
+          const dx = st.x - b.cx; const dy = st.y - 3 * (st.s || 1) - b.cy;
+          const u = dx * Math.cos(b.a) + dy * Math.sin(b.a); const v = -dx * Math.sin(b.a) + dy * Math.cos(b.a);
+          return Math.abs(u) < b.hw + hw && Math.abs(v) < b.h + 5;
+        });
       });
     }
     const placed = (towns ? towns.stamps : []).concat(countries ? countries.stamps : []);
@@ -1457,8 +1469,44 @@
     // 川・山脈・大きな森の仮の名前（国の地図で、町に名前を付けるとき）
     // 世界地図でも、大陸名・海の名前に加えて、山脈・大河・大きな森に名前を付ける（参考図の「〇〇山脈」のように）
     if ((towns && opts.names !== false) || (pr.world && opts.names)) map.labels = map.labels.concat(autoFeatureNames(map, seed, H));
-    if (opts.compass !== false) map.stamps.push({ id: sid(), a: 'compass', x: gw * cell - 56, y: 68, s: 1, r: 0, f: false, v: 0 });
+    if (opts.compass !== false) map.stamps.push(Object.assign({ id: sid(), a: 'compass', r: 0, f: false, v: 0 }, compassSpot(map, H)));
     return map;
+  }
+
+  /**
+   * 方位記号の置き場所：手描きの世界地図のように、広く開けた海の中に大きめに（方位線はここから放射状に引かれる）。
+   * 題名の帯・海の名前・船や海の生き物・極地の氷を避ける。よい所がなければ右上の隅に小さく
+   */
+  function compassSpot(map, H) {
+    const { gw, gh, cell } = map;
+    const W = gw * cell; const Hp = gh * cell;
+    const CD = coastDistance(H, gw, gh);
+    const world = !!(map.style && map.style.world);
+    const avoid = (map.labels || []).map((lb) => ({ x: lb.x, y: lb.y, r: String(lb.text || '').length * (lb.size || 16) * 0.7 + 40 }))
+      .concat((map.stamps || []).filter((st) => /^(ship|serpent|kraken|whale|sea-rock|whirlpool)$/.test(st.a)).map((st) => ({ x: st.x, y: st.y, r: 50 })));
+    let best = null;
+    for (let y = 6; y < gh - 6; y += 2) {
+      for (let x = 6; x < gw - 6; x += 2) {
+        const k = y * gw + x;
+        if (H[k] > 0) continue;
+        const px = (x + 0.5) * cell; const py = (y + 0.5) * cell;
+        if (py < 92 && px > W * 0.28 && px < W * 0.72) continue; // 題名の帯
+        if (world && Math.abs(py / Hp - 0.5) * 2 > 0.62) continue; // 極地の氷の近く
+        const room = Math.min(CD[k], 16) * cell; // まわりの開けた海の広さ
+        const rad = Math.min(room * 0.8, 58);
+        if (rad < 30) continue;
+        const edge = Math.min(px, W - px, py, Hp - py);
+        if (edge < rad + 60) continue; // 地図の縁にくっつけない（海の中に浮かべる）
+        if (px < 300 && py > Hp - 90) continue; // 左下の縮尺
+        if (avoid.some((q) => Math.hypot(q.x - px, q.y - py) < q.r + rad * 0.6)) continue;
+        // 開けた所ほどよい。地図の中央より、左右の海に寄せる（中央は大陸や題名のじゃまになりやすい）
+        const side = Math.abs(px / W - 0.5) * 2;
+        const sc = rad + side * 5 - Math.abs(py / Hp - 0.5) * 6;
+        if (!best || sc > best.sc) best = { x: px, y: py, rad, sc };
+      }
+    }
+    if (!best) return { x: W - 56, y: 68, s: 1 };
+    return { x: Math.round(best.x), y: Math.round(best.y), s: Math.round(Math.max(1, Math.min(1.7, best.rad / 36)) * 100) / 100 };
   }
 
   /**
@@ -1687,9 +1735,20 @@
     for (const c of cand) {
       if (seas.length >= 3 || c.d < 12) break;
       if (seas.some((q) => Math.hypot(q.x - c.x, q.y - c.y) < gw * 0.25)) continue;
+      // 端に寄せて収めたときに陸にかかる所は使わない
+      {
+        const hw0 = 5 * (c.d > 30 ? 24 : 20) * 0.86 + 24;
+        const sx = Math.max(hw0, Math.min(gw * cell - hw0, (c.x + 0.5) * cell));
+        const kx = Math.min(gw - 1, Math.max(0, Math.floor(sx / cell)));
+        if (CD[c.y * gw + kx] < 8) continue;
+      }
       seas.push(c);
-      // 海の名前はゆるい弧に沿わせる（手描きの地図のように。北の海は上へ、南の海は下へふくらむ）
-      labels.push({ id: sid(), x: (c.x + 0.5) * cell, y: (c.y + 0.5) * cell, text: name() + (c.d > 30 ? '洋' : '海'), style: 'sea', size: c.d > 30 ? 24 : 20, rotation: Math.round((rnd() - 0.5) * 10), vertical: false, curve: c.y < gh * 0.5 ? 22 : -22 });
+      // 海の名前はゆるい弧に沿わせる（手描きの地図のように。北の海は上へ、南の海は下へふくらむ）。地図の端からはみ出さないように
+      const text = name() + (c.d > 30 ? '洋' : '海');
+      const size = c.d > 30 ? 24 : 20;
+      const hw = Array.from(text).length * size * 0.86 + 24;
+      const x = Math.max(hw, Math.min(gw * cell - hw, (c.x + 0.5) * cell));
+      labels.push({ id: sid(), x, y: (c.y + 0.5) * cell, text, style: 'sea', size, rotation: Math.round((rnd() - 0.5) * 10), vertical: false, curve: c.y < gh * 0.5 ? 22 : -22 });
     }
     return labels;
   }
@@ -2632,13 +2691,41 @@
       if (sc > bestSc[r]) { bestSc[r] = sc; bestAt[r] = k; }
       if (inner[k] >= 2 && (k % gw) % 2 === 0 && ((k / gw) | 0) % 2 === 0) cands[r].push({ k, sc });
     }
+    // 国の形の向き（主軸）：細長い国は、国名を国の伸びる向きに少し傾ける（地図帳の面の名前の置き方）
+    const mom = Array.from({ length: n }, () => [0, 0, 0, 0, 0, 0]); // n, sx, sy, sxx, syy, sxy
+    for (let k = 0; k < N; k++) {
+      const r = lab[k];
+      if (r < 0 || H[k] <= 0) continue;
+      const x = k % gw; const y = (k / gw) | 0;
+      const q = mom[r]; q[0]++; q[1] += x; q[2] += y; q[3] += x * x; q[4] += y * y; q[5] += x * y;
+    }
+    const tilt = mom.map((q) => {
+      if (q[0] < 30) return 0;
+      const mx = q[1] / q[0]; const my = q[2] / q[0];
+      const cxx = q[3] / q[0] - mx * mx; const cyy = q[4] / q[0] - my * my; const cxy = q[5] / q[0] - mx * my;
+      const tr = cxx + cyy; const det = cxx * cyy - cxy * cxy;
+      const l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)); const l2 = tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det));
+      if (l1 < l2 * 1.8) return 0; // 細長くない国はまっすぐ
+      let a = 0.5 * Math.atan2(2 * cxy, cxx - cyy) * 180 / Math.PI;
+      while (a > 90) a -= 180; while (a < -90) a += 180;
+      // 横に寝た細長い国だけ傾ける（縦長の国は、文字を傾けても形に沿わないので、まっすぐのまま）
+      if (Math.abs(a) < 7 || Math.abs(a) > 40) return 0;
+      return Math.round(Math.max(-22, Math.min(22, a)));
+    });
     // 国名の置き場所：大きい国から順に、ほかの国名・地図にある文字と重ならない所を選ぶ
     const boxes = (map.labels || []).filter((lb) => lb && lb.gen !== 'country' && lb.text).map((lb) => {
       const w = String(lb.text).length * (lb.size || 16) * 1.3;
       const hh = (lb.size || 16) * 1.3;
       return { x0: lb.x - w / 2, x1: lb.x + w / 2, y0: lb.y - hh / 2, y1: lb.y + hh / 2 };
     });
-    const hit = (b) => boxes.some((o) => b.x0 < o.x1 + 6 && b.x1 > o.x0 - 6 && b.y0 < o.y1 + 4 && b.y1 > o.y0 - 4);
+    // 名前のある町・城（絵と、その下に出る名前）も、国名と重ならないように
+    (map.stamps || []).concat(opts.obstacles || []).filter((st) => st.name || st.entryId).forEach((st) => {
+      const w = Math.max(14, String(st.name || '').length * 7 + 8);
+      boxes.push({ x0: st.x - w, x1: st.x + w, y0: st.y - 16, y1: st.y + 20 });
+    });
+    // 国名どうしは広めに離す（となりの国名と続けて一つの名前に読めないように）
+    let wide = true; // まず国名どうしを広く離して探し、見つからなければ、ふつうの間隔で探す
+    const hit = (b) => boxes.some((o) => { const px = o.country && wide ? 30 : 6; const py = o.country && wide ? 10 : 4; return b.x0 < o.x1 + px && b.x1 > o.x0 - px && b.y0 < o.y1 + py && b.y1 > o.y0 - py; });
     // 山の絵の上はなるべく避ける（文字が読みにくいので）
     const peaks = (map.stamps || []).filter((st) => /^(mountain|volcano|hill)/.test(st.a || ''));
     const onPeaks = (b) => peaks.some((st) => st.x > b.x0 - 6 && st.x < b.x1 + 6 && st.y > b.y0 && st.y - 26 * (st.s || 1) < b.y1);
@@ -2648,24 +2735,32 @@
       const len = names[r].length;
       if (len > 6) fs0 = Math.max(12, Math.round(fs0 * 6 / len));
       const list = [{ k: bestAt[r], sc: bestSc[r] }].concat(cands[r].sort((a, b) => b.sc - a.sc).slice(0, 300));
+      const rot = tilt[r];
+      const ca = Math.abs(Math.cos(rot * Math.PI / 180)); const sa = Math.abs(Math.sin(rot * Math.PI / 180));
       const at = (k, fs) => {
         const halfW = (len * fs * 1.55) / 2 + 6;
-        const x = Math.max(halfW + cell * 2, Math.min(gw * cell - halfW - cell * 2, (k % gw + 0.5) * cell));
-        const y = Math.max(fs + cell * 3, Math.min(gh * cell - fs - cell * 3, (((k / gw) | 0) + 0.5) * cell));
-        return { x, y, fs, halfW, box: { x0: x - halfW, x1: x + halfW, y0: y - fs * 0.7, y1: y + fs * 0.7 } };
+        const ex = ca * halfW + sa * fs * 0.7; const ey = sa * halfW + ca * fs * 0.7;
+        const x = Math.max(ex + cell * 2, Math.min(gw * cell - ex - cell * 2, (k % gw + 0.5) * cell));
+        const y = Math.max(ey + cell * 3, Math.min(gh * cell - ey - cell * 3, (((k / gw) | 0) + 0.5) * cell));
+        return { x, y, fs, halfW, rot, box: { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey } };
       };
       let pick = null;
-      for (const [f, avoidPeaks] of [[1, true], [1, false], [0.85, true], [0.85, false], [0.72, false]]) {
-        const fs = Math.max(11, Math.round(fs0 * f));
-        for (const c of list) {
-          if (c.sc < bestSc[r] - 6) break;
-          const q = at(c.k, fs);
-          if (!hit(q.box) && !(avoidPeaks && onPeaks(q.box))) { pick = q; break; }
+      for (const w of [true, false]) {
+        wide = w;
+        for (const [f, avoidPeaks] of [[1, true], [1, false], [0.85, true], [0.85, false], [0.72, false]]) {
+          const fs = Math.max(11, Math.round(fs0 * f));
+          for (const c of list) {
+            if (c.sc < bestSc[r] - 6) break;
+            const q = at(c.k, fs);
+            if (!hit(q.box) && !(avoidPeaks && onPeaks(q.box))) { pick = q; break; }
+          }
+          if (pick) break;
         }
         if (pick) break;
       }
+      wide = true;
       if (!pick) pick = at(bestAt[r], Math.max(11, Math.round(fs0 * 0.72)));
-      boxes.push(pick.box);
+      boxes.push(Object.assign({ country: true }, pick.box));
       posOf[r] = pick;
     });
     const labels = [];
@@ -2680,11 +2775,11 @@
     for (let r = 0; r < n; r++) {
       if (!size[r] || bestAt[r] < 0 || !posOf[r]) continue;
       // 長い国名は少し小さく。地図の端からはみ出さないよう、文字の幅の分だけ内側へ（置き場所は上で決めた）
-      const { x, y, fs, halfW } = posOf[r];
+      const { x, y, fs, halfW, rot } = posOf[r];
       let lbId = '';
       if (opts.names !== false) {
         lbId = 'lb' + sid();
-        labels.push({ id: lbId, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: names[r], style: 'region', size: fs, rotation: 0, vertical: false, curve: 0, gen: 'country', group: groupIds[r] });
+        labels.push({ id: lbId, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: names[r], style: 'region', size: fs, rotation: rot || 0, vertical: false, curve: 0, gen: 'country', group: groupIds[r] });
       }
       areas.forEach((a) => { if (a.group === groupIds[r]) a.nameLabel = lbId; });
       if (opts.heraldry && lbId) {
@@ -2710,7 +2805,12 @@
           if (lab[kk] !== r || H[kk] <= 0.02 || H[kk] > 0.36) continue;
           const px = (kk % gw + 0.5) * cell;
           const py = (((kk / gw) | 0) + 0.5) * cell;
-          if (px > lx - halfW - capW - 8 && px < lx + halfW + 12 && Math.abs(py - ly) < halfH) continue; // 国名と首都名がかぶる
+          // 国名と首都名がかぶる（傾いた国名は、文字の帯の向きで調べる）
+          const ra = (rot || 0) * Math.PI / 180;
+          const ux = (px - lx) * Math.cos(ra) + (py - ly) * Math.sin(ra);
+          const uy = -(px - lx) * Math.sin(ra) + (py - ly) * Math.cos(ra);
+          if (ux > -halfW - capW - 8 && ux < halfW + 12 && Math.abs(uy) < halfH) continue;
+          if (ra && px > lx - halfW - capW && px < lx + halfW + 12 && Math.abs(py - ly) < Math.abs(Math.sin(ra)) * halfW + halfH && Math.abs(uy) < halfH + 14) continue;
           if (px + capW > gw * cell - cell * 2) continue; // 首都名が地図の端からはみ出す
           if (settle.some((st) => Math.abs(st.x - px) < 60 + capW * 0.5 && Math.abs(st.y - py) < 26)) continue; // もとからある町と重なる
           const dl = Math.hypot(px - lx, (py - ly) * 1.4);

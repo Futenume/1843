@@ -1218,7 +1218,12 @@ test('地図：気候で地面と木が変わる・国名どうしが重なら�
   // 世界地図の国名は重ならない
   for (const seed of [1, 2, 3, 4]) {
     const m = E.newMap('t', { preset: 'world', size: 'w', seed, land: 0.3, countries: true, names: true });
-    const L = m.labels.filter((l) => l.gen === 'country').map((l) => { const hw = l.text.length * l.size * 1.55 / 2; return { x0: l.x - hw, x1: l.x + hw, y0: l.y - l.size * 0.7, y1: l.y + l.size * 0.7 }; });
+    // 傾いた国名は、回した文字の外接の四角で比べる
+    const L = m.labels.filter((l) => l.gen === 'country').map((l) => {
+      const hw = l.text.length * l.size * 1.55 / 2; const a = (l.rotation || 0) * Math.PI / 180;
+      const ex = Math.abs(Math.cos(a)) * hw + Math.abs(Math.sin(a)) * l.size * 0.7; const ey = Math.abs(Math.sin(a)) * hw + Math.abs(Math.cos(a)) * l.size * 0.7;
+      return { x0: l.x - ex, x1: l.x + ex, y0: l.y - ey, y1: l.y + ey };
+    });
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const a = L[i]; const b = L[j];
       assert.ok(!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0), `seed ${seed}：国名が重ならない`);

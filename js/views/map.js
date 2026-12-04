@@ -2015,6 +2015,9 @@
     const NATURAL = { '山・丘': 1, '木・植物': 1 };
     const isNatural = (s) => { const a = AS.BY_ID[s.a]; return !!(a && NATURAL[a.cat]); };
     const drawRoads = () => { sorted.forEach((ln) => { if (ROAD_KINDS.includes(ln.kind)) drawPath(ctx, ln, pl); }); if (!layerHidden('paths')) drawBridges(ctx, m.lines, pl); };
+    // 素材の影（Inkarnate の「影」のように、建物・遺跡・船などの右下に落ちる、やわらかい影）
+    const SHADOW_CATS = { '町・建物': 1, '和風': 1, '不思議・遺跡': 1, '紋章・旗': 1, '海': 1 };
+    const shadowOn = st.stampShadow !== false && !view.thumb;
     if (layerHidden('stamps')) drawRoads();
     else for (let pass = 0; pass < 2; pass++) {
       if (pass === 1) drawRoads();
@@ -2025,6 +2028,14 @@
         const sp = AS.sprite(s.a, s.v, pk, AS.lineScaleFor(s.s), s.tint);
         const k = S * s.s;
         const fx = s.f ? -1 : 1;
+        const ad = AS.BY_ID[s.a];
+        const sh = shadowOn && ad && SHADOW_CATS[ad.cat] && s.a !== 'wave';
+        if (sh) {
+          ctx.shadowColor = ad.cat === '海' ? 'rgba(8,24,30,0.4)' : 'rgba(26,18,10,0.48)';
+          ctx.shadowBlur = Math.max(1, 2.6 * k);
+          ctx.shadowOffsetX = 2.4 * k;
+          ctx.shadowOffsetY = 1.5 * k;
+        }
         if (s.r) {
           const a = s.r * Math.PI / 180;
           const c = Math.cos(a);
@@ -2034,6 +2045,7 @@
           ctx.setTransform(k * fx, 0, 0, k, view.tx + s.x * S, view.ty + s.y * S);
         }
         ctx.drawImage(sp.canvas, sp.x0, sp.y0, sp.w, sp.h);
+        if (sh) { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
       }
       setWorld();
     }
@@ -5343,6 +5355,7 @@
       h('div', { class: 'check-grid' },
         toggle('hillshade', '起伏の陰影', true), toggle('ripples', '海の波紋', true),
         toggle('scale', '縮尺'), toggle('vignette', '周辺を暗く'), toggle('texture', '紙の質感'), toggle('ice', '極地の氷', true), toggle('rhumb', '方位線'),
+        h('label', { class: 'check', title: '町・城・遺跡・船などの右下に、やわらかい影を落とします' }, h('input', { type: 'checkbox', checked: st.stampShadow !== false, onchange: (e) => set('stampShadow', e.target.checked) }), '素材の影'),
         h('label', { class: 'check', title: '各話の本文に出てくる場所を、出てくる順に赤い点線でつなぎ、話の番号を付けます' }, h('input', { type: 'checkbox', checked: !!st.journey, onchange: (e) => { set('journey', e.target.checked); renderInspector(); } }), '物語の足どり'),
         h('label', { class: 'check', title: '設定資料の年表の出来事を、その場所に年代つきの印で示します' }, h('input', { type: 'checkbox', checked: !!st.history, onchange: (e) => { set('history', e.target.checked); renderInspector(); } }), '年表の出来事'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.legend, onchange: (e) => { set('legend', e.target.checked); renderInspector(); } }), '凡例'),
