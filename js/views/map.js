@@ -5540,6 +5540,7 @@
         toggle('hillshade', '起伏の陰影', true), toggle('ripples', '海の波紋', true),
         toggle('scale', '縮尺'), toggle('vignette', '周辺を暗く'), toggle('texture', '紙の質感'), toggle('ice', '極地の氷', true), toggle('rhumb', '方位線'),
         h('label', { class: 'check', title: '町・城・遺跡・船などの右下に、やわらかい影を落とします' }, h('input', { type: 'checkbox', checked: st.stampShadow !== false, onchange: (e) => set('stampShadow', e.target.checked) }), '素材の影'),
+        h('label', { class: 'check', title: '山や丘が海に迫る海岸に、崖の記号（岩の帯と、崖の上の縁から海へ向かうけば）を描きます' }, h('input', { type: 'checkbox', checked: st.cliffs !== false, onchange: (e) => set('cliffs', e.target.checked, true) }), '海岸の崖'),
         h('label', { class: 'check', title: '各話の本文に出てくる場所を、出てくる順に赤い点線でつなぎ、話の番号を付けます' }, h('input', { type: 'checkbox', checked: !!st.journey, onchange: (e) => { set('journey', e.target.checked); renderInspector(); } }), '物語の足どり'),
         h('label', { class: 'check', title: '設定資料の年表の出来事を、その場所に年代つきの印で示します' }, h('input', { type: 'checkbox', checked: !!st.history, onchange: (e) => { set('history', e.target.checked); renderInspector(); } }), '年表の出来事'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.legend, onchange: (e) => { set('legend', e.target.checked); renderInspector(); } }), '凡例'),

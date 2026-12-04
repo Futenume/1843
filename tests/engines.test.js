@@ -1473,3 +1473,15 @@ test('世界地図の町と道：陸ごとに町を散らし、地形に沿っ�
     assert.ok(!(Math.abs(u) < hw && Math.abs(v) < l.size * 0.6), `町「${t.name}」が国名「${l.text}」に重ならない`);
   }));
 });
+
+test('地図：海岸の崖・砂丘・湿地の描き方（崖は高い海岸だけ、設定で消せる）', () => {
+  const E = MapEngine;
+  const m = E.newMap('c', { preset: 'world', size: 'w', seed: 777, land: 0.34, stamps: false, rivers: false });
+  const H = E.decodeHeights(m.height, m.gw * m.gh); const B = E.decodeBiomes(m.biome, m.gw * m.gh);
+  const W = 240; const Hh = 160;
+  const render = (style) => { const mm = Object.assign({}, m, { style: Object.assign({}, m.style, style) }); const img = { data: new Uint8ClampedArray(W * Hh * 4), width: W, height: Hh }; E.renderTerrain(mm, H, B, img, 0, 0, W, Hh, 0.25); return img.data; };
+  const a = render({}); const b = render({ cliffs: false });
+  let diff = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) > 12) diff++;
+  assert.ok(diff > 0, '崖を消すと絵が変わる（崖のある海岸がある） ' + diff);
+  assert.ok(diff < W * Hh * 0.05, '崖は高い海岸の細い帯だけ ' + diff);
+});

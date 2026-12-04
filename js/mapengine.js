@@ -796,6 +796,45 @@
   }
 
   /**
+   * 崖の強さ（陸のマスごと）：海から2マス以内の陸で、まわり2マスにどれだけ高い所があるか。
+   * 海岸のすぐそばが高い（山や丘が海に迫る）所ほど強い。0〜1
+   */
+  const cliffCache = new WeakMap();
+  function cliffField(H, gw, gh) {
+    let sum = 0;
+    for (let i = 0; i < H.length; i += 7) sum += H[i] * ((i % 5) + 1);
+    const hit = cliffCache.get(H);
+    if (hit && hit.sum === sum) return hit.CL;
+    const N = gw * gh;
+    const nearSea = new Uint8Array(N);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const k = y * gw + x;
+      if (H[k] <= 0) continue;
+      let ns = 0;
+      for (let dy = -2; dy <= 2 && !ns; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+        if (H[yy * gw + xx] <= 0) { ns = 1; break; }
+      }
+      nearSea[k] = ns;
+    }
+    const CL = new Float32Array(N);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const k = y * gw + x;
+      if (!nearSea[k]) continue;
+      let mx = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+        mx = Math.max(mx, H[yy * gw + xx]);
+      }
+      CL[k] = Math.max(0, Math.min(1, (mx - 0.3) / 0.25));
+    }
+    cliffCache.set(H, { sum, CL });
+    return CL;
+  }
+
+  /**
    * 海の各マスについて、いちばん近い海岸線上の点（陸と海の境目を、となりのマスとの間で直線補間して求めた点）。
    * 画素ごとに、まわり4マスの「近い点」までの距離のいちばん小さいものを取れば、海岸からの正確な距離になる
    * （海岸に沿った波線が、どこでも同じ間隔のきれいな線になる）
@@ -928,6 +967,9 @@
     const GX = GR.GX;
     const GY = GR.GY;
     const NC = ripples ? coastNearest(H, gw, gh, cell) : null;
+    // 崖（山や丘が海に迫る海岸の岩壁）
+    const CL = map.style && map.style.cliffs === false ? null : cliffField(H, gw, gh);
+    const rockC = (pal.biome && pal.biome[7]) || [140, 124, 100];
     const W = img.width;
     const data = img.data;
     rx0 = Math.max(0, rx0 | 0); ry0 = Math.max(0, ry0 | 0);
@@ -1118,6 +1160,30 @@
             const s = 1 + (-sx - sy) * 0.7071 * 9;
             const k = Math.max(0.6, Math.min(pal.shadeMax || 1.3, s));
             c = [c[0] * k, c[1] * k, c[2] * k];
+          }
+        }
+        // 崖（地図の崖の記号）：山や丘が海に迫る海岸では、陸側に岩の帯を敷き、崖の上の縁に線を引いて、
+        // そこから海へ向かう短いけば（くさび形の線）を並べる
+        if (CL && h >= 0 && dist < 9) {
+          const ck = Math.max(CL[i00], CL[i10], CL[i01], CL[i11]);
+          if (ck > 0.05) {
+            const bw = 2.2 + ck * 4.5 + (vnoise(wx * 0.05 + 3, wy * 0.05) - 0.5) * 1.8;
+            if (dist < bw + 0.6) {
+              const t = Math.min(1, dist / bw); // 0：海ぎわ 〜 1：崖の上
+              const gl2 = Math.sqrt(sx * sx + sy * sy) || 1;
+              const tx = -sy / gl2; const ty = sx / gl2; // 海岸線に沿う向き
+              const u = (wx * tx + wy * ty) / 2.3 + vnoise(wx * 0.1, wy * 0.1) * 0.8;
+              const fr = u - Math.floor(u);
+              const a0 = Math.min(1, ck * 1.8);
+              // 岩の帯（海ぎわほど暗い）
+              let rc = mix(rockC, [Math.max(0, rockC[0] - 40), Math.max(0, rockC[1] - 40), Math.max(0, rockC[2] - 34)], (1 - t) * 0.6);
+              c = mix(c, rc, a0 * 0.62 * (t < 1 ? 1 : 0));
+              // けば：上の縁で太く、海へ向かって細くなるくさび
+              const wdt = 0.07 + 0.18 * t;
+              if (t < 1 && Math.abs(fr - 0.5) < wdt) c = mix(c, pal.coast, a0 * 0.5);
+              // 崖の上の縁の線
+              if (Math.abs(dist - bw) < 0.45) c = mix(c, pal.coast, a0 * 0.8 * (1 - Math.abs(dist - bw) / 0.45));
+            }
           }
         }
         if (dist < 0.95) c = mix(c, pal.coast, Math.max(0, 1 - dist / 0.95) * 0.92);
