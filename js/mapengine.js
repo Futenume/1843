@@ -669,7 +669,32 @@
         const s = Math.sin(wx * 0.22 + vnoise(wx * 0.05, wy * 0.05) * 6 + wy * 0.06);
         const g = (hash2(wx | 0, wy | 0, 3) - 0.5) * 6;
         const k = 1 + s * 0.03;
-        return [c[0] * k + g, c[1] * k + g, c[2] * k + g];
+        let out = [c[0] * k + g, c[1] * k + g, c[2] * k + g];
+        // 砂丘：手描きの地図の砂漠のように、三日月形の砂丘の稜線を細い線で（風下側は少し暗く、風上側は明るく）
+        const GX = 24; const GY = 15;
+        const fx0 = Math.floor(wx / GX); const fy0 = Math.floor(wy / GY);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const cx0 = fx0 + dx; const cy0 = fy0 + dy;
+            const hsh = hash2(cx0, cy0, 211);
+            if (hsh > 0.62) continue; // ところどころ空ける
+            const ccx = (cx0 + 0.2 + hash2(cx0, cy0, 212) * 0.6) * GX;
+            const ccy = (cy0 + 0.2 + hash2(cx0, cy0, 213) * 0.6) * GY;
+            const r = 5 + hash2(cx0, cy0, 214) * 5.5;
+            // 円の中心は稜線の下（三日月の内側）。上半分の弧だけを描く
+            const ox = wx - ccx; const oy = wy - (ccy + r * 0.55);
+            const d = Math.sqrt(ox * ox + oy * oy);
+            const ang = Math.atan2(oy, ox); // 上は -PI/2
+            const span = Math.abs(ang + Math.PI / 2);
+            if (span > 1.05) continue;
+            const edge = Math.abs(d - r);
+            const taper = 1 - span / 1.05;
+            if (edge < 0.5 * (0.45 + taper)) out = mix(out, [Math.max(0, c[0] - 78), Math.max(0, c[1] - 72), Math.max(0, c[2] - 54)], 0.6 * Math.min(1, taper * 1.6));
+            else if (d < r && r - d < 2.6 && oy < 0) out = mix(out, [Math.max(0, c[0] - 34), Math.max(0, c[1] - 33), Math.max(0, c[2] - 26)], 0.26 * taper * (1 - (r - d) / 2.6));
+            else if (d > r && d - r < 2 && oy < 0) out = mix(out, [Math.min(255, c[0] + 28), Math.min(255, c[1] + 26), Math.min(255, c[2] + 20)], 0.38 * taper * (1 - (d - r) / 2));
+          }
+        }
+        return out;
       }
       case 3: {
         const n = tnoise(wx * 0.18, wy * 0.18);
@@ -3033,7 +3058,9 @@
       let lbId = '';
       if (opts.names !== false) {
         lbId = 'lb' + sid();
-        labels.push({ id: lbId, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: names[r], style: 'region', size: fs, rotation: rot || 0, vertical: false, curve: 0, gen: 'country', group: groupIds[r] });
+        // 大きな国名は、ゆるい弧に沿わせる（手描きの地図の大きな地域名のように）
+        const arc = fs >= 19 && names[r].length >= 4 ? 10 : 0;
+        labels.push({ id: lbId, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: names[r], style: 'region', size: fs, rotation: rot || 0, vertical: false, curve: arc, gen: 'country', group: groupIds[r] });
       }
       areas.forEach((a) => { if (a.group === groupIds[r]) a.nameLabel = lbId; });
       if (opts.heraldry && lbId) {
