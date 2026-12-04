@@ -296,19 +296,22 @@
     }
     const want = Math.round(gw * gh / 1100 * amount);
     let placed = 0;
+    // 小島：なめらかな山形（岸の外側まで続くゆるい斜面）にして、拡大しても四角や「L」の形にならず、丸い島になるように
     const islet = (cx, cy, r, peak) => {
-      const a = rnd() * Math.PI; const ex = 1 + rnd() * 0.9;
+      const a = rnd() * Math.PI; const ex = 1 + rnd() * 0.7;
       const ca = Math.cos(a); const sa = Math.sin(a);
-      const R = Math.ceil(r * ex + 1);
+      const R = Math.ceil(r * ex * 1.6 + 1);
+      const fx = cx - Math.round(cx); const fy = cy - Math.round(cy);
       for (let dy = -R; dy <= R; dy++) {
         for (let dx = -R; dx <= R; dx++) {
           const x = Math.round(cx) + dx; const y = Math.round(cy) + dy;
           if (x < 3 || y < 3 || x >= gw - 3 || y >= gh - 3) continue;
-          const u = (dx * ca + dy * sa) / (r * ex); const v = (-dx * sa + dy * ca) / r;
-          const e = u * u + v * v;
-          if (e >= 1) continue;
+          const ox = dx - fx; const oy = dy - fy;
+          const u = (ox * ca + oy * sa) / (r * ex); const v = (-ox * sa + oy * ca) / r;
+          const e = Math.sqrt(u * u + v * v);
+          if (e >= 1.6) continue;
           const i = y * gw + x;
-          H[i] = Math.max(H[i], peak * (1 - e) * (0.75 + rnd() * 0.5));
+          H[i] = Math.max(H[i], peak * (1 - e * e));
         }
       }
     };
@@ -320,9 +323,9 @@
       // 群れになる所だけ（ゆるやかなノイズで決める）
       const m = mask(x / gw * 5, y / gh * 5, 2);
       if (rnd() > Math.pow(Math.max(0, m - 0.3) / 0.7, 1.6) * 2.4) continue;
-      const r = 0.7 + rnd() * (d > 5 ? 1.5 : 1.0);
+      const r = 1.1 + rnd() * (d > 5 ? 1.4 : 0.8);
       if (d - r * 1.9 < 1.4) continue; // 本土とのあいだに水路を残す
-      islet(x, y, r, 0.04 + rnd() * 0.09);
+      islet(x + rnd() - 0.5, y + rnd() - 0.5, r, 0.05 + rnd() * 0.08);
       placed++;
       // まわりに小さな岩礁をいくつか
       const sat = Math.floor(rnd() * 3);
@@ -330,7 +333,7 @@
         const ang = rnd() * Math.PI * 2; const dist = r + 1.2 + rnd() * 1.8;
         const sx = x + Math.cos(ang) * dist; const sy = y + Math.sin(ang) * dist;
         const sd = D[Math.round(sy) * gw + Math.round(sx)];
-        if (sd >= 2.5) islet(sx, sy, 0.6 + rnd() * 0.4, 0.035 + rnd() * 0.04);
+        if (sd >= 3) islet(sx, sy, 0.95 + rnd() * 0.35, 0.04 + rnd() * 0.03);
       }
     }
     return H;
@@ -1469,7 +1472,10 @@
     // 川・山脈・大きな森の仮の名前（国の地図で、町に名前を付けるとき）
     // 世界地図でも、大陸名・海の名前に加えて、山脈・大河・大きな森に名前を付ける（参考図の「〇〇山脈」のように）
     if ((towns && opts.names !== false) || (pr.world && opts.names)) map.labels = map.labels.concat(autoFeatureNames(map, seed, H));
-    if (opts.compass !== false) map.stamps.push(Object.assign({ id: sid(), a: 'compass', r: 0, f: false, v: 0 }, compassSpot(map, H)));
+    if (opts.compass !== false) {
+      const spot = compassSpot(map, H); // 波の印をどけるので、先に場所を決めてから足す
+      map.stamps.push(Object.assign({ id: sid(), a: 'compass', r: 0, f: false, v: 0 }, spot));
+    }
     return map;
   }
 
@@ -1506,6 +1512,9 @@
       }
     }
     if (!best) return { x: W - 56, y: 68, s: 1 };
+    // 方位記号にかかる波の印はどける
+    const rr = best.rad * 1.15;
+    map.stamps = (map.stamps || []).filter((st) => !(st.a === 'wave' && Math.hypot(st.x - best.x, st.y - best.y) < rr + 14));
     return { x: Math.round(best.x), y: Math.round(best.y), s: Math.round(Math.max(1, Math.min(1.7, best.rad / 36)) * 100) / 100 };
   }
 

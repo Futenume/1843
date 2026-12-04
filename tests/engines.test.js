@@ -1389,4 +1389,15 @@ test('地図：世界地図は山・森を小さく密に（Inkarnate/Wonderdraf
   assert.ok(E.COUNTRY_COLORS.every((c) => sat(c) < 0.62), '国の色はくすんだ色');
   // 海の名前は弧に沿う
   assert.ok(world.labels.filter((l) => l.style === 'sea').every((l) => Math.abs(l.curve) >= 15));
+  // 方位記号：開けた海の中に大きめに。下の波の印はどける
+  for (const m of [world, region]) {
+    const c = m.stamps.find((st) => st.a === 'compass');
+    assert.ok(c && c.s >= 1, '方位記号がある');
+    const H = E.decodeHeights(m.height, m.gw * m.gh);
+    assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, c.x, c.y) < 0, '方位記号は海の上');
+    assert.ok(!m.stamps.some((st) => st.a === 'wave' && Math.hypot(st.x - c.x, st.y - c.y) < 50), '方位記号に波の印が重ならない');
+  }
+  // 細長い国の国名は国の向きに傾く（傾きは控えめ）
+  const tilted = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true }).labels.filter((l) => l.gen === 'country');
+  assert.ok(tilted.some((l) => l.rotation) && tilted.every((l) => Math.abs(l.rotation) <= 22));
 });
