@@ -526,6 +526,23 @@ function assert(cond, msg) {
   const fx = await page.evaluate(() => { const st = Tsuzuri.App.project.maps[0].style; return [st.coastFx, st.stain, st.symbolScale]; });
   assert(fx[0] === 'shadow' && fx[1] === 0.5 && fx[2] === 0.7, '地図の設定：海岸の効果・水彩のしみ・山や森の大きさを選べる ' + JSON.stringify(fx));
   await page.locator('.map-inspector .field', { hasText: '海岸の効果' }).locator('select').selectOption('glow');
+  // 海面を下げると陸が広がり、上げると戻る（元に戻すも効く）
+  const landPct = () => page.evaluate(() => { const m = Tsuzuri.App.project.maps[0]; const H = Tsuzuri.MapEngine.decodeHeights(m.height, m.gw * m.gh); let n = 0; H.forEach((v) => { if (v > 0) n++; }); return n / H.length; });
+  const l0 = await landPct();
+  await page.getByRole('button', { name: '下げる（陸を広げる）' }).click();
+  await page.waitForTimeout(400);
+  const l1 = await landPct();
+  await page.getByRole('button', { name: '上げる（陸をせばめる）' }).click();
+  await page.waitForTimeout(400);
+  const l2 = await landPct();
+  assert(l1 > l0 + 0.005 && Math.abs(l2 - l0) < 0.002, `海面：下げると陸が広がり（${(l0 * 100).toFixed(1)}%→${(l1 * 100).toFixed(1)}%）、上げると戻る`);
+  // 色調（地図全体のフィルター）：画面のキャンバスにかかり、元に戻せる
+  await page.locator('.map-inspector .field', { hasText: '色調（地図全体のフィルター）' }).locator('select').selectOption('antique');
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => /tsuzuri-map-grade/.test(document.querySelector('.map-canvas').style.filter) && Tsuzuri.App.project.maps[0].style.grade.warm > 0), '色調：古地図の色調を選ぶと、地図にフィルターがかかる');
+  await page.locator('.map-inspector .field', { hasText: '色調（地図全体のフィルター）' }).locator('select').selectOption('none');
+  await page.waitForTimeout(200);
+  assert(await page.evaluate(() => document.querySelector('.map-canvas').style.filter === '' && !Tsuzuri.App.project.maps[0].style.grade), '色調：「なし」で元の色に');
 
   // Word（.docx）：応募書式で書き出せる
   await page.locator('button[title="書き出し・バックアップ"]').click();

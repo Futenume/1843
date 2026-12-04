@@ -1401,3 +1401,23 @@ test('地図：世界地図は山・森を小さく密に（Inkarnate/Wonderdraf
   const tilted = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true }).labels.filter((l) => l.gen === 'country');
   assert.ok(tilted.some((l) => l.rotation) && tilted.every((l) => Math.abs(l.rotation) <= 22));
 });
+
+test('地図の色調（フィルター）：色の行列と画素への適用', () => {
+  const E = MapEngine;
+  assert.ok(E.gradeIsNone({}) && E.gradeIsNone(undefined) && !E.gradeIsNone(E.GRADES.antique));
+  assert.deepEqual(E.gradeMatrix({}).map((v) => Math.round(v * 1000) / 1000), [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0], '何もしなければ単位行列');
+  const px = () => new Uint8ClampedArray([200, 120, 60, 255, 60, 120, 200, 255, 128, 128, 128, 255]);
+  // 彩度 0 なら灰色に
+  const g0 = E.applyGrade(px(), { sat: 0 });
+  assert.ok(Math.abs(g0[0] - g0[1]) <= 1 && Math.abs(g0[1] - g0[2]) <= 1);
+  // 暖かい色は赤が増えて青が減る、冷たい色はその逆
+  const warm = E.applyGrade(px(), { warm: 1 }); const cool = E.applyGrade(px(), { warm: -1 });
+  assert.ok(warm[8] > 128 && warm[10] < 128 && cool[8] < 128 && cool[10] > 128, '灰色の画素の色が、色温度で動く');
+  // 明るさ・コントラスト
+  assert.ok(E.applyGrade(px(), { bright: 1.3 })[8] > 150 && E.applyGrade(px(), { bright: 0.7 })[8] < 100);
+  const hc = E.applyGrade(px(), { contrast: 1.4 });
+  assert.ok(hc[0] > 200 && hc[2] < 60, 'コントラストを上げると明るい所はより明るく、暗い所はより暗く');
+  // 透明な画素はそのまま、変な値は範囲に収める
+  const t = new Uint8ClampedArray([10, 20, 30, 0]); E.applyGrade(t, { sat: 2 }); assert.deepEqual(Array.from(t), [10, 20, 30, 0]);
+  assert.deepEqual(E.normGrade({ sat: 'x', bright: 9, contrast: -1, warm: 5 }), { sat: 1, bright: 1.5, contrast: 0.5, warm: 1 });
+});

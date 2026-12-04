@@ -1455,3 +1455,6 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .image-assets { padding: 6px; border-radius: 8px; }
 .image-assets.drop { outline: 3px dashed var(--accent); outline-offset: -3px; }
 .image-asset-edit { margin-top: 6px; padding: 8px; border-radius: 8px; background: var(--surface-2); }
+.grade-box { margin-bottom: 6px; }
+.grade-detail summary { cursor: pointer; margin: 2px 0 6px; }
+.sea-level { align-items: center; gap: 6px; margin: 4px 0 8px; }

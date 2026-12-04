@@ -82,6 +82,35 @@
   function savePref() { UI.lsSet('tsuzuri.mapPref', PREF); }
 
   function P() { return NS.App.project; }
+  /**
+   * 色調（地図全体のフィルター）：画面では地図のキャンバスに SVG の色の行列をかけ、書き出しでは画素に同じ計算をする
+   */
+  function applyScreenGrade() {
+    if (!M || !M.canvas || !M.map) return;
+    const g = M.map.style && M.map.style.grade;
+    if (!g || E.gradeIsNone(g)) { M.canvas.style.filter = ''; return; }
+    let svg = document.getElementById('tsuzuri-grade-defs');
+    if (!svg) {
+      const NSV = 'http://www.w3.org/2000/svg';
+      svg = document.createElementNS(NSV, 'svg');
+      svg.setAttribute('id', 'tsuzuri-grade-defs');
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.position = 'absolute';
+      const f = document.createElementNS(NSV, 'filter');
+      f.setAttribute('id', 'tsuzuri-map-grade');
+      f.setAttribute('color-interpolation-filters', 'sRGB');
+      const cm = document.createElementNS(NSV, 'feColorMatrix');
+      cm.setAttribute('type', 'matrix');
+      f.appendChild(cm);
+      svg.appendChild(f);
+      document.body.appendChild(svg);
+    }
+    svg.querySelector('feColorMatrix').setAttribute('values', E.gradeMatrix(g).map((v) => Math.round(v * 10000) / 10000).join(' '));
+    M.canvas.style.filter = 'url(#tsuzuri-map-grade)';
+  }
+
   /** 山・丘・木の素材は、地図の「山・森の大きさ」に合わせて置く（世界地図は小さく） */
   function natScale(aid) {
     const a = AS.BY_ID[aid];
@@ -360,6 +389,7 @@
     p.lastMapId = map.id;
     E.migrate(map);
     M.map = map;
+    setTimeout(applyScreenGrade, 0);
     M.reach = null;
     const n = map.gw * map.gh;
     M.H = map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
@@ -754,6 +784,7 @@
     if (M.sel.length !== 1) M.vertex = null;
     if (terrainChanged || before !== look(m.style)) renderTerrainFull();
     commit(terrainChanged);
+    applyScreenGrade();
     renderInspector();
     draw();
   }
@@ -4232,6 +4263,16 @@
     c.height = ih;
     const ctx = c.getContext('2d');
     renderMap(ctx, { scale, tx: 0, ty: 0, w: iw, h: ih, editing: false }, { base, mask });
+    // 色調（地図全体のフィルター）を画素にかける（帯に分けて）
+    const grade = M.map.style && M.map.style.grade;
+    if (grade && !E.gradeIsNone(grade)) {
+      for (let y = 0; y < ih; y += 512) {
+        const hh = Math.min(512, ih - y);
+        const im = ctx.getImageData(0, y, iw, hh);
+        E.applyGrade(im.data, grade);
+        ctx.putImageData(im, 0, y);
+      }
+    }
     M.progress.hidden = true;
     if (type === 'jpeg') {
       // JPEG は透明にできないので、下を紙の色で塗っておく
@@ -5355,6 +5396,69 @@
     return h('p', { class: 'small planet-day-note' }, `舞台「${pl.name}」の1日は${pl.dayHours}時間（地球の約${r}倍）です。旅の日数は「1日に進む距離」で数えるので、この星の1日で歩ける距離に直しておきましょう（目安：徒歩なら${Math.round(30 * Math.min(2, Math.max(0.5, r)))}km前後）。`);
   }
 
+  /**
+   * 海面の高さ（Wonderdraft の「海面を上げる・下げる」のように）：地形はそのままに、海の高さを変えて
+   * 海岸線を自動で引き直す。下げると浅い海が陸に、上げると低い陸が海に（低い所から沈む）
+   */
+  function seaLevelRow() {
+    const m = M.map;
+    let land = 0;
+    for (let i = 0; i < M.H.length; i++) if (M.H[i] > 0) land++;
+    const pct = Math.round(land / M.H.length * 100);
+    const shift = (d) => {
+      pushUndo();
+      for (let i = 0; i < M.H.length; i++) M.H[i] = Math.max(-1, Math.min(1, M.H[i] + d));
+      // 沈んだ所の山や木（名前のないもの）は取り除く
+      m.stamps = m.stamps.filter((st) => {
+        const a = AS.BY_ID[st.a];
+        if (!a || !(a.cat === '山・丘' || a.cat === '木・植物') || st.name || st.entryId) return true;
+        return E.sampleH(M.H, m.gw, m.gh, m.cell, st.x, st.y) > 0.005;
+      });
+      renderTerrainFull();
+      commit(true);
+      draw();
+      renderInspector();
+    };
+    return h('div', { class: 'row wrap sea-level' },
+      h('span', { class: 'small' }, `海面（陸 ${pct}%）`),
+      btn('下げる（陸を広げる）', { icon: 'down', small: true, title: '海面を少し下げて、浅い海を陸にします', onClick: () => shift(0.025) }),
+      btn('上げる（陸をせばめる）', { icon: 'up', small: true, title: '海面を少し上げて、低い陸を海に沈めます', onClick: () => shift(-0.025) }));
+  }
+
+  /** 色調（地図全体のフィルター）の欄：決まった色調と、細かい調整 */
+  function gradeField(st, set) {
+    const cur = E.normGrade(st.grade);
+    const keyOf = () => Object.keys(E.GRADES).find((k) => { const g = E.GRADES[k]; return ['sat', 'bright', 'contrast', 'warm'].every((q) => Math.abs(g[q] - cur[q]) < 1e-3); }) || 'custom';
+    const k0 = keyOf();
+    const live = (q, v) => {
+      // つまみを動かしている間は画面だけ変え、離したら保存する
+      st.grade = Object.assign({}, E.normGrade(st.grade), { [q]: v });
+      applyScreenGrade();
+    };
+    let started = false;
+    const slider = (q, label, min, max, step, fmt) => {
+      const out = h('span', { class: 'muted small range-out' }, fmt(cur[q]));
+      const r = h('input', { type: 'range', class: 'range', min, max, step, value: cur[q], 'aria-label': label,
+        oninput: (e) => { if (!started) { pushUndo(); started = true; } const v = parseFloat(e.target.value); out.textContent = fmt(v); live(q, v); },
+        onchange: () => { started = false; const g = E.normGrade(st.grade); if (E.gradeIsNone(g)) delete st.grade; else st.grade = g; commit(); applyScreenGrade(); renderInspector(); } });
+      return UI.field(label, h('div', { class: 'row' }, r, out));
+    };
+    const pct = (v) => Math.round(v * 100) + '%';
+    return h('div', { class: 'grade-box' },
+      UI.field('色調（地図全体のフィルター）', h('select', { class: 'input', onchange: (e) => {
+        const g = E.GRADES[e.target.value];
+        if (!g) return;
+        set('grade', e.target.value === 'none' ? undefined : { sat: g.sat, bright: g.bright, contrast: g.contrast, warm: g.warm });
+        if (e.target.value === 'none') delete st.grade;
+        applyScreenGrade();
+        renderInspector();
+      } }, Object.keys(E.GRADES).map((k) => h('option', { value: k, selected: k === k0 }, E.GRADES[k].label)).concat(k0 === 'custom' ? [h('option', { value: 'custom', selected: true, disabled: true }, '自分で調整')] : [])),
+      '画面と書き出す画像の両方にかかります'),
+      h('details', { class: 'grade-detail' }, h('summary', { class: 'small' }, '細かく調整（彩度・明るさ・コントラスト・色温度）'),
+        slider('sat', '彩度', 0, 2, 0.02, pct), slider('bright', '明るさ', 0.6, 1.4, 0.01, pct), slider('contrast', 'コントラスト', 0.6, 1.4, 0.01, pct),
+        slider('warm', '色温度（青み ⇔ 黄み）', -1, 1, 0.05, (v) => (v > 0.02 ? '暖かい ' : v < -0.02 ? '冷たい ' : '') + Math.round(Math.abs(v) * 100))));
+  }
+
   /** 地図の縮尺を、舞台の惑星の大きさと比べる（世界地図は横幅＝赤道一周に合わせられる） */
   function planetScaleRow() {
     const pl = stagePlanet();
@@ -5420,6 +5524,7 @@
             const near = opts.reduce((b, o) => (Math.abs(o[0] - cur) < Math.abs(b[0] - cur) ? o : b), opts[0]);
             return opts.map(([v, l]) => h('option', { value: v, selected: v === near[0] }, l));
           })()))),
+      gradeField(st, set),
       UI.field('山・森の大きさ', h('select', { class: 'input', onchange: (e) => { set('symbolScale', parseFloat(e.target.value)); renderInspector(); } },
         (() => {
           const cur = E.symbolScale(m);
@@ -5449,6 +5554,7 @@
       eraPane(),
       st.grid === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
         h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
+      seaLevelRow(),
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
         btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }),

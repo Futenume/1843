@@ -440,6 +440,62 @@
     const dt = Number.isFinite(+pl.tempC) ? +pl.tempC - 15 : 0;
     return dt >= 0 ? 0.86 : Math.round(Math.max(0.35, 0.86 + dt * 0.011) * 100) / 100;
   }
+  // ───── 色調（地図全体のフィルター。Inkarnate のフィルターのように） ─────
+  // sat：彩度、bright：明るさ、contrast：コントラスト（いずれも 1 で変化なし）、warm：色温度（-1 青み 〜 +1 黄み）
+  const GRADES = {
+    none: { label: 'なし', sat: 1, bright: 1, contrast: 1, warm: 0 },
+    antique: { label: '古地図（少し退色した暖かい色）', sat: 0.78, bright: 1.02, contrast: 0.94, warm: 0.45 },
+    vivid: { label: '鮮やか', sat: 1.28, bright: 1.01, contrast: 1.08, warm: 0.05 },
+    muted: { label: '落ち着いた色', sat: 0.7, bright: 1, contrast: 0.95, warm: 0 },
+    cool: { label: '冷たい色（青み）', sat: 0.9, bright: 1, contrast: 1.02, warm: -0.5 },
+    dusk: { label: '夕暮れ（暗く暖かい）', sat: 0.85, bright: 0.86, contrast: 1.05, warm: 0.55 },
+  };
+  function normGrade(g) {
+    const o = g && typeof g === 'object' ? g : {};
+    const n = (v, d, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
+    return { sat: n(o.sat, 1, 0, 2), bright: n(o.bright, 1, 0.5, 1.5), contrast: n(o.contrast, 1, 0.5, 1.5), warm: n(o.warm, 0, -1, 1) };
+  }
+  function gradeIsNone(g) {
+    const q = normGrade(g);
+    return Math.abs(q.sat - 1) < 1e-3 && Math.abs(q.bright - 1) < 1e-3 && Math.abs(q.contrast - 1) < 1e-3 && Math.abs(q.warm) < 1e-3;
+  }
+  /** 色の行列（4行×5列：R G B A と定数。色の値は 0〜1）。SVG の feColorMatrix と同じ形 */
+  function gradeMatrix(g) {
+    const q = normGrade(g);
+    const mul = (A, B) => { // 5×5 の積（A を後にかける）
+      const out = [];
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { let v = 0; for (let k = 0; k < 5; k++) v += A[i * 5 + k] * B[k * 5 + j]; out.push(v); }
+      return out;
+    };
+    const I = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const s = q.sat;
+    // 彩度（Filter Effects の saturate と同じ係数）
+    const S = [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0, 0, 0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0, 0, 0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const w = q.warm;
+    const Wm = [1 + 0.09 * w, 0, 0, 0, 0.02 * w, 0, 1 + 0.025 * w, 0, 0, 0.005 * w, 0, 0, 1 - 0.12 * w, 0, -0.01 * w, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const b = q.bright;
+    const Bm = [b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const c = q.contrast;
+    const o = 0.5 - 0.5 * c;
+    const Cm = [c, 0, 0, 0, o, 0, c, 0, 0, o, 0, 0, c, 0, o, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const M5 = mul(Cm, mul(Bm, mul(Wm, mul(S, I))));
+    return M5.slice(0, 20);
+  }
+  /** ImageData の画素に色調をかける（書き出し用。SVG のフィルターと同じ計算） */
+  function applyGrade(data, g) {
+    if (gradeIsNone(g)) return data;
+    const m = gradeMatrix(g);
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3];
+      if (!a) continue;
+      const r = data[i] / 255; const gg = data[i + 1] / 255; const bb = data[i + 2] / 255;
+      data[i] = Math.max(0, Math.min(255, Math.round((m[0] * r + m[1] * gg + m[2] * bb + m[4]) * 255)));
+      data[i + 1] = Math.max(0, Math.min(255, Math.round((m[5] * r + m[6] * gg + m[7] * bb + m[9]) * 255)));
+      data[i + 2] = Math.max(0, Math.min(255, Math.round((m[10] * r + m[11] * gg + m[12] * bb + m[14]) * 255)));
+    }
+    return data;
+  }
+
   /** 1マスの km を読みやすい数に丸める（3桁ほど） */
   function cellKm(v) {
     return v > 0 ? Number(v.toPrecision(3)) : 1;
@@ -3021,7 +3077,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
