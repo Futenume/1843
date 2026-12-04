@@ -115,8 +115,9 @@
       hover: null, space: false, labelBoxes: new Map(), clipboard: null, userMoved: false,
     };
     const id = params.id || p.lastMapId;
-    // 設定資料の生物を、地図に置ける素材にする
+    // 設定資料の生物と、作者が読み込んだ画像（自分の素材）を、地図に置ける素材にする
     AS.syncCreatures(p.entries, onCreatureArt);
+    AS.syncImages(p.mapImages, onCreatureArt);
     const map = p.maps.find((m) => m.id === id) || p.maps[0];
     if (!map) { renderEmpty(); return; }
     openMap(map);
@@ -4303,6 +4304,78 @@
     }));
   }
 
+  /**
+   * 自分の素材：作者が読み込んだ画像を、地図の素材として置く（Inkarnate・Wonderdraft の自作素材のように）。
+   * 背景は自動で抜く（残すこともできる）。地面に立つ絵か、平らに置く印かを選べる
+   */
+  function imageAssetsPane(pick) {
+    const p = P();
+    const box = h('div', { class: 'stack image-assets' });
+    const ids = AS.syncImages(p.mapImages, onCreatureArt);
+    const clearPref = () => UI.lsGet('tsuzuri.mapImgClear', true) !== false;
+    const add = async (blob) => {
+      if (!blob) return;
+      const L = NS.Views.lore;
+      if (!L || !L.artFromBlob) { toast('画像を読み込めませんでした', 'error'); return; }
+      if ((p.mapImages || []).length >= 60) { toast('自分の素材は60個までです。使わないものを消してください', 'error'); return; }
+      try {
+        const res = await L.artFromBlob(blob, clearPref());
+        if (res.src.length > 1200000) throw new Error('画像が大きすぎます（小さくしてから読み込んでください）');
+        const name = String(blob.name || '素材').replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || '素材';
+        const item = { id: UI.uid('mi'), name, src: res.src, w: res.w, h: res.h, clear: !res.clear, flat: false };
+        p.mapImages = (p.mapImages || []).concat([item]);
+        NS.App.touch();
+        AS.syncImages(p.mapImages, onCreatureArt);
+        pick('img:' + item.id);
+        toast(`「${name}」を自分の素材に加えました。地図をクリックして置けます`, 'success');
+      } catch (e) {
+        toast((e && e.message) || '画像を読み込めませんでした', 'error');
+      }
+    };
+    box.appendChild(h('p', { class: 'small muted' }, '自分で描いた絵や紋章などの画像（PNG・JPEG・WebP）を、地図の素材として何度でも置けます。背景は自動で抜きます。'));
+    box.appendChild(h('div', { class: 'row wrap' },
+      btn('画像を読み込む', { icon: 'image', small: true, onClick: async () => add(await UI.pickFile('image/png,image/jpeg,image/webp')) }),
+      h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (e) => UI.lsSet('tsuzuri.mapImgClear', e.target.checked) }), '背景を自動で抜く')));
+    if (!ids.length) {
+      box.appendChild(h('p', { class: 'small muted' }, 'まだありません。画像をこの欄に落とすか、「画像を読み込む」を押してください。'));
+    } else {
+      box.appendChild(assetGrid(ids, PREF.stamp.a, pick));
+      const cur = (p.mapImages || []).find((x) => 'img:' + x.id === PREF.stamp.a);
+      if (cur) {
+        const usedNow = () => p.maps.reduce((n, m) => n + m.stamps.filter((st) => st.a === 'img:' + cur.id).length, 0);
+        const resync = () => { AS.syncImages(p.mapImages, onCreatureArt); NS.App.touch(); draw(); };
+        box.appendChild(h('div', { class: 'stack image-asset-edit' },
+          UI.field('名前', h('input', { class: 'input', type: 'text', value: cur.name, maxlength: 40, onchange: (e) => { cur.name = e.target.value.trim().slice(0, 40) || '素材'; resync(); renderInspector(); } })),
+          h('label', { class: 'check small', title: '紋章・印・文字の飾りなどは、地面の影を付けずに、置いた所を真ん中にして描きます' },
+            h('input', { type: 'checkbox', checked: !!cur.flat, onchange: (e) => { cur.flat = e.target.checked; resync(); } }), '平らに置く（紋章・印など。地面の影なし）'),
+          btn('この素材を消す', { small: true, ghost: true, icon: 'trash', onClick: async () => {
+            const used = usedNow();
+            const ok = await UI.confirm(used ? `「${cur.name}」を消します。地図に置いた ${used} 個も消えます。` : `「${cur.name}」を消します。`, { okLabel: '消す', danger: true });
+            if (!ok) return;
+            pushUndo();
+            p.maps.forEach((m) => { m.stamps = m.stamps.filter((st) => st.a !== 'img:' + cur.id); });
+            p.mapImages = p.mapImages.filter((x) => x !== cur);
+            AS.syncImages(p.mapImages, onCreatureArt);
+            PREF.stamp.a = 'castle';
+            commit();
+            draw();
+            renderInspector();
+          } })));
+      }
+    }
+    // 画像をこの欄に落として加える
+    box.addEventListener('dragover', (ev) => { if (Array.from((ev.dataTransfer && ev.dataTransfer.types) || []).includes('Files')) { ev.preventDefault(); box.classList.add('drop'); } });
+    box.addEventListener('dragleave', () => box.classList.remove('drop'));
+    box.addEventListener('drop', (ev) => {
+      box.classList.remove('drop');
+      const f = Array.from((ev.dataTransfer && ev.dataTransfer.files) || []).find((x) => /^image\//.test(x.type));
+      if (!f) return;
+      ev.preventDefault();
+      add(f);
+    });
+    return box;
+  }
+
   function toolPane() {
     const t = TOOLS.find((x) => x.id === PREF.tool) || TOOLS[0];
     const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -4325,9 +4398,10 @@
     }
     if (t.id === 'stamp') {
       const creatureIds = AS.syncCreatures(P().entries);
-      const cats = AS.CATEGORIES.concat(creatureIds.length ? [AS.CREATURE_CAT] : []);
+      const imageIds = AS.syncImages(P().mapImages, onCreatureArt);
+      const cats = AS.CATEGORIES.concat(creatureIds.length ? [AS.CREATURE_CAT] : [], [AS.IMAGE_CAT]);
       if (!cats.includes(PREF.stamp.cat)) PREF.stamp.cat = cats[0];
-      const allAssets = () => AS.ASSETS.concat(creatureIds.map((x) => AS.BY_ID[x]).filter(Boolean));
+      const allAssets = () => AS.ASSETS.concat(creatureIds.map((x) => AS.BY_ID[x]).filter(Boolean), imageIds.map((x) => AS.BY_ID[x]).filter(Boolean));
       const pick = (id) => {
         PREF.stamp.a = id;
         // 最近使った素材（先頭に）
@@ -4344,6 +4418,7 @@
           const hits = allAssets().filter((a) => (a.label + ' ' + a.cat + ' ' + a.id).indexOf(q) >= 0 || a.label.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60)).indexOf(qs) >= 0);
           gridBox.appendChild(hits.length ? assetGrid(hits.map((a) => a.id), PREF.stamp.a, pick) : h('p', { class: 'small muted' }, '見つかりません'));
         } else {
+          if (PREF.stamp.cat === AS.IMAGE_CAT) { gridBox.appendChild(imageAssetsPane(pick)); return; }
           gridBox.appendChild(assetGrid(allAssets().filter((a) => a.cat === PREF.stamp.cat).map((a) => a.id), PREF.stamp.a, pick));
           if (PREF.stamp.cat === AS.CREATURE_CAT) gridBox.appendChild(h('p', { class: 'small muted' }, '設定資料の「生物」を、その姿の図のまま地図に置けます。形や色は設定資料で変えると、地図の絵も変わります。'));
         }

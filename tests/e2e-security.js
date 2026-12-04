@@ -21,6 +21,7 @@ const evil = JSON.parse(JSON.stringify({ app: 'tsuzuri', version: 1, project: {
   timeline: [{ when: X, title: X, desc: X, place: '"><img src=x onerror="window.__xss=7">' }, { when: X, title: X, desc: X, place: 'e2' }],
   plot: { columns: [{ id: 'col1', title: X }], cards: [{ id: 'k1', columnId: 'col1', title: X, body: X, color: 'expression(alert(1))' }] },
   maps: 'not-an-array', goal: { daily: 'abc', total: -5 }, log: [1, 2],
+  mapImages: [{ id: 'm1', name: X, src: 'javascript:alert(1)', w: 5, h: 5 }, { id: 'm2', name: X, src: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+', w: 5, h: 5 }, { id: '"><b>', name: 'x', src: 'data:image/png;base64,AAAA', w: 1, h: 1 }, { id: 'm4', name: X, src: 'data:image/png;base64,iVBORw0KGgo=', w: 'x', h: 9e9 }, 'bad'],
 } }));
 // __proto__ は JSON の文字列として直接入れる
 const text = JSON.stringify(evil).replace('"app":"tsuzuri"', '"app":"tsuzuri","__proto__":{"polluted":"yes"},"constructor":{"prototype":{"polluted2":"yes"}}').replace('"title":', '"__proto__":{"isAdmin":true},"title":');
@@ -96,6 +97,7 @@ fs.writeFileSync(evilPath, text);
   const art = await page.evaluate(() => { const cs = Tsuzuri.App.project.entries.filter((x) => x.type === 'creature'); return { art: cs.map((e) => 'art' in e), pins: cs[0].pins, img: document.querySelectorAll('.cf-stage image').length }; });
   ok(art.art.every((x) => !x) && art.img === 0, '生物の絵：PNG・JPEG・WebP 以外や、形の崩れた画像は読み込まない');
   ok(await page.evaluate(() => !('art' in Tsuzuri.App.project.entries.find((x) => x.id === 'e1'))), '人物の絵：画像でないものは読み込まない');
+  ok(await page.evaluate(() => { const L = Tsuzuri.App.project.mapImages; return L.length === 1 && L[0].id === 'm4' && L[0].w === 1 && L[0].h === 4000 && typeof L[0].name === 'string' && L[0].name.length <= 40; }), '地図の自分の素材：PNG・JPEG・WebP の画像だけ、id と大きさは決まった形に直す');
   ok(await page.evaluate(() => { const st = Tsuzuri.App.project.rules.setting; return st.kind === 'planet' && st.gravity === 1 && st.moons === 99 && st.atmosphere === 'earth' && st.elements.length === 1; }), '舞台：細工した値は、決まった範囲・選べる値に直す');
   ok(await page.evaluate(() => { const t = Tsuzuri.App.project.timeline; return !('place' in t[0]) && t[1].place === 'e2'; }), '年表：出来事の場所は設定資料の id の形だけを残す');
   ok(art.pins.length === 2 && art.pins[0].y === 0.5 && art.pins[1].x === 1.25 && art.pins[1].y === -0.25 && typeof art.pins[1].t === 'string', '生物の書き込み：位置は範囲内に収め、文は文字にする');

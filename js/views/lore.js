@@ -2266,5 +2266,7 @@
 
   NS.Lore = { TYPE_LABEL, TYPE_ICON, SCHEMA, newEntry, summaryList, printBook, bookRoot };
   NS.LoreFormat = LoreFormat;
+  // 画像の取り込み（地図の「自分の素材」でも使う）
+  V.artFromBlob = artFromBlob;
   NS.Views.lore = V;
 })(window.Tsuzuri = window.Tsuzuri || {});

@@ -2421,19 +2421,21 @@
     gray.getContext('2d').putImageData(id, 0, 0);
     return { color: c, gray };
   }
-  /** 作者の絵を地図に描く（地面は y=0） */
-  function drawArt(ctx, a, art, C, box) {
+  /** 作者の絵を地図に描く（地面は y=0。flat は地面の影なしで、枠の真ん中に） */
+  function drawArt(ctx, a, art, C, box, flat) {
     const pic = a.pic && (C && C.mono ? a.pic.gray : a.pic.color);
     if (!pic) return;
     const [x0, y0, x1, y1] = box;
     const k = Math.min((x1 - x0) / art.w, (y1 - y0) / art.h);
     const w = art.w * k; const hh = art.h * k;
-    const dx = (x0 + x1) / 2 - w / 2; const dy = y1 - hh;
+    const dx = (x0 + x1) / 2 - w / 2; const dy = flat ? (y0 + y1) / 2 - hh / 2 : y1 - hh;
     ctx.save();
-    ctx.fillStyle = 'rgba(40,30,20,0.16)';
-    ctx.beginPath();
-    ctx.ellipse((x0 + x1) / 2, y1 - 0.2, w * 0.4, Math.max(0.6, w * 0.05), 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (!flat) {
+      ctx.fillStyle = 'rgba(40,30,20,0.16)';
+      ctx.beginPath();
+      ctx.ellipse((x0 + x1) / 2, y1 - 0.2, w * 0.4, Math.max(0.6, w * 0.05), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (art.flip) { ctx.translate(dx * 2 + w, 0); ctx.scale(-1, 1); }
     ctx.drawImage(pic, dx, dy, w, hh);
     ctx.restore();
@@ -2483,6 +2485,49 @@
     return ids;
   }
 
+  /**
+   * 地図の「自分の素材」：作者が読み込んだ画像（Inkarnate・Wonderdraft の自作素材のように）。
+   * list：作品の mapImages。地面に立つ絵（建物・木など）と、平らに置く絵（紋章・印など）を選べる
+   */
+  const IMAGE_CAT = '自分の素材';
+  function syncImages(list, onReady) {
+    if (onReady) artReady = onReady;
+    const ids = [];
+    (list || []).forEach((m) => {
+      if (!m || !m.id || typeof m.src !== 'string') return;
+      const id = 'img:' + m.id;
+      ids.push(id);
+      const sig = `${m.src.length}:${m.src.slice(-40)}:${m.clear ? 1 : 0}:${m.flat ? 1 : 0}:${m.w}x${m.h}`;
+      const old = BY_ID[id];
+      if (old && old.sig === sig) { old.label = m.name || '素材'; return; }
+      if (old) dropSprites(id);
+      const asp = Math.max(0.2, Math.min(5, (m.w || 1) / (m.h || 1)));
+      const S0 = 34;
+      let w = S0; let hh = S0 / asp;
+      if (hh > S0) { hh = S0; w = hh * asp; }
+      const art = { src: m.src, w: m.w || 1, h: m.h || 1, clear: true, flip: false };
+      const box = m.flat ? [-w / 2, -hh / 2, w / 2, hh / 2] : [-w / 2, -hh - 1, w / 2, 2];
+      const asset = {
+        id, cat: IMAGE_CAT, label: m.name || '素材', box, variants: 1, size: Math.max(w, hh) * 0.55, labelPos: 'below', image: m.id, sig,
+        anchor: m.flat ? 'center' : undefined,
+        draw: (ctx, rnd, C) => drawArt(ctx, asset, art, C, m.flat ? [-w / 2, -hh / 2, w / 2, hh / 2] : [-w / 2, -hh - 0.5, w / 2, 0.6], !!m.flat),
+      };
+      BY_ID[id] = asset;
+      if (typeof Image !== 'undefined') {
+        const img = new Image();
+        img.onload = () => {
+          if (BY_ID[id] !== asset) return;
+          try { asset.pic = prepareArt(img, art); } catch (err) { return; }
+          dropSprites(id);
+          if (artReady) artReady(id);
+        };
+        img.src = m.src;
+      }
+    });
+    Object.keys(BY_ID).forEach((id) => { if (/^img:/.test(id) && !ids.includes(id)) delete BY_ID[id]; });
+    return ids;
+  }
+
   /** 一覧用の小さな見本 */
   function thumb(id, palKey, size, variant, tint) {
     size = size || 44;
@@ -2505,5 +2550,5 @@
   }
 
   NS.MapAssets = {
-    lineScaleFor, ASSETS: A, BY_ID, CATEGORIES, SCATTER, COLORS, sprite, thumb, clearCache, mulberry32, hashStr, HERALDRY, TINTS, syncCreatures, CREATURE_CAT };
+    lineScaleFor, ASSETS: A, BY_ID, CATEGORIES, SCATTER, COLORS, sprite, thumb, clearCache, mulberry32, hashStr, HERALDRY, TINTS, syncCreatures, CREATURE_CAT, syncImages, IMAGE_CAT };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

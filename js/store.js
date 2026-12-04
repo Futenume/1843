@@ -250,6 +250,11 @@
     if (!p.plot.columns.length) p.plot.columns = ['起', '承', '転', '結'].map((t) => ({ id: UI.uid('col'), title: t }));
     p.plot.cards = arr(p.plot.cards).filter((c) => c && typeof c === 'object');
     p.plot.cards.forEach((c) => { c.title = str(c.title); c.body = str(c.body); c.color = color(c.color); if (!['idea', 'draft', 'done'].includes(c.status)) delete c.status; });
+    // 地図の「自分の素材」（作者が読み込んだ画像。PNG・JPEG・WebP の data URL だけ、1つ1.2MB・60個まで）
+    p.mapImages = arr(p.mapImages).filter((x) => x && typeof x === 'object' && okId(x.id) && typeof x.src === 'string' && x.src.length <= 1200000 && ART_RE.test(x.src)).slice(0, 60).map((x) => {
+      const sz = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(4000, Math.round(+v)) : 1);
+      return { id: x.id, name: str(x.name).slice(0, 40) || '素材', src: x.src, w: sz(x.w), h: sz(x.h), clear: !!x.clear, flat: !!x.flat };
+    });
     p.maps = arr(p.maps).filter((m) => m && typeof m === 'object' && okId(m.id));
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';

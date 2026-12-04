@@ -1451,3 +1451,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .planet-scale.ok { color: var(--muted); }
 .planet-note { margin: -4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 6px 6px 0; line-height: 1.6; }
 .planet-day-note { margin: 6px 0; line-height: 1.6; color: var(--text); }
+/* 地図：自分の素材 */
+.image-assets { padding: 6px; border-radius: 8px; }
+.image-assets.drop { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.image-asset-edit { margin-top: 6px; padding: 8px; border-radius: 8px; background: var(--surface-2); }

@@ -498,6 +498,26 @@ function assert(cond, msg) {
   assert(await page.evaluate(() => Tsuzuri.App.project.maps.at(-1).style.kmPerCell) === 57.2, '地図の設定：縮尺がずれたら「惑星の大きさに合わせる」で戻せる');
   await page.evaluate((s0) => { Tsuzuri.App.project.maps.pop(); Tsuzuri.App.project.rules.setting = JSON.parse(s0); Tsuzuri.App.touch(); Tsuzuri.App.navigate('map', { id: Tsuzuri.App.project.maps[0].id }); }, stage0);
   await page.waitForTimeout(500);
+  // 自分の素材：画像を読み込んで（白い背景は抜く）、地図に置ける
+  const towerPng = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 90; c.height = 120; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 90, 120); g.fillStyle = '#9a2b20'; g.fillRect(30, 30, 30, 85);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  const towerPath = path.join(require('os').tmpdir(), 'tsuzuri-e2e-tower.png');
+  fs.writeFileSync(towerPath, Buffer.from(towerPng, 'base64'));
+  await page.locator('.map-tool[data-tool="stamp"]').click();
+  await page.locator('.chip', { hasText: '自分の素材' }).click();
+  const [imgChooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '画像を読み込む' }).click()]);
+  await imgChooser.setFiles(towerPath);
+  await page.waitForTimeout(600);
+  fs.unlinkSync(towerPath);
+  const mbox = await page.locator('.map-canvas').boundingBox();
+  await page.mouse.click(mbox.x + mbox.width / 2 + 30, mbox.y + mbox.height / 2 + 30);
+  await page.waitForTimeout(300);
+  const img = await page.evaluate(() => { const p = Tsuzuri.App.project; const it = p.mapImages[0]; return { n: p.mapImages.length, placed: p.maps[0].stamps.filter((s) => s.a === 'img:' + it.id).length, clear: it.clear, w: it.w, h: it.h }; });
+  assert(img.n === 1 && img.placed === 1 && img.w < 90 && img.h < 120, '自分の素材：画像を読み込み（余白と白い背景を抜く）、地図に置ける ' + JSON.stringify(img));
+  await page.locator('.map-tool[data-tool="select"]').click();
   // 地図の設定：海岸の効果（Inkarnate 風の明るいにじみ／Wonderdraft 風の濃い影）・水彩のしみ・山や森の大きさ
   await page.locator('.map-inspector .field', { hasText: '海岸の効果' }).locator('select').selectOption('shadow');
   await page.locator('.map-inspector .field', { hasText: '海の水彩のしみ' }).locator('select').selectOption('0.5');
