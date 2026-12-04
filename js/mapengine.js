@@ -634,27 +634,45 @@
   /**
    * 湿地：横に長い水たまり（ふちを濃く）と、そのあいだの短い横線（古地図の湿地の記号）。
    */
+  /**
+   * 湿地：手描きの地図の湿地のように、暗い緑の地面に、曲がりくねった細い水路と、大小の水たまりが網の目に広がる。
+   * 水のふちは濃い線で縁どり、地面には細い横線（草の生えた浅い水）を少し
+   */
   function marsh(pal, c, wx, wy, res) {
-    const n = tnoise(wx * 0.11 + 4.2, wy * 0.2 + 1.3) * 0.75 + vnoise(wx * 0.4, wy * 0.6) * 0.25;
-    const k = 0.93 + vnoise(wx * 0.05, wy * 0.05) * 0.1;
-    c = [c[0] * k, c[1] * k, c[2] * k];
-    const water = mix(pal.shallow, pal.deep, 0.15);
-    if (n > 0.66) {
-      const t = Math.min(1, (n - 0.66) / 0.025);
-      c = mix(c, water, 0.85 * t);
+    const k = 0.86 + vnoise(wx * 0.05, wy * 0.05) * 0.1;
+    c = [c[0] * k * 0.95, c[1] * k, c[2] * k * 0.9];
+    const water = mix(pal.shallow, pal.deep, 0.12);
+    // ゆがめた座標（水路が曲がりくねるように）
+    const qx = wx + (vnoise(wx * 0.03 + 11, wy * 0.03) - 0.5) * 26;
+    const qy = wy + (vnoise(wx * 0.03, wy * 0.03 + 17) - 0.5) * 26;
+    // 水路：ノイズの等高線（0.5 の線）に沿った細い帯
+    const ch = Math.abs(vnoise(qx * 0.045, qy * 0.06) - 0.5);
+    const ch2 = Math.abs(vnoise(qx * 0.09 + 5, qy * 0.11 + 3) - 0.5);
+    // 水たまり：大きめのかたまり
+    const pool = tnoise(qx * 0.07 + 4.2, qy * 0.1 + 1.3) * 0.75 + vnoise(wx * 0.3, wy * 0.4) * 0.25;
+    const wCh = 0.03; const wCh2 = 0.018;
+    let inWater = 0; let edge = 9;
+    if (ch < wCh) { inWater = 1; edge = Math.min(edge, (wCh - ch) / 0.008); }
+    else edge = Math.min(edge, (ch - wCh) / 0.008);
+    if (ch2 < wCh2) { inWater = 1; edge = Math.min(edge, (wCh2 - ch2) / 0.006); }
+    else if (!inWater) edge = Math.min(edge, (ch2 - wCh2) / 0.006);
+    if (pool > 0.64) { inWater = 1; edge = Math.min(edge, (pool - 0.64) / 0.012); }
+    else if (!inWater) edge = Math.min(edge, (0.64 - pool) / 0.012);
+    if (inWater) {
+      c = mix(c, water, 0.88);
       // 水面のかすかな光
-      if (n > 0.72 && Math.sin(wy * 1.9 + vnoise(wx * 0.2, wy * 0.2) * 3) > 0.92) c = mix(c, pal.glow || pal.shallow, 0.4);
-      // ふちの濃い線
-      const e = Math.abs(n - 0.67) / 0.01;
-      if (e < 1) c = mix(c, pal.coast, (1 - e) * 0.45);
+      if (Math.sin(wy * 1.9 + vnoise(wx * 0.2, wy * 0.2) * 3) > 0.94) c = mix(c, pal.glow || pal.shallow, 0.35);
+      if (edge < 1) c = mix(c, pal.coast, (1 - edge) * 0.5);
       return c;
     }
-    // 横線（細かいので、ある程度大きく描くときだけ）
+    // 水ぎわの濃い線（地面の側）
+    if (edge < 1) return mix(c, pal.coast, (1 - edge) * 0.42);
+    // 横線（草の生えた浅い水。ある程度大きく描くときだけ）
     const f = res > 0.9 ? Math.min(1, (res - 0.9) / 0.8) : 0;
-    if (f > 0 && n < 0.62) {
+    if (f > 0) {
       const row = Math.floor(wy / 3.4);
       const fr = wy / 3.4 - row;
-      if (fr < 0.2 && vnoise(wx * 0.3 + row * 7.31, row * 3.7) > 0.56) c = mix(c, pal.coast, 0.32 * f * (1 - Math.abs(fr - 0.1) / 0.1));
+      if (fr < 0.2 && vnoise(wx * 0.3 + row * 7.31, row * 3.7) > 0.58) c = mix(c, pal.coast, 0.3 * f * (1 - Math.abs(fr - 0.1) / 0.1));
     }
     return c;
   }
