@@ -17,10 +17,18 @@
       desc: '「頭痛が痛い」「違和感を感じる」など、意味が重なる表現を検出します。' },
     { id: 'ranuki', name: 'ら抜き言葉', category: '語法', severity: 'warning', default: true, fix: true,
       desc: '「見れる」「来れる」などを検出します。台詞で意図的に使う場合は無視してください。' },
+    { id: 'saire', name: 'さ入れ言葉', category: '語法', severity: 'warning', default: true, fix: true,
+      desc: '「読まさせていただく」「行かさせる」など、五段活用の動詞に余分な「さ」が入った形を検出します（文化庁「国語に関する世論調査」で取り上げられる言葉の乱れ）。' },
+    { id: 'retasu', name: 'れ足す言葉', category: '語法', severity: 'warning', default: true, fix: true,
+      desc: '「行けれる」「書けれる」など、可能の形に余分な「れ」が足された形を検出します。' },
+    { id: 'keigo2', name: '二重敬語', category: '語法', severity: 'info', default: true, fix: true,
+      desc: '「おっしゃられる」「ご覧になられる」など、同じ種類の敬語を重ねた形を検出します（文化庁『敬語の指針』。「お召し上がりになる」「お伺いする」など習慣として定着したものは対象外）。台詞で人物の話し方として使うときは無視してください。' },
     { id: 'inuki', name: 'い抜き言葉（地の文）', category: '語法', severity: 'info', default: true, fix: true,
       desc: '地の文の「してる」「見てた」などを検出します（会話文は対象外）。' },
     { id: 'brackets', name: '括弧の対応', category: '記号', severity: 'error', default: true,
       desc: '閉じ忘れ・開き忘れ・種類の食い違った括弧を検出します。' },
+    { id: 'bracket-nest', name: '括弧の中の括弧', category: '記号', severity: 'info', default: true, fix: true,
+      desc: '「」の中でさらに「」を使っている所を検出し、内側を『』にするよう提案します（会話の中の引用など）。' },
     { id: 'bracket-period', name: '閉じ括弧前の句点', category: '記号', severity: 'warning', default: true, fix: true,
       desc: '「〜。」のように閉じ括弧の直前にある句点を検出します（小説では省くのが一般的）。' },
     { id: 'ellipsis', name: '三点リーダーの作法', category: '記号', severity: 'warning', default: true, fix: true,
@@ -193,6 +201,26 @@
   // ひらがな表記（誤検出を避けるため活用形を絞る）
   const RE_RANUKI_KANA = /(こ|(?<![まするさ])み|たべ|おき)れ(?=(?:る|ない|なく|なかっ|ます|ません|まし))/g;
 
+  // さ入れ言葉の対象にする五段動詞の未然形（「〜さす」の形の動詞は、もとから「〜させる」が正しいので入れない）
+  const SAIRE_STEMS = ['書か', '読ま', '行か', '休ま', '帰ら', '言わ', '歌わ', '使わ', '待た', '遊ば', '呼ば', '飲ま', '頼ま', '選ば', '送ら', '作ら', '取ら', '走ら', '座ら', '終わら', '手伝わ', '払わ', '会わ', '歩か', '聞か', '働か', '急が', '泳が', '持た', '立た', '勝た', '打た', '踊ら', '黙ら', '頑張ら', '帰ら', '笑わ', '習わ', '思わ', '願わ', '飾ら', '切ら', '売ら', '貼ら', '守ら', '祈ら', '語ら', '触ら', '登ら', '渡ら', '乗ら', '眠ら', '泣か', '書かか'].filter((v, i, a) => a.indexOf(v) === i && v !== '書かか');
+  const RE_SAIRE = new RegExp('(' + SAIRE_STEMS.sort((a, b) => b.length - a.length).join('|') + ')させ(?=(?:て|る|ら|ない|なか|ま|た|よ|ず))', 'g');
+  // れ足す言葉の対象にする五段動詞の可能形
+  const RETASU_STEMS = ['行け', '書け', '読め', '飲め', '帰れ', '言え', '会え', '使え', '歩け', '聞け', '働け', '待て', '持て', '泳げ', '遊べ', '呼べ', '選べ', '休め', '走れ', '作れ', '取れ', '送れ', '歌え', '買え', '話せ', '出せ', '飛べ', '登れ', '乗れ', '眠れ', '笑え', '思え', '戦え', '守れ', '勝て', '泣け', '描け', '貸せ', '探せ', '動け', '住め'];
+  const RE_RETASU = new RegExp('(' + RETASU_STEMS.join('|') + ')れ(?=(?:る|ない|なく|なかっ|ます|ません|まし|た|て|ば|そう))', 'g');
+  // 二重敬語：尊敬語（おっしゃる・いらっしゃる・なさる・召し上がる・お〜になる・ご〜になる）に「れる」を重ねた形
+  const RE_KEIGO2 = /(おっしゃ|いらっしゃ|なさ|召し上が|お(?:越し|帰り|見え|読み|書き|待ち|聞き|使い|出かけ|休み|呼び|歩き|話し|求め|考え|喜び)にな|ご(?:覧|利用|理解|確認|説明|検討|出席|参加|到着|来場|心配|存知)にな)られ(る|た|て|ます|ました|ません|ない|なかった)/g;
+  function keigoFix(base, suf) {
+    const special = /^(おっしゃ|いらっしゃ|なさ)$/.test(base); // 「〜います」になる動詞
+    const map = { る: 'る', た: 'った', て: 'って', ます: special ? 'います' : 'ります', ました: special ? 'いました' : 'りました', ません: special ? 'いません' : 'りません', ない: 'らない', なかった: 'らなかった' };
+    return base + (map[suf] || 'る');
+  }
+  // 謙譲語どうしの重なり（直し方は文によるので、知らせるだけ）
+  const KEIGO2_HUMBLE = [
+    { re: /拝見させていただ/g, msg: '「拝見」はすでに謙譲語です。「拝見します」「拝見いたします」でじゅうぶんです' },
+    { re: /拝読させていただ/g, msg: '「拝読」はすでに謙譲語です。「拝読します」でじゅうぶんです' },
+    { re: /お伺いさせていただ/g, msg: '「伺う」はすでに謙譲語です。「伺います」でじゅうぶんです' },
+    { re: /ご拝読/g, rep: '拝読', msg: '「拝読」は謙譲語なので「ご」を付けると尊敬と謙譲が混ざります' },
+  ];
   const RE_INUKI = /((?:[しっいきちびみりえけげせぜてべめれじ]|見|着|寝|出|来|居)(て)|[んい](で))(る|た(?!ま)|ます|ません|まし|ない|なかっ|なく)/g;
 
   // 表記ゆれグループ（先頭が推奨表記。同数のときは先頭に寄せる）
@@ -334,6 +362,29 @@
       });
     }
 
+    // さ入れ言葉：五段動詞の未然形＋「させ」（正しくは「せ」）。よく使う動詞だけを見る（「話させる」「動かさせる」などの正しい形は拾わない）
+    if (enabled('saire')) {
+      eachMatch(RE_SAIRE, m, (mm) => {
+        const stem = mm[1];
+        add('saire', mm.index, mm.index + stem.length + 2, `さ入れ言葉：「${stem}させ」→「${stem}せ」`, stem + 'せ');
+      });
+    }
+    // れ足す言葉：五段動詞の可能形＋「れる」（正しくは「行ける」「書ける」）
+    if (enabled('retasu')) {
+      eachMatch(RE_RETASU, m, (mm) => {
+        const stem = mm[1];
+        add('retasu', mm.index, mm.index + stem.length + 1, `れ足す言葉：「${stem}れ」→「${stem}」`, stem);
+      });
+    }
+    // 二重敬語（『敬語の指針』で習慣として定着したとされる「お召し上がりになる」「お伺いする」などは除く）
+    if (enabled('keigo2')) {
+      eachMatch(RE_KEIGO2, m, (mm) => {
+        const fix = keigoFix(mm[1], mm[2]);
+        add('keigo2', mm.index, mm.index + mm[0].length, `二重敬語：「${mm[0]}」→「${fix}」（「${mm[1].replace(/にな$/, 'になる')}${/^(おっしゃ|いらっしゃ|なさ|召し上が)$/.test(mm[1]) ? 'る' : ''}」はすでに尊敬語です）`, fix);
+      });
+    }
+    dict('keigo2', KEIGO2_HUMBLE, '二重敬語');
+
     if (enabled('inuki')) {
       eachMatch(RE_INUKI, m, (mm) => {
         if (a.inDialogue[mm.index]) return;
@@ -348,6 +399,7 @@
     }
 
     if (enabled('brackets')) checkBrackets(a, add);
+    if (enabled('bracket-nest')) checkNested(a, add);
 
     if (enabled('bracket-period')) {
       eachMatch(/。(?=[」』])/g, m, (mm) => {
@@ -484,6 +536,25 @@
     }
 
     return finalize(issues, opts.ignore, m);
+  }
+
+  /** 「」の中の「」：内側は『』にするのが原稿の決まり（段落をまたぐ会話は見ない） */
+  function checkNested(a, add) {
+    const m = a.masked;
+    a.paragraphs.forEach((p) => {
+      const stack = [];
+      for (let i = p.start; i < p.end; i++) {
+        const c = m[i];
+        if (c === '「') stack.push(i);
+        else if (c === '」' && stack.length) {
+          const open = stack.pop();
+          if (stack.length) {
+            add('bracket-nest', open, open + 1, '「」の中の括弧は『』にするのが一般的です', '『');
+            add('bracket-nest', i, i + 1, '「」の中の括弧は『』にするのが一般的です', '』');
+          }
+        }
+      }
+    });
   }
 
   function checkBrackets(a, add) {

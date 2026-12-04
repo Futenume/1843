@@ -1421,3 +1421,15 @@ test('地図の色調（フィルター）：色の行列と画素への適用',
   const t = new Uint8ClampedArray([10, 20, 30, 0]); E.applyGrade(t, { sat: 2 }); assert.deepEqual(Array.from(t), [10, 20, 30, 0]);
   assert.deepEqual(E.normGrade({ sat: 'x', bright: 9, contrast: -1, warm: 5 }), { sat: 1, bright: 1.5, contrast: 0.5, warm: 1 });
 });
+
+test('添削：さ入れ言葉・れ足す言葉・二重敬語（定着した形は除く）・括弧の中の括弧', () => {
+  const issues = rules('　先生がおっしゃられた。社長がいらっしゃられます。ご覧になられましたか。お召し上がりになる。お伺いします。資料を拝見させていただきます。本を読まさせていただく。話させてください。動かさせる。果たさせた。ここなら行けれる。字が書けれない。字が書ける。');
+  const pick = (id) => issues.filter((i) => i.ruleId === id).map((i) => i.text + '→' + i.suggestion);
+  assert.deepEqual(pick('keigo2'), ['おっしゃられた→おっしゃった', 'いらっしゃられます→いらっしゃいます', 'ご覧になられました→ご覧になりました', '拝見させていただ→null']);
+  assert.deepEqual(pick('saire'), ['読まさせ→読ませ'], '「話させる」「動かさせる」「果たさせる」は正しい形なので拾わない');
+  assert.deepEqual(pick('retasu'), ['行けれ→行け', '書けれ→書け']);
+  assert.ok(!issues.some((i) => i.ruleId === 'ranuki' && /行け|書け/.test(i.text)), 'ら抜きと二重に出さない');
+  // 括弧の中の括弧
+  const nest = rules('「父は「行くな」と言った」と彼女は言った。「『本当に』と言った」').filter((i) => i.ruleId === 'bracket-nest');
+  assert.deepEqual(nest.map((i) => i.text + '→' + i.suggestion), ['「→『', '」→』']);
+});
