@@ -1493,6 +1493,19 @@
       // 国名と重なるので、大陸の名前は外し、海の名前だけ残す
       map.labels = map.labels.filter((lb) => lb.style !== 'region').concat(countries.labels);
     }
+    // 世界地図の町と道（首都と、陸ごとに数か所の町を、地形に沿った点線の道で結ぶ）
+    let worldTowns = null;
+    if (pr.world && opts.towns) {
+      const avoid = (map.labels || []).map((lb) => {
+        const hw = String(lb.text || '').length * (lb.size || 16) * 0.8 + 6;
+        const a = (lb.rotation || 0) * Math.PI / 180;
+        const ex = Math.abs(Math.cos(a)) * hw + Math.abs(Math.sin(a)) * (lb.size || 16) * 0.7;
+        const ey = Math.abs(Math.sin(a)) * hw + Math.abs(Math.cos(a)) * (lb.size || 16) * 0.7;
+        return { x0: lb.x - ex, x1: lb.x + ex, y0: lb.y - ey, y1: lb.y + ey };
+      });
+      worldTowns = autoWorldTowns(map, H, B, seed, countries ? countries.stamps.filter((st) => st.a === 'sym-capital') : [], avoid);
+      map.lines = map.lines.concat(worldTowns.lines);
+    }
     if (opts.stamps !== false) map.stamps = autoStamps(map, H, B, seed);
     if (countries) {
       // 国名の真下の山・丘・木はどけて、文字を読みやすく
@@ -1519,7 +1532,7 @@
         });
       });
     }
-    const placed = (towns ? towns.stamps : []).concat(countries ? countries.stamps : []);
+    const placed = (towns ? towns.stamps : []).concat(countries ? countries.stamps : [], worldTowns ? worldTowns.stamps : []);
     if (placed.length) {
       // 町や首都の周りの木や山はどける
       const near = (st) => placed.some((t) => Math.hypot(t.x - st.x, t.y - st.y) < 18);
@@ -1586,9 +1599,14 @@
     const K = symbolScale(map);
     const W = map.gw * map.cell;
     const Hh = map.gh * map.cell;
+    // 傾いた文字（国名など）は、回した文字の外接の四角で避ける
     const boxes = (map.labels || []).filter((lb) => lb && lb.text).map((lb) => {
-      const w = String(lb.text).length * (lb.size || 16) * 0.8 + 6;
-      return { x0: lb.x - w, x1: lb.x + w, y0: lb.y - (lb.size || 16), y1: lb.y + (lb.size || 16) };
+      const sz = lb.size || 16;
+      const w = String(lb.text).length * sz * 0.8 + 6;
+      const a = (lb.rotation || 0) * Math.PI / 180;
+      const ex = Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * sz;
+      const ey = Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * sz;
+      return { x0: lb.x - ex, x1: lb.x + ex, y0: lb.y - ey, y1: lb.y + ey };
     });
     // 町の名前（絵の下に出る）も避ける
     (map.stamps || []).filter((st) => st.name).forEach((st) => {
@@ -1759,6 +1777,177 @@
       if (n >= (minCells || 1)) out.push({ cells, n, cx: sx / n, cy: sy / n });
     }
     return out.sort((a, b) => b.n - a.n);
+  }
+
+  /**
+   * 地形に沿った最短の道（A*）。from・to はマスの番号。海と、陸のかたまりの外は通らない。
+   * 山・急な所・湿地は遠回りし、すでにある道（roadCell）に沿うと安い（道が合流する）
+   */
+  function terrainRoute(H, B, gw, gh, from, to, allowed, roadCell, maxIter) {
+    const N = gw * gh;
+    const dist = new Float32Array(N).fill(Infinity);
+    const prev = new Int32Array(N).fill(-1);
+    const tx = to % gw; const ty = (to / gw) | 0;
+    const heur = (k) => Math.hypot((k % gw) - tx, ((k / gw) | 0) - ty);
+    const cost = (k) => {
+      if (allowed && !allowed[k]) return Infinity;
+      const h = H[k];
+      if (h <= 0) return Infinity;
+      return 1 + Math.max(0, h - 0.35) * 40 + (h > 0.6 ? 60 : 0) + (B && B[k] === 3 ? 3 : 0) + (B && B[k] === 4 ? 1.5 : 0);
+    };
+    dist[from] = 0;
+    const pq = [[heur(from), from]];
+    let iter = 0;
+    const lim = maxIter || 90000;
+    while (pq.length && iter++ < lim) {
+      const top = pq[0];
+      const last = pq.pop();
+      if (pq.length) {
+        pq[0] = last;
+        let i = 0;
+        for (;;) {
+          const l = i * 2 + 1; const r = l + 1; let m = i;
+          if (l < pq.length && pq[l][0] < pq[m][0]) m = l;
+          if (r < pq.length && pq[r][0] < pq[m][0]) m = r;
+          if (m === i) break;
+          const t = pq[i]; pq[i] = pq[m]; pq[m] = t; i = m;
+        }
+      }
+      const k = top[1];
+      if (k === to) break;
+      if (top[0] - heur(k) > dist[k] + 1e-6) continue; // 古い候補
+      const x = k % gw; const y = (k / gw) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = x + dx; const ny = y + dy;
+        if (nx < 1 || ny < 1 || nx >= gw - 1 || ny >= gh - 1) continue;
+        const nk = ny * gw + nx;
+        let c = cost(nk);
+        if (!Number.isFinite(c)) continue;
+        if (roadCell && roadCell[nk]) c *= 0.55;
+        const nd = dist[k] + c * (dx && dy ? 1.4142 : 1);
+        if (nd < dist[nk]) {
+          dist[nk] = nd;
+          prev[nk] = k;
+          pq.push([nd + heur(nk), nk]);
+          let i = pq.length - 1;
+          while (i > 0) { const p2 = (i - 1) >> 1; if (pq[p2][0] <= pq[i][0]) break; const t = pq[i]; pq[i] = pq[p2]; pq[p2] = t; i = p2; }
+        }
+      }
+    }
+    if (prev[to] < 0) return null;
+    const path = [];
+    for (let k = to; k >= 0; k = prev[k]) { path.push([k % gw, (k / gw) | 0]); if (k === from) break; }
+    path.reverse();
+    if (roadCell) path.forEach(([x, y]) => { roadCell[y * gw + x] = 1; });
+    return path;
+  }
+
+  /**
+   * 世界地図の町と道（参考：手描きの世界地図では、大陸のあちこちに町が点在し、点線の道でつながる）。
+   * 大きな陸のかたまりごとに、平らで住みやすい所（川の近く・海辺）に町を置き、
+   * 同じ陸の首都と町を、なるべく短い道のつながり（最小全域木）で、地形に沿った点線の道で結ぶ。
+   * existing：すでにある首都などの素材、avoid：避ける文字の四角
+   */
+  function autoWorldTowns(map, H, B, seed, existing, avoid) {
+    const { gw, gh, cell } = map;
+    const rnd = mulberry32(((seed >>> 0) || 1) + 77003);
+    const name = makeNamer(seed + 911);
+    const used = new Set((existing || []).map((st) => st.name).filter(Boolean));
+    const CD = coastDistance(H, gw, gh);
+    const wet = new Uint8Array(gw * gh);
+    (map.lines || []).forEach((ln) => {
+      if (ln.kind !== 'river') return;
+      ln.points.forEach(([px, py]) => {
+        const x = Math.floor(px / cell); const y = Math.floor(py / cell);
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx; const yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < gw && yy < gh) wet[yy * gw + xx] = 1;
+        }
+      });
+    });
+    const boxes = (avoid || []).slice();
+    // 町の名前は、国名・海の名前などの文字から少し離す（続けて一つの名前に読めないように）
+    const blocked = (px, py, w) => boxes.some((b) => px + w + 14 > b.x0 && px - 22 < b.x1 && py + 14 > b.y0 && py - 14 < b.y1);
+    const stamps = [];
+    const lines = [];
+    const roadCell = new Uint8Array(gw * gh);
+    const masses = landMasses(H, gw, gh, 160);
+    masses.forEach((mass) => {
+      const allowed = new Uint8Array(gw * gh);
+      mass.cells.forEach((k) => { allowed[k] = 1; });
+      const nodes = (existing || []).filter((st) => {
+        const k = Math.floor(st.y / cell) * gw + Math.floor(st.x / cell);
+        return allowed[k];
+      }).map((st) => ({ k: Math.min(gw * gh - 1, Math.floor(st.y / cell) * gw + Math.floor(st.x / cell)), cap: true }));
+      const want = Math.max(1, Math.min(7, Math.round(mass.n / 650)));
+      const span = Math.sqrt(mass.n);
+      const minD = Math.max(9, span * 0.24);
+      const cands = [];
+      for (let i = 0; i < mass.cells.length; i += 2) {
+        const k = mass.cells[i];
+        const x = k % gw; const y = (k / gw) | 0;
+        if (x < 4 || y < 6 || x > gw - 5 || y > gh - 7) continue;
+        const h = H[k];
+        if (h < 0.03 || h > 0.4) continue;
+        const b = B ? B[k] : 0;
+        if (b === 4 || b === 7 || b === 3) continue; // 雪原・岩山・湿地には町を置かない
+        const lat = Math.abs(y / gh - 0.5) * 2;
+        if (lat > 0.8) continue;
+        const sl = Math.hypot(H[k + 1] - H[k - 1], H[k + gw] - H[k - gw]);
+        const coastal = CD[k] > 0 && CD[k] < 4;
+        const score = 1 - sl * 6 + (wet[k] ? 0.9 : 0) + (coastal ? 0.5 : 0) - (b === 2 ? 0.6 : 0) - h * 0.5 + rnd() * 0.35;
+        cands.push({ k, x, y, score });
+      }
+      cands.sort((a, b) => b.score - a.score);
+      const placed = nodes.map((n0) => ({ x: n0.k % gw, y: (n0.k / gw) | 0, k: n0.k, cap: true }));
+      let made = 0;
+      for (const c of cands) {
+        if (made >= want) break;
+        if (placed.some((q) => Math.hypot(q.x - c.x, q.y - c.y) < minD)) continue;
+        const px = (c.x + 0.5) * cell; const py = (c.y + 0.5) * cell;
+        let nm = name();
+        for (let t = 0; t < 5 && used.has(nm); t++) nm = name();
+        used.add(nm);
+        const w = nm.length * 11 + 14;
+        if (blocked(px, py, w)) continue;
+        boxes.push({ x0: px - 8, x1: px + w, y0: py - 10, y1: py + 10 });
+        placed.push({ x: c.x, y: c.y, k: c.k });
+        // 大きめの町（都市）と、ふつうの町
+        stamps.push({ id: sid(), a: made === 0 && mass.n > 900 ? 'sym-city' : 'sym-town', x: px, y: py, s: 0.8, r: 0, f: false, v: 0, name: nm, gen: 'town' });
+        made++;
+      }
+      if (placed.length < 2) return;
+      // 最小全域木（近い順に、まだつながっていない町を結ぶ）＋近い町どうしを1本だけ足して輪にする
+      const inTree = [0];
+      const edges = [];
+      while (inTree.length < placed.length) {
+        let best = null;
+        inTree.forEach((i) => placed.forEach((q, j) => {
+          if (inTree.includes(j)) return;
+          const d = Math.hypot(placed[i].x - q.x, placed[i].y - q.y);
+          if (!best || d < best.d) best = { i, j, d };
+        }));
+        inTree.push(best.j);
+        edges.push(best);
+      }
+      if (placed.length >= 4) {
+        let extra = null;
+        for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+          if (edges.some((e) => (e.i === i && e.j === j) || (e.i === j && e.j === i))) continue;
+          const d = Math.hypot(placed[i].x - placed[j].x, placed[i].y - placed[j].y);
+          if (d < span * 0.6 && (!extra || d < extra.d)) extra = { i, j, d };
+        }
+        if (extra) edges.push(extra);
+      }
+      edges.sort((a, b) => a.d - b.d).forEach((e) => {
+        const path = terrainRoute(H, B, gw, gh, placed[e.i].k, placed[e.j].k, allowed, roadCell, 120000);
+        if (!path || path.length < 4) return;
+        const simp = rdp(path, 1.3);
+        // 道（点線）。少し太めにして、縮めて見る世界地図でも読めるように
+        lines.push({ id: sid(), kind: 'road', points: simp.map(([x, y]) => [Math.round((x + 0.5) * cell * 10) / 10, Math.round((y + 0.5) * cell * 10) / 10]), name: '', w: 1.1, wobble: 0.25, gen: 'town' });
+      });
+    });
+    return { stamps, lines };
   }
 
   /**
@@ -3077,7 +3266,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

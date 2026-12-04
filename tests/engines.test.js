@@ -1433,3 +1433,30 @@ test('添削：さ入れ言葉・れ足す言葉・二重敬語（定着した�
   const nest = rules('「父は「行くな」と言った」と彼女は言った。「『本当に』と言った」').filter((i) => i.ruleId === 'bracket-nest');
   assert.deepEqual(nest.map((i) => i.text + '→' + i.suggestion), ['「→『', '」→』']);
 });
+
+test('世界地図の町と道：陸ごとに町を散らし、地形に沿った点線の道で結ぶ（海は渡らない）', () => {
+  const E = MapEngine;
+  const m = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true, towns: true });
+  const towns = m.stamps.filter((st) => st.gen === 'town');
+  const roads = m.lines.filter((ln) => ln.gen === 'town');
+  assert.ok(towns.length >= 10 && towns.every((t) => t.name && /^sym-(town|city)$/.test(t.a)), '町は名前つきの地図記号 ' + towns.length);
+  assert.ok(roads.length >= towns.length * 0.6 && roads.every((r) => r.kind === 'road'), '町どうしを道で結ぶ ' + roads.length);
+  assert.equal(new Set(towns.map((t) => t.name)).size, towns.length, '町の名前は重ならない');
+  const H = E.decodeHeights(m.height, m.gw * m.gh);
+  towns.forEach((t) => assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, t.x, t.y) > 0, '町は陸の上'));
+  // 道の点はすべて陸の上（海を渡らない）
+  roads.forEach((r) => r.points.forEach(([x, y]) => assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, x, y) > -0.02, '道は陸の上')));
+  // 町どうしは離れている
+  for (let i = 0; i < towns.length; i++) for (let j = i + 1; j < towns.length; j++) assert.ok(Math.hypot(towns[i].x - towns[j].x, towns[i].y - towns[j].y) > 30);
+  // 町を付けないこともできる
+  assert.ok(!E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true }).stamps.some((st) => st.gen === 'town'));
+  // 国名と町の名前は重ならない
+  const L = m.labels.filter((l) => l.gen === 'country');
+  towns.forEach((t) => L.forEach((l) => {
+    const hw = l.text.length * l.size * 0.7;
+    const a = (l.rotation || 0) * Math.PI / 180;
+    const dx = t.x - l.x; const dy = t.y - l.y;
+    const u = dx * Math.cos(a) + dy * Math.sin(a); const v = -dx * Math.sin(a) + dy * Math.cos(a);
+    assert.ok(!(Math.abs(u) < hw && Math.abs(v) < l.size * 0.6), `町「${t.name}」が国名「${l.text}」に重ならない`);
+  }));
+});

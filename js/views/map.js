@@ -236,12 +236,14 @@
     const autoT = h('input', { type: 'checkbox', checked: true });
     const autoTLabel = h('span', null, '町と道を置く（仮の地名つき。あとで名前を変えられます）');
     const autoC = h('input', { type: 'checkbox', checked: false });
+    // 世界地図の町と点線の道（参考の手描きの世界地図のように）
+    const autoWT = h('input', { type: 'checkbox', checked: true });
     let autoCTouched = false;
     autoC.addEventListener('change', () => { autoCTouched = true; });
     const preview = h('canvas', { class: 'gen-preview', width: 300, height: 195, 'aria-label': 'プレビュー' });
     const drawPreview = () => {
       const isWorld = !!(E.PRESETS[preset.value] || {}).world;
-      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, compass: false });
+      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && (isWorld ? autoWT.checked : autoT.checked), names: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, compass: false });
       const ph = Math.round(300 * tmp.gh / tmp.gw);
       if (preview.height !== ph) preview.height = ph;
       const n = tmp.gw * tmp.gh;
@@ -309,7 +311,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
     const redraw = UI.debounce(drawPreview, 150);
-    [preset, palette, climate, land, seed, autoB, autoS, autoR, autoT, autoC].forEach((el) => { el.addEventListener('input', redraw); el.addEventListener('change', redraw); });
+    [preset, palette, climate, land, seed, autoB, autoS, autoR, autoT, autoC, autoWT].forEach((el) => { el.addEventListener('input', redraw); el.addEventListener('change', redraw); });
     const syncTownLabel = () => {
       const pr = E.PRESETS[preset.value] || {};
       autoTLabel.textContent = pr.world ? '大陸と海に仮の名前を付ける（あとで変えられます）' : '町と道を置く（仮の地名つき。あとで名前を変えられます）';
@@ -317,6 +319,7 @@
       syncPlanetNote();
       autoT.closest('label').hidden = !!pr.blank || !!regenerate;
       autoC.closest('label').hidden = !!pr.blank || !!regenerate;
+      autoWT.closest('label').hidden = !pr.world || !!regenerate;
       if (!autoCTouched) autoC.checked = !!pr.world; // 世界地図は国に分けて始める
     };
     preset.addEventListener('change', syncTownLabel);
@@ -336,7 +339,8 @@
           h('label', { class: 'check' }, autoS, '山・丘・森の素材を自動で置く'),
           h('label', { class: 'check' }, autoR, '川を自動で引く（山から海へ）'),
           h('label', { class: 'check' }, autoT, autoTLabel),
-          h('label', { class: 'check' }, autoC, '国に分ける（国境・国名・首都。あとで作り直せます）')),
+          h('label', { class: 'check' }, autoC, '国に分ける（国境・国名・首都。あとで作り直せます）'),
+          h('label', { class: 'check' }, autoWT, '町と点線の道を置く（大陸ごとに町を散らし、地形に沿った道で結ぶ）')),
         h('div', { class: 'gen-preview-wrap' }, preview, h('p', { class: 'muted small' }, 'プレビュー'))),
       actions: [
         { label: 'キャンセル', ghost: true },
@@ -369,7 +373,7 @@
             renderInspector();
             return;
           }
-          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: autoT.checked, names: autoT.checked, countries: autoC.checked });
+          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: (E.PRESETS[preset.value] || {}).world ? autoWT.checked : autoT.checked, names: autoT.checked, countries: autoC.checked });
           P().maps.push(m);
           NS.App.touch();
           NS.App.navigate('map', { id: m.id });
