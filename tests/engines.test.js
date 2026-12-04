@@ -738,6 +738,19 @@ test('原稿用紙の割り付け：題・名前の位置、ぶら下げ、開�
   // ページ数
   const r3 = Genko.layout([{ title: '', body: Array.from({ length: 50 }, () => 'あ'.repeat(20)).join('\n') }], { chars: 20, lines: 20, chapterTitles: false });
   assert.equal(r3.pages.length, 3);
+  // 閉じ括弧が2つ続く（『』」・。」）ときは、2つまとめて前の行にぶら下げ、次の行の頭に閉じ括弧を残さない
+  const L = (body) => Genko.layout([{ title: '', body }], { chars: 10, lines: 20, chapterTitles: false }).pages[0].filter((l) => l.cells.length || l.hang);
+  let x = L('「あいうえおか『きく』」と言った。');
+  assert.equal(x[0].hang.t, '』」');
+  assert.equal(x[1].cells[0].t, 'と');
+  x = L('あいうえおかきくけこ。」次');
+  assert.equal(x[0].hang.t, '。」');
+  // 「……」「――」は行をまたいで分けない
+  x = L('あいうえおかきくけ……と言った。');
+  assert.equal(x[0].cells.length, 9);
+  assert.equal(x[1].cells.slice(0, 2).map((c) => c.t).join(''), '……');
+  x = L('あいうえおかきく――と');
+  assert.equal(x[0].cells.slice(-2).map((c) => c.t).join(''), '――', 'ちょうど収まるなら同じ行に');
 });
 
 test('名前を考える：種類ごとの形・読み・重なりなし・すでにある名前は出さない', () => {

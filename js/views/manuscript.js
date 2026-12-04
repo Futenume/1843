@@ -66,7 +66,8 @@
           const c = cells[k];
           const s = document.createElement('span');
           s.className = 'gc' + (c.tcy ? ' tcy' : '') + (c.boten ? ' boten' : '') + (c.hang ? ' hang' : '');
-          s.setAttribute('style', cellStyle);
+          // ぶら下げが2つ（「。」」など）のときは、半分の大きさで1マスに収める
+          s.setAttribute('style', c.two ? `inline-size:${mm(g.cell)};block-size:${mm(g.cell)};font-size:${mm(g.cell * 0.5)};line-height:${mm(g.cell)}` : cellStyle);
           s.textContent = c.t || '　';
           el.appendChild(s);
         }

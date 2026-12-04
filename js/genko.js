@@ -2,8 +2,10 @@
  * 綴り — 原稿用紙・応募書式の割り付け
  * 本文を「1行◯字 × ◯行」のマスに割り付ける（原稿用紙の書き方に沿って）。
  *   ・題は4マス目から、名前は行の終わりを1マス空けて、そのあと1行空ける
- *   ・句読点や閉じ括弧が行の頭に来るときは、前の行の下にぶら下げる
+ *   ・句読点や閉じ括弧が行の頭に来るときは、前の行の下にぶら下げる（「。」」「』」」のように2つ続くときは、2つまとめて）
  *   ・開き括弧が行の最後のマスに来るときは、次の行へ送る
+ *   ・「……」「――」は2マスで1つなので、行をまたいで分けない（行の最後のマスに1つだけ残るなら、2つとも次の行へ）
+ *   ・小さい「っ」「ゃ」や「ー」は、原稿用紙では1マスに書くので、行の頭に来てもよい（JIS X 4051 でも処理系にまかされている）
  *   ・半角の数字・英字は2文字で1マス（縦中横）、!? も1マスに
  * ブラウザでも Node でも動く純粋関数のみ（ルビ・傍点の分解は Publish.tokenize を使う）。
  */
@@ -12,6 +14,8 @@
 
   const HEAD_NG = '、。，．」』）】〕〉》］｝’”';
   const TAIL_NG = '「『（【〔〈《［｛‘“';
+  // 2マスで1つの記号（分けない）
+  const PAIRED = '…‥―';
 
   /** 1段落の文字列をマスの並びに */
   function cellsOf(line, opts) {
@@ -63,21 +67,30 @@
     let cur = null;
     let used = 0;
     const newLine = () => { cur = { cells: [], hang: null }; lines.push(cur); return cur; };
-    const place = (cell) => {
+    const place = (cell, next) => {
+      const one = cell.t.length === 1;
       if (cur.cells.length >= W) {
-        // 行の頭に来てはいけない記号は、前の行の下にぶら下げる
-        if (cell.t.length === 1 && HEAD_NG.includes(cell.t) && !cur.hang) { cur.hang = cell; used++; return; }
+        // 行の頭に来てはいけない記号は、前の行の下にぶら下げる。すでに1つぶら下げていれば、2つまで同じマスに
+        if (one && HEAD_NG.includes(cell.t)) {
+          if (!cur.hang) { cur.hang = cell; used++; return; }
+          if (cur.hang.t.length === 1) { cur.hang = Object.assign({}, cur.hang, { t: cur.hang.t + cell.t, two: true }); return; }
+        }
         newLine();
       }
       // 開き括弧が行の最後のマスに来るなら、次の行へ
-      if (cell.t.length === 1 && TAIL_NG.includes(cell.t) && cur.cells.length === W - 1) newLine();
+      if (one && TAIL_NG.includes(cell.t) && cur.cells.length === W - 1) newLine();
+      // 「……」「――」の1つめが行の最後のマスに来るなら、2つとも次の行へ
+      else if (one && PAIRED.includes(cell.t) && next && next.t === cell.t && cur.cells.length === W - 1) newLine();
       cur.cells.push(cell);
       used++;
     };
     const writeLine = (cells, indent) => {
       newLine();
       for (let i = 0; i < (indent || 0); i++) cur.cells.push({ t: '' });
-      cells.forEach(place);
+      cells.forEach((c, i) => {
+        // 「……」の1つめを置いた直後は、2つめを同じ行に置く（ぶら下げや改行の判定は2つで1つとして）
+        place(c, cells[i + 1]);
+      });
     };
     const blank = () => newLine();
     const toPageTop = () => { while (lines.length % L !== 0) lines.push({ cells: [], hang: null }); };
@@ -115,5 +128,5 @@
     return { pages, used, chars: W, lines: L };
   }
 
-  NS.Genko = { layout, cellsOf, HEAD_NG, TAIL_NG };
+  NS.Genko = { layout, cellsOf, HEAD_NG, TAIL_NG, PAIRED };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
