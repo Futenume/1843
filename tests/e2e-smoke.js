@@ -498,6 +498,14 @@ function assert(cond, msg) {
   assert(await page.evaluate(() => Tsuzuri.App.project.maps.at(-1).style.kmPerCell) === 57.2, '地図の設定：縮尺がずれたら「惑星の大きさに合わせる」で戻せる');
   await page.evaluate((s0) => { Tsuzuri.App.project.maps.pop(); Tsuzuri.App.project.rules.setting = JSON.parse(s0); Tsuzuri.App.touch(); Tsuzuri.App.navigate('map', { id: Tsuzuri.App.project.maps[0].id }); }, stage0);
   await page.waitForTimeout(500);
+  // 地図の設定：海岸の効果（Inkarnate 風の明るいにじみ／Wonderdraft 風の濃い影）・水彩のしみ・山や森の大きさ
+  await page.locator('.map-inspector .field', { hasText: '海岸の効果' }).locator('select').selectOption('shadow');
+  await page.locator('.map-inspector .field', { hasText: '海の水彩のしみ' }).locator('select').selectOption('0.5');
+  await page.locator('.map-inspector .field', { hasText: '山・森の大きさ' }).locator('select').selectOption('0.7');
+  await page.waitForTimeout(300);
+  const fx = await page.evaluate(() => { const st = Tsuzuri.App.project.maps[0].style; return [st.coastFx, st.stain, st.symbolScale]; });
+  assert(fx[0] === 'shadow' && fx[1] === 0.5 && fx[2] === 0.7, '地図の設定：海岸の効果・水彩のしみ・山や森の大きさを選べる ' + JSON.stringify(fx));
+  await page.locator('.map-inspector .field', { hasText: '海岸の効果' }).locator('select').selectOption('glow');
 
   // Word（.docx）：応募書式で書き出せる
   await page.locator('button[title="書き出し・バックアップ"]').click();

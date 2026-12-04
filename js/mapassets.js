@@ -2354,7 +2354,8 @@
   // ───── 画像キャッシュ ─────
   const cache = new Map();
   /** 大きく置いた素材は、線が太くなりすぎないよう細めの線で描いた版を使う（段階ごとに保存） */
-  function lineScaleFor(s) { return s >= 1.75 ? 0.68 : s >= 1.3 ? 0.82 : 1; }
+  // 大きな素材は線を細めに、小さな素材（世界地図の山や木）は線を太めに描き、地図の上での線の太さをそろえる
+  function lineScaleFor(s) { return s >= 1.75 ? 0.68 : s >= 1.3 ? 0.82 : s <= 0.42 ? 1.9 : s <= 0.58 ? 1.55 : s <= 0.78 ? 1.22 : 1; }
 
   const TINT_RE = /^#[0-9a-f]{6}$/i;
   function sprite(id, variant, palKey, lineScale, tint) {

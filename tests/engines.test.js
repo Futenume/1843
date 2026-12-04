@@ -1354,3 +1354,34 @@ test('生物の図：実際の体のつくりに合わせた比率（馬・狼�
   const footX = toes.reduce((a, b) => a + b, 0) / toes.length;
   assert.ok(footX > bird.marks.H[0] + 0.1 && footX < bird.marks.S[0], '鳥の足は胴の中ほどの下');
 });
+
+test('地図：世界地図は山・森を小さく密に（Inkarnate/Wonderdraft の世界地図のように）・沖の小島・海岸の効果', () => {
+  const E = MapEngine;
+  const world = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, palette: 'teal', names: true });
+  const region = E.newMap('r', { preset: 'continent', size: 'l', seed: 24680, land: 0.48, palette: 'teal' });
+  assert.equal(E.symbolScale(world), 0.5);
+  assert.equal(E.symbolScale(region), 1);
+  assert.equal(E.symbolScale({ style: { world: true, symbolScale: 0.8 } }), 0.8, '設定で変えられる');
+  const avg = (m, re) => { const s = m.stamps.filter((st) => re.test(st.a)); return s.reduce((a, b) => a + b.s, 0) / s.length; };
+  assert.ok(avg(world, /^mountain/) < avg(region, /^mountain/) * 0.7, '世界地図の山は小さい');
+  assert.ok(avg(world, /^tree-/) < avg(region, /^tree-/) * 0.8, '世界地図の木は小さい');
+  assert.ok(world.stamps.filter((st) => /^mountain/.test(st.a)).length > 250, '世界地図の山は数が多く、連なって見える');
+  // 雪原には雪の積もった針葉樹の森
+  assert.ok(world.stamps.filter((st) => st.a === 'tree-snow').length > 100);
+  // 小さな素材は線を太めにして、地図の上での線の太さをそろえる
+  require('../js/mapassets.js');
+  assert.ok(globalThis.Tsuzuri.MapAssets.lineScaleFor(0.45) > 1.3);
+  // 沖の小島：本土から離れた小さな陸のかたまりが増える
+  const isl = E.generate(300, 195, { preset: 'continent', seed: 5 });
+  const noIsl = E.generate(300, 195, { preset: 'continent', seed: 5, islets: false });
+  const masses = (H) => { const seen = new Uint8Array(H.length); let n = 0; for (let i = 0; i < H.length; i++) { if (H[i] <= 0 || seen[i]) continue; n++; const q = [i]; seen[i] = 1; while (q.length) { const k = q.pop(); const x = k % 300; const y = (k / 300) | 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const xx = x + dx; const yy = y + dy; const j = yy * 300 + xx; if (xx >= 0 && yy >= 0 && xx < 300 && yy < 195 && !seen[j] && H[j] > 0) { seen[j] = 1; q.push(j); } }); } } return n; };
+  assert.ok(masses(isl) >= masses(noIsl) + 5, `小島が増える（${masses(noIsl)}→${masses(isl)}）`);
+  // 海岸の効果：水彩の古地図は濃い影（Wonderdraft 風）、ほかは明るいにじみ
+  assert.equal(E.newMap('a', { preset: 'island', size: 's', seed: 3, palette: 'watercolor', stamps: false }).style.coastFx, 'shadow');
+  assert.equal(E.newMap('b', { preset: 'island', size: 's', seed: 3, palette: 'teal', stamps: false }).style.coastFx, 'glow');
+  // 国の色は落ち着いた色（彩度が低い）
+  const sat = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); const mx = Math.max(...v); const mn = Math.min(...v); return mx ? (mx - mn) / mx : 0; };
+  assert.ok(E.COUNTRY_COLORS.every((c) => sat(c) < 0.62), '国の色はくすんだ色');
+  // 海の名前は弧に沿う
+  assert.ok(world.labels.filter((l) => l.style === 'sea').every((l) => Math.abs(l.curve) >= 15));
+});

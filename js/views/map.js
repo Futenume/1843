@@ -82,6 +82,11 @@
   function savePref() { UI.lsSet('tsuzuri.mapPref', PREF); }
 
   function P() { return NS.App.project; }
+  /** 山・丘・木の素材は、地図の「山・森の大きさ」に合わせて置く（世界地図は小さく） */
+  function natScale(aid) {
+    const a = AS.BY_ID[aid];
+    return a && (a.cat === '山・丘' || a.cat === '木・植物') && M && M.map ? E.symbolScale(M.map) : 1;
+  }
   /**
    * 舞台（設定資料 › 世界観ルール › 舞台）の惑星。世界地図の縮尺（横幅＝赤道一周）と気候を合わせるのに使う。
    * 舞台を決めていない・宇宙が舞台のときは null。
@@ -689,7 +694,7 @@
   function scatterAt(wx, wy) {
     const set = AS.SCATTER.find((s) => s.id === PREF.scatter.set) || AS.SCATTER[0];
     const R = PREF.scatter.size;
-    const spacing = set.spacing / PREF.scatter.density * PREF.scatter.scale;
+    const spacing = set.spacing / PREF.scatter.density * PREF.scatter.scale * natScale(set.assets[0]);
     if (!M.drag.hash) M.drag.hash = buildHash(Math.max(4, spacing));
     const tries = Math.max(2, Math.round((Math.PI * R * R) / (spacing * spacing) * 0.35));
     const m = M.map;
@@ -705,7 +710,7 @@
       if (set.water && hh > -0.02) continue;
       if (nearAny(M.drag.hash, x, y, spacing)) continue;
       const aid = set.assets[Math.floor(Math.random() * set.assets.length)];
-      const st = { id: E.sid(), a: aid, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(PREF.scatter.scale * (0.85 + Math.random() * 0.3) * 100) / 100, r: 0, f: Math.random() < 0.5, v: Math.floor(Math.random() * 8) };
+      const st = { id: E.sid(), a: aid, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(PREF.scatter.scale * natScale(aid) * (0.85 + Math.random() * 0.3) * 100) / 100, r: 0, f: Math.random() < 0.5, v: Math.floor(Math.random() * 8) };
       m.stamps.push(st);
       M.drag.hash.add(st);
       added++;
@@ -984,7 +989,7 @@
       pushUndo();
       const a = AS.BY_ID[PREF.stamp.a] || AS.ASSETS[0];
       const st = {
-        id: E.sid(), a: a.id, x: round1(w.x), y: round1(w.y), s: PREF.stamp.s, r: PREF.stamp.r,
+        id: E.sid(), a: a.id, x: round1(w.x), y: round1(w.y), s: Math.round(PREF.stamp.s * natScale(a.id) * 100) / 100, r: PREF.stamp.r,
         f: PREF.stamp.randFlip && !a.anchor && a.cat !== '地図記号' ? Math.random() < 0.5 : false,
         v: PREF.stamp.randVar ? Math.floor(Math.random() * a.variants) : 0,
       };
@@ -2314,16 +2319,17 @@
           c.fill();
           c.clip();
           c.lineJoin = 'round';
-          const bw = Math.max(6, M.map.cell * 3.4);
+          // 帯は控えめに（地形の絵が主役。参考の手描き地図では国の色は淡いにじみ程度）
+          const bw = Math.max(6, M.map.cell * 3.2);
           const steps = 7;
-          const a = Math.min(0.2, op * 0.36);
+          const a = Math.min(0.15, op * 0.27);
           c.strokeStyle = hexA(ar.color, a);
           for (let i = 0; i < steps; i++) {
             c.lineWidth = bw * 2 * (1 - i / steps);
             c.stroke();
           }
-          c.strokeStyle = hexA(ar.color, Math.min(0.85, op * 2.2));
-          c.lineWidth = Math.max(1.4, M.map.cell * 0.5);
+          c.strokeStyle = hexA(ar.color, Math.min(0.62, op * 1.7));
+          c.lineWidth = Math.max(1.2, M.map.cell * 0.42);
           c.stroke();
           c.restore();
           return;
@@ -4079,7 +4085,7 @@
           ctx.globalAlpha = 0.6;
           ctx.translate(M.hover.x, M.hover.y);
           if (PREF.stamp.r) ctx.rotate(PREF.stamp.r * Math.PI / 180);
-          ctx.scale(PREF.stamp.s, PREF.stamp.s);
+          ctx.scale(PREF.stamp.s * natScale(a.id), PREF.stamp.s * natScale(a.id));
           ctx.drawImage(sp.canvas, sp.x0, sp.y0, sp.w, sp.h);
           ctx.restore();
         }
@@ -5317,6 +5323,23 @@
       UI.field('縮尺（1マス＝何km）', h('input', { class: 'input input-num', type: 'number', min: 0.01, step: 0.5, value: st.kmPerCell, onchange: (e) => { set('kmPerCell', Math.max(0.01, parseFloat(e.target.value) || 1)); renderInspector(); } }),
         `地図の横幅 ≒ ${UI.fmtNum(Math.round(m.gw * st.kmPerCell))} km`),
       planetScaleRow(),
+      h('div', { class: 'grid-2' },
+        UI.field('海岸の効果', h('select', { class: 'input', onchange: (e) => { set('coastFx', e.target.value, true); renderInspector(); } },
+          [['glow', '明るいにじみ（Inkarnate 風）'], ['shadow', '濃い影（Wonderdraft 風）'], ['none', 'なし']].map(([v, l]) => h('option', { value: v, selected: (st.coastFx || 'glow') === v }, l)))),
+        UI.field('海の水彩のしみ', h('select', { class: 'input', onchange: (e) => { set('stain', parseFloat(e.target.value), true); renderInspector(); } },
+          (() => {
+            const cur = st.stain != null ? +st.stain : ((E.PALETTES[st.palette] || {}).stain || 0);
+            const opts = [[0, 'なし'], [0.2, 'うすく'], [0.35, 'ふつう'], [0.5, 'こく'], [0.7, 'とてもこく']];
+            const near = opts.reduce((b, o) => (Math.abs(o[0] - cur) < Math.abs(b[0] - cur) ? o : b), opts[0]);
+            return opts.map(([v, l]) => h('option', { value: v, selected: v === near[0] }, l));
+          })()))),
+      UI.field('山・森の大きさ', h('select', { class: 'input', onchange: (e) => { set('symbolScale', parseFloat(e.target.value)); renderInspector(); } },
+        (() => {
+          const cur = E.symbolScale(m);
+          const opts = [[0.4, 'とても小さく（大陸を細かく）'], [0.5, '小さく（世界地図）'], [0.7, 'やや小さく'], [1, 'ふつう（国・地方の地図）'], [1.3, '大きく']];
+          const near = opts.reduce((b, o) => (Math.abs(o[0] - cur) < Math.abs(b[0] - cur) ? o : b), opts[0]);
+          return opts.map(([v, l]) => h('option', { value: v, selected: v === near[0] }, l));
+        })()), '自動で置く山・丘・木と、新しく置く山や木の大きさです。今ある山や森は「山・森を置き直す」で変わります'),
       h('div', { class: 'check-grid' },
         toggle('hillshade', '起伏の陰影', true), toggle('ripples', '海の波紋', true),
         toggle('scale', '縮尺'), toggle('vignette', '周辺を暗く'), toggle('texture', '紙の質感'), toggle('ice', '極地の氷', true), toggle('rhumb', '方位線'),
