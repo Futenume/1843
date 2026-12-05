@@ -1514,3 +1514,223 @@ test('気候：風上は湿り、山を越えた風下は乾く（雨陰）。�
   const B2 = E.autoBiome(H, gw, gh, 3, 'temperate', null, {});
   assert.ok(B1.some((v, i) => v !== B2[i]), '風があると地面の塗り分けが変わる');
 });
+
+// ───── 地図の川：水文学・地図の作法に沿っているか ─────
+/** 2本の線分が（端を除いて）交わる点。交わらなければ null */
+function segHit(a, b, c, d) {
+  const rx = b[0] - a[0]; const ry = b[1] - a[1]; const sx = d[0] - c[0]; const sy = d[1] - c[1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
+  const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+  return t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6 ? [a[0] + rx * t, a[1] + ry * t] : null;
+}
+
+test('地図の川：海・湖へ注ぐか本流に合わさる（分かれるのは三角州だけ）・交わらない・合流は鋭い角・湖は流れ出る（乾いた土地の湖は閉じたまま）', () => {
+  const E = MapEngine;
+  let tribs = 0; let deltas = 0; let fedLakes = 0; let outLakes = 0;
+  const angles = [];
+  for (const [preset, seed, land] of [['continent', 3, 0.48], ['continent', 6, 0.48], ['lake', 2, 0.68], ['islands', 5, 0.4]]) {
+    const m = E.newMap('t', { preset, size: 'l', seed, land, stamps: false });
+    const { gw, gh, cell } = m;
+    const n = gw * gh;
+    const H = E.decodeHeights(m.height, n);
+    const wet = (p) => {
+      const x = Math.max(0, Math.min(gw - 1, Math.round(p[0] / cell - 0.5)));
+      const y = Math.max(0, Math.min(gh - 1, Math.round(p[1] / cell - 0.5)));
+      return H[y * gw + x] <= 0;
+    };
+    const rv = m.lines.filter((l) => l.kind === 'river' || l.kind === 'stream');
+    const byId = new Map(rv.map((l) => [l.id, l]));
+    rv.forEach((ln) => {
+      const P = ln.points;
+      const end = P[P.length - 1];
+      if (ln.delta) {
+        deltas++;
+        assert.ok(byId.has(ln.from), '三角州の分流は本流から分かれる');
+        assert.ok(wet(end), '三角州の分流は海に出る');
+        return;
+      }
+      if (ln.into != null) {
+        tribs++;
+        const Q = byId.get(ln.into);
+        assert.ok(Q, '支流の注ぐ先の川がある');
+        // 支流の終わりは本流の線の上
+        let d = Infinity;
+        for (let j = 0; j + 1 < Q.points.length; j++) {
+          const a = Q.points[j]; const b = Q.points[j + 1];
+          const dx = b[0] - a[0]; const dy = b[1] - a[1]; const L2 = dx * dx + dy * dy;
+          const f = L2 ? Math.max(0, Math.min(1, ((end[0] - a[0]) * dx + (end[1] - a[1]) * dy) / L2)) : 0;
+          d = Math.min(d, Math.hypot(a[0] + dx * f - end[0], a[1] + dy * f - end[1]));
+        }
+        assert.ok(d < 1, `支流は本流につながる（${d.toFixed(2)}px 離れている）`);
+        // 合流の角：支流の終わり 2マスの向きと、本流の下流の向き
+        let L = 0; let k = P.length - 1;
+        while (k > 0 && L < 2 * cell) { L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); k--; }
+        let bj = 0; let bd = Infinity;
+        Q.points.forEach((q, j) => { const dd = Math.hypot(q[0] - end[0], q[1] - end[1]); if (dd < bd) { bd = dd; bj = j; } });
+        const q0 = Q.points[Math.max(0, bj - 2)]; const q1 = Q.points[Math.min(Q.points.length - 1, bj + 2)];
+        const tx = end[0] - P[k][0]; const ty = end[1] - P[k][1]; const mx = q1[0] - q0[0]; const my = q1[1] - q0[1];
+        angles.push(Math.acos(Math.max(-1, Math.min(1, (tx * mx + ty * my) / ((Math.hypot(tx, ty) * Math.hypot(mx, my)) || 1)))) * 180 / Math.PI);
+      } else {
+        assert.ok(wet(end), `川の終わりは海か湖（${preset} ${seed}）`);
+      }
+      for (let i = 0; i + 1 < P.length; i++) {
+        for (let j = i + 2; j + 1 < P.length; j++) assert.equal(segHit(P[i], P[i + 1], P[j], P[j + 1]), null, '川が自分自身と交わらない');
+      }
+      // 太さの変わり方の情報（合流の位置と流域の割合）は 0〜1
+      assert.ok(Array.isArray(ln.jn));
+      ln.jn.forEach(([f, a]) => assert.ok(f >= 0 && f <= 1 && a > 0 && a <= 1));
+    });
+    // 川どうしは交わらない（合流・分流の端の数px以内は「つながり」）
+    for (let a = 0; a < rv.length; a++) {
+      for (let b = a + 1; b < rv.length; b++) {
+        const A = rv[a].points; const B = rv[b].points;
+        const ends = [A[0], A[A.length - 1], B[0], B[B.length - 1]];
+        for (let i = 0; i + 1 < A.length; i++) {
+          for (let j = 0; j + 1 < B.length; j++) {
+            const x = segHit(A[i], A[i + 1], B[j], B[j + 1]);
+            if (x) assert.ok(Math.min(...ends.map((e) => Math.hypot(e[0] - x[0], e[1] - x[1]))) < 2.5, `川どうしが交わる（${preset} ${seed}）`);
+          }
+        }
+      }
+    }
+    // 湖：川が注ぐ湖（小さな池・乾いた土地の湖を除く）は、あふれて流れ出る川を持つ。流れが輪にならない
+    const B = E.decodeBiomes(m.biome, n);
+    const dbg = {};
+    E.autoRivers(m, H, seed, 0, { B, debug: dbg });
+    const { recs, comp } = dbg;
+    const outOf = new Map();
+    recs.forEach((r) => { if (r.outOf != null) outOf.set(r.outOf, r); });
+    const fed = new Set(recs.filter((r) => r.lake >= 0).map((r) => r.lake));
+    fed.forEach((c) => {
+      const cells = [];
+      for (let k = 0; k < n; k++) if (comp[k] === c) cells.push(k);
+      let rim = 0; let dry = 0;
+      const seen = new Set();
+      cells.forEach((k) => {
+        const x = k % gw; const y = (k - x) / gw;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx; const ny = y + dy;
+            if (nx < 1 || ny < 1 || nx >= gw - 1 || ny >= gh - 1) continue;
+            const kk = ny * gw + nx;
+            if (H[kk] <= 0 || seen.has(kk)) continue;
+            seen.add(kk); rim++;
+            if (B[kk] === 2 || B[kk] === 6) dry++;
+          }
+        }
+      });
+      if (cells.length <= 12) return;
+      if (rim && dry / rim >= 0.5) { assert.ok(!outOf.has(c), '乾いた土地の湖は閉じた湖（流れ出ない）'); return; }
+      fedLakes++;
+      if (outOf.has(c)) outLakes++;
+      // 流れ出た先をたどっても、同じ湖に戻ってこない
+      const visited = new Set();
+      let cur = c;
+      while (cur != null) {
+        assert.ok(!visited.has(cur), '湖と川の流れが輪になっている');
+        visited.add(cur);
+        let r = outOf.get(cur);
+        while (r && r.end === 'join') r = recs[r.joined];
+        cur = r && r.end === 'lake' ? r.lake : null;
+      }
+    });
+  }
+  assert.ok(tribs >= 10, `支流が本流に合わさる（樹枝状の水系）：${tribs}`);
+  assert.ok(deltas >= 1, '大きな川の河口に三角州');
+  assert.ok(Math.max(...angles) <= 100, `合流の角：${angles.map(Math.round).join(',')}`);
+  assert.ok(angles.filter((a) => a <= 75).length >= angles.length * 0.8, '合流の多くは鋭い角');
+  assert.ok(fedLakes >= 2 && outLakes === fedLakes, `川が注ぐ湖は流れ出る：${outLakes}/${fedLakes}`);
+});
+
+test('地図の川：平らな低地ほど大きく蛇行し、急な山地ではまっすぐ（合成した谷で確かめる）', () => {
+  const E = MapEngine;
+  const gw = 220; const gh = 90; const cell = 4;
+  const H = new Float32Array(gw * gh);
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) {
+      let h;
+      if (x < 12) h = -0.3;
+      else if (x < 120) h = 0.02 + (x - 12) * 0.0009; // 平野（1マスあたり 0.0009 の傾き）
+      else h = 0.117 + (x - 120) * 0.0085; // 山地（1マスあたり 0.0085）
+      h += Math.abs(y - gh / 2) * 0.004; // 谷
+      if (y < 2 || y > gh - 3) h = Math.max(h, 0.2);
+      H[y * gw + x] = Math.min(0.95, h);
+    }
+  }
+  let flatSum = 0; let steepSum = 0;
+  for (const seed of [1, 2, 3]) {
+    const lines = E.autoRivers({ gw, gh, cell }, H, seed, 1, {});
+    const main = lines.find((l) => l.kind === 'river' && !l.into && !l.delta);
+    assert.ok(main, '本流ができる');
+    const P = main.points;
+    const sinuosity = (x0, x1) => {
+      let L = 0; let xa = Infinity; let xb = -Infinity;
+      for (let i = 1; i < P.length; i++) {
+        const a = P[i - 1]; const b = P[i];
+        const mx = (a[0] + b[0]) / 2 / cell;
+        if (mx < x0 || mx > x1) continue;
+        L += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        xa = Math.min(xa, a[0], b[0]); xb = Math.max(xb, a[0], b[0]);
+      }
+      return L / (xb - xa);
+    };
+    const flat = sinuosity(20, 105); const steep = sinuosity(130, 200);
+    assert.ok(flat > steep, `平野 ${flat.toFixed(3)} > 山地 ${steep.toFixed(3)}`);
+    flatSum += flat; steepSum += steep;
+    // 平らな海岸に出る大きな川には三角州。支流は本流に合わさる
+    assert.ok(lines.some((l) => l.delta && l.from === main.id), '三角州');
+    assert.ok(lines.filter((l) => l.into === main.id).length >= 1, '支流');
+  }
+  assert.ok(flatSum / 3 > steepSum / 3 + 0.05, `平野の蛇行度 ${(flatSum / 3).toFixed(3)}・山地 ${(steepSum / 3).toFixed(3)}`);
+});
+
+test('地図の川：川幅は流域の広さの平方根で太り、支流が合わさる所で一段広がる（湖から出る川は始めから太い）', () => {
+  const E = MapEngine;
+  const plain = E.riverProfile([], 0);
+  assert.equal(plain(0), 0);
+  assert.ok(Math.abs(plain(1) - 1) < 1e-9);
+  for (let f = 0; f < 1; f += 0.05) assert.ok(plain(f + 0.05) >= plain(f), '下流ほど太い');
+  // 支流が合わさる所（真ん中・流域の4割）の前後で、太さがはっきり変わる（√(流量) なので、およそ 1.4〜1.8 倍）
+  const j = E.riverProfile([[0.5, 0.4]], 0, 0.02);
+  assert.ok(j(0.53) > j(0.49) * 1.3, `${j(0.49).toFixed(3)} → ${j(0.53).toFixed(3)}`);
+  assert.ok(Math.abs(j(1) - 1) < 1e-9);
+  // 湖から流れ出る川：始まりの太さ t0
+  assert.ok(Math.abs(E.riverProfile([], 0.6)(0) - 0.6) < 1e-9);
+  // 地図のデータがおかしくても壊れない（数でないもの・範囲外は無視・丸める）
+  const odd = E.riverProfile([[NaN, 1], 'x', [0.3, -1], null, [2, 5]], 'abc', 'q');
+  [0, 0.25, 0.5, 0.99, 1].forEach((f) => { const v = odd(f); assert.ok(v >= 0 && v <= 1, String(v)); });
+  // 自動でつくった川では、支流の合わさる本流が jn を持つ
+  const m = MapEngine.newMap('t', { preset: 'continent', size: 'l', seed: 6, land: 0.48, stamps: false });
+  const rv = m.lines.filter((l) => l.kind === 'river' || l.kind === 'stream');
+  const withJn = rv.filter((l) => l.jn && l.jn.length);
+  assert.ok(withJn.length >= 2);
+  withJn.forEach((l) => assert.ok(rv.some((t) => t.into === l.id), '合流の位置を持つ川には、支流が注いでいる'));
+});
+
+test('地図の川：範囲を詳しい地図にしても、支流の注ぐ先・分流の元・太さの情報が切れ端に付け直される', () => {
+  const E = MapEngine;
+  const src = E.newMap('t', { preset: 'continent', size: 'l', seed: 6, land: 0.48, stamps: false });
+  const Hs = E.decodeHeights(src.height, src.gw * src.gh);
+  const Bs = E.decodeBiomes(src.biome, src.gw * src.gh);
+  const W = src.gw * src.cell; const Hh = src.gh * src.cell;
+  const { map: rm } = E.regionMap(src, Hs, Bs, { x0: W * 0.2, y0: Hh * 0.2, x1: W * 0.7, y1: Hh * 0.75 }, { seed: 5 });
+  const ids = new Set(rm.lines.map((l) => l.id));
+  const rv = rm.lines.filter((l) => l.kind === 'river' || l.kind === 'stream');
+  assert.ok(rv.length >= 3);
+  rv.forEach((l) => {
+    if (l.into != null) assert.ok(ids.has(l.into), '支流の注ぐ先が詳しい地図にある');
+    if (l.from != null) assert.ok(ids.has(l.from), '分流の元が詳しい地図にある');
+    if (l.t0 != null) assert.ok(l.t0 >= 0 && l.t0 <= 1);
+    (l.jn || []).forEach(([f]) => assert.ok(f >= 0 && f <= 1));
+  });
+  // 切れ端は、元の川のどこからどこまでか（tr）を持つ。下流側の切れ端ほど太い所から始まる
+  const cut = rv.filter((l) => l.tr);
+  assert.ok(cut.length >= 3, '切り出した川の切れ端');
+  cut.forEach((l) => assert.ok(l.tr[0] >= 0 && l.tr[1] <= 1 && l.tr[0] < l.tr[1]));
+  assert.deepEqual(E.riverRange([0.2, 0.6]), [0.2, 0.6]);
+  assert.deepEqual(E.riverRange(['x', 2]), [0, 1]);
+  assert.deepEqual(E.riverRange([0.7, 0.3]), [0, 1]);
+  assert.deepEqual(E.riverRange(null), [0, 1]);
+});

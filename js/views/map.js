@@ -362,7 +362,7 @@
             m.stamps = m.stamps.filter((st) => !(AS.BY_ID[st.a] && (natural.has(AS.BY_ID[st.a].cat) || st.a === 'wave') && !st.name));
             if (autoR.checked) {
               // 名前のない川は新しい地形に合わせて引き直す
-              m.lines = m.lines.filter((ln) => !((ln.kind === 'river' || ln.kind === 'stream') && !ln.name)).concat(E.autoRivers(m, M.H, sd));
+              m.lines = m.lines.filter((ln) => !((ln.kind === 'river' || ln.kind === 'stream') && !ln.name)).concat(E.autoRivers(m, M.H, sd, 0, { B: M.B }));
             }
             if (autoS.checked) m.stamps = m.stamps.concat(E.autoStamps(m, M.H, M.B, sd));
             sortStamps();
@@ -2228,16 +2228,90 @@
 
   // ───── 橋：道が川を渡る所に、道の向きに沿った橋を架ける（描くときに求める） ─────
   const drawnPts = new Map();
-  /** 線の描く形（なめらかにして揺らした点列）。形が変わるまで覚えておく */
-  function renderedPts(ln) {
+  /** 地図の線を id で探す */
+  function lineById(id) {
+    const lines = M && M.map && M.map.lines;
+    return lines ? lines.find((l) => l.id === id) || null : null;
+  }
+  /**
+   * 線の端を、別の線（描く形）の上にぴったり乗せる。支流の終わりは本流の上、三角州の分流の始まりは本流の上。
+   * 端が 10px より離れていれば（描き直された線など）そのまま。端の近く（8px）をなめらかに寄せる
+   */
+  function snapEnd(pts, onto, atStart) {
+    if (pts.length < 2 || !onto || onto.length < 2) return pts;
+    const e = atStart ? pts[0] : pts[pts.length - 1];
+    let best = null;
+    for (let i = 0; i + 1 < onto.length; i++) {
+      const a = onto[i]; const b = onto[i + 1];
+      const dx = b[0] - a[0]; const dy = b[1] - a[1];
+      const L2 = dx * dx + dy * dy;
+      const f = L2 > 0 ? Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / L2)) : 0;
+      const x = a[0] + dx * f; const y = a[1] + dy * f;
+      const d = Math.hypot(x - e[0], y - e[1]);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    if (!best || best.d > 10 || best.d < 0.01) return pts;
+    const out = pts.slice();
+    const mx = best.x - e[0]; const my = best.y - e[1];
+    const n = pts.length;
+    let acc = 0;
+    for (let q = 0; q < n; q++) {
+      const i = atStart ? q : n - 1 - q;
+      if (q > 0) { const j = atStart ? i - 1 : i + 1; acc += Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]); }
+      const w = 1 - acc / 8;
+      if (w <= 0) break;
+      const k = w * w * (3 - 2 * w);
+      out[i] = [pts[i][0] + mx * k, pts[i][1] + my * k];
+    }
+    return out;
+  }
+  function lineKey(ln) {
     let sum = 0;
     ln.points.forEach((p0) => { sum += p0[0] * 1.3 + p0[1] * 0.7; });
-    const key = ln.points.length + ':' + sum.toFixed(2) + ':' + (ln.wobble != null ? ln.wobble : '') + ':' + ln.kind;
+    return ln.points.length + ':' + sum.toFixed(2) + ':' + (ln.wobble != null ? ln.wobble : '') + ':' + ln.kind;
+  }
+  /** 線の描く形（なめらかにして揺らした点列）。形が変わるまで覚えておく */
+  function renderedPts(ln, depth) {
+    const dp = depth || 0;
+    let key = lineKey(ln);
+    // 注ぐ先の川（into）・分かれる元の川（from）の形が変わったら、描き直す
+    const into = ln.into && dp < 4 ? lineById(ln.into) : null;
+    const from = ln.from && dp < 4 ? lineById(ln.from) : null;
+    const intoPts = into && into.points.length > 1 ? renderedPts(into, dp + 1) : null;
+    const fromPts = from && from.points.length > 1 ? renderedPts(from, dp + 1) : null;
+    if (intoPts) key += '>' + drawnPts.get(into.id).key;
+    if (fromPts) key += '<' + drawnPts.get(from.id).key;
     const c = drawnPts.get(ln.id);
     if (c && c.key === key) return c.pts;
-    const pts = wobble(sampleSpline(ln.points, false, 3), ln.wobble != null ? ln.wobble : (PATH_KINDS[ln.kind] || {}).wobble || 0, seedOf(ln.id));
+    let pts = wobble(sampleSpline(ln.points, false, 3), ln.wobble != null ? ln.wobble : (PATH_KINDS[ln.kind] || {}).wobble || 0, seedOf(ln.id));
+    if (intoPts) pts = snapEnd(pts, intoPts, false);
+    if (fromPts) pts = snapEnd(pts, fromPts, true);
     drawnPts.set(ln.id, { key, pts });
     return pts;
+  }
+  /**
+   * 川の太さの位置（0＝源・細い〜1＝河口・太い）を、線の長さに沿って求める。t0：始まりの太さ（湖から流れ出る川など）。
+   * 自動でつくった川（jn を持つ）は、流域の広さに合わせて太くなり、支流が合わさる所で一段太くなる（E.riverProfile）
+   */
+  function riverTs(ln, pts) {
+    const n = pts.length;
+    const t0 = Math.max(0, Math.min(0.9, +ln.t0 || 0));
+    const cum = new Float64Array(n);
+    for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const total = cum[n - 1] || 1;
+    const out = new Float64Array(n);
+    // 詳しい地図に切り出した川の切れ端は、元の川の区間 tr（0〜1）の太さで描く
+    const tr = E.riverRange ? E.riverRange(ln.tr) : [0, 1];
+    const span = tr[1] - tr[0];
+    const fAt = (i) => tr[0] + span * (cum[i] / total);
+    if (Array.isArray(ln.jn) && E.riverProfile) {
+      // 太さが変わる区間はおよそ 14px（短い線では線の長さの 12% まで。元の川の長さに直して）
+      const prof = E.riverProfile(ln.jn, t0, Math.min(0.12, 14 / total) * span);
+      for (let i = 0; i < n; i++) out[i] = prof(fAt(i));
+      return out;
+    }
+    for (let i = 0; i < n; i++) out[i] = t0 + (1 - t0) * fAt(i);
+    return out;
   }
   function findBridges(lines) {
     const rivers = lines.filter((ln) => (ln.kind === 'river' || ln.kind === 'stream') && ln.points.length > 1);
@@ -2249,6 +2323,7 @@
     rivers.forEach((rv) => {
       const pts = renderedPts(rv);
       const n = pts.length;
+      const ts = riverTs(rv, pts);
       for (let i = 0; i < n - 1; i++) {
         const a = pts[i]; const b = pts[i + 1];
         const gx0 = Math.floor(Math.min(a[0], b[0]) / G); const gx1 = Math.floor(Math.max(a[0], b[0]) / G);
@@ -2256,7 +2331,7 @@
         for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
           const k = gx + ',' + gy;
           if (!grid.has(k)) grid.set(k, []);
-          grid.get(k).push({ rv, i, n, a, b });
+          grid.get(k).push({ rv, i, n, a, b, t: (ts[i] + ts[i + 1]) / 2 });
         }
       }
     });
@@ -2278,7 +2353,7 @@
             const x = a[0] + (b[0] - a[0]) * r;
             const y = a[1] + (b[1] - a[1]) * r;
             if (out.some((q) => q.road === rd && Math.hypot(q.x - x, q.y - y) < 10)) return;
-            const t = sg.i / Math.max(1, sg.n - 2);
+            const t = sg.t;
             const rw = sg.rv.kind === 'river' ? 0.7 + 2.5 * t : 0.5 + 0.9 * t;
             const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1;
             const rdx = sg.b[0] - sg.a[0]; const rdy = sg.b[1] - sg.a[1]; const rl = Math.hypot(rdx, rdy) || 1;
@@ -2420,7 +2495,9 @@
   }
   /** 川をまとめて別の層に描き、陸地マスクで切り抜いてから重ねる */
   function drawRivers(ctx, rivers, pl, mask) {
-    if (!mask) { rivers.forEach((ln) => drawPath(ctx, ln, pl)); return; }
+    // 合流点で支流の縁取りが本流の水面にかからないよう、すべての川の縁取りを先に、水面を後に描く
+    const both = (c) => { rivers.forEach((ln) => drawPath(c, ln, pl, 'edge')); rivers.forEach((ln) => drawPath(c, ln, pl, 'fill')); };
+    if (!mask) { both(ctx); return; }
     const cw = ctx.canvas.width;
     const ch = ctx.canvas.height;
     if (!riverLayer) riverLayer = document.createElement('canvas');
@@ -2430,7 +2507,7 @@
     o.globalCompositeOperation = 'source-over';
     o.clearRect(0, 0, cw, ch);
     o.setTransform(ctx.getTransform());
-    rivers.forEach((ln) => drawPath(o, ln, pl));
+    both(o);
     o.globalCompositeOperation = 'destination-in';
     o.imageSmoothingEnabled = true;
     o.drawImage(mask, 0, 0, M.W, M.Hpx);
@@ -3079,7 +3156,8 @@
   /** 2本線の道の、線の間の色（紙の色） */
   function roadCore(pl) { return pl === E.PALETTES.night ? 'rgba(40,34,28,0.95)' : pl === E.PALETTES.atlas ? '#fffdf7' : 'rgba(251,245,228,0.98)'; }
 
-  function drawPath(ctx, ln, pl) {
+  /** 線を描く。phase：川だけ 'edge'（縁取り）・'fill'（水面）に分けて描ける */
+  function drawPath(ctx, ln, pl, phase) {
     if (ln.points.length < 2) return;
     const roadLike = ROAD_KINDS.includes(ln.kind) || ln.kind === 'route';
     const w = (ln.w || 1) * (roadLike ? pathBoost : 1);
@@ -3122,10 +3200,12 @@
         const min = (ln.kind === 'river' ? 0.7 : 0.5) * w;
         const n = pts.length;
         const rc = riverColors(pl);
-        for (let pass = 0; pass < 2; pass++) {
+        // 太さは線の長さに沿って変える（点の間隔がまちまちでも、なめらかに太くなる）
+        const ts = riverTs(ln, pts);
+        for (let pass = phase === 'fill' ? 1 : 0; pass < (phase === 'edge' ? 1 : 2); pass++) {
           ctx.strokeStyle = pass ? rc.fill : rc.edge;
           for (let i = 0; i < n - 1; i++) {
-            const t = i / Math.max(1, n - 2);
+            const t = (ts[i] + ts[i + 1]) / 2;
             ctx.lineWidth = min + (max - min) * t + (pass ? 0 : 0.9);
             ctx.beginPath();
             ctx.moveTo(pts[i][0], pts[i][1]);
