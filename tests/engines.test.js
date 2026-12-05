@@ -1485,3 +1485,32 @@ test('地図：海岸の崖・砂丘・湿地の描き方（崖は高い海岸�
   assert.ok(diff > 0, '崖を消すと絵が変わる（崖のある海岸がある） ' + diff);
   assert.ok(diff < W * Hh * 0.05, '崖は高い海岸の細い帯だけ ' + diff);
 });
+
+test('気候：風上は湿り、山を越えた風下は乾く（雨陰）。世界地図は緯度で風向きが変わる', () => {
+  const E = MapEngine;
+  // 西が海、真ん中に南北の山脈がある陸
+  const gw = 120; const gh = 40;
+  const H = new Float32Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    let h = x < 10 || x > 110 ? -0.3 : 0.08;
+    const d = Math.abs(x - 60);
+    if (d < 8) h = 0.08 + (1 - d / 8) * 0.7;
+    H[y * gw + x] = h;
+  }
+  const west = E.windMoisture(H, gw, gh, () => 1, false, 4);
+  const avg = (W, x0, x1) => { let s = 0; let n = 0; for (let y = 5; y < gh - 5; y++) for (let x = x0; x < x1; x++) { s += W[y * gw + x]; n++; } return s / n; };
+  assert.ok(avg(west, 40, 52) > avg(west, 68, 80) + 0.15, '偏西風：山の西（風上）は東（風下）より湿る');
+  const east = E.windMoisture(H, gw, gh, () => -1, false, 4);
+  assert.ok(avg(east, 68, 80) > avg(east, 40, 52) + 0.15, '東風なら、山の東が風上で湿る');
+  // 世界地図の風向き：赤道〜30度と60度より極側は東から、30〜60度は西から
+  assert.equal(E.worldWindDir(100, 200), -1);
+  assert.equal(E.worldWindDir(55, 200), 1);
+  assert.equal(E.worldWindDir(5, 200), -1);
+  // 地図全体の乾き具合は変えない（陸の平均はおよそ 0.6）
+  let s = 0; let n = 0; for (let i = 0; i < H.length; i++) if (H[i] > 0) { s += west[i]; n++; }
+  assert.ok(Math.abs(s / n - 0.6) < 0.05);
+  // 風をなしにもできる
+  const B1 = E.autoBiome(H, gw, gh, 3, 'temperate', null, { wind: 'none' });
+  const B2 = E.autoBiome(H, gw, gh, 3, 'temperate', null, {});
+  assert.ok(B1.some((v, i) => v !== B2[i]), '風があると地面の塗り分けが変わる');
+});

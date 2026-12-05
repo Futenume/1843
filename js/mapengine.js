@@ -496,15 +496,96 @@
     return data;
   }
 
+  /**
+   * 風が運ぶ湿り気（0〜1）。風上の海から湿った空気が吹き込み、陸の上を進むほど雨を降らせて乾き、
+   * 山にぶつかって上るところ（風上の斜面）で多くの雨を降らせる。山を越えた風下は乾く（雨陰）。
+   * dirOf(y)：その行の風の向き（+1＝西から東へ吹く偏西風、-1＝東から西へ吹く貿易風・極偏東風）
+   * wrap：地図の左右がつながる（世界地図）。kmPerCell：1マスの km（内陸ほど乾く度合い）
+   */
+  function windMoisture(H, gw, gh, dirOf, wrap, kmPerCell) {
+    const W = new Float32Array(gw * gh);
+    const base = Math.min(0.06, 0.00045 * (kmPerCell || 4)); // 1マス進むごとに降らせる割合（1000km でおよそ4割）
+    for (let y = 0; y < gh; y++) {
+      const d = dirOf(y) >= 0 ? 1 : -1;
+      const row = y * gw;
+      let x0;
+      let M;
+      if (wrap) {
+        // 風上に海がある所から始める（行がすべて陸なら、やや乾いた空気から）
+        x0 = -1;
+        for (let s = 0; s < gw; s++) { const x = d > 0 ? s : gw - 1 - s; if (H[row + x] <= 0) { x0 = x; break; } }
+        M = x0 >= 0 ? 1 : 0.5;
+        if (x0 < 0) x0 = d > 0 ? 0 : gw - 1;
+      } else {
+        x0 = d > 0 ? 0 : gw - 1;
+        M = H[row + x0] <= 0 ? 1 : 0.8;
+      }
+      let prevH = 0;
+      for (let s = 0; s < gw; s++) {
+        let x = x0 + d * s;
+        if (wrap) x = ((x % gw) + gw) % gw;
+        else if (x < 0 || x >= gw) break;
+        const k = row + x;
+        const h = H[k];
+        if (h <= 0) { M = Math.min(1, M + 0.3); W[k] = M; prevH = 0; continue; }
+        const rise = Math.max(0, h - prevH);
+        const fall = Math.max(0, prevH - h);
+        const oro = M * Math.min(0.85, rise * 3.2); // 風上の斜面で降る雨
+        const rain = M * base;
+        M = Math.max(0, M - oro - rain);
+        M *= 1 - Math.min(0.25, fall * 1.2); // 山を下る風は暖まって乾く
+        W[k] = Math.min(1, M + oro * 2.2);
+        prevH = h;
+      }
+    }
+    // 行ごとの縞にならないよう、縦と横に少しならす（陸の平均を 0.6 にそろえ、地図全体の乾き具合は変えずに、場所ごとの差だけを付ける）
+    const out = new Float32Array(gw * gh);
+    const tmp = new Float32Array(gw * gh);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let sum = 0; let wsum = 0;
+      for (let dx = -2; dx <= 2; dx++) {
+        let xx = x + dx;
+        if (wrap) xx = ((xx % gw) + gw) % gw; else if (xx < 0 || xx >= gw) continue;
+        const wgt = 3 - Math.abs(dx);
+        sum += W[y * gw + xx] * wgt; wsum += wgt;
+      }
+      tmp[y * gw + x] = sum / wsum;
+    }
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let sum = 0; let wsum = 0;
+      for (let dy = -3; dy <= 3; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= gh) continue;
+        const wgt = 4 - Math.abs(dy);
+        sum += tmp[yy * gw + x] * wgt; wsum += wgt;
+      }
+      out[y * gw + x] = sum / wsum;
+    }
+    let lsum = 0; let ln = 0;
+    for (let i = 0; i < out.length; i++) if (H[i] > 0) { lsum += out[i]; ln++; }
+    const shift = ln ? 0.6 - lsum / ln : 0;
+    for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(1, out[i] + shift));
+    return out;
+  }
+  /** 世界地図の風の向き：赤道〜30度は貿易風（東から）、30〜60度は偏西風（西から）、60度より極側は極偏東風（東から） */
+  function worldWindDir(y, gh) {
+    const lat = Math.abs(y / gh - 0.5) * 2; // 0：赤道 〜 1：極
+    return lat > 1 / 3 && lat < 2 / 3 ? 1 : -1;
+  }
+
   /** 1マスの km を読みやすい数に丸める（3桁ほど） */
   function cellKm(v) {
     return v > 0 ? Number(v.toPrecision(3)) : 1;
   }
-  function autoBiome(H, gw, gh, seed, climate, planet) {
+  function autoBiome(H, gw, gh, seed, climate, planet, opts) {
     const B = new Uint8Array(gw * gh);
     const moist = makeNoise(((seed >>> 0) || 1) + 104729);
-    if (climate === 'world') return worldBiome(H, gw, gh, moist, B, planet);
+    const o = opts || {};
+    if (climate === 'world') return worldBiome(H, gw, gh, moist, B, planet, o);
     const K = CLIMATES[climate] || CLIMATES.temperate;
+    // 国・地方の地図の風：温帯・寒い・乾いた気候は偏西風（西から）、暖かい（南国）は貿易風（東から）。山の風下は乾く
+    const windDir = o.wind === 'east' ? -1 : o.wind === 'west' ? 1 : (climate === 'warm' ? -1 : 1);
+    const WM = o.wind === 'none' ? null : windMoisture(H, gw, gh, () => windDir, false, o.kmPerCell || 4);
     for (let y = 0; y < gh; y++) {
       // 地図の上（北）ほど少し寒い
       const north = y / gh - 0.5;
@@ -512,7 +593,7 @@
         const i = y * gw + x;
         const h = H[i];
         if (h <= 0) continue;
-        const m = moist(x / gw * 4, y / gh * 4, 4) + K.mShift;
+        const m = moist(x / gw * 4, y / gh * 4, 4) + K.mShift + (WM ? (WM[i] - 0.6) * 0.3 : 0);
         const temp = K.base + north * K.grad - h * K.hk;
         let b = 0;
         if (temp < 0.16 || h > 0.94) b = 4;
@@ -531,7 +612,7 @@
    * 世界地図の気候帯：赤道は密林、その少し外は乾いた砂漠の帯、中緯度は草原と森、
    * 高緯度は針葉樹林、その先はツンドラ（荒れ地）と雪原。海から遠い内陸は乾きやすい。
    */
-  function worldBiome(H, gw, gh, moist, B, planet) {
+  function worldBiome(H, gw, gh, moist, B, planet, opts) {
     // 舞台の惑星の気温と水：地球（平均15℃・海がある）からのずれで、気候帯の境目を動かす
     const pl = planet || {};
     const dt = Number.isFinite(+pl.tempC) && pl.tempC !== '' ? Math.max(-60, Math.min(45, +pl.tempC - 15)) : 0;
@@ -541,6 +622,8 @@
     const peak = Math.min(0.97, Math.max(0.4, 0.8 + dt * 0.008)); // 山の雪
     const arid = Math.min(0.62, 0.42 + Math.max(0, dt) * 0.009); // 亜熱帯の乾燥帯の外側（暑い星ほど広い）
     const dry = water === 'little' ? 0.17 : 0;
+    // 風：赤道〜30度は東から（貿易風）、30〜60度は西から（偏西風）、極側は東から（極偏東風）
+    const WM = (opts && opts.wind === 'none') ? null : windMoisture(H, gw, gh, (y) => worldWindDir(y, gh), true, (opts && opts.kmPerCell) || Math.round(40000 / gw));
     // 海から遠い内陸は乾く：海からの距離を粗く求める
     const dist = new Float32Array(gw * gh).fill(1e9);
     const q = [];
@@ -563,7 +646,8 @@
         if (h <= 0) continue;
         const lat = latRaw + (moist(x / gw * 9 + 3.3, y / gh * 9, 2) - 0.5) * 0.12;
         const inland = Math.min(1, dist[i] / (gw * 0.06));
-        const m = moist(x / gw * 5, y / gh * 5, 4) - inland * 0.18 - dry;
+        // 湿り気：まだら（ノイズ）＋風が運ぶ湿り気（風上の海岸と山の風上側は湿り、山の風下と大陸の奥は乾く）
+        const m = WM ? moist(x / gw * 5, y / gh * 5, 4) + (WM[i] - 0.6) * 0.5 - inland * 0.09 - dry : moist(x / gw * 5, y / gh * 5, 4) - inland * 0.18 - dry;
         const le = lat + shift; // 気温で見た緯度
         let b = 0;
         if (water === 'none') {
@@ -1563,7 +1647,7 @@
     const seed = opts.seed || Math.floor(Math.random() * 1e9);
     const H = generate(gw, gh, { preset: opts.preset || 'continent', seed, land: opts.land });
     const climate = pr.world ? 'world' : (CLIMATES[opts.climate] ? opts.climate : 'temperate');
-    const B = opts.biome === false ? new Uint8Array(gw * gh) : autoBiome(H, gw, gh, seed, climate, opts.planet);
+    const B = opts.biome === false ? new Uint8Array(gw * gh) : autoBiome(H, gw, gh, seed, climate, opts.planet, { kmPerCell: pr.world ? (opts.circumference > 0 ? opts.circumference / gw : 40000 / gw) : 4, wind: opts.wind });
     const style = defaultStyle(opts.palette);
     if (!pr.world) style.climate = climate;
     if (pr.world) {
@@ -1758,16 +1842,26 @@
       const text = name() + '川';
       const P = ln.points;
       const n = P.length;
-      const tries = [0.55, 0.45, 0.65, 0.35, 0.75, 0.3];
-      for (const f of tries) {
-        const i = Math.max(2, Math.min(n - 3, Math.round(n * f)));
+      // 川の中ほどから順に、流れのまっすぐな所を探す（川の下側を先に、だめなら上側にも）。
+      // 町が川沿いに多いので、川のすべての点を、中ほどに近い順に試す
+      const idx = [];
+      for (let i = 2; i <= n - 3; i++) idx.push(i);
+      idx.sort((p1, p2) => Math.abs(p1 / n - 0.52) - Math.abs(p2 / n - 0.52));
+      let done = false;
+      for (const i of idx) {
+        if (done) break;
         const a = P[i - 2]; const b = P[i + 2];
         const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1;
         const rot = readable(Math.atan2(dy, dx) * 180 / Math.PI);
-        if (Math.abs(rot) > 55) continue;
+        if (Math.abs(rot) > 55) continue; // 読める傾きまで
         const nx = -dy / l; const ny = dx / l;
         const side = ny > 0 ? 1 : -1; // 文字は川の下側に
-        if (put(P[i][0] + nx * 9 * side, P[i][1] + ny * 9 * side, text, 'river', world ? 12 : 11, rot)) break;
+        for (const off of [9, 13]) {
+          for (const sd of [side, -side]) {
+            if (put(P[i][0] + nx * off * sd, P[i][1] + ny * off * sd, text, 'river', world ? 12 : 11, rot)) { done = true; break; }
+          }
+          if (done) break;
+        }
       }
     });
     // 山の連なり：近い山をまとめ、7つ以上の連なりに「〇〇山脈」
@@ -3377,7 +3471,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -352,7 +352,7 @@
             const prw = !!(E.PRESETS[preset.value] || {}).world;
             M.H = E.generate(m.gw, m.gh, { preset: preset.value, seed: sd, land: land.value / 100 });
             if (!prw) m.style.climate = climate.value;
-            M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt) : new Uint8Array(m.gw * m.gh);
+            M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt, { kmPerCell: m.style.kmPerCell || 4 }) : new Uint8Array(m.gw * m.gh);
             m.style.ice = prw && E.planetIce(planetOpt);
             if (prw && planetOpt) m.style.iceEdge = E.planetIceEdge(planetOpt); else delete m.style.iceEdge;
             if (prw && (!m.style.grid || m.style.grid === 'none')) m.style.grid = 'latlon';
