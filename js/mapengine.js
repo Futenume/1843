@@ -1781,9 +1781,10 @@
   }
 
   /**
-   * 川・山脈・森に仮の名前を付ける（地図の文字として）。
-   * 長い川は流れに沿って少し横に、山の連なりは連なりの向きに、大きな森は真ん中の小さな空き地に。
-   * ほかの文字・町の名前と重ならない所だけに置き、文字の真下の木はどけて空き地にする。
+   * 川・湖・山脈・森に仮の名前を付ける（地図の文字として）。
+   * 川は川の上側に触れずに沿わせ（曲がりはゆるい弧で、南北に流れる所は縦書きで川の横に。長い川はくり返す）、
+   * 湖は湖の中に湖の長い向きで、山の連なりは連なりの向きに、大きな森は真ん中の小さな空き地に。
+   * ほかの文字（傾いた国名は文字の形どおり）・町の絵と名前と重ならない所だけに置き、森の文字の真下の木はどけて空き地にする。
    */
   function autoFeatureNames(map, seed, H) {
     const name = makeNamer((seed >>> 0) + 4243);
@@ -1792,19 +1793,33 @@
     const K = symbolScale(map);
     const W = map.gw * map.cell;
     const Hh = map.gh * map.cell;
-    // 傾いた文字（国名など）は、回した文字の外接の四角で避ける
-    const boxes = (map.labels || []).filter((lb) => lb && lb.text).map((lb) => {
+    // すでにある文字（国名・海の名前など）は、文字の形どおりの「回した四角」で避ける
+    // （外接の四角で避けると、傾いた国名のまわりが広く使えなくなる）。弧の文字はふくらみの分も
+    const SPACING = { region: 0.55, area: 0.4, sea: 0.7, range: 0.35, river: 0.2, city: 0.08, place: 0.05, title: 0.15 };
+    const obbs = (map.labels || []).filter((lb) => lb && lb.text).map((lb) => {
       const sz = lb.size || 16;
-      const w = String(lb.text).length * sz * 0.8 + 6;
-      const a = (lb.rotation || 0) * Math.PI / 180;
-      const ex = Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * sz;
-      const ey = Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * sz;
-      return { x0: lb.x - ex, x1: lb.x + ex, y0: lb.y - ey, y1: lb.y + ey };
+      const n = Array.from(String(lb.text)).length;
+      const sp = (lb.spacing != null && Number.isFinite(+lb.spacing) ? +lb.spacing : SPACING[lb.style] != null ? SPACING[lb.style] : 0.3) * sz;
+      const len = n * sz + Math.max(0, n - 1) * sp;
+      let thick = sz * 1.25;
+      let off = 0;
+      const c = Math.min(Math.PI, Math.abs((+lb.curve || 0) * Math.PI / 180));
+      if (c) { const sag = (len / c) * (1 - Math.cos(c / 2)); thick += sag; off = Math.sign(+lb.curve) * sag / 2; }
+      const a = (+lb.rotation || 0) * Math.PI / 180;
+      const ca = Math.cos(a); const sa = Math.sin(a);
+      const v = !!lb.vertical; // 縦書きは字の列が縦
+      // 弧のふくらみの分、四角の真ん中をずらす（横書きは字の下へ、縦書きは字の左へ。地図の描き方と同じ）
+      const ox = v ? -off : 0; const oy = v ? 0 : off;
+      return { cx: lb.x + ox * ca - oy * sa, cy: lb.y + ox * sa + oy * ca, hw: (v ? thick : len) / 2 + 4, hh: (v ? len : thick) / 2 + 3, ca, sa };
     });
-    // 町の名前（絵の下に出る）も避ける
+    const rects = []; // 町の名前と、ここで置いた山脈・森の名前（軸にそろった四角）
+    const circles = []; // ここで置いた川の名前（字ごとの円）
+    // 町の絵と名前（名前は絵の下に出る）も避ける。絵の高さは種類ごとに（城や塔は高い）
+    const TOP = { castle: 27, jcastle: 29, tower: 29, city: 23, town: 18, fort: 19, temple: 19, port: 13, village: 10, jvillage: 11 };
     (map.stamps || []).filter((st) => st.name).forEach((st) => {
       const w = st.name.length * 7 + 10;
-      boxes.push({ x0: st.x - w, x1: st.x + w, y0: st.y - 18, y1: st.y + 22 });
+      const top = (TOP[st.a] || 18) * (st.s || 1) + 2;
+      rects.push({ x0: st.x - w, x1: st.x + w, y0: st.y - top, y1: st.y + 22 });
     });
     const boxOf = (x, y, text, size, rot) => {
       const hw = text.length * size * 0.62 + 4;
@@ -1814,7 +1829,31 @@
       const ey = Math.abs(Math.sin(a)) * hw + Math.abs(Math.cos(a)) * hh;
       return { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey };
     };
-    const free = (b) => b.x0 > 24 && b.y0 > 60 && b.x1 < W - 24 && b.y1 < Hh - 24 && !boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    /** 軸にそろった四角と回した四角が重なるか（分離軸） */
+    const rectHitsObb = (b, o) => {
+      const bw = (b.x1 - b.x0) / 2; const bh = (b.y1 - b.y0) / 2;
+      const dx = o.cx - (b.x0 + b.x1) / 2; const dy = o.cy - (b.y0 + b.y1) / 2;
+      const ac = Math.abs(o.ca); const as = Math.abs(o.sa);
+      if (Math.abs(dx) > bw + ac * o.hw + as * o.hh || Math.abs(dy) > bh + as * o.hw + ac * o.hh) return false;
+      if (Math.abs(dx * o.ca + dy * o.sa) > o.hw + ac * bw + as * bh) return false;
+      if (Math.abs(-dx * o.sa + dy * o.ca) > o.hh + as * bw + ac * bh) return false;
+      return true;
+    };
+    const circleHitsRect = (x, y, r, b) => { const qx = Math.max(b.x0, Math.min(x, b.x1)); const qy = Math.max(b.y0, Math.min(y, b.y1)); return (x - qx) ** 2 + (y - qy) ** 2 < r * r; };
+    const circleHitsObb = (x, y, r, o) => {
+      const dx = x - o.cx; const dy = y - o.cy;
+      const u = dx * o.ca + dy * o.sa; const v = -dx * o.sa + dy * o.ca;
+      const qu = Math.max(-o.hw, Math.min(u, o.hw)); const qv = Math.max(-o.hh, Math.min(v, o.hh));
+      return (u - qu) ** 2 + (v - qv) ** 2 < r * r;
+    };
+    const free = (b) => b.x0 > 24 && b.y0 > 60 && b.x1 < W - 24 && b.y1 < Hh - 24
+      && !rects.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
+      && !obbs.some((o) => rectHitsObb(b, o))
+      && !circles.some((c) => circleHitsRect(c.x, c.y, c.r, b));
+    /** 字ごとの円（半径 r）が、地図の縁の内側で、ほかの文字と重ならないか */
+    const freePts = (pts, r) => pts.every(([x, y]) => x - r > 24 && y - r > 60 && x + r < W - 24 && y + r < Hh - 24)
+      && !pts.some(([x, y]) => rects.some((b) => circleHitsRect(x, y, r, b)) || obbs.some((o) => circleHitsObb(x, y, r, o))
+        || circles.some((c) => (c.x - x) ** 2 + (c.y - y) ** 2 < (c.r + r) ** 2));
     // 山脈・森の名前は陸の上に収める（文字の両端と真ん中が陸）
     const onLand = (x, y, text, size, rot) => {
       if (!H) return true;
@@ -1826,44 +1865,415 @@
       const b = boxOf(x, y, text, size, rot);
       if (!free(b)) return null;
       if (style === 'range' && !onLand(x, y, text, size, rot)) return null;
-      boxes.push(b);
+      rects.push(b);
       const lb = { id: sid(), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text, style, size, rotation: Math.round(rot || 0), vertical: false, curve: 0, gen: 'feature' };
       out.push(lb);
       return b;
     };
     const readable = (deg) => { let d = deg; while (d > 90) d -= 180; while (d < -90) d += 180; return d; };
-    // 川：長い順に3本まで。流れのまっすぐな所で、川の少し横に流れの向きで
-    const rivers = (map.lines || []).filter((ln) => ln.kind === 'river' && ln.points.length > 6).map((ln) => {
-      let L = 0;
-      for (let i = 1; i < ln.points.length; i++) L += Math.hypot(ln.points[i][0] - ln.points[i - 1][0], ln.points[i][1] - ln.points[i - 1][1]);
-      return { ln, L };
-    }).filter((r) => r.L > 110).sort((a, b) => b.L - a.L).slice(0, 3);
-    rivers.forEach(({ ln }) => {
-      const text = name() + '川';
-      const P = ln.points;
-      const n = P.length;
-      // 川の中ほどから順に、流れのまっすぐな所を探す（川の下側を先に、だめなら上側にも）。
-      // 町が川沿いに多いので、川のすべての点を、中ほどに近い順に試す
-      const idx = [];
-      for (let i = 2; i <= n - 3; i++) idx.push(i);
-      idx.sort((p1, p2) => Math.abs(p1 / n - 0.52) - Math.abs(p2 / n - 0.52));
-      let done = false;
-      for (const i of idx) {
-        if (done) break;
-        const a = P[i - 2]; const b = P[i + 2];
-        const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1;
-        const rot = readable(Math.atan2(dy, dx) * 180 / Math.PI);
-        if (Math.abs(rot) > 55) continue; // 読める傾きまで
-        const nx = -dy / l; const ny = dx / l;
-        const side = ny > 0 ? 1 : -1; // 文字は川の下側に
-        for (const off of [9, 13]) {
-          for (const sd of [side, -side]) {
-            if (put(P[i][0] + nx * off * sd, P[i][1] + ny * off * sd, text, 'river', world ? 12 : 11, rot)) { done = true; break; }
+    // 川：長い順に3本まで。地名の置き方の作法（UN の地名の標準化の教材・英国陸地測量部の手引き・Imhof）に合わせて、
+    //  ・川の上側に、川に触れない距離で、川に沿わせる（曲がっている所では、川の曲がりをまねたゆるい弧に）
+    //  ・川が縦に流れる所・急に曲がる所は避け、文字は読める向きに（流れの向きより読む向きが大事。90度以上は回さない）
+    //  ・とても長い川は、字の間を広げるのではなく、上流と下流で名前をくり返す
+    //  ・文字が川の線（ほかの川も）・海や湖・山の絵に重ならない（道とも、できれば重ねない）
+    const lineGrid = (lines, halfW) => {
+      const G = 16;
+      const grid = new Map();
+      lines.forEach((ln) => {
+        const P = ln.points;
+        const C = [0];
+        for (let i = 1; i < P.length; i++) C.push(C[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+        const hwOf = halfW(ln, C[C.length - 1] || 1);
+        for (let i = 0; i + 1 < P.length; i++) {
+          const a = P[i]; const b = P[i + 1];
+          const hw = hwOf((C[i] + C[i + 1]) / 2 / (C[C.length - 1] || 1));
+          const gx0 = Math.floor(Math.min(a[0], b[0]) / G); const gx1 = Math.floor(Math.max(a[0], b[0]) / G);
+          const gy0 = Math.floor(Math.min(a[1], b[1]) / G); const gy1 = Math.floor(Math.max(a[1], b[1]) / G);
+          for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+            const key = gx * 100003 + gy;
+            if (!grid.has(key)) grid.set(key, []);
+            grid.get(key).push([a[0], a[1], b[0], b[1], hw]);
+          }
+        }
+      });
+      /** 点から線の縁までのいちばん近い距離（r より遠ければ r） */
+      return (x, y, r) => {
+        let best = r;
+        for (let gy = Math.floor((y - r) / G); gy <= Math.floor((y + r) / G); gy++) for (let gx = Math.floor((x - r) / G); gx <= Math.floor((x + r) / G); gx++) {
+          const list = grid.get(gx * 100003 + gy);
+          if (!list) continue;
+          for (const [ax, ay, bx, by, hw] of list) {
+            const dx = bx - ax; const dy = by - ay; const L2 = dx * dx + dy * dy;
+            const f = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0;
+            const d = Math.hypot(ax + dx * f - x, ay + dy * f - y) - hw;
+            if (d < best) best = d;
+          }
+        }
+        return best;
+      };
+    };
+    const riverLines = (map.lines || []).filter((ln) => (ln.kind === 'river' || ln.kind === 'stream') && ln.points && ln.points.length > 1);
+    /** 川の線の太さの半分（地図の描き方と同じ：源の細さ〜河口の太さに、合流で太くなる。縁取りの分も足す） */
+    const riverHalfW = (ln, L) => {
+      const w = ln.w || 1;
+      const mn = (ln.kind === 'river' ? 0.7 : 0.5) * w;
+      const mx = (ln.kind === 'river' ? 3.2 : 1.4) * w;
+      const t0 = Math.max(0, Math.min(0.9, +ln.t0 || 0));
+      const tr = riverRange(ln.tr);
+      const prof = Array.isArray(ln.jn) ? riverProfile(ln.jn, t0, Math.min(0.12, 14 / L) * (tr[1] - tr[0])) : null;
+      return (f) => {
+        const g = tr[0] + (tr[1] - tr[0]) * f;
+        const t = prof ? prof(g) : t0 + (1 - t0) * g;
+        return (mn + (mx - mn) * t + 0.9) / 2;
+      };
+    };
+    const riverGap = lineGrid(riverLines, riverHalfW);
+    // 道・国境・城壁の線にも、できれば重ねない（文字が線で切られて読みにくくならないよう）
+    const roadGap = lineGrid((map.lines || []).filter((ln) => /^(highway|road|trail|rail|border|wall)$/.test(ln.kind) && ln.points && ln.points.length > 1), () => () => 1.5);
+    const bigStamps = (map.stamps || []).filter((st) => /^(mountain|volcano|hill)/.test(st.a));
+    const onBigStamp = (x, y, pad) => bigStamps.some((q) => {
+      const s = q.s || 1;
+      return x > q.x - 15 * s - pad && x < q.x + 15 * s + pad && y > q.y - 30 * s - pad && y < q.y + 4 + pad;
+    });
+    const rivers = riverLines.filter((ln) => ln.kind === 'river' && ln.points.length > 6).map((ln) => {
+      const C = [0];
+      for (let i = 1; i < ln.points.length; i++) C.push(C[i - 1] + Math.hypot(ln.points[i][0] - ln.points[i - 1][0], ln.points[i][1] - ln.points[i - 1][1]));
+      const L = C[C.length - 1];
+      return { ln, C, L, hw: riverHalfW(ln, L || 1) };
+    }).filter((r) => r.L > 110).sort((a, b) => b.L - a.L).slice(0, 6);
+    const rsize = world ? 12 : 11;
+    const pitch = rsize * 1.2; // 川の名前の字の送り（字の大きさ＋字間 0.2）
+    /** 川の上の、源からの長さ s の点 */
+    const atS = (r, s) => {
+      const P = r.ln.points; const C = r.C;
+      const t = Math.max(0, Math.min(r.L, s));
+      let lo = 1; let hi = C.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (C[mid] < t) lo = mid + 1; else hi = mid; }
+      const i = lo;
+      const seg = C[i] - C[i - 1] || 1;
+      const f = (t - C[i - 1]) / seg;
+      return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f];
+    };
+    /** 蛇行をならした流れの点：源からの長さ s の前後 win の平均 */
+    const smoothAt = (r, s, win) => {
+      let x = 0; let y = 0; let k = 0;
+      for (let u = -win; u <= win + 1e-6; u += Math.max(1.5, win / 8)) { const q = atS(r, s + u); x += q[0]; y += q[1]; k++; }
+      return [x / k, y / k];
+    };
+    /**
+     * 源からの長さ sc を真ん中にした文字の向き（ラジアン）と、川の曲がり（文字の長さの間に向きが変わる角。＋は上にふくらむ）。
+     * 曲がりの多い川では、細かな蛇行をならした流れの線で向きと弧を決める（Esri の「河川配置」と同じ考え）
+     */
+    const shapeAt = (r, sc, Lt) => {
+      if (sc - Lt / 2 < 4 || sc + Lt / 2 > r.L - 4) return null;
+      const win = Lt / 4;
+      let A = smoothAt(r, sc - Lt / 2, win); let B = smoothAt(r, sc + Lt / 2, win);
+      const M = smoothAt(r, sc, win);
+      if (B[0] < A[0]) [A, B] = [B, A]; // 読む向き（左から右）にそろえる
+      const rot = Math.atan2(B[1] - A[1], B[0] - A[0]);
+      let turn = Math.atan2(B[1] - M[1], B[0] - M[0]) - Math.atan2(M[1] - A[1], M[0] - A[0]);
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      // 円弧なら、前半と後半の弦の向きの差は、弧全体で曲がる角の半分
+      return { M, rot, bend: turn * 2 };
+    };
+    /** 文字の真ん中の点 (cx, cy)、向き rot、弧 curve のときの、字の真ん中の点（地図の描き方と同じ：真ん中の字が基準、curve > 0 なら両端が下がる） */
+    const glyphPts = (cx, cy, rot, curve, n, Lt) => {
+      const ux = Math.cos(rot); const uy = Math.sin(rot);
+      const k = Math.sign(curve);
+      const R = curve ? Lt / Math.abs(curve * Math.PI / 180) : 0;
+      const pts = [];
+      for (let j = 0; j < n; j++) {
+        const sj = (j + 0.5) * pitch - Lt / 2;
+        let px = sj; let py = 0;
+        if (curve) { const phi = sj / R; px = R * Math.sin(phi); py = k * R * (1 - Math.cos(phi)); }
+        pts.push([cx + px * ux - py * uy, cy + px * uy + py * ux]);
+      }
+      return pts;
+    };
+    /** 川に沿う名前を、源からの長さ sc を真ん中にして置いてみる（strict では道とも重ねない）。置けたら、その文字 */
+    const tryRiver = (r, text, sc, strict, sides) => {
+      const n = Array.from(text).length;
+      const Lt = n * pitch;
+      const sh = shapeAt(r, sc, Lt);
+      if (!sh) return null;
+      const { M, bend } = sh;
+      // 置く値（度の整数）で確かめる（地図に描く字の位置と、ここで確かめた位置を同じにする）
+      const rotD = Math.round(sh.rot * 180 / Math.PI);
+      const rot = rotD * Math.PI / 180;
+      if (Math.abs(rotD) > 55) return null; // 縦に流れる所は避ける（読める傾きまで）
+      if (Math.abs(bend) > 45 * Math.PI / 180) return null; // 急に曲がる所は読みにくい
+      const ux = Math.cos(rot); const uy = Math.sin(rot);
+      const hw = r.hw(sc / r.L);
+      const need = rsize * 0.55; // 字の真ん中から川の縁まで（字の高さの半分＋少し）
+      for (const side of sides || [-1, 1]) { // -1：川の上側（画面の上）。1：下側
+        const off0 = hw + rsize * 0.62 + 1.5;
+        let off = off0;
+        for (let tries = 0; tries < 4; tries++) {
+          // 文字の真ん中の点（ならした流れの点から、上側または下側へ off）
+          const cx = Math.round((M[0] + side * -uy * off) * 10) / 10; const cy = Math.round((M[1] + side * ux * off) * 10) / 10;
+          // 弧は川と同じ中心の円に（ふくらむ側に置くと半径が off だけ大きく、へこむ側では小さく）
+          let curve = 0;
+          if (Math.abs(bend) > 0.03) {
+            const Rr = Lt / Math.abs(bend);
+            const convex = (bend > 0) === (side < 0);
+            const RL = convex ? Rr + off : Math.max(Lt * 0.9, Rr - off);
+            curve = Math.sign(bend) * Math.min(45, Math.round(Lt / RL * 180 / Math.PI));
+          }
+          const pts = glyphPts(cx, cy, rot, curve, n, Lt);
+          // 川の線（この川もほかの川も）に触れない。蛇行が近ければ、そのぶん少し離して試し直す（離れすぎない範囲で）
+          const gap = Math.min(...pts.map(([x, y]) => riverGap(x, y, rsize * 2)));
+          if (gap < need) {
+            off += need - gap + 0.6;
+            if (off > off0 + rsize * 1.3) break;
+            continue;
+          }
+          // 文字のどこも、川から離れすぎない（弧の両端まで川に沿って見える）
+          if (pts.some(([x, y]) => ownDist(r, x, y, sc - Lt, sc + Lt) > off0 + rsize * 1.5)) break;
+          // 陸の上（海や湖にかからない）。山の絵にかからない。道とも、できれば重ねない
+          if (H && pts.some(([x, y]) => sampleH(H, map.gw, map.gh, map.cell, x, y) <= 0.01)) break;
+          if (pts.some(([x, y]) => onBigStamp(x, y, rsize * 0.35))) break;
+          if (strict && pts.some(([x, y]) => roadGap(x, y, rsize) < rsize * 0.5)) break;
+          if (!freePts(pts, rsize * 0.62)) break;
+          pts.forEach(([x, y]) => circles.push({ x, y, r: rsize * 0.62 }));
+          const lb = { id: sid(), x: cx, y: cy, text, style: 'river', size: rsize, rotation: rotD, vertical: false, curve, gen: 'feature' };
+          out.push(lb);
+          return { lb, at: sc };
+        }
+      }
+      return null;
+    };
+    /** 点から、この川の源からの長さ s0〜s1 の区間の真ん中の線までの距離（文字が川から離れていかないかを見る） */
+    const ownDist = (r, x, y, s0, s1) => {
+      const P = r.ln.points; const C = r.C;
+      let best = Infinity;
+      let lo = 1; let hi = C.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (C[mid] < s0) lo = mid + 1; else hi = mid; }
+      for (let i = lo; i < P.length; i++) {
+        if (C[i - 1] > s1) break;
+        const ax = P[i - 1][0]; const ay = P[i - 1][1]; const dx = P[i][0] - ax; const dy = P[i][1] - ay;
+        const L2 = dx * dx + dy * dy;
+        const f = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0;
+        best = Math.min(best, Math.hypot(ax + dx * f - x, ay + dy * f - y));
+      }
+      return best;
+    };
+    /**
+     * 南北に流れる所では、日本語の縦書きで川の横に置く（上から下へ読む）。横書きを大きく傾けるより読みやすい。
+     * 字の列は川の向きに合わせて少しだけ傾け（25度まで）、川が曲がっていれば列もゆるい弧に。右側を先に、だめなら左側
+     */
+    const tryRiverV = (r, text, sc, strict, sides) => {
+      const n = Array.from(text).length;
+      const Lt = n * pitch;
+      if (sc - Lt / 2 < 4 || sc + Lt / 2 > r.L - 4) return null;
+      const win = Lt / 4;
+      let A = smoothAt(r, sc - Lt / 2, win); let B = smoothAt(r, sc + Lt / 2, win);
+      const M = smoothAt(r, sc, win);
+      if (B[1] < A[1]) [A, B] = [B, A]; // 上から下へ
+      const thetaD = Math.round(Math.atan2(-(B[0] - A[0]), B[1] - A[1]) * 180 / Math.PI); // 列の傾き（真下からの角。置く値の度の整数で）
+      if (Math.abs(thetaD) > 25) return null;
+      const theta = thetaD * Math.PI / 180;
+      let turn = Math.atan2(B[1] - M[1], B[0] - M[0]) - Math.atan2(M[1] - A[1], M[0] - A[0]);
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      const bend = turn * 2; // ＋は右へふくらむ「）」の形
+      if (Math.abs(bend) > 45 * Math.PI / 180) return null;
+      const vx = Math.cos(theta); const vy = Math.sin(theta); // 列の右向き
+      const dx = -Math.sin(theta); const dy = Math.cos(theta); // 列の下向き
+      const hw = r.hw(sc / r.L);
+      const need = rsize * 0.55;
+      const off0 = hw + rsize * 0.62 + 1.5;
+      for (const side of sides || [1, -1]) { // 1：右側。-1：左側
+        let off = off0;
+        for (let tries = 0; tries < 4; tries++) {
+          const cx = Math.round((M[0] + side * vx * off) * 10) / 10; const cy = Math.round((M[1] + side * vy * off) * 10) / 10;
+          let curve = 0;
+          if (Math.abs(bend) > 0.03) {
+            const Rr = Lt / Math.abs(bend);
+            const convex = (bend > 0) === (side > 0);
+            const RL = convex ? Rr + off : Math.max(Lt * 0.9, Rr - off);
+            curve = Math.sign(bend) * Math.min(45, Math.round(Lt / RL * 180 / Math.PI));
+          }
+          // 字の真ん中の点（地図の描き方と同じ：真ん中の字が基準、curve > 0 なら両端が左へ）
+          const k = Math.sign(curve);
+          const R = curve ? Lt / Math.abs(curve * Math.PI / 180) : 0;
+          const pts = [];
+          for (let j = 0; j < n; j++) {
+            const sj = (j + 0.5) * pitch - Lt / 2;
+            let px = 0; let py = sj;
+            if (curve) { const phi = sj / R; px = -k * R * (1 - Math.cos(phi)); py = R * Math.sin(phi); }
+            pts.push([cx + px * vx + py * dx, cy + px * vy + py * dy]);
+          }
+          const gap = Math.min(...pts.map(([x, y]) => riverGap(x, y, rsize * 2)));
+          if (gap < need) {
+            off += need - gap + 0.6;
+            if (off > off0 + rsize * 1.3) break;
+            continue;
+          }
+          // 文字のどこも、川から離れすぎない（川に沿って見える）
+          if (pts.some(([x, y]) => ownDist(r, x, y, sc - Lt, sc + Lt) > off0 + rsize * 1.5)) break;
+          if (H && pts.some(([x, y]) => sampleH(H, map.gw, map.gh, map.cell, x, y) <= 0.01)) break;
+          if (pts.some(([x, y]) => onBigStamp(x, y, rsize * 0.35))) break;
+          if (strict && pts.some(([x, y]) => roadGap(x, y, rsize) < rsize * 0.5)) break;
+          if (!freePts(pts, rsize * 0.62)) break;
+          pts.forEach(([x, y]) => circles.push({ x, y, r: rsize * 0.62 }));
+          const lb = { id: sid(), x: cx, y: cy, text, style: 'river', size: rsize, rotation: thetaD, vertical: true, curve, gen: 'feature' };
+          out.push(lb);
+          return { lb, at: sc };
+        }
+      }
+      return null;
+    };
+    /** 置く場所の候補：まっすぐな所ほど、横向き（または縦向き）に近いほど、狙った所に近いほど先に */
+    const spotsOf = (r, text, target) => {
+      const Lt = Array.from(text).length * pitch;
+      const list = [];
+      for (let s0 = Lt / 2 + 4; s0 <= r.L - Lt / 2 - 4; s0 += 3) {
+        const sh = shapeAt(r, s0, Lt);
+        if (!sh) continue;
+        const a = Math.abs(sh.rot);
+        // 横書きは傾きの小さいほど、縦書きは真下に近いほど読みやすい。その間（55〜65度）は置かない
+        const tilt = a <= 55 * Math.PI / 180 ? a / (Math.PI / 2) : a >= 65 * Math.PI / 180 ? (Math.PI / 2 - a) / (Math.PI / 2) + 0.15 : null;
+        if (tilt == null) continue;
+        const score = Math.abs(s0 - target) / r.L * 2 + tilt * 0.5 + Math.abs(sh.bend) / Math.PI * 0.8;
+        list.push([s0, score]);
+      }
+      return list.sort((a, b) => a[1] - b[1]);
+    };
+    const placeRiver = (r, text, target, avoid) => {
+      const spots = spotsOf(r, text, target).filter(([s0]) => !(avoid && avoid(s0)));
+      if (!spots.length) return null;
+      // 1) よい場所に近い候補では、川の上側（縦書きなら右側）だけを先に試す（線の名前は線の上に）
+      for (const [s0, score] of spots) {
+        if (score > spots[0][1] + 0.3) break;
+        const got = tryRiver(r, text, s0, true, [-1]) || tryRiverV(r, text, s0, true, [1]);
+        if (got) return got;
+      }
+      // 2) 下側（左側）も。3) それでもだめなら、道と重なってもよいことに（1) で試した組み合わせは飛ばす）
+      const cut = spots[0][1] + 0.3;
+      for (const strict of [true, false]) {
+        for (const [s0, score] of spots) {
+          const again = strict && score <= cut;
+          const got = tryRiver(r, text, s0, strict, again ? [1] : [-1, 1]) || tryRiverV(r, text, s0, strict, again ? [-1] : [1, -1]);
+          if (got) return got;
+        }
+      }
+      return null;
+    };
+    // 長い順に3本まで。名前を置ける所のない川（町や山に囲まれた川など）は飛ばして、次に長い川へ
+    let named = 0;
+    let text = '';
+    rivers.forEach((r) => {
+      if (named >= 3) return;
+      if (!text) text = name() + '川';
+      // 川の中ほどを狙う（町が川沿いに多いので、置けなければ川全体から）
+      const first = placeRiver(r, text, r.L * 0.52);
+      if (!first) return;
+      named++;
+      // とても長い川は、上流と下流でくり返す（はじめの名前から、川に沿って川の長さの4割以上、地図の上でも離して）
+      if (first && r.L > Math.max(380, W * 0.45)) {
+        const target = first.at < r.L / 2 ? first.at + r.L * 0.5 : first.at - r.L * 0.5;
+        const far = Math.max(200, r.L * 0.3);
+        placeRiver(r, text, target, (s0) => {
+          if (Math.abs(s0 - first.at) < r.L * 0.4) return true;
+          const q = atS(r, s0);
+          return Math.hypot(q[0] - first.lb.x, q[1] - first.lb.y) < far; // 川が折り返していても、地図の上で離れた所に
+        });
+      }
+      text = '';
+    });
+    // 湖：名前の入る大きさの湖に、湖の中へ「〇〇湖」（とても大きな内海は「〇〇海」）。
+    // 面の名前は面の中に、形の長い向きに沿わせて置く（岸からいちばん遠い所のまわりから）。水の名前なので水の色の斜体
+    if (H) {
+      const { gw, gh, cell } = map;
+      const n = gw * gh;
+      const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const comp = new Int32Array(n).fill(-1);
+      const found = [];
+      for (let i = 0; i < n; i++) {
+        if (H[i] > 0 || comp[i] >= 0) continue;
+        const id = found.length;
+        const cells = [i];
+        comp[i] = id;
+        let edge = false;
+        for (let hd = 0; hd < cells.length; hd++) {
+          const k = cells[hd];
+          const x = k % gw; const y = (k - x) / gw;
+          if (x === 0 || y === 0 || x === gw - 1 || y === gh - 1) edge = true;
+          for (const [dx, dy] of N8) {
+            const nx = x + dx; const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+            const kk = ny * gw + nx;
+            if (H[kk] <= 0 && comp[kk] < 0) { comp[kk] = id; cells.push(kk); }
+          }
+        }
+        found.push({ id, cells, edge });
+      }
+      const bigSea = Math.max(400, n * 0.02);
+      found.filter((w) => !w.edge && w.cells.length >= 40).sort((a, b) => b.cells.length - a.cells.length).slice(0, 4).forEach((w) => {
+        const { id, cells } = w;
+        // 岸からの距離（マス）
+        const dist = new Map();
+        let q = [];
+        cells.forEach((k) => {
+          const x = k % gw; const y = (k - x) / gw;
+          if (N8.some(([dx, dy]) => { const nx = x + dx; const ny = y + dy; return nx >= 0 && ny >= 0 && nx < gw && ny < gh && comp[ny * gw + nx] !== id; })) { dist.set(k, 1); q.push(k); }
+        });
+        for (let dd = 2; q.length; dd++) {
+          const nq = [];
+          q.forEach((k) => {
+            const x = k % gw; const y = (k - x) / gw;
+            for (const [dx, dy] of N8) {
+              const nx = x + dx; const ny = y + dy;
+              if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+              const kk = ny * gw + nx;
+              if (comp[kk] === id && !dist.has(kk)) { dist.set(kk, dd); nq.push(kk); }
+            }
+          });
+          q = nq;
+        }
+        // 湖の長い向き
+        let mx = 0; let my = 0;
+        cells.forEach((k) => { mx += k % gw; my += Math.floor(k / gw); });
+        mx /= cells.length; my /= cells.length;
+        let sxx = 0; let syy = 0; let sxy = 0;
+        cells.forEach((k) => { const x = k % gw - mx; const y = Math.floor(k / gw) - my; sxx += x * x; syy += y * y; sxy += x * y; });
+        const tr = sxx + syy; const det = sxx * syy - sxy * sxy;
+        const l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)); const l2 = tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det));
+        const axis = Math.round(Math.max(-35, Math.min(35, readable(0.5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI))));
+        const angles = l1 > l2 * 2.2 && Math.abs(axis) > 4 ? [axis, 0] : [0];
+        const sea = cells.length >= bigSea;
+        const text = name() + (sea ? '海' : '湖');
+        const nch = Array.from(text).length;
+        const size0 = Math.round(Math.min(sea ? 18 : 15, 11 + Math.sqrt(cells.length) / 6));
+        const spots = cells.slice().sort((a, b) => (dist.get(b) - dist.get(a)) || (Math.hypot(a % gw - mx, Math.floor(a / gw) - my) - Math.hypot(b % gw - mx, Math.floor(b / gw) - my))).slice(0, 30);
+        const wet = (x, y) => sampleH(H, gw, gh, cell, x, y) <= 0;
+        let done = false;
+        for (const sz of [size0, Math.max(10, size0 - 2)]) {
+          const pitchL = sz * 1.25; // 字間 0.25
+          const Lt = nch * pitchL;
+          for (const k of spots) {
+            if (done) break;
+            const cx = (k % gw + 0.5) * cell; const cy = (Math.floor(k / gw) + 0.5) * cell;
+            for (const deg of angles) {
+              const a = deg * Math.PI / 180;
+              const pts = [];
+              for (let j = 0; j < nch; j++) { const sj = (j + 0.5) * pitchL - Lt / 2; pts.push([cx + sj * Math.cos(a), cy + sj * Math.sin(a)]); }
+              // 字のまわりまで水の上（岸にかからない）
+              const r = sz * 0.55;
+              if (!pts.every(([x, y]) => wet(x, y) && wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r))) continue;
+              if (pts.some(([x, y]) => riverGap(x, y, sz) < sz * 0.45)) continue;
+              if (!freePts(pts, sz * 0.62)) continue;
+              pts.forEach(([x, y]) => circles.push({ x, y, r: sz * 0.62 }));
+              out.push({ id: sid(), x: Math.round(cx * 10) / 10, y: Math.round(cy * 10) / 10, text, style: 'sea', size: sz, spacing: 0.25, rotation: Math.round(deg), vertical: false, curve: 0, gen: 'feature' });
+              done = true;
+              break;
+            }
           }
           if (done) break;
         }
-      }
-    });
+      });
+    }
     // 山の連なり：近い山をまとめ、7つ以上の連なりに「〇〇山脈」
     const mts = (map.stamps || []).filter((st) => /^mountain/.test(st.a));
     const parent = mts.map((_, i) => i);

@@ -60,9 +60,10 @@
   const LABEL_STYLES = {
     region: { label: '国名', font: 'shippori', size: 30, weight: 700, spacing: 0.55, color: 'ink' },
     area: { label: '地方・領地', font: 'shippori', size: 18, weight: 600, spacing: 0.4, color: 'ink' },
-    sea: { label: '海・湖', font: 'shippori', size: 20, weight: 500, spacing: 0.7, color: 'water' },
+    // 水の名前（海・湖・川）は、地図のならわしどおり水の色の斜体（国土地理院の図式の「傾斜体」、海外の地形図の青い italic）
+    sea: { label: '海・湖', font: 'shippori', size: 20, weight: 500, spacing: 0.7, color: 'water', slant: 0.21 },
     range: { label: '山脈・森', font: 'antique', size: 15, weight: 600, spacing: 0.35, color: 'glyph' },
-    river: { label: '川', font: 'serif', size: 11, weight: 500, spacing: 0.2, color: 'water' },
+    river: { label: '川', font: 'serif', size: 11, weight: 500, spacing: 0.2, color: 'water', slant: 0.21 },
     city: { label: '都市', font: 'serif', size: 13, weight: 700, spacing: 0.08, color: 'ink' },
     place: { label: '小さな地名', font: 'serif', size: 10.5, weight: 500, spacing: 0.05, color: 'ink' },
     title: { label: '題字', font: 'brush', size: 40, weight: 400, spacing: 0.15, color: 'ink' },
@@ -1735,8 +1736,9 @@
         const box = M.labelBoxes.get(lb.id);
         if (!box) continue;
         const a = -(lb.rotation || 0) * Math.PI / 180;
-        const dx = x - lb.x;
-        const dy = y - lb.y - (box.cy || 0);
+        const [bx, by] = labelBoxCenter(lb, box);
+        const dx = x - bx;
+        const dy = y - by;
         const rx = dx * Math.cos(a) - dy * Math.sin(a);
         const ry = dx * Math.sin(a) + dy * Math.cos(a);
         if (Math.abs(rx) <= box.w / 2 + tol && Math.abs(ry) <= box.h / 2 + tol) return { k: 'label', id: lb.id };
@@ -2118,6 +2120,7 @@
         const box = drawText(ctx, lb.text, lb.x, lb.y, {
           size: lb.size || sty.size, weight: sty.weight, color, spacing: lb.spacing != null ? lb.spacing : sty.spacing, halo: lb.halo === false ? null : (seaPale ? pl.seaHalo : pl.halo),
           rotation: lb.rotation || 0, vertical: lb.vertical, curve: lb.curve || 0, font: lb.font || sty.font,
+          slant: st.waterSlant === false ? 0 : (sty.slant || 0),
         });
         if (view.editing) M.labelBoxes.set(lb.id, box);
         if (box && box.w) {
@@ -2125,8 +2128,8 @@
           const a = Math.abs((lb.rotation || 0) * Math.PI / 180);
           const ex = (Math.abs(Math.cos(a)) * box.w + Math.abs(Math.sin(a)) * box.h) / 2 + (lb.curve ? box.h * 0.4 : 0);
           const ey = (Math.abs(Math.sin(a)) * box.w + Math.abs(Math.cos(a)) * box.h) / 2 + (lb.curve ? Math.abs(lb.curve) * 0.25 : 0);
-          const cy = lb.y + (box.cy || 0);
-          textRects.push({ x0: lb.x - ex, x1: lb.x + ex, y0: cy - ey, y1: cy + ey });
+          const [bx, by] = labelBoxCenter(lb, box);
+          textRects.push({ x0: bx - ex, x1: bx + ex, y0: by - ey, y1: by + ey });
         }
       });
     }
@@ -3627,6 +3630,11 @@
     if (o.halo) passes.push((c, x, y) => { ctx.strokeStyle = o.halo; ctx.lineWidth = Math.max(2, size * 0.26); ctx.strokeText(c, x, y); });
     passes.push((c, x, y) => { ctx.fillStyle = o.color || '#222'; ctx.fillText(c, x, y); });
     const curve = !o.vertical && o.curve ? o.curve * Math.PI / 180 : 0;
+    // 縦書きの弧：字の列を左右にゆるく曲げる（＋は右へふくらむ「）」の形）。川に沿う縦書きの名前など
+    const vcurve = o.vertical && o.curve ? Math.max(-Math.PI, Math.min(Math.PI, o.curve * Math.PI / 180)) : 0;
+    let cxOff = 0;
+    // 斜体（水の名前など）：字ごとに、字の真ん中を軸に上を右へ傾ける（地図の水部の注記は青の斜体がならわし）
+    const slant = !o.vertical && o.slant ? Math.max(-0.4, Math.min(0.4, +o.slant || 0)) : 0;
     if (curve) {
       const R = w / Math.abs(curve);
       const k = Math.sign(curve);
@@ -3637,6 +3645,7 @@
           ctx.save();
           ctx.translate(R * Math.sin(phi), k * R * (1 - Math.cos(phi)));
           ctx.rotate(k * phi);
+          if (slant) ctx.transform(1, 0, -slant, 1, 0, 0);
           ctx.textAlign = 'center';
           fn(c, 0, 0);
           ctx.restore();
@@ -3648,10 +3657,35 @@
       cyOff = k * sag / 2;
     } else {
       passes.forEach((fn) => {
-        if (o.vertical) {
+        if (o.vertical && vcurve) {
+          ctx.textAlign = 'center';
+          const R = hh / Math.abs(vcurve);
+          const k = Math.sign(vcurve);
+          let y = -hh / 2 + size / 2;
+          chars.forEach((c) => {
+            const phi = y / R;
+            ctx.save();
+            ctx.translate(-k * R * (1 - Math.cos(phi)), R * Math.sin(phi));
+            ctx.rotate(k * phi);
+            fn(c, 0, 0);
+            ctx.restore();
+            y += size + spacing;
+          });
+        } else if (o.vertical) {
           ctx.textAlign = 'center';
           let y = -hh / 2 + size / 2;
           chars.forEach((c) => { fn(c, 0, y); y += size + spacing; });
+        } else if (slant) {
+          ctx.textAlign = 'center';
+          let x = o.align === 'left' || o.align === 'right' ? 0 : -w / 2;
+          chars.forEach((c, i) => {
+            ctx.save();
+            ctx.translate(x + widths[i] / 2, 0);
+            ctx.transform(1, 0, -slant, 1, 0, 0);
+            fn(c, 0, 0);
+            ctx.restore();
+            x += widths[i] + spacing;
+          });
         } else {
           ctx.textAlign = 'left';
           let x = o.align === 'left' || o.align === 'right' ? 0 : -w / 2;
@@ -3659,8 +3693,20 @@
         }
       });
     }
+    if (vcurve) {
+      const sag = (hh / Math.abs(vcurve)) * (1 - Math.cos(Math.abs(vcurve) / 2));
+      w += sag;
+      cxOff = -Math.sign(vcurve) * sag / 2;
+    }
     ctx.restore();
-    return { w, h: hh, cy: cyOff };
+    return { w, h: hh, cy: cyOff, cx: cxOff };
+  }
+  /** 文字の当たりの四角の真ん中（弧の文字は、ふくらみの分ずらす。ずれは文字の向きに回す） */
+  function labelBoxCenter(lb, box) {
+    const ox = (box && box.cx) || 0;
+    const oy = (box && box.cy) || 0;
+    const a = (lb.rotation || 0) * Math.PI / 180;
+    return [lb.x + ox * Math.cos(a) - oy * Math.sin(a), lb.y + ox * Math.sin(a) + oy * Math.cos(a)];
   }
 
   // ───── 凡例 ─────
@@ -4051,7 +4097,7 @@
     } else {
       const box = M.labelBoxes.get(obj.id);
       if (!box) return null;
-      cx = obj.x; cy = obj.y + (box.cy || 0); deg = obj.rotation || 0;
+      [cx, cy] = labelBoxCenter(obj, box); deg = obj.rotation || 0;
       x0 = -box.w / 2; x1 = box.w / 2; y0 = -box.h / 2; y1 = box.h / 2;
     }
     const z = M.zoom;
@@ -4125,7 +4171,8 @@
         const box = M.labelBoxes.get(obj.id);
         if (box) {
           ctx.save();
-          ctx.translate(obj.x, obj.y + (box.cy || 0));
+          const [bx, by] = labelBoxCenter(obj, box);
+          ctx.translate(bx, by);
           ctx.rotate((obj.rotation || 0) * Math.PI / 180);
           ctx.strokeRect(-box.w / 2 - 4 / z, -box.h / 2 - 3 / z, box.w + 8 / z, box.h + 6 / z);
           ctx.restore();
@@ -4748,7 +4795,7 @@
       parts.push(UI.field('大きさ', range(obj.size || sty.size, 6, 96, 1, (v) => { beginEdit(); obj.size = v; changed(); })));
       parts.push(UI.field('字間', range(obj.spacing != null ? obj.spacing : sty.spacing, 0, 1.5, 0.05, (v) => { beginEdit(); obj.spacing = v; changed(); })));
       parts.push(UI.field('回転', range(obj.rotation || 0, -90, 90, 1, (v) => { beginEdit(); obj.rotation = v; changed(); }, (v) => v + '°')));
-      parts.push(UI.field('曲げる（弧）', range(obj.curve || 0, -180, 180, 5, (v) => { beginEdit(); obj.curve = v; changed(); }, (v) => v + '°')));
+      parts.push(UI.field(obj.vertical ? '曲げる（弧・縦書きは左右に）' : '曲げる（弧）', range(obj.curve || 0, -180, 180, 5, (v) => { beginEdit(); obj.curve = v; changed(); }, (v) => v + '°')));
       parts.push(UI.field('色', h('div', { class: 'swatches' }, LABEL_COLORS.map(([c, l]) => h('button', {
         type: 'button', class: 'swatch' + ((obj.color || '') === c ? ' active' : ''), title: l, 'aria-label': l, style: { background: c || 'transparent' },
         onclick: () => { beginEdit(); obj.color = c; changed(true); },
@@ -5206,7 +5253,7 @@
       const t = (lb.text || '').trim();
       if (!t || lb.style === 'title' || have.has(t) || seen.has(t) || t.length > 16) return;
       let kind = KIND[lb.style] || '';
-      if (/山脈$/.test(t)) kind = '山脈'; else if (/の森$|森$/.test(t)) kind = '森'; else if (/川$/.test(t)) kind = '川'; else if (/[海洋湾]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
+      if (/山脈$/.test(t)) kind = '山脈'; else if (/の森$|森$/.test(t)) kind = '森'; else if (/川$/.test(t)) kind = '川'; else if (/[湖沼池]$/.test(t)) kind = '湖'; else if (/[海洋湾]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
       if (!kind && lb.style === 'range') kind = '地形';
       if (!kind) return;
       seen.add(t);
@@ -5625,7 +5672,9 @@
         h('label', { class: 'check', title: '設定資料の年表の出来事を、その場所に年代つきの印で示します' }, h('input', { type: 'checkbox', checked: !!st.history, onchange: (e) => { set('history', e.target.checked); renderInspector(); } }), '年表の出来事'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.legend, onchange: (e) => { set('legend', e.target.checked); renderInspector(); } }), '凡例'),
         h('label', { class: 'check', title: '町や城の名前が、ほかの名前・文字・町の絵と重ならないよう、下・右・左・上から置き場所を自動で選びます（名前の位置を決めた素材はそのまま）' },
-          h('input', { type: 'checkbox', checked: st.declutter !== false, onchange: (e) => set('declutter', e.target.checked) }), '地名を重ねない')),
+          h('input', { type: 'checkbox', checked: st.declutter !== false, onchange: (e) => set('declutter', e.target.checked) }), '地名を重ねない'),
+        h('label', { class: 'check', title: '海・湖・川の名前を、地図のならわしどおり斜めの字（斜体）にします（国土地理院の図式の傾斜体・海外の地形図の青い斜体）' },
+          h('input', { type: 'checkbox', checked: st.waterSlant !== false, onchange: (e) => set('waterSlant', e.target.checked) }), '水の名前を斜体に')),
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
       st.ice && (st.world || st.grid === 'latlon') ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
         (() => {

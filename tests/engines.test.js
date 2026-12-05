@@ -1255,7 +1255,11 @@ test('地図：町を置くと、川・山脈・大きな森に仮の名前が�
     ranges += f.filter((l) => /山脈$/.test(l.text) && l.style === 'range').length;
     forests += f.filter((l) => /の森$/.test(l.text)).length;
     f.forEach((l) => assert.ok(Math.abs(l.rotation) <= 55, '文字は読める傾きまで'));
-    const box = (l) => { const hw = l.text.length * l.size * 0.62; return { x0: l.x - hw, x1: l.x + hw, y0: l.y - l.size * 0.7, y1: l.y + l.size * 0.7 }; };
+    const box = (l) => {
+      const hw = l.text.length * l.size * 0.62;
+      // 縦書き（南北に流れる川の名前など）は、字の列が縦
+      return l.vertical ? { x0: l.x - l.size * 0.7, x1: l.x + l.size * 0.7, y0: l.y - hw, y1: l.y + hw } : { x0: l.x - hw, x1: l.x + hw, y0: l.y - l.size * 0.7, y1: l.y + l.size * 0.7 };
+    };
     for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) {
       const a = box(f[i]); const b = box(f[j]);
       if (f[i].rotation || f[j].rotation) continue;
@@ -1266,6 +1270,150 @@ test('地図：町を置くと、川・山脈・大きな森に仮の名前が�
   // 名前を付けない設定では付けない
   const m0 = E.newMap('t', { preset: 'continent', size: 'm', seed: 1, land: 0.45, towns: true, names: false });
   assert.equal(m0.labels.filter((l) => l.gen === 'feature').length, 0);
+});
+
+// 地名の置き方の作法（UN の地名の標準化の教材・英国陸地測量部の手引き・Penn State の地図学の教材）：
+// 線の名前は線の上側に、触れずに沿わせ、曲がりはゆるい弧でまねる。逆さにしない。長い線ではくり返す。
+// 日本語は縦書きもできるので、南北に流れる所は縦書きで川の横に
+test('地図の川の名前：川の上側に沿う・曲がりに合わせた弧・縦の川は縦書き・長い川はくり返す（作った川で）', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const make = (pts) => {
+    const gw = 300; const gh = 120; const cell = 4;
+    const H = new Float32Array(gw * gh).fill(0.2); // すべて陸
+    return { map: { gw, gh, cell, style: {}, stamps: [], labels: [], areas: [], lines: [{ id: 'r1', kind: 'river', w: 1, points: pts }] }, H };
+  };
+  /** 字の真ん中の点（地図の描き方と同じ計算） */
+  const glyphs = (l) => {
+    const n = Array.from(l.text).length; const pitch = l.size * 1.2; const Lt = n * pitch;
+    const a = (l.rotation || 0) * Math.PI / 180; const ca = Math.cos(a); const sa = Math.sin(a);
+    const k = Math.sign(l.curve || 0); const R = l.curve ? Lt / Math.abs(l.curve * Math.PI / 180) : 0;
+    const out = [];
+    for (let j = 0; j < n; j++) {
+      const sj = (j + 0.5) * pitch - Lt / 2;
+      let px; let py;
+      if (l.vertical) { px = 0; py = sj; if (R) { const ph = sj / R; px = -k * R * (1 - Math.cos(ph)); py = R * Math.sin(ph); } }
+      else { px = sj; py = 0; if (R) { const ph = sj / R; px = R * Math.sin(ph); py = k * R * (1 - Math.cos(ph)); } }
+      out.push([l.x + px * ca - py * sa, l.y + px * sa + py * ca]);
+    }
+    return out;
+  };
+  const segDist = (p, pts) => {
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1]; const dx = pts[i][0] - ax; const dy = pts[i][1] - ay; const L2 = dx * dx + dy * dy;
+      const f = L2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2)) : 0;
+      best = Math.min(best, Math.hypot(ax + dx * f - p[0], ay + dy * f - p[1]));
+    }
+    return best;
+  };
+  // 1) 横に長くゆるやかに蛇行する長い川：上側に置き、くり返す。字は川に触れず、離れすぎない
+  const long = [];
+  for (let x = 40; x <= 1160; x += 6) long.push([x, 260 + 14 * Math.sin(x / 90)]);
+  const A = make(long);
+  const la = E.autoFeatureNames(A.map, 7, A.H).filter((l) => l.style === 'river');
+  assert.equal(la.length, 2, '地図の幅の半分を超える長い川は、名前を2か所に');
+  assert.equal(la[0].text, la[1].text, 'くり返すのは同じ名前');
+  assert.ok(Math.abs(la[0].x - la[1].x) > 300, 'くり返しは離れた所に');
+  la.forEach((l) => {
+    assert.ok(!l.vertical && Math.abs(l.rotation) <= 55 && Math.abs(l.curve) <= 45, '横書きで、読める傾き・ゆるい弧');
+    const gs = glyphs(l);
+    gs.forEach((g) => {
+      const d = segDist(g, long);
+      assert.ok(d >= l.size * 0.55 + 1, `字が川に触れない（${d.toFixed(1)}px）`);
+      assert.ok(d <= 30, `字が川から離れすぎない（${d.toFixed(1)}px）`);
+      // 上側：字の真下の川より上
+      const below = long.reduce((b, p) => (Math.abs(p[0] - g[0]) < Math.abs(b[0] - g[0]) ? p : b));
+      assert.ok(g[1] < below[1], '線の名前は線の上側に');
+    });
+  });
+  // 2) 山なり（∩）に曲がる川：上側の名前は、両端の下がる弧（curve > 0）
+  const arc = [];
+  for (let t = -1; t <= 1.0001; t += 0.05) arc.push([600 + 200 * Math.sin(t * 0.9), 330 - 200 * Math.cos(t * 0.9) + 120]);
+  const B = make(arc);
+  const lb = E.autoFeatureNames(B.map, 3, B.H).filter((l) => l.style === 'river');
+  assert.equal(lb.length, 1);
+  assert.ok(!lb[0].vertical && lb[0].curve > 0, `山なりの川の上の名前は、川と同じ向きの弧（curve ${lb[0].curve}）`);
+  assert.ok(glyphs(lb[0]).every((g) => segDist(g, arc) >= lb[0].size * 0.55 + 1), '弧の両端まで川に触れない');
+  // 3) 南北にまっすぐ流れる川：縦書きで、川の右側に
+  const vert = [];
+  for (let y = 70; y <= 450; y += 6) vert.push([600 + 3 * Math.sin(y / 40), y]);
+  const C = make(vert);
+  const lc = E.autoFeatureNames(C.map, 5, C.H).filter((l) => l.style === 'river');
+  assert.equal(lc.length, 1);
+  assert.ok(lc[0].vertical && Math.abs(lc[0].rotation) <= 25, '縦に流れる川の名前は縦書き');
+  assert.ok(lc[0].x > 600, '縦書きの名前は川の右側から');
+  assert.ok(glyphs(lc[0]).every((g) => segDist(g, vert) >= lc[0].size * 0.55 + 1), '縦書きの字も川に触れない');
+  // 4) 川の上側に町の名前があれば、下側へ（文字どうしを重ねない）
+  const D = make(long.slice(0, 80)); // くり返さない長さ（地図の幅の45%まで）
+  D.map.stamps = [];
+  for (let x = 60; x <= 520; x += 70) D.map.stamps.push({ id: 's' + x, a: 'town', x, y: 235, s: 1, name: 'マチ' });
+  const ld = E.autoFeatureNames(D.map, 9, D.H).filter((l) => l.style === 'river');
+  assert.equal(ld.length, 1);
+  glyphs(ld[0]).forEach((g) => {
+    const below = long.reduce((b, p) => (Math.abs(p[0] - g[0]) < Math.abs(b[0] - g[0]) ? p : b));
+    assert.ok(g[1] > below[1], '上側がふさがっていれば下側に');
+  });
+});
+
+test('地図の水の名前：生成した地図で、川の名前は川の線に触れず陸の上・湖の名前は湖の中', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  let rivers = 0; let vertical = 0; let lakes = 0;
+  const maps = [
+    { preset: 'continent', size: 'l', seed: 2, land: 0.48, towns: true, names: true },
+    { preset: 'continent', size: 'l', seed: 3, land: 0.48, towns: true, names: true, countries: true },
+    { preset: 'continent', size: 'l', seed: 8, land: 0.48, towns: true, names: true },
+    { preset: 'islands', size: 'l', seed: 5, land: 0.4, towns: true, names: true },
+    { preset: 'world', size: 'w', seed: 2, land: 0.32, names: true, countries: true },
+  ];
+  for (const o of maps) {
+    const m = E.newMap('t', o);
+    const H = E.decodeHeights(m.height, m.gw * m.gh);
+    const W = m.gw * m.cell;
+    const rl = m.lines.filter((l) => (l.kind === 'river' || l.kind === 'stream') && l.points.length > 1);
+    m.labels.filter((l) => l.gen === 'feature' && l.style === 'river').forEach((l) => {
+      rivers++;
+      if (l.vertical) vertical++;
+      assert.ok(l.vertical ? Math.abs(l.rotation) <= 25 : Math.abs(l.rotation) <= 55, '読める向き');
+      assert.ok(Math.abs(l.curve || 0) <= 45, 'ゆるい弧');
+      const n = Array.from(l.text).length; const pitch = l.size * 1.2; const Lt = n * pitch;
+      const a = l.rotation * Math.PI / 180; const k = Math.sign(l.curve || 0); const R = l.curve ? Lt / Math.abs(l.curve * Math.PI / 180) : 0;
+      let nearOwn = Infinity;
+      for (let j = 0; j < n; j++) {
+        const sj = (j + 0.5) * pitch - Lt / 2;
+        let px = l.vertical ? 0 : sj; let py = l.vertical ? sj : 0;
+        if (R) { const ph = sj / R; if (l.vertical) { px = -k * R * (1 - Math.cos(ph)); py = R * Math.sin(ph); } else { px = R * Math.sin(ph); py = k * R * (1 - Math.cos(ph)); } }
+        const gx = l.x + px * Math.cos(a) - py * Math.sin(a); const gy = l.y + px * Math.sin(a) + py * Math.cos(a);
+        assert.ok(gx > 0 && gy > 0 && gx < W && gy < m.gh * m.cell, '地図の中');
+        // 保存した高さは 1/127 きざみなので、いちばん低い陸（1/127）も陸として見る
+        assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, gx, gy) > 0, '川の名前は陸の上（海や湖にかからない）');
+        // どの川の線（太いところで 3.2px 幅＋縁取り）にも触れない
+        rl.forEach((ln) => {
+          for (let i = 1; i < ln.points.length; i++) {
+            const [ax, ay] = ln.points[i - 1]; const dx = ln.points[i][0] - ax; const dy = ln.points[i][1] - ay; const L2 = dx * dx + dy * dy;
+            const f = L2 ? Math.max(0, Math.min(1, ((gx - ax) * dx + (gy - ay) * dy) / L2)) : 0;
+            const d = Math.hypot(ax + dx * f - gx, ay + dy * f - gy);
+            assert.ok(d >= l.size * 0.5, `${l.text}の字が川の線に触れない（${d.toFixed(1)}px）`);
+            nearOwn = Math.min(nearOwn, d);
+          }
+        });
+      }
+      assert.ok(nearOwn <= 26, `${l.text}は川のそばに（${nearOwn.toFixed(1)}px）`);
+    });
+    m.labels.filter((l) => l.gen === 'feature' && l.style === 'sea').forEach((l) => {
+      lakes++;
+      assert.ok(/[湖海]$/.test(l.text), '湖は「〇〇湖」、大きな内海は「〇〇海」');
+      const n = Array.from(l.text).length; const pitch = l.size * 1.25; const a = l.rotation * Math.PI / 180;
+      for (let j = 0; j < n; j++) {
+        const sj = (j + 0.5) * pitch - n * pitch / 2;
+        assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, l.x + sj * Math.cos(a), l.y + sj * Math.sin(a)) <= 0, '湖の名前は湖の中');
+      }
+    });
+  }
+  assert.ok(rivers >= 9, `川の名前 ${rivers}`);
+  assert.ok(vertical >= 2, `南北に流れる川には縦書きの名前も（${vertical}）`);
+  assert.ok(lakes >= 2, `湖の名前 ${lakes}`);
 });
 
 test('台詞集：人物ごとに台詞を集める・話さなかった形（返事を返す間もなく）は話者にしない', () => {
