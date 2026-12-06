@@ -25,6 +25,8 @@
       desc: '「おっしゃられる」「ご覧になられる」など、同じ種類の敬語を重ねた形を検出します（文化庁『敬語の指針』。「お召し上がりになる」「お伺いする」など習慣として定着したものは対象外）。台詞で人物の話し方として使うときは無視してください。' },
     { id: 'inuki', name: 'い抜き言葉（地の文）', category: '語法', severity: 'info', default: true, fix: true,
       desc: '地の文の「してる」「見てた」などを検出します（会話文は対象外）。' },
+    { id: 'style-mix', name: '敬体・常体の混在（地の文）', category: '語法', severity: 'info', default: true,
+      desc: '地の文の文末が「です・ます」（敬体）と「だ・である・〜た」（常体）で混ざっているとき、少ない方の文体の文を示します（会話文・（）の中は対象外。JTF日本語標準スタイルガイド「本文の文体は敬体か常体のどちらかで統一し、混在させない」）。手紙や語り手のつぶやきなど、わざと変えている所は無視してください。' },
     { id: 'brackets', name: '括弧の対応', category: '記号', severity: 'error', default: true,
       desc: '閉じ忘れ・開き忘れ・種類の食い違った括弧を検出します。' },
     { id: 'bracket-nest', name: '括弧の中の括弧', category: '記号', severity: 'info', default: true, fix: true,
@@ -460,6 +462,8 @@
 
     if (enabled('indent')) checkIndent(a, add);
 
+    if (enabled('style-mix')) checkStyleMix(a, add);
+
     const maxLen = opts.maxSentenceLength || 100;
     const maxCommas = opts.maxCommas || 4;
     const readable = [];
@@ -667,6 +671,44 @@
       else { flush(); run = [s]; key = k; }
     });
     flush();
+  }
+
+  // ───── 敬体・常体の混在（地の文） ─────
+  // JTF日本語標準スタイルガイド 1.1.1「本文の文体は、敬体(ですます調)あるいは常体(である調)のどちらかで統一します。敬体と常体を混在させないようにします」。
+  // textlint の no-mix-dearu-desumasu と同じく、文末の言い切りだけを見て、多く使われている方に揃える（「〜であったが、」のような文中の形は見ない）。
+  // 小説の会話文は人物の話し方なので数えない。（）の中（心の声など）や、会話で終わる文も数えない
+  const RE_POLITE_END = /(?:です|ます|でした|ました|ません|でしょう|ましょう|ございます|ございました|ください)(?:か|ね|よ|わ|の|な)*$/;
+  // 常体は確かな言い切りだけ（体言止めや「〜けど。」は数えない。「願い。」のような名詞を形容詞と取り違えないよう、「い」は しい・たい・ない などだけ）
+  const RE_PLAIN_END = /(?:だ|である|であった|だった|だろう|であろう|た|ない|なかった|ぬ|ず|まい|る|う|く|す|つ|む|ぶ|ぐ|しい|たい|かった)(?:か|ね|よ|わ|な|ぞ|ぜ|さ)*$/;
+  const STYLE_TRAIL = '。！？!?…‥―─、 　\t\uE000';
+  const STYLE_CLOSE = '」』）)】〉〕］”’';
+  function checkStyleMix(a, add) {
+    const m = a.masked;
+    const found = [];
+    a.sentences.forEach((s) => {
+      if (s.kind !== 'narration' || !/[。！？!?][\s　]*$/.test(s.text)) return;
+      let e = s.end;
+      while (e > s.start && STYLE_TRAIL.indexOf(m[e - 1]) >= 0) e--;
+      if (e <= s.start || STYLE_CLOSE.indexOf(m[e - 1]) >= 0 || a.inDialogue[e - 1]) return;
+      const tail = m.slice(Math.max(s.start, e - 14), e).replace(/\uE000/g, '');
+      const pm = RE_POLITE_END.exec(tail);
+      if (pm) { found.push({ s, e, style: 'polite', len: pm[0].length }); return; }
+      const qm = RE_PLAIN_END.exec(tail);
+      if (qm) found.push({ s, e, style: 'plain', len: Math.max(2, qm[0].length) });
+    });
+    const nP = found.filter((f) => f.style === 'polite').length;
+    const nN = found.length - nP;
+    // はっきり多い方があるときだけ（半々に近ければ、わざと混ぜていると考える）
+    const major = nN >= nP ? 'plain' : 'polite';
+    const nMajor = Math.max(nP, nN); const nMinor = Math.min(nP, nN);
+    if (!nMinor || nMajor < 3 || nMinor / (nP + nN) > 0.3) return;
+    found.filter((f) => f.style !== major).forEach((f) => {
+      const st = Math.max(f.s.start, f.e - f.len);
+      const end = f.e;
+      add('style-mix', st, end, major === 'plain'
+        ? `地の文の文体：ほかの地の文は常体（だ・である・〜た）で書かれていますが、ここは敬体（「〜${m.slice(st, end).replace(/\uE000/g, '')}」）です。どちらかに揃えると読みやすくなります（地の文の常体 ${nN}文・敬体 ${nP}文）`
+        : `地の文の文体：ほかの地の文は敬体（です・ます）で書かれていますが、ここは常体（「〜${m.slice(st, end).replace(/\uE000/g, '')}」）です。どちらかに揃えると読みやすくなります（地の文の敬体 ${nP}文・常体 ${nN}文）`, null);
+    });
   }
 
   function checkConjunctions(a, add) {
