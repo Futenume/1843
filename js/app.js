@@ -310,7 +310,7 @@
       exportBtn.addEventListener('click', () => UI.menu(exportBtn, [
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
         { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
-        { label: '投稿サイト用に書き出す（なろう・カクヨム・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '原稿用紙・応募書式で印刷（PDF）', icon: 'printer', onClick: () => NS.Manuscript.open() },

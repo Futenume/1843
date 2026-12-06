@@ -1,7 +1,7 @@
 /*
  * 綴り — テキストの取り込み
  * .txt / .md の原稿を、見出し（第一話・# 題・プロローグ など）で話に分ける。
- * 文字コード（UTF-8 / Shift_JIS / UTF-16）の判定、pixiv・青空文庫のルビや傍点の書き方の変換も行う。
+ * 文字コード（UTF-8 / Shift_JIS / UTF-16）の判定、pixiv・アルファポリス・なろう（「・」のルビの傍点）・青空文庫のルビや傍点の書き方の変換も行う。
  * ブラウザでも Node でも動く純粋関数のみ。
  */
 (function (NS) {
@@ -41,15 +41,45 @@
     return { text: dec('utf-8'), encoding: 'UTF-8' };
   }
 
-  /** ほかの書き方（pixiv・青空文庫）を、綴りの書き方（|漢字《かんじ》・《《傍点》》）にそろえる */
+  // 「・」のルビで代用した傍点（なろう・アルファポリスの書き方）。点の数は1つか、親文字と同じ数
+  const DOT_ITEM = '[|｜]([^|｜《》\\n]{1,20})《([・﹅]{1,20})》';
+  const RE_DOT_ITEM = new RegExp(DOT_ITEM, 'g');
+  // 続けて並んだもの（あいだの読点・句点・空白は傍点の中に入れる）をひとまとめに
+  const RE_DOT_RUN = new RegExp('(?:' + DOT_ITEM + ')(?:[、。，．,. 　]{0,2}(?:' + DOT_ITEM + '))*', 'g');
+
+  /**
+   * ほかの書き方（pixiv・アルファポリス・なろうの傍点の代用・青空文庫）を、
+   * 綴りの書き方（|漢字《かんじ》・《《傍点》》）にそろえる
+   */
   function normalizeMarkup(text) {
     let s = String(text || '').replace(/\r\n?/g, '\n').replace(/\ufeff/g, '');
     let ruby = 0;
     let emphasis = 0;
-    // pixiv：[[rb:漢字 > かんじ]]、[newpage]
+    // pixiv：[[rb:漢字 > かんじ]]、[[emphasismark:傍点 > ﹅]]、[newpage]
     // 長さに上限をつける（閉じない [[rb: がたくさんあるファイルでも時間がかからないように）
-    s = s.replace(/\[\[rb:[ 　]{0,3}([^>\]\n]{1,40}?)[ 　]{0,3}>[ 　]{0,3}([^\]\n]{1,40}?)[ 　]{0,3}\]\]/g, (all, base, rd) => { ruby++; return '|' + base + '《' + rd + '》'; });
+    s = s.replace(/\[\[rb:[ 　]{0,3}([^>\]\n]{1,40}?)[ 　]{0,3}>[ 　]{0,3}([^\]\n]{1,50}?)[ 　]{0,3}\]\]/g, (all, base, rd) => { ruby++; return '|' + base + '《' + rd + '》'; });
+    s = s.replace(/\[\[emphasismark:[ 　]{0,3}([^>\]\n]{1,200}?)[ 　]{0,3}>[ 　]{0,3}[^\]\n]{0,3}\]\]/g, (all, t) => { emphasis++; return '《《' + t + '》》'; });
+    // pixiv の太字 [b:…]・斜体 [i:…]・リンク [[jumpuri:題 > URL]] は文字だけ残し、ページ移動と挿絵の印は外す
+    s = s.replace(/\[[bi]:([^\]\n]{1,500})\]/g, '$1');
+    s = s.replace(/\[\[jumpuri:[ 　]{0,3}([^>\]\n]{1,200}?)[ 　]{0,3}>[^\]\n]{0,2000}\]\]/g, '$1');
+    s = s.replace(/\[(?:jump|pixivimage|uploadedimage):[^\]\n]{0,100}\]/g, '');
     s = s.replace(/^[ 　]*\[newpage\][ 　]*$/gm, BREAK);
+    // アルファポリス：#漢字__かんじ__#
+    s = s.replace(/#([^#\n]{1,20}?)__([^#\n]{1,50}?)__#/g, (all, base, rd) => { ruby++; return '|' + base + '《' + rd + '》'; });
+    // 「・」のルビの傍点 → 《《傍点》》（点の数が親文字と合わないものはルビのまま）
+    s = s.replace(RE_DOT_RUN, (run) => {
+      let ok = true;
+      const inner = run.replace(RE_DOT_ITEM, (all, base, dots) => {
+        const n = Array.from(dots).length;
+        if (n !== 1 && n !== Array.from(base).length) ok = false;
+        return base;
+      });
+      if (!ok) return run;
+      emphasis++;
+      return '《《' + inner + '》》';
+    });
+    // なろうで（）のルビ化を止める「|（」の縦棒は、綴りでは要らない（「｜《」は綴りでも「《」そのものの書き方）
+    s = s.replace(/[|｜](?=[（(])/g, '');
     // 青空文庫：X［＃「X」に傍点］ → 《《X》》、改ページ → 話の区切り、そのほかの注記は外す
     // 注記で区切り、直前の文字が「」の中と同じなら傍点にする（前から1度なめるだけ）
     if (s.indexOf('［＃') >= 0) {

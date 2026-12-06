@@ -99,7 +99,7 @@ function assert(cond, msg) {
   await page.waitForTimeout(300);
   assert((await page.locator('.panel-body').textContent()).includes('作品の中'), '辞書で作品内の設定を引ける');
   await page.locator('#top-actions button[title="書き出し・バックアップ"]').click();
-  await page.getByText('投稿サイト用に書き出す（なろう・カクヨム・pixiv）').click();
+  await page.getByText('投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）').click();
   assert((await page.locator('.publish-out').inputValue()).includes('|星晶石《せいしょうせき》'), '投稿サイト用に書き出せる');
   await page.keyboard.press('Escape');
   await page.locator('.panel-tabs .tab[data-tab="cons"]').click();

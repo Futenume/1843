@@ -17,25 +17,62 @@
   const CLOSERS = {};
   Object.keys(PAIRS).forEach((k) => { CLOSERS[PAIRS[k]] = k; });
 
-  const KANJI = '一-鿿㐀-䶿々〆ヵヶ';
-  const RE_KANJI_RUBY = new RegExp('([' + KANJI + ']{1,20})《([^《》\\n]{1,30})》', 'g');
-  const RE_PIPE_RUBY = /[|｜]([^|｜《》\n]{1,20})《([^《》\n]{1,30})》/g;
-  const RE_EMPHASIS = /《《([^《》\n]{0,200})》》/g;
+  // 縦棒なしでルビの親文字になる字（漢字。々〆〇ヵヶ と互換漢字も含める）
+  const KANJI = '一-鿿㐀-䶿豈-﫿々〆〇ヵヶ';
+  // ルビ・傍点の書き方（カクヨム記法と同じ。親文字は20字・ルビは50字まで）
+  //   ｜《 → 「《」そのもの（ルビにしない） / 《《傍点》》 / ｜親文字《ルビ》 / 漢字《ルビ》
+  // 長さに上限をつける（とても長い漢字の並びや閉じない記号でも、時間がかからないように）
+  // （かっこの番号：1=｜《 の《、2=傍点、3・4=縦棒つきの親文字・ルビ、5・6=漢字の親文字・ルビ）
+  const RUBY_SRC = '[|｜](《)|《《([^《》\\n]{0,200})》》|[|｜]([^|｜《》\\n]{1,20})《([^《》\\n]{1,50})》|([' + KANJI + ']{1,20})《([^《》\\n]{1,50})》';
+  const RE_RUBY = new RegExp(RUBY_SRC, 'g');
 
-  /** ルビ・傍点の記法を、文字位置を変えずに埋め字へ置き換える（本文の解析用） */
+  /**
+   * ルビ・傍点の記法で分ける。
+   * 戻り値：[{ type:'text', text, esc? } | { type:'ruby', base, reading, pipe } | { type:'em', text }]
+   * esc は「｜《」と書いた「《」（ルビにしない印）。
+   */
+  function tokenizeRuby(text) {
+    const s = String(text == null ? '' : text);
+    const out = [];
+    let last = 0;
+    let m;
+    RE_RUBY.lastIndex = 0;
+    while ((m = RE_RUBY.exec(s)) !== null) {
+      if (m.index > last) out.push({ type: 'text', text: s.slice(last, m.index) });
+      if (m[1] != null) out.push({ type: 'text', text: '《', esc: true });
+      else if (m[2] != null) out.push({ type: 'em', text: m[2] });
+      else if (m[3] != null) out.push({ type: 'ruby', base: m[3], reading: m[4], pipe: true });
+      else out.push({ type: 'ruby', base: m[5], reading: m[6], pipe: false });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push({ type: 'text', text: s.slice(last) });
+    return out;
+  }
+
+  /**
+   * 傍点（圏点）を打つ字か。空白・句読点・括弧などの約物には打たない
+   * （日本語組版処理の要件の圏点の慣行、CSS Text Decoration 3 の text-emphasis と同じ。＃＆＠ などの記号には打つ）
+   */
+  const RE_NO_BOTEN = /[\s\p{Z}\p{P}\p{C}]/u;
+  const BOTEN_SYMBOLS = '#%&@＃％＆＠§¶‰‱†‡※⁂';
+  function takesBoten(c) {
+    return !(RE_NO_BOTEN.test(c) && BOTEN_SYMBOLS.indexOf(c) < 0);
+  }
+
+  /** ルビ・傍点の記法を、文字位置を変えずに埋め字へ置き換える（本文の解析用。tokenizeRuby と同じ分け方） */
   function maskRuby(text) {
-    return text
-      .replace(RE_EMPHASIS, (m, inner) => FILLER + FILLER + inner + FILLER + FILLER)
-      .replace(RE_PIPE_RUBY, (m, base, ruby) => FILLER + base + FILLER.repeat(ruby.length + 2))
-      .replace(RE_KANJI_RUBY, (m, base, ruby) => base + FILLER.repeat(ruby.length + 2));
+    return String(text == null ? '' : text).replace(RE_RUBY, (m, esc, em, pb, pr, kb, kr) => {
+      if (esc != null) return FILLER + '《';
+      if (em != null) return FILLER + FILLER + em + FILLER + FILLER;
+      if (pb != null) return FILLER + pb + FILLER.repeat(pr.length + 2);
+      return kb + FILLER.repeat(kr.length + 2);
+    });
   }
 
   /** ルビ・傍点の記法を取り除いた素の本文 */
   function stripRuby(text) {
-    return text
-      .replace(RE_EMPHASIS, '$1')
-      .replace(RE_PIPE_RUBY, '$1')
-      .replace(RE_KANJI_RUBY, '$1');
+    // かっこが合わなかった番号は空になるので、1・2・3・5番をつなげば残す字だけになる
+    return String(text == null ? '' : text).replace(RE_RUBY, '$1$2$3$5');
   }
 
   function escapeHtml(s) {
@@ -49,10 +86,11 @@
   /** プレビュー用：ルビ・傍点・縦中横を HTML に変換（1 段落分） */
   function rubyToHtml(text, opts) {
     const vertical = !opts || opts.vertical !== false;
-    let s = escapeHtml(text);
-    s = s.replace(RE_EMPHASIS, '<em class="boten">$1</em>');
-    s = s.replace(RE_PIPE_RUBY, '<ruby>$1<rt>$2</rt></ruby>');
-    s = s.replace(RE_KANJI_RUBY, '<ruby>$1<rt>$2</rt></ruby>');
+    let s = tokenizeRuby(text).map((t) => {
+      if (t.type === 'text') return escapeHtml(t.text);
+      if (t.type === 'em') return '<em class="boten">' + escapeHtml(t.text) + '</em>';
+      return '<ruby>' + escapeHtml(t.base) + '<rt>' + escapeHtml(t.reading) + '</rt></ruby>';
+    }).join('');
     if (vertical) {
       s = s.replace(/(^|[^0-9A-Za-z])([0-9]{2})(?![0-9A-Za-z])/g, '$1<span class="tcy">$2</span>');
       s = s.replace(/[!！][?？]|[?？][!！]|!!|！！|\?\?|？？/g, (m) => '<span class="tcy">' + m.replace(/！/g, '!').replace(/？/g, '?') + '</span>');
@@ -294,6 +332,9 @@
   NS.Text = {
     FILLER,
     PAIRS,
+    KANJI,
+    tokenizeRuby,
+    takesBoten,
     maskRuby,
     stripRuby,
     rubyToHtml,

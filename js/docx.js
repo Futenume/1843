@@ -10,25 +10,14 @@
   const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '');
   const esc = (s) => clean(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-  // ルビ・傍点の書き方（本文と同じ）
-  const KANJI = '一-鿿㐀-䶿豈-﫿々〆〇ヶ';
-  const RE_TOKEN = new RegExp('《《([^《》\\n]{0,200})》》|[|｜]([^|｜《》\\n]{1,20})《([^《》\\n]{1,30})》|([' + KANJI + ']{1,20})《([^《》\\n]{1,30})》', 'g');
-
+  // ルビ・傍点の書き方は本文と同じ（Text.tokenizeRuby。｜《 は「《」そのもの）
   /** 1行を、ふつうの文字・ルビ・傍点のかたまりに分ける */
   function tokens(line) {
-    const out = [];
-    let last = 0;
-    RE_TOKEN.lastIndex = 0;
-    let m;
-    while ((m = RE_TOKEN.exec(line))) {
-      if (m.index > last) out.push({ t: 'text', s: line.slice(last, m.index) });
-      if (m[1] != null) out.push({ t: 'em', s: m[1] });
-      else if (m[2] != null) out.push({ t: 'ruby', s: m[2], r: m[3] });
-      else out.push({ t: 'ruby', s: m[4], r: m[5] });
-      last = m.index + m[0].length;
-    }
-    if (last < line.length) out.push({ t: 'text', s: line.slice(last) });
-    return out;
+    return NS.Text.tokenizeRuby(line).map((t) => {
+      if (t.type === 'ruby') return { t: 'ruby', s: t.base, r: t.reading };
+      if (t.type === 'em') return { t: 'em', s: t.text };
+      return { t: 'text', s: t.text };
+    });
   }
 
   /** 縦書きのとき、2桁の半角数字と !? などを縦中横のかたまりに分ける */
@@ -66,7 +55,19 @@
     });
     tokens(clean(line)).forEach((tk) => {
       if (tk.t === 'text') plain(tk.s);
-      else if (tk.t === 'em') plain(tk.s, `<w:em w:val="${o.vertical ? 'comma' : 'dot'}"/>`);
+      else if (tk.t === 'em') {
+        // 傍点は句読点・括弧などには打たない（日本語組版処理の要件、本文の表示と同じ）
+        const em = `<w:em w:val="${o.vertical ? 'comma' : 'dot'}"/>`;
+        let seg = '';
+        let on = null;
+        Array.from(tk.s).forEach((c) => {
+          const k = NS.Text.takesBoten(c);
+          if (on !== null && k !== on) { plain(seg, on ? em : ''); seg = ''; }
+          seg += c;
+          on = k;
+        });
+        if (seg) plain(seg, on ? em : '');
+      }
       else if (o.ruby === 'paren') plain(tk.s + '（' + tk.r + '）');
       else if (o.ruby === 'none') plain(tk.s);
       else {
@@ -219,7 +220,7 @@
   function estimatePages(chapters, opts) {
     const chars = Math.max(10, +opts.chars || 40);
     const lines = Math.max(5, +opts.lines || 34);
-    const strip = (t) => String(t || '').replace(/《《([^《》\n]*)》》/g, '$1').replace(/[|｜]([^|｜《》\n]{1,20})《[^《》\n]{1,30}》/g, '$1').replace(new RegExp('([' + KANJI + ']{1,20})《[^《》\n]{1,30}》', 'g'), '$1');
+    const strip = (t) => NS.Text.stripRuby(String(t || ''));
     let pages = opts.titlePage !== false ? 1 : 0;
     let used = 0;
     chapters.forEach((c, i) => {

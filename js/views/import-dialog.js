@@ -64,7 +64,7 @@
       });
       [h('strong', null, `${chs.length}話・${UI.fmtNum(total)}字`),
         result.title ? h('span', null, `作品名：${result.title}`) : null,
-        result.ruby ? h('span', { class: 'muted' }, `pixiv のルビ ${result.ruby}か所を変換`) : null,
+        result.ruby ? h('span', { class: 'muted' }, `pixiv・アルファポリスのルビ ${result.ruby}か所を変換`) : null,
         result.emphasis ? h('span', { class: 'muted' }, `傍点 ${result.emphasis}か所を変換`) : null].forEach((el) => { if (el) summary.appendChild(el); });
     }
     update();

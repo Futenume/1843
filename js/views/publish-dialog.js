@@ -69,10 +69,11 @@
       clear(info);
       const st = res.stats;
       info.appendChild(h('span', null, `${PB.visibleLength(res.text, PREF.format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
-      if (st.emphasis && (PREF.format === 'narou' || PREF.format === 'pixiv')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所をルビの「・」に変換`));
-      if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加`));
+      if (st.emphasis && (PREF.format === 'narou' || PREF.format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
+      if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（なろうでは｜が消え、括弧はそのまま出ます）`));
+      if (st.escapes) info.appendChild(h('span', { class: 'muted' }, `「《」${st.escapes}か所がルビにならないよう「|《」に`));
       if (st.longRuby.length) {
-        info.appendChild(h('span', { class: 'warn' }, `なろうでは10文字を超えるルビは表示されません：${st.longRuby.slice(0, 3).join('、')}${st.longRuby.length > 3 ? ' ほか' : ''}`));
+        info.appendChild(h('span', { class: 'warn' }, `なろうでは表示されないルビがあります（親文字は10字、読みは20字・かな以外を含むと10字まで）：${st.longRuby.slice(0, 3).join('、')}${st.longRuby.length > 3 ? ' ほか' : ''}`));
       }
     }
 

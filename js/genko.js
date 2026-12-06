@@ -7,7 +7,7 @@
  *   ・「……」「――」は2マスで1つなので、行をまたいで分けない（行の最後のマスに1つだけ残るなら、2つとも次の行へ）
  *   ・小さい「っ」「ゃ」や「ー」は、原稿用紙では1マスに書くので、行の頭に来てもよい（JIS X 4051 でも処理系にまかされている）
  *   ・半角の数字・英字は2文字で1マス（縦中横）、!? も1マスに
- * ブラウザでも Node でも動く純粋関数のみ（ルビ・傍点の分解は Publish.tokenize を使う）。
+ * ブラウザでも Node でも動く純粋関数のみ（ルビ・傍点の分解は Text.tokenizeRuby を使う）。
  */
 (function (NS) {
   'use strict';
@@ -19,12 +19,14 @@
 
   /** 1段落の文字列をマスの並びに */
   function cellsOf(line, opts) {
-    const toks = NS.Publish.tokenize(line);
+    const toks = NS.Text.tokenizeRuby(line);
     const out = [];
-    const pushText = (s, boten) => {
+    const pushText = (s, em) => {
       const chars = Array.from(s);
       for (let i = 0; i < chars.length; i++) {
         const c = chars[i];
+        // 傍点は句読点・括弧・！？などの約物には打たない（日本語組版処理の要件。表示の text-emphasis と同じ）
+        const boten = em && NS.Text.takesBoten(c);
         if (/[0-9A-Za-z]/.test(c)) {
           // 半角の英数字は2文字ずつ1マス
           let run = c;

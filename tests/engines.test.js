@@ -423,9 +423,91 @@ test('投稿サイト用の書き出し：ルビと傍点の変換', () => {
   const n = Publish.convert(src, 'narou');
   assert.equal(n.text, '　|星晶石《せいしょうせき》と|魔法《まほう》と|傍《・》|点《・》。\n「笑顔|（えがお）だ」');
   assert.equal(n.stats.parenGuard, 1, '「漢字（かな）」が勝手にルビにならないよう | を入れる');
-  assert.equal(Publish.convert(src, 'pixiv').text, '　[[rb:星晶石 > せいしょうせき]]と[[rb:魔法 > まほう]]と[[rb:傍 > ・]][[rb:点 > ・]]。\n「笑顔（えがお）だ」');
+  assert.equal(Publish.convert(src, 'pixiv').text, '　[[rb:星晶石 > せいしょうせき]]と[[rb:魔法 > まほう]]と[[emphasismark:傍点 > ﹅]]。\n「笑顔（えがお）だ」');
+  assert.equal(Publish.convert(src, 'alphapolis').text, '　#星晶石__せいしょうせき__#と#魔法__まほう__#と#傍__・__##点__・__#。\n「笑顔（えがお）だ」');
   assert.equal(Publish.convert(src, 'paren').text, '　星晶石（せいしょうせき）と魔法（まほう）と傍点。\n「笑顔（えがお）だ」');
   assert.equal(Publish.convert(src, 'plain').text, '　星晶石と魔法と傍点。\n「笑顔（えがお）だ」');
+});
+
+test('ルビ記法：「｜《」は「《」そのもの、ルビは50字まで、どの書き出しでも同じに分ける', () => {
+  // カクヨム記法：《 の前に ｜ を置くとルビにならず「《」が出る
+  assert.equal(Text.stripRuby('東京都｜《とうきょうと》'), '東京都《とうきょうと》');
+  assert.equal(Text.rubyToHtml('東京都|《とうきょうと》と|魔法《まほう》', { vertical: false }), '東京都《とうきょうと》と<ruby>魔法<rt>まほう</rt></ruby>');
+  assert.equal(Text.stripRuby('｜《《強調》》'), '《《強調》》', '｜《《 は傍点にしない');
+  // 文字の位置は変えない（解析用の埋め字）
+  const src = '　東京都｜《とうきょうと》と|魔法《まほう》と《《傍点》》。';
+  assert.equal(Text.maskRuby(src).length, src.length);
+  // ルビは50字まで（カクヨムの上限）、親文字は20字まで
+  const r50 = 'あ'.repeat(50);
+  assert.equal(Text.stripRuby('|魔法《' + r50 + '》'), '魔法');
+  assert.equal(Text.stripRuby('|魔法《' + r50 + 'あ》'), '|魔法《' + r50 + 'あ》');
+  assert.equal(Text.stripRuby('|' + 'あ'.repeat(20) + '《かな》'), 'あ'.repeat(20));
+  assert.equal(Text.stripRuby('|' + 'あ'.repeat(21) + '《かな》'), '|' + 'あ'.repeat(21) + '《かな》');
+  // 〇 と互換漢字も縦棒なしで親文字になる
+  assert.equal(Text.stripRuby('二〇《にーまる》と﨑《さき》'), '二〇と﨑');
+  // 傍点は句読点・括弧・！？には打たない（＃＆＠ などの記号には打つ）
+  assert.deepEqual(Array.from('あ、。「」！？・…ー々＃').map(Text.takesBoten), [true, false, false, false, false, false, false, false, false, true, true, true]);
+  // Word と原稿用紙の書き出しも同じ分け方（｜《 は「《」）
+  require('../js/genko.js');
+  const g = globalThis.Tsuzuri.Genko.layout([{ title: '', body: '都｜《と》と《《あ、い》》' }], { chars: 20, lines: 20, chapterTitles: false });
+  const cells = g.pages[0][0].cells;
+  assert.equal(cells.map((c) => c.t).join(''), '都《と》とあ、い');
+  assert.deepEqual(cells.filter((c) => c.boten).map((c) => c.t), ['あ', 'い'], '読点には傍点を打たない');
+});
+
+test('投稿サイト用の書き出し：各サイトの決まり（なろうの自動ルビ止め・ルビの上限・カクヨムの｜《）', () => {
+  // 「｜《」：なろう・カクヨムは |《、ルビの記法を持たないところは《 のまま
+  const esc = '東京都｜《とうきょうと》';
+  assert.equal(Publish.convert(esc, 'kakuyomu').text, '東京都|《とうきょうと》');
+  assert.equal(Publish.convert(esc, 'narou').text, '東京都|《とうきょうと》');
+  assert.equal(Publish.convert(esc, 'narou').stats.escapes, 1);
+  assert.equal(Publish.convert(esc, 'pixiv').text, '東京都《とうきょうと》');
+  assert.equal(Publish.convert(esc, 'plain').text, '東京都《とうきょうと》');
+  // なろうは英字のあとの（かな）《かな》もルビにする → |（ |《 で止める（なろうでは｜が消える）
+  const n = Publish.convert('ＨＰ（ヒットポイント）とＭＰ《マジックポイント》、山田（やまだ　たろう）、3（さん）', 'narou');
+  assert.equal(n.text, 'ＨＰ|（ヒットポイント）とＭＰ|《マジックポイント》、山田|（やまだ　たろう）、3（さん）');
+  assert.equal(n.stats.parenGuard, 2);
+  // 読みが20字までのかなは自動でルビになるので止める。（漢字）はルビにならないのでそのまま
+  assert.equal(Publish.convert('魔法（' + 'ま'.repeat(20) + '）と魔法（術式）', 'narou').text, '魔法|（' + 'ま'.repeat(20) + '）と魔法（術式）');
+  // なろうで表示できるルビ：親文字10字、読みはかなだけなら20字・ほかを含むと10字まで
+  assert.equal(Publish.narouRubyOk('魔'.repeat(10), 'ま'.repeat(20)), true);
+  assert.equal(Publish.narouRubyOk('魔'.repeat(11), 'ま'), false);
+  assert.equal(Publish.narouRubyOk('魔法', 'ま'.repeat(21)), false);
+  assert.equal(Publish.narouRubyOk('魔法', 'マジック・ロード'), true);
+  assert.equal(Publish.narouRubyOk('魔法', '魔のちからを使う術式'), true);
+  assert.equal(Publish.narouRubyOk('魔法', '魔のちからを使う術式だ'), false);
+  // 1字ずつの傍点は、句読点・括弧には打たない（日本語組版処理の要件）
+  assert.equal(Publish.convert('《《まさか、そんな！》》', 'narou').text, '|ま《・》|さ《・》|か《・》、|そ《・》|ん《・》|な《・》！');
+  assert.equal(Publish.convert('《《まさか、そんな》》', 'alphapolis').text, '#ま__・__##さ__・__##か__・__#、#そ__・__##ん__・__##な__・__#');
+  // 字下げを付けるかは、読者に見える最初の字で決める（《《 で始まる行にも付ける）
+  assert.equal(Publish.convert('《《まさか》》と思った。\n「台詞」', 'kakuyomu', { indent: 'add' }).text, '　《《まさか》》と思った。\n「台詞」');
+  assert.equal(Publish.convert('東京都｜《とうきょうと》', 'kakuyomu', { indent: 'add' }).text, '　東京都|《とうきょうと》');
+  // 見える字数：記法・なろうの |（ は数えない
+  assert.equal(Publish.visibleLength('笑顔|（えがお）', 'narou'), 7);
+  assert.equal(Publish.visibleLength('#魔法__まほう__#と#傍__・__#', 'alphapolis'), 4);
+  assert.equal(Publish.visibleLength('[[emphasismark:傍点 > ﹅]]と[[rb:魔法 > まほう]]', 'pixiv'), 5);
+});
+
+test('取り込み：pixiv の傍点・アルファポリスのルビ・「・」のルビの傍点をそろえる（書き出しと往復できる）', () => {
+  require('../js/importtext.js');
+  const I = globalThis.Tsuzuri.ImportText;
+  const norm = (s) => I.normalizeMarkup(s).text;
+  assert.equal(norm('[[emphasismark:傍点 > ﹅]]と[[emphasismark:強調>・]]'), '《《傍点》》と《《強調》》');
+  assert.equal(norm('[b:太字]と[i:斜体]と[[jumpuri:公式 > https://example.com/]][jump:2]'), '太字と斜体と公式');
+  assert.equal(norm('#魔法__まほう__#と#単語__・__#'), '|魔法《まほう》と《《単語》》');
+  assert.equal(norm('|ま《・》|さ《・》|か《・》、|そ《・》|ん《・》|な《・》！'), '《《まさか、そんな》》！');
+  assert.equal(norm('|強調《・・》と|漢字《・・・》'), '《《強調》》と|漢字《・・・》', '点の数が合わないものはルビのまま');
+  assert.equal(norm('笑顔|（えがお）と東京都|《とうきょうと》'), '笑顔（えがお）と東京都|《とうきょうと》');
+  const r = I.normalizeMarkup('#魔法__まほう__#[[rb:剣 > けん]][[emphasismark:あ > ﹅]]|い《・》');
+  assert.equal(r.ruby, 2);
+  assert.equal(r.emphasis, 2);
+  // 書き出し → 取り込み で同じ本文に戻る（表示が同じ）
+  const src = '　|星晶石《せいしょうせき》と魔法《まほう》と《《まさか、そんな》》。「笑顔（えがお）だ」ＨＰ（ヒットポイント）';
+  const view = (s) => Text.rubyToHtml(s, { vertical: false });
+  ['narou', 'kakuyomu', 'alphapolis', 'pixiv'].forEach((f) => {
+    assert.equal(view(norm(Publish.convert(src, f).text)), view(src), f);
+  });
+  ['narou', 'kakuyomu'].forEach((f) => assert.equal(view(norm(Publish.convert('東京都｜《とうきょうと》', f).text)), '東京都《とうきょうと》', f));
 });
 
 test('投稿サイト用の書き出し：字下げ・空行・記号・複数話', () => {
