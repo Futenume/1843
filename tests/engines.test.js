@@ -2292,7 +2292,7 @@ test('地図：国の地図の海・湾・海峡の名前は、水の上の、�
     const { gw, gh, cell } = m;
     const H = E.decodeHeights(m.height, gw * gh);
     const tag = `${preset}${seed}`;
-    const water = m.labels.filter((l) => l.gen === 'feature' && l.style === 'sea' && /(海峡|湾|海)$/.test(l.text));
+    const water = m.labels.filter((l) => l.gen === 'feature' && l.style === 'sea' && /(海峡|水道|湾|海)$/.test(l.text));
     // 湖の名前（「〇〇湖」と、大きな内海の「〇〇海」）は除く：地図の縁につながる水の上の名前だけ
     const sea = new Uint8Array(gw * gh);
     const st = [];
@@ -2319,7 +2319,7 @@ test('地図：国の地図の海・湾・海峡の名前は、水の上の、�
     const ray = (gx, gy, a, R) => { for (let t = 1; t <= R; t += 0.5) { const x = Math.round(gx + Math.cos(a) * t); const y = Math.round(gy + Math.sin(a) * t); if (x < 0 || y < 0 || x >= gw || y >= gh) return Infinity; if (H[y * gw + x] > 0) return t; } return Infinity; };
     ofSea.forEach((l) => {
       const at = `${tag} ${l.text}`;
-      const kind = /海峡$/.test(l.text) ? '海峡' : /湾$/.test(l.text) ? '湾' : '海';
+      const kind = /(海峡|水道)$/.test(l.text) ? '海峡' : /湾$/.test(l.text) ? '湾' : '海';
       kinds[kind]++;
       const pts = E.labelGlyphs(l);
       const r = l.size * 0.5;
@@ -2344,10 +2344,72 @@ test('地図：国の地図の海・湾・海峡の名前は、水の上の、�
     assert.equal(new Set(water.map((l) => l.text)).size, water.length, tag + '：同じ名前を付けない');
   }
   assert.ok(kinds['海峡'] >= 2 && kinds['湾'] >= 3 && kinds['海'] >= 2, `海峡・湾・海がそれぞれ付く（${JSON.stringify(kinds)}）`);
-  // 世界地図は今までどおり（湾・海峡の名前は付けない）、同じシードなら同じ名前
-  const wm = E.newMap('t', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true, towns: true });
-  assert.ok(!wm.labels.some((l) => l.gen === 'feature' && /(湾|海峡)$/.test(l.text)), '世界地図には付けない');
   const o = { preset: 'islands', size: 'l', seed: 202, climate: 'cold', land: 0.4, towns: true, names: true, countries: true };
-  const pick = (m) => m.labels.filter((l) => /(海峡|湾|海)$/.test(l.text)).map((l) => [l.text, l.x, l.y, l.rotation, l.vertical]);
+  const pick = (m) => m.labels.filter((l) => /(海峡|水道|湾|海)$/.test(l.text)).map((l) => [l.text, l.x, l.y, l.rotation, l.vertical]);
   assert.deepEqual(pick(E.newMap('t', o)), pick(E.newMap('t', o)), '同じシードなら同じ所に同じ名前');
+});
+
+// 世界地図の湾・海峡（参考図1の "Barton Gulf" や "Sauverd Pass" のように）。開けた海は世界地図の「〇〇海／〇〇洋」が名前を持つ
+test('地図：世界地図にも湾・海峡（水道）の名前を、海の上の、極の氷にかからない所に付ける', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const kinds = { 海峡: 0, 水道: 0, 湾: 0 };
+  const runs = [[777], [22], [4242], [9], [3], [22, { tempC: -10, water: 'sea' }]];
+  for (const [seed, planet] of runs) {
+    const m = E.newMap('w', { preset: 'world', size: 'w', seed, land: 0.34, names: true, countries: true, towns: true, planet });
+    const { gw, gh, cell } = m;
+    const H = E.decodeHeights(m.height, gw * gh);
+    const tag = `世界${seed}${planet ? '（寒い星）' : ''}`;
+    const Hp = gh * cell;
+    // 地図の縁につながる海
+    const sea = new Uint8Array(gw * gh);
+    const st = [];
+    for (let x = 0; x < gw; x++) for (const y of [0, gh - 1]) if (H[y * gw + x] <= 0 && !sea[y * gw + x]) { sea[y * gw + x] = 1; st.push(y * gw + x); }
+    for (let y = 0; y < gh; y++) for (const x of [0, gw - 1]) if (H[y * gw + x] <= 0 && !sea[y * gw + x]) { sea[y * gw + x] = 1; st.push(y * gw + x); }
+    while (st.length) {
+      const k = st.pop(); const x = k % gw; const y = (k - x) / gw;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = x + dx; const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const kk = ny * gw + nx;
+        if (!sea[kk] && H[kk] <= 0) { sea[kk] = 1; st.push(kk); }
+      }
+    }
+    const isSea = (x, y) => { const gx = Math.floor(x / cell); const gy = Math.floor(y / cell); return gx >= 0 && gy >= 0 && gx < gw && gy < gh && sea[gy * gw + gx] === 1; };
+    const iceLat = (m.style.iceEdge > 0 ? m.style.iceEdge : 0.86) - 0.1;
+    if (planet) assert.ok(m.style.iceEdge < 0.7, tag + '：寒い星は氷が広い');
+    const gs = m.labels.filter((l) => l.gen === 'feature' && /(湾|海峡|水道)$/.test(l.text));
+    assert.ok(gs.length <= 4, `${tag}：湾・海峡は4つまで（${gs.map((l) => l.text).join('・')}）`);
+    // 開けた海には付けない（世界地図の海・洋の名前がある）。「〇〇海」は内海（湖）だけ
+    assert.ok(!m.labels.some((l) => l.gen === 'feature' && /海$/.test(l.text) && isSea(l.x, l.y)), tag + '：開けた海に「〇〇海」を足さない');
+    const others = m.labels.filter((l) => !gs.includes(l));
+    const og = [];
+    others.forEach((l) => E.labelGlyphs(l).forEach(([x, y]) => og.push([x, y, (l.size || 16) * 0.5])));
+    const ray = (gx, gy, a, R) => { for (let t = 1; t <= R; t += 0.5) { const x = Math.round(gx + Math.cos(a) * t); const y = Math.round(gy + Math.sin(a) * t); if (x < 0 || y < 0 || x >= gw || y >= gh) return Infinity; if (H[y * gw + x] > 0) return t; } return Infinity; };
+    gs.forEach((l) => {
+      const at = `${tag} ${l.text}`;
+      const kind = /海峡$/.test(l.text) ? '海峡' : /水道$/.test(l.text) ? '水道' : '湾';
+      kinds[kind]++;
+      const pts = E.labelGlyphs(l);
+      const r = l.size * 0.5;
+      assert.ok(pts.every(([x, y]) => isSea(x, y) && isSea(x - r, y) && isSea(x + r, y) && isSea(x, y - r) && isSea(x, y + r)), at + '：字はどれも海の上');
+      assert.ok(pts.every(([, y]) => Math.abs(y / Hp - 0.5) * 2 < iceLat), at + '：極の氷にかからない');
+      assert.ok(!pts.some(([x, y]) => og.some(([qx, qy, qr]) => Math.hypot(qx - x, qy - y) < qr + r)), at + '：ほかの文字と重ならない');
+      const gx = Math.floor(l.x / cell); const gy = Math.floor(l.y / cell);
+      const D = Array.from({ length: 16 }, (_, j) => ray(gx, gy, j * Math.PI / 8, Math.round(Math.min(gw, gh) * 0.25)));
+      if (kind === '湾') {
+        assert.ok(D.filter((d) => d < Infinity).length >= 9, `${at}：湾は陸に囲まれている（${D.filter((d) => d < Infinity).length}/16）`);
+      } else {
+        const near = Math.min(...D);
+        assert.ok(near <= 16, `${at}：水路は狭い（いちばん近い岸まで ${near}マス）`);
+        assert.ok(D.some((d, j) => d <= near * 3 + 6 && D[(j + 8) % 16] <= near * 3 + 6), at + '：向かい合う両岸がある');
+      }
+    });
+    assert.equal(new Set(gs.map((l) => l.text.replace(/(湾|海峡|水道)$/, ''))).size, gs.length, tag + '：同じ名前を付けない');
+  }
+  assert.ok(kinds['湾'] >= 4, `世界地図に湾が付く（${JSON.stringify(kinds)}）`);
+  assert.ok(kinds['海峡'] + kinds['水道'] >= 1, `世界地図に海峡・水道が付く（${JSON.stringify(kinds)}）`);
+  const o = { preset: 'world', size: 'w', seed: 22, land: 0.34, names: true, countries: true, towns: true };
+  const pick = (m) => m.labels.filter((l) => /(湾|海峡|水道)$/.test(l.text)).map((l) => [l.text, l.x, l.y, l.rotation, l.vertical]);
+  assert.deepEqual(pick(E.newMap('w', o)), pick(E.newMap('w', o)), '同じシードなら同じ所に同じ名前');
 });

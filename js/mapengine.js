@@ -2661,14 +2661,17 @@
       //  ・海峡：二つの広い水をつなぐ細い水路 → 水路のいちばん狭い所に、水路の向きに沿わせて（南北の水路は縦書き）
       //  ・湾：陸に囲まれた海の入り込み → 湾の中の、岸からいちばん遠い所のまわりに
       //  ・海：開けた海 → 岸から遠い所に、海岸線に沿うゆるい弧で、字の間を広げて（広がりを示す）
-      // どれも水の上だけに置き、ほかの文字・船や海の生き物・方位記号にかけない
-      if (!world) {
+      // どれも水の上だけに置き、ほかの文字・船や海の生き物・方位記号にかけない。
+      // 世界地図にも湾・海峡を付ける（開けた海には世界地図の「〇〇海／〇〇洋」があるので付けない）。極の氷の上には置かない
+      {
         const isSea = new Uint8Array(n);
         found.forEach((w) => { if (w.edge) w.cells.forEach((k) => { isSea[k] = 1; }); });
         const CD = coastDistance(H, gw, gh);
-        const seaAt = (x, y) => { const gx = Math.floor(x / cell); const gy = Math.floor(y / cell); return gx >= 0 && gy >= 0 && gx < gw && gy < gh && isSea[gy * gw + gx] === 1; };
+        // 極の氷の縁はゆらぐので、少し手前まで（船や海の生き物と同じ）
+        const iceLat = world && map.style.ice ? (map.style.iceEdge > 0 ? map.style.iceEdge : 0.86) - 0.1 : 9;
+        const seaAt = (x, y) => { const gx = Math.floor(x / cell); const gy = Math.floor(y / cell); return gx >= 0 && gy >= 0 && gx < gw && gy < gh && isSea[gy * gw + gx] === 1 && Math.abs(y / Hh - 0.5) * 2 < iceLat; };
         const seaThings = (map.stamps || []).filter((st) => /^(ship|serpent|kraken|whale|sea-rock|whirlpool)$/.test(st.a)).map((st) => ({ x: st.x, y: st.y - 6, r: 20 * (st.s || 1) }));
-        const capW = gw <= 240 ? 2 : gw <= 300 ? 3 : 4; // 水の名前の数（混みすぎない）
+        const capW = world ? 4 : gw <= 240 ? 2 : gw <= 300 ? 3 : 4; // 水の名前の数（混みすぎない）
         let nW = 0;
         /** 名前の字が、まわりまで海の上で、ほかの文字・海の物と重ならないか。よければ置く */
         const putWater = (lb) => {
@@ -2696,22 +2699,29 @@
         const root = (k) => { let r = k; while (par[r] !== r) r = par[r]; while (par[k] !== r) { const nx = par[k]; par[k] = r; k = nx; } return r; };
         const saddles = [];
         const wMax = 3 + 6 * Math.min(gw, gh) / 247; // 海峡とみなす狭さ（岸から水路の真ん中まで、マス）
-        for (const k of order) {
+        // 大きな地図でも速いように、配列を使い回す（となりの向きの順は N8 と同じ）
+        const DX8 = Int8Array.from(N8, (q) => q[0]); const DY8 = Int8Array.from(N8, (q) => q[1]);
+        const rs = new Int32Array(8);
+        for (let j = 0; j < ns; j++) {
+          const k = order[j];
           par[k] = k; pk[k] = CD[k];
           const x = k % gw; const y = (k - x) / gw;
-          const rs = [];
-          for (const [dx, dy] of N8) {
-            const nx = x + dx; const ny = y + dy;
+          let nr = 0;
+          for (let q = 0; q < 8; q++) {
+            const nx = x + DX8[q]; const ny = y + DY8[q];
             if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
             const kk = ny * gw + nx;
             if (par[kk] < 0) continue;
             const r = root(kk);
-            if (!rs.includes(r)) rs.push(r);
+            let dup = false;
+            for (let i = 0; i < nr; i++) if (rs[i] === r) { dup = true; break; }
+            if (!dup) rs[nr++] = r;
           }
-          if (!rs.length) continue;
-          rs.sort((a, b) => pk[b] - pk[a]);
+          if (!nr) continue;
+          // 峰の高い順（同じなら見つけた順）に並べる
+          for (let i = 1; i < nr; i++) { const v = rs[i]; const pv = pk[v]; let q = i - 1; while (q >= 0 && pk[rs[q]] < pv) { rs[q + 1] = rs[q]; q--; } rs[q + 1] = v; }
           par[k] = rs[0];
-          for (let i = 1; i < rs.length; i++) {
+          for (let i = 1; i < nr; i++) {
             const a = root(rs[0]); const b = root(rs[i]);
             if (a === b) continue;
             const lo = Math.min(pk[a], pk[b]); const d = CD[k];
@@ -2749,7 +2759,10 @@
           const mx = (x0 + (L1.dx + L2.dx) / 2 + 0.5) * cell; const my = (y0 + (L1.dy + L2.dy) / 2 + 0.5) * cell;
           const wx = L2.dx - L1.dx; const wy = L2.dy - L1.dy; // 水路を横切る向き
           const dir = Math.atan2(wx, -wy) * 180 / Math.PI; // 水路の向き（横切る向きに直角）
-          const text = nameW('海峡');
+          // 「水道」は幅のある水路、「海峡」はそのいちばん狭い所（豊後水道の最も狭い所が豊予海峡、イギリス海峡の東の狭い所がドーバー海峡）。
+          // 日本の呼び名に厳密な決まりはない（海峡・水道・瀬戸はまとめて「狭水道」）ので、いちばん狭い所でもまだ広い水路を「水道」に
+          if (!pend.st) pend.st = name();
+          const text = pend.st + (sd.d >= wMax * 0.6 ? '水道' : '海峡');
           let done = false;
           for (const sz of [szS, szS - 1]) {
             for (const off of [0, 7, -7, 14, -14]) {
@@ -2766,20 +2779,21 @@
             }
             if (done) break;
           }
-          if (done) { straits.push([x0, y0]); pend['海峡'] = ''; }
+          if (done) { straits.push([x0, y0]); pend.st = ''; }
         }
         // ── 湾：粗いマス（3マスおき）から16の向きに光線を飛ばし、近くで陸に当たる向きの多い海（陸に囲まれた入り込み）
         const lc = new Int32Array(n).fill(-1); // 陸のまとまり
+        const stk = new Int32Array(n);
         for (let i = 0, id = 0; i < n; i++) {
           if (H[i] <= 0 || lc[i] >= 0) continue;
-          const st = [i]; lc[i] = id;
-          while (st.length) {
-            const k = st.pop(); const x = k % gw; const y = (k - x) / gw;
-            for (const [dx, dy] of N8) {
-              const nx = x + dx; const ny = y + dy;
+          let sp = 0; stk[sp++] = i; lc[i] = id;
+          while (sp) {
+            const k = stk[--sp]; const x = k % gw; const y = (k - x) / gw;
+            for (let q = 0; q < 8; q++) {
+              const nx = x + DX8[q]; const ny = y + DY8[q];
               if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
               const kk = ny * gw + nx;
-              if (H[kk] > 0 && lc[kk] < 0) { lc[kk] = id; st.push(kk); }
+              if (H[kk] > 0 && lc[kk] < 0) { lc[kk] = id; stk[sp++] = kk; }
             }
           }
           id++;
@@ -2789,20 +2803,30 @@
         const RB = Math.round(Math.min(gw, gh) * 0.2);
         const DIRS = Array.from({ length: 16 }, (_, j) => [Math.cos(j * Math.PI / 8), Math.sin(j * Math.PI / 8)]);
         const cellOf = (ci) => { const cx = ci % cw; const cy = (ci - cx) / cw; return Math.min(gh - 1, cy * S3 + 2) * gw + Math.min(gw - 1, cx * S3 + 2); };
+        const cntId = new Int32Array(16); const cntN = new Int32Array(16); // 光線が当たった陸のまとまりごとの数
         for (let ci = 0; ci < cw * ch; ci++) {
           const k = cellOf(ci);
           if (!isSea[k] || CD[k] < 2 || CD[k] > RB * 0.7) continue; // 岸から遠すぎる所は、どの向きにも陸がない
           const x = k % gw; const y = (k - x) / gw;
-          let hit = 0; const cnt = new Map();
-          for (const [ux, uy] of DIRS) {
+          let hit = 0; let nid = 0;
+          for (let j = 0; j < 16; j++) {
+            const ux = DIRS[j][0]; const uy = DIRS[j][1];
             for (let t = Math.max(2, CD[k] - 1); t <= RB; t += 2) {
               const px = Math.round(x + ux * t); const py = Math.round(y + uy * t);
               if (px < 0 || py < 0 || px >= gw || py >= gh) break; // 地図の外は開けた海
               const kk = py * gw + px;
-              if (H[kk] > 0) { hit++; cnt.set(lc[kk], (cnt.get(lc[kk]) || 0) + 1); break; }
+              if (H[kk] > 0) {
+                hit++;
+                const id = lc[kk]; let f = -1;
+                for (let i = 0; i < nid; i++) if (cntId[i] === id) { f = i; break; }
+                if (f < 0) { cntId[nid] = id; cntN[nid++] = 1; } else cntN[f]++;
+                break;
+              }
             }
           }
-          const domi = hit ? Math.max(...cnt.values()) / hit : 0;
+          let most = 0;
+          for (let i = 0; i < nid; i++) if (cntN[i] > most) most = cntN[i];
+          const domi = hit ? most / hit : 0;
           encl[ci] = hit >= 11 && domi >= 0.6 ? hit / 16 : -hit / 16; // 負：囲まれていない、または島々に囲まれた海
         }
         const seen = new Uint8Array(cw * ch);
@@ -2855,7 +2879,7 @@
         }
         // ── 開けた海：湾でない、岸から遠い海。海岸線に沿う向き（岸からの距離が増える向きに直角）で、陸から離れる側へふくらむ弧
         const cand = [];
-        for (let ci = 0; ci < cw * ch; ci++) {
+        for (let ci = 0; !world && ci < cw * ch; ci++) { // 世界地図の開けた海は「〇〇海／〇〇洋」が名前を持つ
           const k = cellOf(ci);
           if (!isSea[k] || CD[k] < 10 || encl[ci] >= 0.6) continue;
           const x = k % gw; const y = (k - x) / gw;
