@@ -636,6 +636,82 @@ test('町と道の自動配置：道は水の上を通らない／世界地図�
   assert.ok(w.labels.some((l) => /(海|洋)$/.test(l.text)));
 });
 
+test('地図：道は川を渡る所を選ぶ（同じ川を何度も渡らない）・長い一直線にならない・山や木で道をふさがない', () => {
+  const E = MapEngine;
+  // 経路の決まり：平らな陸を縦に流れる川。向こう岸へは1回だけ渡り、同じ側どうしは渡らない
+  {
+    const gw = 60; const gh = 40; const cell = 4;
+    const H = new Float32Array(gw * gh).fill(0.1);
+    // 蛇行する川（x＝25〜35 をくねりながら上から下へ）
+    const pts = [];
+    for (let y = 0; y <= gh * cell; y += 6) pts.push([(30 + 5 * Math.sin(y / 18)) * cell, y]);
+    const map = { gw, gh, cell, lines: [{ id: 'r', kind: 'river', points: pts, w: 1 }] };
+    const rx = E.riverCrossCells(map, 4);
+    // 川はすき間なく写る：上下に隣り合う行のどこかで、4近傍でつながる
+    for (let y = 1; y < gh - 1; y++) {
+      const row = []; for (let x = 0; x < gw; x++) if (rx.riv[y * gw + x] > 0) row.push(x);
+      assert.ok(row.length >= 1, '川のマスがどの行にもある ' + y);
+      const next = []; for (let x = 0; x < gw; x++) if (rx.riv[(y + 1) * gw + x] > 0) next.push(x);
+      assert.ok(row.some((x) => next.includes(x)), '縦につながる ' + y);
+    }
+    const crossings = (path) => { let n = 0; for (let i = 1; i < path.length; i++) { const a = rx.riv[path[i - 1][1] * gw + path[i - 1][0]] > 0; const b = rx.riv[path[i][1] * gw + path[i][0]] > 0; if (b && !a) n++; } return n; };
+    const ex = { riv: rx.riv, near: rx.near };
+    const opp = E.terrainRoute(H, null, gw, gh, 10 * gw + 5, 30 * gw + 54, null, new Uint8Array(gw * gh), 90000, ex);
+    assert.equal(crossings(opp), 1, '向こう岸へは1回だけ渡る');
+    const same = E.terrainRoute(H, null, gw, gh, 5 * gw + 8, 34 * gw + 12, null, new Uint8Array(gw * gh), 90000, ex);
+    assert.equal(crossings(same), 0, '同じ側どうしは川を渡らない');
+    // すでに道が渡っている所（橋）は使い回す：2本目の道は1本目の橋を通る
+    const road = new Uint8Array(gw * gh);
+    const first = E.terrainRoute(H, null, gw, gh, 20 * gw + 5, 20 * gw + 54, null, road, 90000, ex);
+    const bridge = first.find(([x, y]) => rx.riv[y * gw + x] > 0);
+    const second = E.terrainRoute(H, null, gw, gh, 14 * gw + 6, 26 * gw + 52, null, road, 90000, ex);
+    assert.ok(second.some(([x, y]) => Math.abs(x - bridge[0]) <= 1 && Math.abs(y - bridge[1]) <= 1), '2本目は同じ橋を渡る');
+    // 合流した区間は重ねて引かない（すでに道のあるマスで区切る）
+    const runs = E.roadRuns(second);
+    assert.ok(runs.every((r) => r.pts.slice(1, -1).every(([x, y], i) => !second.onRoad[second.indexOf(r.pts[i + 1])])), '区間の中は新しいマスだけ');
+  }
+  // 自動の町と道
+  const segP = (a, b, c, d) => {
+    const r1x = b[0] - a[0]; const r1y = b[1] - a[1]; const r2x = d[0] - c[0]; const r2y = d[1] - c[1];
+    const den = r1x * r2y - r1y * r2x; if (Math.abs(den) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * r2y - (c[1] - a[1]) * r2x) / den; const u = ((c[0] - a[0]) * r1y - (c[1] - a[1]) * r1x) / den;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r1x * t, a[1] + r1y * t] : null;
+  };
+  const segD = (x, y, a, b) => { const dx = b[0] - a[0]; const dy = b[1] - a[1]; const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)); };
+  for (const [preset, size, seed, climate] of [['continent', 'l', 24680, 'temperate'], ['continent', 'l', 5, 'warm'], ['coast', 'm', 1222, 'warm'], ['inland', 'm', 1333, 'temperate']]) {
+    const m = E.newMap('t', { preset, size, seed, climate, towns: true });
+    const tag = preset + seed;
+    const rivers = m.lines.filter((l) => (l.kind === 'river' || l.kind === 'stream') && l.points.length > 1);
+    const roads = m.lines.filter((l) => /^(road|highway|trail)$/.test(l.kind) && l.points.length > 1);
+    const towns = m.stamps.filter((s) => /^(castle|town|village|port)$/.test(s.a));
+    assert.ok(roads.length >= 3, tag + '：道がある');
+    // 同じ道が同じ川を2回以上渡る組（川べりの町の絵の中は数えない）
+    let multi = 0;
+    roads.forEach((rd) => rivers.forEach((rv) => {
+      const xs = [];
+      for (let a = 1; a < rd.points.length; a++) for (let b = 1; b < rv.points.length; b++) {
+        const p = segP(rd.points[a - 1], rd.points[a], rv.points[b - 1], rv.points[b]);
+        if (!p || towns.some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 12) || xs.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 5)) continue;
+        xs.push(p);
+      }
+      if (xs.length >= 2) multi++;
+    }));
+    assert.ok(multi <= 1, `${tag}：同じ川を何度も渡る道 ${multi}`);
+    // 定規で引いたような長い一直線がない（1区間が 50マス＝200px まで）
+    roads.forEach((rd) => { for (let a = 1; a < rd.points.length; a++) assert.ok(Math.hypot(rd.points[a][0] - rd.points[a - 1][0], rd.points[a][1] - rd.points[a - 1][1]) <= 200, tag + '：長い一直線'); });
+    // 道の点（2px ごと）は、山の絵（三角形）の中を通らない。木は道の上に置かない
+    const rp = [];
+    roads.forEach((rd) => { for (let a = 1; a < rd.points.length; a++) { const p = rd.points[a - 1]; const q = rd.points[a]; const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; for (let s2 = 0; s2 <= L; s2 += 2) rp.push([p[0] + (q[0] - p[0]) * s2 / L, p[1] + (q[1] - p[1]) * s2 / L]); } });
+    const over = m.stamps.filter((s) => /^mountain/.test(s.a)).filter((s) => {
+      const w = 10 * s.s; const h = 22 * s.s;
+      return rp.some(([x, y]) => y <= s.y && y >= s.y - h && Math.abs(x - s.x) <= w * (1 - (s.y - y) / h));
+    });
+    assert.equal(over.length, 0, tag + '：道にかかる山 ' + over.length);
+    const trees = m.stamps.filter((s) => /^tree/.test(s.a) && roads.some((rd) => rd.points.some((q, a) => a > 0 && segD(s.x, s.y, rd.points[a - 1], q) < 1.2)));
+    assert.ok(trees.length <= 6, tag + '：道の上の木 ' + trees.length);
+  }
+});
+
 test('国に分ける：国の数・陸だけの塗り・国境・国名・作り直しの印', () => {
   for (const [preset, size, seed] of [['world', 'w', 3], ['continent', 'm', 11], ['archipelago', 'm', 5]]) {
     const m = MapEngine.newMap('t', { preset, size, seed, stamps: false });

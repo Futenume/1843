@@ -2668,7 +2668,23 @@
   }
   // A* の作業用の配列（毎回作り直さず、印の番号で使い回す）
   const astar = { N: 0, g: null, from: null, mark: null, closed: null, gen: 0, cost: null, costKey: '' };
-  /** a から b へ、地形と道を考えた楽な道（A*）。戻り値：ワールド座標の点列 */
+  // 道を引くときの川（渡る手間・川岸）と道のゆらぎ（自動の町と道と同じ考え。川・地形・縮尺が変わるまで覚えておく）
+  let roadDrawCache = { key: '', riv: null, near: null, wig: null };
+  function roadDrawExtra() {
+    const m = M.map;
+    const key = linesSig(m.lines, (l) => l.kind === 'river' || l.kind === 'stream') + ':' + m.gw + 'x' + m.gh + ':' + (m.style.kmPerCell || 4) + ':' + (M.terrainRev || 0);
+    if (roadDrawCache.key !== key) {
+      const rx = E.riverCrossCells(m, m.style.kmPerCell || 4);
+      const wg = E.roadWiggle(m.gw, m.gh, ((m.seed >>> 0) || 1) + 29, 0.9);
+      roadDrawCache = { key, riv: rx.riv, near: rx.near, wig: wg.wig };
+    }
+    return roadDrawCache;
+  }
+  /**
+   * a から b へ、地形と道を考えた楽な道（A*）。戻り値：ワールド座標の点列。
+   * opt.rivers：新しく道を引くとき。川は渡るたびに手間がかかるので同じ川を何度も渡らず、川岸のすぐ隣は少し避け、
+   * 平らな所もゆるく曲がる（道のある所は、橋があるものとして手間なし）
+   */
   function findTrail(a, b, opt) {
     const m = M.map;
     const W = m.gw; const Hh = m.gh;
@@ -2676,6 +2692,7 @@
     const s0 = ci(a); const g0 = ci(b);
     if (s0 === g0) return [a, b];
     const mask = roadMask();
+    const ex = opt && opt.rivers && E.riverCrossCells ? roadDrawExtra() : null;
     const N = W * Hh;
     if (astar.N !== N) {
       Object.assign(astar, { N, g: new Float32Array(N), from: new Int32Array(N), mark: new Uint32Array(N), closed: new Uint32Array(N), gen: 0, cost: new Float32Array(N), costKey: '' });
@@ -2727,7 +2744,8 @@
         if (x < 0 || y < 0 || x >= W || y >= Hh) continue;
         const nI = y * W + x;
         if (closed.has(nI)) continue;
-        const g = gc + dl * (c0 + CO[nI]) / 2;
+        let g = gc + dl * (c0 + CO[nI]) / 2;
+        if (ex && !mask[nI]) g = gc + dl * (c0 + CO[nI]) / 2 * ex.wig[nI] + (ex.near[nI] ? 0.5 : 0) + ex.riv[nI];
         if (g < gScore.get(nI)) { setG(nI, g, cur); push(nI, g + hEst(nI)); }
       }
     }
@@ -2940,7 +2958,7 @@
     };
     for (let i = 1; i < pts.length; i++) {
       if (kind === 'route') { add([pts[i - 1], pts[i]]); continue; }
-      const r = findTrail(pts[i - 1], pts[i], { raw: true });
+      const r = findTrail(pts[i - 1], pts[i], { raw: true, rivers: true });
       if (Array.isArray(r)) { add(r); continue; }
       if (routeInfo(r.pts).seaKm > routeKm(r.pts) * 0.3) sea = true;
       // すでに道がある区間はそのまま使い、道のない区間だけ新しく引く（つなぎ目は1マス重ねる）

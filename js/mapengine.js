@@ -1403,7 +1403,32 @@
       }
     });
     const onRiver = (x, y) => wet[Math.max(0, Math.min(gh - 1, Math.floor(y / cell))) * gw + Math.max(0, Math.min(gw - 1, Math.floor(x / cell)))] === 1;
-    const put = (a, x, y, s) => { if (onRiver(x, y)) return; out.push({ id: sid(), a, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(s * 100) / 100, r: 0, f: rnd() < 0.5, v: Math.floor(rnd() * 8) }); };
+    // 道のマス：山・丘・木で道をふさがない（道は山や森の絵の上に描くが、絵の真上を通ると読みにくい。
+    // 道が山脈を越える所は、峠のように山並みが切れる）
+    const roadM = new Uint8Array(gw * gh);
+    (map.lines || []).forEach((ln) => {
+      if (!/^(highway|road|trail)$/.test(ln.kind) || !Array.isArray(ln.points) || ln.points.length < 2) return;
+      for (let i = 1; i < ln.points.length; i++) {
+        gridWalk(ln.points[i - 1][0] / cell, ln.points[i - 1][1] / cell, ln.points[i][0] / cell, ln.points[i][1] / cell, (x, y) => {
+          if (x >= 0 && y >= 0 && x < gw && y < gh) roadM[y * gw + x] = 1;
+        });
+      }
+    });
+    const onRoadPx = (x, y) => roadM[Math.max(0, Math.min(gh - 1, Math.floor(y / cell))) * gw + Math.max(0, Math.min(gw - 1, Math.floor(x / cell)))] === 1;
+    /** 山の形（底辺 x±w、頂 y−h の三角形）が道にかかるか */
+    const coversRoad = (x, y, w, h) => {
+      const st = cell * 0.7;
+      for (let yy = y + 1; yy >= y - h; yy -= st) {
+        const half = w * Math.min(1, 1 - (y - yy) / h);
+        for (let xx = x - half; xx <= x + half; xx += st) if (onRoadPx(xx, yy)) return true;
+      }
+      return false;
+    };
+    const put = (a, x, y, s) => {
+      if (onRiver(x, y)) return;
+      // 木・草・岩・砂丘は、根もとか上の端が道にかかる所には置かない（森の中を道が抜ける）
+      if (/^(tree|reeds|bush|grass|rocks|dune)/.test(a) && (onRoadPx(x, y) || onRoadPx(x, y - 4 * s))) return;
+      out.push({ id: sid(), a, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(s * 100) / 100, r: 0, f: rnd() < 0.5, v: Math.floor(rnd() * 8) }); };
     // 山：高い所から順に、大きさに合わせて間隔をあけて置く（主峰ほど大きく、裾へ向かって小さく）
     const placed = [];
     const GS = 40;
@@ -1483,6 +1508,7 @@
         // 横方向は重なりを少なく、縦方向（手前と奥）は少し重ねて奥行きを出す
         if (near(c.x, c.y, (q) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.45) < (r + q.r) * 0.64)) continue;
         const snowy = c.h > 0.74;
+        if (coversRoad(c.x, c.y, 12 * sc, (snowy ? 32 : 26) * sc)) continue;
         const a = snowy ? (rnd() < 0.55 ? 'mountain-snow' : 'mountain-tall') : (c.h > 0.62 && rnd() < 0.18 ? 'mountain-snow' : 'mountain');
         put(a, c.x, c.y, sc);
         addPlaced({ x: c.x, y: c.y, r, kind: 'm', h: c.h });
@@ -1496,6 +1522,7 @@
         // しっかりした山脈の峰（高さ0.5以上）のすぐそばだけ（低い峰どうしでつながって、山脈から遠い高原まで峰が
         // 広がったり、小さな高まりの頂のまわりが細かい峰のかたまりになったりしないように）
         if (!near(c.x, c.y, (q) => q.kind === 'm' && q.h >= 0.5 && Math.hypot(c.x - q.x, c.y - q.y) < (r + q.r) * 1.6)) continue;
+        if (coversRoad(c.x, c.y, 12 * sc, 26 * sc)) continue;
         put('mountain', c.x, c.y, sc);
         addPlaced({ x: c.x, y: c.y, r, kind: 'f' });
       } else if (upland ? rnd() < 0.2 : (c.h > 0.26 && c.h <= 0.42 && rnd() < 0.17)) {
@@ -1504,6 +1531,7 @@
         if (sampleH(H, gw, gh, cell, c.x - 13 * sc, c.y) <= 0.03 || sampleH(H, gw, gh, cell, c.x + 13 * sc, c.y) <= 0.03) continue;
         const r = 12 * sc;
         if (near(c.x, c.y, (q) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.5) < (r + q.r) * (q.kind === 'h' ? 1.35 : 0.72))) continue;
+        if (coversRoad(c.x, c.y, 11 * sc, 9 * sc)) continue;
         put('hill', c.x, c.y, sc);
         addPlaced({ x: c.x, y: c.y, r, kind: 'h' });
       }
@@ -2490,21 +2518,117 @@
     return out.sort((a, b) => b.n - a.n);
   }
 
+  /** 線分 (x0,y0)-(x1,y1)（マスの単位）が通るマスを、すき間なく順に fn(x, y) へ渡す（角をかすめる所は横のマスも）。 */
+  function gridWalk(x0, y0, x1, y1, fn) {
+    let x = Math.floor(x0); let y = Math.floor(y0);
+    const dx = x1 - x0; const dy = y1 - y0;
+    const sx = dx > 0 ? 1 : -1; const sy = dy > 0 ? 1 : -1;
+    const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+    const tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+    let tmx = dx !== 0 ? (dx > 0 ? x + 1 - x0 : x0 - x) * tdx : Infinity;
+    let tmy = dy !== 0 ? (dy > 0 ? y + 1 - y0 : y0 - y) * tdy : Infinity;
+    fn(x, y);
+    for (let guard = 0; guard < 100000; guard++) {
+      if (Math.min(tmx, tmy) > 1) break;
+      if (Math.abs(tmx - tmy) < 1e-9) { fn(x + sx, y); x += sx; y += sy; tmx += tdx; tmy += tdy; } else if (tmx < tmy) { x += sx; tmx += tdx; } else { y += sy; tmy += tdy; }
+      fn(x, y);
+    }
+  }
+
+  /**
+   * 道を引くときの川：川の線をすき間なくマスに写し（4近傍でつながるので、道が斜めにすり抜けられない）、
+   * 川を渡る手間を、描く川幅に合わせて入れる（大きな川ほど渡りにくく、道は渡る所を選ぶ）。
+   * 戻り値：{ riv：そのマスで川を渡る手間（0＝川でない）, near：川のすぐ隣のマス（川岸・氾濫原）}
+   * 参考：中世の道は川を渡る所（浅瀬・橋）で道すじが決まった（Grayson 2010 の Wallingford の研究、VCH「浅瀬・渡し・橋」）。
+   * 湿った所を避けて尾根などを通った（ラインラントの中世の道の研究）。kmPerCell が大きい（世界地図）ほど、1マスあたりの手間は小さく
+   */
+  function riverCrossCells(map, kmPerCell) {
+    const { gw, gh, cell } = map;
+    const riv = new Float32Array(gw * gh);
+    const near = new Uint8Array(gw * gh);
+    const sc = Math.max(0.35, Math.min(1, Math.sqrt(4 / (kmPerCell > 0 ? kmPerCell : 4))));
+    const mark = (x, y, v) => {
+      if (x < 0 || y < 0 || x >= gw || y >= gh) return;
+      const k = y * gw + x;
+      if (v > riv[k]) riv[k] = v;
+    };
+    (map.lines || []).forEach((ln) => {
+      if ((ln.kind !== 'river' && ln.kind !== 'stream') || !Array.isArray(ln.points) || ln.points.length < 2) return;
+      const pts = ln.points;
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const total = cum[cum.length - 1] || 1;
+      const tr = riverRange(ln.tr);
+      const t0 = Math.max(0, Math.min(0.9, +ln.t0 || 0));
+      const prof = Array.isArray(ln.jn) ? riverProfile(ln.jn, t0, 0.05) : null;
+      const lw = +ln.w > 0 ? Math.min(4, +ln.w) : 1;
+      for (let i = 1; i < pts.length; i++) {
+        const f = tr[0] + (tr[1] - tr[0]) * ((cum[i - 1] + cum[i]) / 2 / total);
+        const t = prof ? prof(f) : t0 + (1 - t0) * f;
+        // 描く川幅（px）。細い流れ 0.5〜大河 3.2 ほど
+        const w = (ln.kind === 'river' ? 0.7 + 2.5 * t : 0.5 + 0.9 * t) * lw;
+        const v = (3 + 4 * w) * sc;
+        gridWalk(pts[i - 1][0] / cell, pts[i - 1][1] / cell, pts[i][0] / cell, pts[i][1] / cell, (x, y) => mark(x, y, v));
+      }
+    });
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const k = y * gw + x;
+        if (riv[k]) continue;
+        for (let dy = -1; dy <= 1 && !near[k]; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx; const yy = y + dy;
+            if (xx >= 0 && yy >= 0 && xx < gw && yy < gh && riv[yy * gw + xx]) { near[k] = 1; break; }
+          }
+        }
+      }
+    }
+    return { riv, near };
+  }
+
+  /**
+   * 道のゆらぎ：平らな所でも定規で引いたような一直線にならないよう、歩きにくさにゆるい起伏（ノイズ）を掛ける。
+   * 実際の道のりは直線距離の1.2倍ほど（道路網の迂回率：Newell 1980、Ballou ほか 2002）。手描きの地図の道もゆるく曲がる。
+   * 戻り値：{ wig：マスごとの倍率（1以上）, min：その最小値（A* の見積もりに使う）}
+   */
+  function roadWiggle(gw, gh, seed, amp) {
+    const nz = makeNoise(((seed >>> 0) || 1) + 4099);
+    const wig = new Float32Array(gw * gh);
+    let min = Infinity;
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const v = 1 + (amp == null ? 0.9 : amp) * nz(x / 10, y / 10, 2);
+        wig[y * gw + x] = v;
+        if (v < min) min = v;
+      }
+    }
+    return { wig, min: Number.isFinite(min) ? min : 1 };
+  }
+
   /**
    * 地形に沿った最短の道（A*）。from・to はマスの番号。海と、陸のかたまりの外は通らない。
-   * 山・急な所・湿地は遠回りし、すでにある道（roadCell）に沿うと安い（道が合流する）
+   * 山・急な所・湿地は遠回りし、すでにある道（roadCell）に沿うと安い（道が合流する）。
+   * extra：{ riv, near（riverCrossCells の戻り値）, wig, wmin（roadWiggle の戻り値）}。
+   *   川は渡るたびに手間がかかるので、同じ川を何度も渡らずに片側を通り、渡るときは細い所をまっすぐ渡る。
+   *   すでに道が渡っている所（橋）は手間なしで使える。川岸のすぐ隣は少し避ける（川と道が重ならない）
    */
-  function terrainRoute(H, B, gw, gh, from, to, allowed, roadCell, maxIter) {
+  function terrainRoute(H, B, gw, gh, from, to, allowed, roadCell, maxIter, extra) {
     const N = gw * gh;
     const dist = new Float32Array(N).fill(Infinity);
     const prev = new Int32Array(N).fill(-1);
     const tx = to % gw; const ty = (to / gw) | 0;
-    const heur = (k) => Math.hypot((k % gw) - tx, ((k / gw) | 0) - ty);
+    const ex = extra || {};
+    const riv = ex.riv || null; const near = ex.near || null; const wig = ex.wig || null;
+    const hk = wig ? Math.max(1, Math.min(2, +ex.wmin || 1)) : 1;
+    const heur = (k) => Math.hypot((k % gw) - tx, ((k / gw) | 0) - ty) * hk;
     const cost = (k) => {
       if (allowed && !allowed[k]) return Infinity;
       const h = H[k];
       if (h <= 0) return Infinity;
-      return 1 + Math.max(0, h - 0.35) * 40 + (h > 0.6 ? 60 : 0) + (B && B[k] === 3 ? 3 : 0) + (B && B[k] === 4 ? 1.5 : 0);
+      let c = 1 + Math.max(0, h - 0.35) * 40 + (h > 0.6 ? 60 : 0) + (B && B[k] === 3 ? 3 : 0) + (B && B[k] === 4 ? 1.5 : 0);
+      if (wig) c *= wig[k];
+      if (near && near[k]) c += 0.6;
+      return c;
     };
     dist[from] = 0;
     const pq = [[heur(from), from]];
@@ -2534,8 +2658,11 @@
         const nk = ny * gw + nx;
         let c = cost(nk);
         if (!Number.isFinite(c)) continue;
-        if (roadCell && roadCell[nk]) c *= 0.55;
-        const nd = dist[k] + c * (dx && dy ? 1.4142 : 1);
+        const onRoad = roadCell && roadCell[nk];
+        if (onRoad) c *= 0.55;
+        let nd = dist[k] + c * (dx && dy ? 1.4142 : 1);
+        // 川を渡る手間（すでに道が渡っている所＝橋は除く）
+        if (riv && riv[nk] && !onRoad) nd += riv[nk];
         if (nd < dist[nk]) {
           dist[nk] = nd;
           prev[nk] = k;
@@ -2549,8 +2676,78 @@
     const path = [];
     for (let k = to; k >= 0; k = prev[k]) { path.push([k % gw, (k / gw) | 0]); if (k === from) break; }
     path.reverse();
-    if (roadCell) path.forEach(([x, y]) => { roadCell[y * gw + x] = 1; });
+    if (roadCell) {
+      // すでに道のあったマスの印（道を区間に分けるとき用：roadRuns）
+      path.onRoad = path.map(([x, y]) => roadCell[y * gw + x] || 0);
+      path.forEach(([x, y]) => { roadCell[y * gw + x] = 1; });
+    }
     return path;
+  }
+
+  /**
+   * 道の経路を、まだ道のなかった区間ごとに分ける（すでにある道に入った所で止め、出た所から続ける）。
+   * 合流した区間を2本重ねて描かない（少しずれた2本の点線が細い輪のように見えるのを防ぐ）。
+   * 区間の端は合流点のマスを1つ含める。戻り値：[{ pts（マスの並び）, joinStart, joinEnd（端が道への合流か）}]
+   */
+  function roadRuns(path) {
+    const on = path.onRoad;
+    if (!on) return [{ pts: path, joinStart: false, joinEnd: false }];
+    const n = path.length;
+    // 新しく引くマスか。端（町）がすでに道の上なら、隣のマスが新しいときだけ（道に沿って町を出入りする所は引かない）
+    const isNew = (i) => {
+      if (!on[i]) return true;
+      if (i === 0) return n > 1 && !on[1];
+      if (i === n - 1) return !on[i - 1];
+      return false;
+    };
+    const runs = [];
+    let cur = null;
+    for (let i = 0; i < n; i++) {
+      if (isNew(i)) {
+        if (!cur) { cur = { pts: [], joinStart: i > 0 }; if (i > 0) cur.pts.push(path[i - 1]); }
+        cur.pts.push(path[i]);
+      } else if (cur) {
+        cur.pts.push(path[i]);
+        cur.joinEnd = true;
+        runs.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) { cur.joinEnd = false; runs.push(cur); }
+    return runs.filter((r) => r.pts.length >= 2);
+  }
+
+  /** 線の並び lines の上で、点 p にいちばん近い所 { d, x, y }（線がなければ null） */
+  function nearestOnLines(p, lines) {
+    let best = null;
+    lines.forEach((ln) => {
+      const q = ln.points;
+      for (let i = 1; i < q.length; i++) {
+        const ax = q[i - 1][0]; const ay = q[i - 1][1];
+        const dx = q[i][0] - ax; const dy = q[i][1] - ay;
+        const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy || 1)));
+        const x = ax + dx * t; const y = ay + dy * t;
+        const d = Math.hypot(x - p[0], y - p[1]);
+        if (!best || d < best.d) best = { d, x, y };
+      }
+    });
+    return best;
+  }
+  /** 点 p を、いちばん近い道の線の上へ寄せる（maxD より遠ければそのまま） */
+  function snapToLines(p, lines, maxD) {
+    const best = nearestOnLines(p, lines);
+    return best && best.d <= maxD ? [Math.round(best.x * 10) / 10, Math.round(best.y * 10) / 10] : p;
+  }
+  /**
+   * 道の区間を引くか。両端ともすでにある道につながる区間で、短い（3マス半より短い）もの・すでにある道に沿うだけ（2マスより近い）のものは、
+   * 道どうしの小さな近道や、少しずれて並ぶ2本目なので引かない（道はすでにつながっている）
+   */
+  function keepRoadRun(run, pts, lines, cell) {
+    if (!run.joinStart || !run.joinEnd) return true;
+    let L = 0;
+    for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (L < cell * 3.5) return false;
+    return !pts.every((p) => { const b = nearestOnLines(p, lines); return b && b.d <= cell * 2; });
   }
 
   /**
@@ -2582,6 +2779,10 @@
     const stamps = [];
     const lines = [];
     const roadCell = new Uint8Array(gw * gh);
+    // 川は渡る所を選び、平らな所もゆるく曲がる（国の地図の道と同じ）
+    const RX = riverCrossCells(map, map.style && map.style.kmPerCell);
+    const WG = roadWiggle(gw, gh, seed + 31, 0.9);
+    const extra = { riv: RX.riv, near: RX.near, wig: WG.wig, wmin: WG.min };
     const masses = landMasses(H, gw, gh, 160);
     masses.forEach((mass) => {
       const allowed = new Uint8Array(gw * gh);
@@ -2651,11 +2852,16 @@
         if (extra) edges.push(extra);
       }
       edges.sort((a, b) => a.d - b.d).forEach((e) => {
-        const path = terrainRoute(H, B, gw, gh, placed[e.i].k, placed[e.j].k, allowed, roadCell, 120000);
+        const path = terrainRoute(H, B, gw, gh, placed[e.i].k, placed[e.j].k, allowed, roadCell, 160000, extra);
         if (!path || path.length < 4) return;
-        const simp = rdp(path, 1.3);
-        // 道（点線）。少し太めにして、縮めて見る世界地図でも読めるように
-        lines.push({ id: sid(), kind: 'road', points: simp.map(([x, y]) => [Math.round((x + 0.5) * cell * 10) / 10, Math.round((y + 0.5) * cell * 10) / 10]), name: '', w: 1.1, wobble: 0.25, gen: 'town' });
+        // 道（点線）。少し太めにして、縮めて見る世界地図でも読めるように。すでにある道と合流した区間は重ねて引かない
+        roadRuns(path).forEach((run) => {
+          const pts = rdp(run.pts, 1.3).map(([x, y]) => [Math.round((x + 0.5) * cell * 10) / 10, Math.round((y + 0.5) * cell * 10) / 10]);
+          if (pts.length < 2 || !keepRoadRun(run, pts, lines, cell)) return;
+          if (run.joinStart) pts[0] = snapToLines(pts[0], lines, cell * 2.5);
+          if (run.joinEnd) pts[pts.length - 1] = snapToLines(pts[pts.length - 1], lines, cell * 2.5);
+          lines.push({ id: sid(), kind: 'road', points: pts, name: '', w: 1.1, wobble: 0.25, gen: 'town' });
+        });
       });
     });
     return { stamps, lines };
@@ -2798,66 +3004,12 @@
     const nVil = Math.max(3, Math.min(9, Math.round(span / 12)));
     for (const c of cands) { if (placed.filter((q) => q.kind === 'village').length >= nVil) break; if (far(c, span * 0.12)) placed.push(Object.assign({ kind: 'village' }, c)); }
 
-    // 道：格子の上の最短経路（山・急な斜面は高く、水は通れない）
-    const costAt = (k) => {
-      if (!onMain[k]) return Infinity;
-      const h = H[k];
-      return 1 + Math.max(0, h - 0.35) * 40 + (h > 0.6 ? 60 : 0) + (B && B[k] === 3 ? 3 : 0);
-    };
+    // 道：格子の上の最短経路（山・急な斜面は高く、水は通れない。川は渡る所を選び、平らな所もゆるく曲がる）
     const roadCell = new Uint8Array(gw * gh);
-    const route = (a, b) => {
-      const N = gw * gh;
-      const dist = new Float32Array(N).fill(Infinity);
-      const prev = new Int32Array(N).fill(-1);
-      const open = [a.k];
-      dist[a.k] = 0;
-      const heur = (k) => Math.hypot((k % gw) - b.x, ((k / gw) | 0) - b.y);
-      const pq = [[heur(a.k), a.k]];
-      let iter = 0;
-      while (pq.length && iter++ < 60000) {
-        // 小さな優先度つきキュー（二分ヒープ）
-        const top = pq[0];
-        const last = pq.pop();
-        if (pq.length) {
-          pq[0] = last;
-          let i = 0;
-          for (;;) {
-            const l = i * 2 + 1; const r = l + 1; let m = i;
-            if (l < pq.length && pq[l][0] < pq[m][0]) m = l;
-            if (r < pq.length && pq[r][0] < pq[m][0]) m = r;
-            if (m === i) break;
-            const t = pq[i]; pq[i] = pq[m]; pq[m] = t; i = m;
-          }
-        }
-        const k = top[1];
-        if (k === b.k) break;
-        const x = k % gw;
-        const y = (k / gw) | 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-          const nx = x + dx; const ny = y + dy;
-          if (nx < 1 || ny < 1 || nx >= gw - 1 || ny >= gh - 1) continue;
-          const nk = ny * gw + nx;
-          let c = costAt(nk);
-          if (!Number.isFinite(c)) continue;
-          if (roadCell[nk]) c *= 0.55; // 既にある道に沿うと安い（道が合流する）
-          const nd = dist[k] + c * (dx && dy ? 1.4142 : 1);
-          if (nd < dist[nk]) {
-            dist[nk] = nd;
-            prev[nk] = k;
-            const item = [nd + heur(nk), nk];
-            pq.push(item);
-            let i = pq.length - 1;
-            while (i > 0) { const p2 = (i - 1) >> 1; if (pq[p2][0] <= pq[i][0]) break; const t = pq[i]; pq[i] = pq[p2]; pq[p2] = t; i = p2; }
-          }
-        }
-      }
-      if (prev[b.k] < 0) return null;
-      const path = [];
-      for (let k = b.k; k >= 0; k = prev[k]) { path.push([k % gw, (k / gw) | 0]); if (k === a.k) break; }
-      path.reverse();
-      path.forEach(([x, y]) => { roadCell[y * gw + x] = 1; });
-      return path;
-    };
+    const RX = riverCrossCells(map, (map.style && map.style.kmPerCell) || 4);
+    const WG = roadWiggle(gw, gh, seed + 29, 0.9);
+    const extra = { riv: RX.riv, near: RX.near, wig: WG.wig, wmin: WG.min };
+    const route = (a, b) => terrainRoute(H, B, gw, gh, a.k, b.k, onMain, roadCell, 120000, extra);
     const lines = [];
     const toWorldLine = (path, kind) => {
       const simp = rdp(path, 1.2);
@@ -2870,16 +3022,25 @@
       list.forEach((l) => { if (Math.hypot(l.x - q.x, l.y - q.y) < Math.hypot(near.x - q.x, near.y - q.y)) near = l; });
       return near;
     };
+    // すでにある道に入った所で止め、出た所から続ける（合流した区間は先に引いた道だけ。合流点は道の線の上に寄せる）
+    const addRoad = (path, kind) => {
+      if (!path || path.length <= 2) return;
+      roadRuns(path).forEach((run) => {
+        const ln = toWorldLine(run.pts, kind);
+        if (ln.points.length < 2 || !keepRoadRun(run, ln.points, lines, cell)) return;
+        if (run.joinStart) ln.points[0] = snapToLines(ln.points[0], lines, cell * 2.5);
+        if (run.joinEnd) ln.points[ln.points.length - 1] = snapToLines(ln.points[ln.points.length - 1], lines, cell * 2.5);
+        lines.push(ln);
+      });
+    };
     const majors = [placed[0]];
     byDist(placed.slice(1).filter((q) => q.kind !== 'village')).forEach((q) => {
-      const path = route(nearestOf(q, majors), q);
-      if (path && path.length > 2) lines.push(toWorldLine(path, 'highway'));
+      addRoad(route(nearestOf(q, majors), q), 'highway');
       majors.push(q);
     });
     const linked = majors.slice();
     byDist(placed.filter((q) => q.kind === 'village')).forEach((q) => {
-      const path = route(nearestOf(q, linked), q);
-      if (path && path.length > 2) lines.push(toWorldLine(path, 'road'));
+      addRoad(route(nearestOf(q, linked), q), 'road');
       linked.push(q);
     });
     const ASSET = { capital: 'castle', port: 'port', town: 'town', village: 'village' };
@@ -5038,7 +5199,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
