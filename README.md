@@ -317,6 +317,14 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
     - 平らな所でも**定規で引いたような一直線にせず**、ゆるく曲がります（実際の道のりは直線距離の1.2倍ほど：道路網の迂回率 [Newell 1980 の値を使った研究](https://conservancy.umn.edu/bitstream/handle/11299/180057/TransitCircuity.pdf?sequence=1)）
     - 道が合流した所から先は、先に引いた道だけを描きます（少しずれた2本の道が細い輪のように並ばない）。合流点は道の線の上にぴったり付けます
     - 山・丘・木は道をふさぐ所には置きません。森の中は道が抜け、道が山脈を越える所は峠のように山並みが切れます
+  - **名所**（国の地図で町と道を置くとき。新しい地図の「名所を置く」で切り替え）：物語の舞台の種になる砦・灯台・鉱山・神殿・遺跡・洞窟・塔を、実際に建つような所に置きます。数は地図の大きさに応じて3〜7か所で、詰め込みすぎません（冒険の行き先は、描き込みすぎず余白を残す：[Dungeon Scrawl「冒険の世界地図」](https://dungeonscrawl.com/blog/overworld-dnd-maps)）。名前は仮のカタカナで、町・国・川などの名前とまぎらわしくならないようにします
+    - **砦**：道が峠を越える所（道のいちばん高い所）・国境を越える所・川を渡る所の、道のそばの高い側に置きます（城や砦は、道・橋・浅瀬・峠・国境を押さえる所や見晴らしのよい高い所に建てられた：[World History Encyclopedia「中世の城」](https://www.worldhistory.org/Medieval_Castle/)、[History Rise「砦の場所の選び方」](https://historyrise.com/article/the-strategic-importance-of-fortress-location-selection-throughout-history/)）
+    - **灯台**：港の近くの、海に大きく開いた岬の先に置きます（灯台は港の入口の岬や突き出た陸の先に建つ：[Te Ara「灯台」](https://teara.govt.nz/en/lighthouses)、[ブリタニカ「灯台」](https://www.britannica.com/technology/lighthouse)）
+    - **鉱山**：山すその、道や町から遠すぎない所に置きます（鉱床は山脈に沿ってできる：[ベルリン自由大学 geolearning「山脈と鉱床」](https://geo.fu-berlin.de/en/v/geolearning/mountain_building/resources/mountains_chains_ore_deposits/index.html)、[オーストラリア地球科学機構「造山帯の鉱床」](https://ga.gov.au/data-pubs/data-and-publications-search/publications/critical-commodities-for-a-high-tech-world/orogenic-mineral-systems)）
+    - **神殿**：町からも道からも遠い山の中に置きます（修道院は人里離れた所に建てられた：[World History Encyclopedia「中世の修道院」](https://www.worldhistory.org/Medieval_Monastery/)、[Cambridge「シトー会の『寂しい森の地』」](https://www.cambridge.org/core/books/cistercians-in-the-middle-ages/lonely-wooded-places-the-cistercians-their-sites-and-their-buildings/97FCF81ED5B1832C1DD401EBE50E578A)）
+    - **遺跡・洞窟・塔**：町や道から離れた所に置きます。遺跡は密林・砂漠・森、洞窟は山すそ、塔は丘の上を選びます
+    - 名所は陸の上の、川・道・町・山の絵・ほかの名所・文字と重ならない所に置き、名前は下・右・左・上のどれかに出せる所だけにします。町の名前とは1字ぶん以上あけます（「クグド ヴァアン鉱山」のように、続けて一つの名前に読まれないため）
+  - **名前の近さ**：地図の名前の自動配置では、重なりだけでなく、ほかの名前と1字ぶんより近い向き（上下は半字ぶん）も避けます。どの名前がどの場所のものか、いつもはっきりさせるためです（[Penn State GEOG 486「注記の配置」](https://courses.ems.psu.edu/geog486/node/557)。近くにあるもの同士はまとまって見える、ゲシュタルトの近接の要因）。王都・城・都市 → 町・村・港 → 砦や神殿などの順に向きを決めるので、町の名前が名所の名前に押しのけられることはありません
   - **大陸と海の仮の名前**（世界地図）：大きな大陸に「〇〇大陸」、広い海に「〇〇海／〇〇洋」を付けます
 - **地形ブラシ**：陸・海を描く、起伏（高く・低く・なだらかに）、地面の質感（草原・森の地面・砂漠・湿地・雪原・密林・荒れ地・岩場・農地・焦土）
 - **素材（約60種）**：山・雪山・火山・滝・丘・岩、広葉樹・針葉樹・ヤシなどの木・オアシス、城・都市・町・村・塔・砦・神殿・港・灯台・風車・橋・市場・修道院・闘技場・鉱山・墓地、天守閣・五重塔・鳥居などの和風、遺跡・洞窟・環状列石・水晶・世界樹・竜の棲み処・古戦場、帆船・海竜・大ダコ・鯨・渦潮・波、**紋章（盾）・紋章の垂れ旗・旗**など。どれも配色（羊皮紙・地図帳・墨絵）に合わせて色が変わります。名前で**検索**でき、**最近使った素材**も並びます

@@ -237,6 +237,9 @@
     const autoT = h('input', { type: 'checkbox', checked: true });
     const autoTLabel = h('span', null, '町と道を置く（仮の地名つき。あとで名前を変えられます）');
     const autoC = h('input', { type: 'checkbox', checked: false });
+    // 名所：峠や国境の砦、岬の灯台、山すその鉱山、人里離れた神殿・遺跡・洞窟・塔（町と道に合わせて置くので、町を置くときだけ）
+    const autoL = h('input', { type: 'checkbox', checked: true });
+    autoT.addEventListener('change', () => { autoL.disabled = !autoT.checked; });
     // 世界地図の町と点線の道（参考の手描きの世界地図のように）
     const autoWT = h('input', { type: 'checkbox', checked: true });
     let autoCTouched = false;
@@ -244,7 +247,7 @@
     const preview = h('canvas', { class: 'gen-preview', width: 300, height: 195, 'aria-label': 'プレビュー' });
     const drawPreview = () => {
       const isWorld = !!(E.PRESETS[preset.value] || {}).world;
-      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && (isWorld ? autoWT.checked : autoT.checked), names: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, compass: false });
+      const tmp = E.newMap('p', { preset: preset.value, size: isWorld ? 'w' : 's', seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: !regenerate && (isWorld ? autoWT.checked : autoT.checked), names: !regenerate && autoT.checked, countries: !regenerate && autoC.checked, landmarks: autoL.checked, compass: false });
       const ph = Math.round(300 * tmp.gh / tmp.gw);
       if (preview.height !== ph) preview.height = ph;
       const n = tmp.gw * tmp.gh;
@@ -312,7 +315,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
     const redraw = UI.debounce(drawPreview, 150);
-    [preset, palette, climate, land, seed, autoB, autoS, autoR, autoT, autoC, autoWT].forEach((el) => { el.addEventListener('input', redraw); el.addEventListener('change', redraw); });
+    [preset, palette, climate, land, seed, autoB, autoS, autoR, autoT, autoC, autoL, autoWT].forEach((el) => { el.addEventListener('input', redraw); el.addEventListener('change', redraw); });
     const syncTownLabel = () => {
       const pr = E.PRESETS[preset.value] || {};
       autoTLabel.textContent = pr.world ? '大陸と海に仮の名前を付ける（あとで変えられます）' : '町と道を置く（仮の地名つき。あとで名前を変えられます）';
@@ -320,6 +323,7 @@
       syncPlanetNote();
       autoT.closest('label').hidden = !!pr.blank || !!regenerate;
       autoC.closest('label').hidden = !!pr.blank || !!regenerate;
+      autoL.closest('label').hidden = !!pr.blank || !!regenerate || !!pr.world;
       autoWT.closest('label').hidden = !pr.world || !!regenerate;
       if (!autoCTouched) autoC.checked = !!pr.world; // 世界地図は国に分けて始める
     };
@@ -341,6 +345,7 @@
           h('label', { class: 'check' }, autoR, '川を自動で引く（山から海へ）'),
           h('label', { class: 'check' }, autoT, autoTLabel),
           h('label', { class: 'check' }, autoC, '国に分ける（国境・国名・首都。あとで作り直せます）'),
+          h('label', { class: 'check' }, autoL, '名所を置く（峠の砦・岬の灯台・鉱山・神殿・遺跡・洞窟など。物語の舞台の種に）'),
           h('label', { class: 'check' }, autoWT, '町と点線の道を置く（大陸ごとに町を散らし、地形に沿った道で結ぶ）')),
         h('div', { class: 'gen-preview-wrap' }, preview, h('p', { class: 'muted small' }, 'プレビュー'))),
       actions: [
@@ -374,7 +379,7 @@
             renderInspector();
             return;
           }
-          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: (E.PRESETS[preset.value] || {}).world ? autoWT.checked : autoT.checked, names: autoT.checked, countries: autoC.checked });
+          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: (E.PRESETS[preset.value] || {}).world ? autoWT.checked : autoT.checked, names: autoT.checked, countries: autoC.checked, landmarks: autoL.checked });
           P().maps.push(m);
           NS.App.touch();
           NS.App.navigate('map', { id: m.id });
@@ -3472,6 +3477,8 @@
   }
 
   const MAJOR_STAMPS = ['sym-capital', 'castle', 'city', 'jcastle'];
+  /** 人の住む所（名前の場所を、砦や神殿などより先に決める） */
+  const SETTLE_STAMPS = /^(sym-)?(capital|city|town|village|castle|port)$|^(house|jvillage|jcastle)$/;
   /** 素材の名前の大きさと太さ */
   function stampLabelFont(s, a) {
     const big = a.cat === '町・建物' || a.cat === '和風';
@@ -3560,7 +3567,8 @@
       const name = stampName(s);
       if (!name || s.lp === 'none' || a.labelPos === 'none') return;
       const f = stampLabelFont(s, a);
-      const rank = f.major ? 0 : (a.cat === '町・建物' || a.cat === '和風') ? 1 : a.cat === '地図記号' ? 2 : 3;
+      // 首都・城・都市 → 町・村・港 → 砦や神殿などの建物・記号 → そのほか（遺跡・洞窟など）の順に場所を決める
+      const rank = f.major ? 0 : SETTLE_STAMPS.test(s.a) ? 1 : (a.cat === '町・建物' || a.cat === '和風' || a.cat === '地図記号') ? 2 : 3;
       items.push({ s, a, sp, name, f, rank });
     });
     items.sort((p1, p2) => p1.rank - p2.rank || p2.f.size - p1.f.size);
@@ -3573,11 +3581,15 @@
       const def = a.labelPos || 'below';
       const cands = s.lp ? [s.lp] : [def].concat(['below', 'right', 'left', 'above'].filter((q) => q !== def));
       let best = null;
+      // 近接の決まり：ほかの名前と1字ぶんより近いと、続けて一つの名前に読まれる（「クグド ヴァアン鉱山」）。
+      // 重なりほどではないが避ける。上下に並ぶと2行の名前に見えるので、上下も半字ぶんあける
+      const gx = f.size * 0.9; const gy = f.size * 0.45;
       cands.forEach((pos, i) => {
         const c = stampLabelAnchor(s, a, sp, f.size, pos, w);
         const box = [c.x - w / 2 - pad, c.y - hh / 2, c.x + w / 2 + pad, c.y + hh / 2];
+        const near = [box[0] - gx, box[1] - gy, box[2] + gx, box[3] + gy];
         let score = i * 0.04 * w * hh; // 迷ったら元の向き
-        placed.forEach((b) => { score += overlapArea(box, b) * 10; });
+        placed.forEach((b) => { score += overlapArea(box, b) * 10 + overlapArea(near, b) * 1.5; });
         icons.forEach((ic) => { if (ic.s !== s) score += overlapArea(box, ic.box) * 3; });
         const out = Math.max(0, -box[0]) + Math.max(0, box[2] - W) + Math.max(0, -box[1]) + Math.max(0, box[3] - Hh);
         score += out * hh * 12;

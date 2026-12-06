@@ -1781,11 +1781,315 @@
     // 川・山脈・大きな森の仮の名前（国の地図で、町に名前を付けるとき）
     // 世界地図でも、大陸名・海の名前に加えて、山脈・大河・大きな森に名前を付ける（参考図の「〇〇山脈」のように）
     if ((towns && opts.names !== false) || (pr.world && opts.names)) map.labels = map.labels.concat(autoFeatureNames(map, seed, H));
+    // 名所（砦・灯台・鉱山・神殿・遺跡・洞窟・塔）。大きな土地の名前を先に置いてから、文字を避けて。まわりの木・草・丘はどける
+    if (towns && opts.landmarks !== false) {
+      const lm = autoLandmarks(map, H, B, seed);
+      if (lm.length) {
+        const near = (st) => /^(tree|bush|grass|reeds|rocks|hill|dune)/.test(st.a) && lm.some((t) => Math.hypot(t.x - st.x, (t.y - st.y) * 1.2) < 17);
+        map.stamps = map.stamps.filter((st) => !near(st)).concat(lm).sort((a, b) => a.y - b.y);
+      }
+    }
     if (opts.compass !== false) {
       const spot = compassSpot(map, H); // 波の印をどけるので、先に場所を決めてから足す
       map.stamps.push(Object.assign({ id: sid(), a: 'compass', r: 0, f: false, v: 0 }, spot));
     }
     return map;
+  }
+
+  /**
+   * 名所を置く（国の地図で町と道を置くとき）。実際にそれが建つような所に、詰め込みすぎない数だけ（地図の大きさに応じて3〜7か所）：
+   * - 砦：道が峠を越える所（道のいちばん高い所）・国境を越える所・川を渡る所の、道のそばの高い側（城や砦は、道・橋・浅瀬・峠・国境を押さえる所に建つ）
+   * - 灯台：港の近くの岬の先（灯台は港の入口の岬に。まわりが海に大きく開いた陸の先）
+   * - 鉱山：山すその、道や町から遠すぎない所（鉱床は山脈に沿う。掘った石を運び出す）
+   * - 神殿：町からも道からも遠い山の中（修道院は人里離れた山に）
+   * - 遺跡・洞窟・塔：町や道から離れた所（物語の種になる場所。遺跡は密林・砂漠・森、洞窟は山すそ、塔は丘の上）
+   * 返り値は置いた絵（名前つき）
+   */
+  function autoLandmarks(map, H, B, seed) {
+    const { gw, gh, cell } = map;
+    const W = gw * cell; const Hp = gh * cell; const N = gw * gh;
+    const rnd = mulberry32(((seed >>> 0) || 1) + 7177);
+    const name = makeNamer((seed >>> 0) + 6007, (map.labels || []).map((l) => l.text).concat((map.stamps || []).map((st) => st.name)));
+    const lines = map.lines || [];
+    const roads = lines.filter((ln) => /^(highway|road|trail)$/.test(ln.kind) && ln.points && ln.points.length > 1);
+    const rivers = lines.filter((ln) => /^(river|stream)$/.test(ln.kind) && ln.points && ln.points.length > 1);
+    const borders = lines.filter((ln) => ln.kind === 'border' && ln.points && ln.points.length > 1);
+    const towns = (map.stamps || []).filter((st) => st.name);
+    const mts = (map.stamps || []).filter((st) => /^(mountain|volcano)/.test(st.a));
+    const hills = (map.stamps || []).filter((st) => /^hill/.test(st.a));
+    if (!roads.length || !towns.length) return [];
+    const span = Math.hypot(W, Hp);
+    const hAt = (x, y) => sampleH(H, gw, gh, cell, x, y);
+    const bAt = (x, y) => sampleB(B, gw, gh, cell, x, y);
+    // 線からの距離（画素）：線をマスに打ってから、2回の走査で近似の距離
+    const distTo = (ls) => {
+      const D = new Float32Array(N).fill(1e6);
+      ls.forEach((ln) => {
+        for (let i = 1; i < ln.points.length; i++) {
+          const [ax, ay] = ln.points[i - 1]; const [bx, by] = ln.points[i];
+          const st = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (cell * 0.5)));
+          for (let k = 0; k <= st; k++) {
+            const x = Math.floor((ax + (bx - ax) * k / st) / cell); const y = Math.floor((ay + (by - ay) * k / st) / cell);
+            if (x >= 0 && y >= 0 && x < gw && y < gh) D[y * gw + x] = 0;
+          }
+        }
+      });
+      const R2 = 1.4142;
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        const i = y * gw + x; let v = D[i];
+        if (x > 0) v = Math.min(v, D[i - 1] + 1);
+        if (y > 0) { v = Math.min(v, D[i - gw] + 1); if (x > 0) v = Math.min(v, D[i - gw - 1] + R2); if (x < gw - 1) v = Math.min(v, D[i - gw + 1] + R2); }
+        D[i] = v;
+      }
+      for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) {
+        const i = y * gw + x; let v = D[i];
+        if (x < gw - 1) v = Math.min(v, D[i + 1] + 1);
+        if (y < gh - 1) { v = Math.min(v, D[i + gw] + 1); if (x < gw - 1) v = Math.min(v, D[i + gw + 1] + R2); if (x > 0) v = Math.min(v, D[i + gw - 1] + R2); }
+        D[i] = v;
+      }
+      return (x, y) => D[Math.max(0, Math.min(gh - 1, Math.floor(y / cell))) * gw + Math.max(0, Math.min(gw - 1, Math.floor(x / cell)))] * cell;
+    };
+    const roadD = distTo(roads); const riverD = distTo(rivers);
+    const townD = (x, y) => towns.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.y - y)), Infinity);
+    // 文字（国名・川・山脈・森などの名前）の字ごとの円。名所の絵と、その下に出る名前を重ねない
+    const glyphs = [];
+    (map.labels || []).forEach((lb) => { if (lb.text) { const r = (lb.size || 16) * 0.62 + 4; labelGlyphs(lb).forEach(([gx, gy]) => glyphs.push([gx, gy, r])); } });
+    const unitL = Math.max(9, Math.min(18, W / 92)) * ((map.style && +map.style.labelScale) || 1);
+    const fsL = unitL * 1.05; // 名所の名前の字の大きさ（地図の描き方と同じ）
+    // 町の名前（絵の下に出る。王都・城・都市は大きい）と、山の絵の四角
+    const townRects = towns.map((t) => {
+      const n = Array.from(String(t.name)).length; const fs = +t.ls || unitL * (/^(sym-capital|castle|city|jcastle)$/.test(t.a) ? 1.25 : 1.05);
+      const w = Math.max(n * 7 + 10, n * fs / 2 + 6);
+      return [t.x - w, t.y - 20, t.x + w, t.y + Math.max(22, 6 + fs * 1.35)];
+    });
+    const mtRects = mts.map((m) => { const k = m.s || 1; return [m.x - 15 * k, m.y - 26 * k, m.x + 15 * k, m.y - 2]; });
+    const over = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const hitGlyph = (r4) => glyphs.some(([gx, gy, r]) => {
+      const qx = Math.max(r4[0], Math.min(gx, r4[2])); const qy = Math.max(r4[1], Math.min(gy, r4[3]));
+      return (gx - qx) ** 2 + (gy - qy) ** 2 < r * r;
+    });
+    /**
+     * 名所の絵と名前が文字にかからないか。絵は文字にかけない。名前は、下・右・左・上（地図の描き方が選ぶ向き）のどれかに
+     * 出せればよい：ほかの文字にかからず、町の名前とは続けて読まれないよう1字ぶんほど離し、山の絵の上にも出さない（読みにくい）
+     */
+    const hitText = (x, y) => {
+      if (hitGlyph([x - 15, y - 28, x + 15, y + 4])) return true;
+      const w = 7 * fsL; const hh = fsL * 0.62; // 名前は7字ほど
+      const spots = [[x, y + 4 + fsL * 0.75, 'c'], [x + 16, y - 8, 'l'], [x - 16, y - 8, 'r'], [x, y - 28 - fsL * 0.7, 'c']];
+      return !spots.some(([ax, ay, al]) => {
+        const x0 = al === 'c' ? ax - w / 2 : al === 'l' ? ax : ax - w;
+        const lab = [x0, ay - hh, x0 + w, ay + hh];
+        if (lab[0] < 6 || lab[2] > W - 6 || lab[1] < 6 || lab[3] > Hp - 6) return false;
+        if (hitGlyph(lab)) return false;
+        const wide = [lab[0] - fsL * 0.9, lab[1] - fsL * 0.45, lab[2] + fsL * 0.9, lab[3] + fsL * 0.45]; // 地図の名前配置と同じ近さ
+        if (townRects.some((r) => over(wide, r))) return false;
+        return !mtRects.some((r) => over(lab, r));
+      });
+    };
+    const out = [];
+    const gap = Math.max(96, span * 0.09);
+    // 人里離れた所（遺跡・神殿・洞窟・塔）：町からこれより遠く。その中でも遠い所ほどよい
+    const far0 = Math.max(110, span * 0.08);
+    /** 名所を置ける所か：陸の上（海・湖・川・道の上でなく）・地図の縁と題名から離れ・町・山の絵・ほかの名所・国名と重ならない */
+    const ok = (x, y, o) => {
+      if (x < 40 || x > W - 40 || y < 84 || y > Hp - 44) return false;
+      if (hAt(x, y) <= 0.03 || (o.up !== false && hAt(x, y - 12) <= 0.02)) return false;
+      if (o.foot !== false && (hAt(x - 10, y) <= 0.02 || hAt(x + 10, y) <= 0.02 || hAt(x, y + 8) <= 0.02)) return false; // 絵の足もとも陸に
+      if (riverD(x, y) < (o.river != null ? o.river : 10)) return false;
+      if (roadD(x, y) < (o.road != null ? o.road : 10)) return false;
+      if (towns.some((t) => Math.hypot(t.x - x, t.y - y) < (o.town || 70))) return false;
+      if (mts.some((m) => Math.hypot(m.x - x, (m.y - y) * 1.3) < 18 * (m.s || 1))) return false; // 山の絵の上には置かない
+      if (out.some((p) => Math.hypot(p.x - x, p.y - y) < gap)) return false; // 名所どうしは離して（一か所に固めない）
+      if (hitText(x, y)) return false;
+      return true;
+    };
+    const put = (a, x, y, text, nv) => {
+      out.push({ id: sid(), a, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: 1, r: 0, f: false, v: Math.floor(rnd() * (nv || 1)), name: text, entryId: '', note: '' });
+      return true;
+    };
+    // 砦の候補：峠・国境・川を渡る所（道の上の点と、その道の向き）
+    const fortCands = () => {
+      const list = [];
+      roads.forEach((ln) => {
+        const P = ln.points; const S = [];
+        for (let i = 1; i < P.length; i++) {
+          const [ax, ay] = P[i - 1]; const [bx, by] = P[i]; const L = Math.hypot(bx - ax, by - ay) || 1; const n = Math.max(1, Math.ceil(L / 6));
+          for (let k = 0; k < n; k++) { const x = ax + (bx - ax) * k / n; const y = ay + (by - ay) * k / n; S.push([x, y, hAt(x, y), (bx - ax) / L, (by - ay) / L]); }
+        }
+        // 峠：前後 70 画素ほどの中で道のいちばん高い所で、前にも後ろにも下っている所
+        for (let i = 0; i < S.length; i++) {
+          const hh = S[i][2];
+          if (hh < 0.34) continue;
+          let top = true; let dA = 0; let dB = 0;
+          for (let j = Math.max(0, i - 12); j <= Math.min(S.length - 1, i + 12); j++) {
+            if (S[j][2] > hh) { top = false; break; }
+            if (j < i) dA = Math.max(dA, hh - S[j][2]); else if (j > i) dB = Math.max(dB, hh - S[j][2]);
+          }
+          if (top && Math.min(dA, dB) >= 0.04) list.push({ x: S[i][0], y: S[i][1], dx: S[i][3], dy: S[i][4], sc: 1.2 + hh + Math.min(dA, dB) * 2, why: 'pass' });
+        }
+      });
+      const segX = (a, b, c, d) => {
+        const rx = b[0] - a[0]; const ry = b[1] - a[1]; const sx = d[0] - c[0]; const sy = d[1] - c[1];
+        const den = rx * sy - ry * sx;
+        if (Math.abs(den) < 1e-9) return null;
+        const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den; const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+        return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + rx * t, a[1] + ry * t] : null;
+      };
+      const cross = (ls, others, why, sc) => ls.forEach((la) => {
+        for (let i = 1; i < la.points.length; i++) {
+          const a = la.points[i - 1]; const b = la.points[i]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          others.forEach((lb) => { for (let j = 1; j < lb.points.length; j++) { const q = segX(a, b, lb.points[j - 1], lb.points[j]); if (q) list.push({ x: q[0], y: q[1], dx: (b[0] - a[0]) / L, dy: (b[1] - a[1]) / L, sc, why }); } });
+        }
+      });
+      cross(roads, borders, 'border', 1.6);
+      cross(roads.filter((ln) => ln.kind !== 'trail'), rivers.filter((ln) => ln.kind === 'river'), 'river', 1.0);
+      return list.map((c) => Object.assign(c, { sc: c.sc + rnd() * 0.3 })).sort((p, q) => q.sc - p.sc);
+    };
+    let forts = null;
+    const tryFort = () => {
+      if (!forts) forts = fortCands();
+      for (const c of forts) {
+        if (out.some((p) => p.a === 'fort' && Math.hypot(p.x - c.x, p.y - c.y) < span * 0.2)) continue;
+        // 道のそばの、高い側に（見張りやすく攻めにくい）
+        const nx = -c.dy; const ny = c.dx;
+        const sides = [18, -18, 26, -26].map((d) => [c.x + nx * d, c.y + ny * d + 6]).sort((p, q) => hAt(q[0], q[1]) - hAt(p[0], p[1]));
+        for (const [x, y] of sides) if (ok(x, y, { road: 7, river: 7, town: 64 })) return put('fort', x, y, name() + '砦', 2);
+      }
+      return false;
+    };
+    const tryLighthouse = () => {
+      const ports = towns.filter((t) => t.a === 'port');
+      if (!ports.length) return false;
+      let best = null;
+      ports.forEach((port) => {
+        const R = 130;
+        const gx0 = Math.max(2, Math.floor((port.x - R) / cell)); const gx1 = Math.min(gw - 3, Math.ceil((port.x + R) / cell));
+        const gy0 = Math.max(2, Math.floor((port.y - R) / cell)); const gy1 = Math.min(gh - 3, Math.ceil((port.y + R) / cell));
+        for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+          const i = gy * gw + gx;
+          if (H[i] <= 0.03) continue;
+          // 岸のマス（2マス以内に海）だけ
+          let shore = false;
+          for (let dy = -2; dy <= 2 && !shore; dy++) for (let dx = -2; dx <= 2 && !shore; dx++) if (H[i + dy * gw + dx] <= 0) shore = true;
+          if (!shore) continue;
+          const x = (gx + 0.5) * cell; const y = (gy + 0.5) * cell;
+          const r = Math.hypot(x - port.x, y - port.y);
+          if (r < 30 || r > R) continue;
+          // 岬の先ほどよい：まわりが海に大きく開いている。なければ港の入口のそば（港のすぐ近くの岸）に
+          let sea = 0; let tot = 0;
+          for (let j = 0; j < 24; j++) {
+            const aa = j * Math.PI / 12;
+            for (const rr of [10, 18, 28]) { tot++; if (hAt(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr) <= 0) sea++; }
+          }
+          const f = sea / tot;
+          if (f < (r <= 60 ? 0.36 : 0.45)) continue;
+          const sc = f - Math.abs(r - 64) * 0.002;
+          if (best && sc <= best.sc) continue;
+          if (!ok(x, y, { foot: false, up: false, road: 6, river: 8, town: 34 })) continue;
+          best = { x, y, sc };
+        }
+      });
+      return best ? put('lighthouse', best.x, best.y, name() + '岬灯台', 1) : false;
+    };
+    // 山すその所（山の絵のまわり）
+    const footSpots = (src) => {
+      const list = [];
+      src.forEach((m) => {
+        const r0 = 20 * (m.s || 1);
+        for (let k = 0; k < 10; k++) for (const rr of [1.15, 1.5, 1.9]) {
+          const a = k * Math.PI / 5 + rnd() * 0.3;
+          list.push([m.x + Math.cos(a) * r0 * rr, m.y + Math.sin(a) * r0 * rr * 0.7 + 4]);
+        }
+      });
+      return list;
+    };
+    const tryMine = () => {
+      if (mts.length < 4) return false;
+      let best = null;
+      footSpots(mts).forEach(([x, y]) => {
+        const hh = hAt(x, y);
+        if (hh < 0.3 || hh > 0.56) return;
+        const rd = roadD(x, y);
+        if (rd > 90 && townD(x, y) > 170) return; // 道か町から遠すぎない
+        if (!ok(x, y, { road: 12, town: 64 })) return;
+        const nm = mts.filter((q) => Math.hypot(q.x - x, q.y - y) < 80).length; // 山の多い所ほど
+        const sc = Math.min(nm, 8) * 0.12 - rd * 0.003 + rnd() * 0.2;
+        if (!best || sc > best.sc) best = { x, y, sc };
+      });
+      return best ? put('mine', best.x, best.y, name() + '鉱山', 3) : false;
+    };
+    // 地図を粗くなめて、条件に合う所を点数の高い順に
+    const scan = (fn) => {
+      const list = [];
+      for (let gy = 4; gy < gh - 4; gy += 3) for (let gx = 4; gx < gw - 4; gx += 3) {
+        const x = (gx + 0.5 + (rnd() - 0.5) * 2) * cell; const y = (gy + 0.5 + (rnd() - 0.5) * 2) * cell;
+        const sc = fn(x, y);
+        if (sc != null) list.push({ x, y, sc });
+      }
+      return list.sort((p, q) => q.sc - p.sc);
+    };
+    const tryTemple = () => {
+      const td0 = far0 * 1.3;
+      const c = scan((x, y) => {
+        const hh = hAt(x, y);
+        if (hh < 0.38 || hh > 0.72) return null; // 山の中や高原
+        const td = townD(x, y); const rd = roadD(x, y);
+        if (td < td0 || rd < 40) return null;
+        return hh + Math.min(td / span, 0.5) + rnd() * 0.15;
+      }).find((q) => ok(q.x, q.y, { road: 40, town: td0 }));
+      return c ? put('temple', c.x, c.y, name() + '神殿', 1) : false;
+    };
+    const tryRuins = () => {
+      const td0 = far0;
+      const c = scan((x, y) => {
+        const hh = hAt(x, y);
+        if (hh <= 0.04 || hh > 0.42) return null;
+        const b = bAt(x, y);
+        if (b === 3 || b === 4 || b === 7) return null; // 湿原・雪原・岩場は避ける
+        const td = townD(x, y); const rd = roadD(x, y);
+        if (td < td0 || rd < 45) return null;
+        if (out.some((p) => p.a === 'ruins' && Math.hypot(p.x - x, p.y - y) < span * 0.25)) return null;
+        return (b === 5 || b === 2 ? 0.4 : b === 1 ? 0.3 : 0.1) + Math.min(td / span, 0.4) + rnd() * 0.25;
+      }).find((q) => ok(q.x, q.y, { road: 45, river: 14, town: td0 }));
+      return c ? put('ruins', c.x, c.y, name() + '遺跡', 3) : false;
+    };
+    const tryCave = () => {
+      const src = mts.concat(hills);
+      if (src.length < 4) return false;
+      const td0 = far0;
+      let best = null;
+      footSpots(src).forEach(([x, y]) => {
+        const hh = hAt(x, y);
+        if (hh < 0.28 || hh > 0.5) return;
+        const td = townD(x, y); const rd = roadD(x, y);
+        if (td < td0 || rd < 30) return;
+        if (!ok(x, y, { road: 30, town: td0 })) return;
+        const sc = Math.min(td / span, 0.4) + rd * 0.002 + rnd() * 0.25;
+        if (!best || sc > best.sc) best = { x, y, sc };
+      });
+      return best ? put('cave', best.x, best.y, name() + '洞窟', 1) : false;
+    };
+    const tryTower = () => {
+      const td0 = far0;
+      const c = scan((x, y) => {
+        const hh = hAt(x, y);
+        if (hh < 0.26 || hh > 0.46) return null;
+        // 丘の上（まわりより高い所）
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (hAt(x + Math.cos(a) * 16, y + Math.sin(a) * 16) > hh) return null; }
+        const td = townD(x, y); const rd = roadD(x, y);
+        if (td < td0 || rd < 25) return null;
+        return hh + Math.min(td / span, 0.4) + rnd() * 0.2;
+      }).find((q) => ok(q.x, q.y, { road: 25, town: td0 }));
+      return c ? put('tower', c.x, c.y, name() + 'の塔', 2) : false;
+    };
+    // 大事なものから。地図の大きさに応じた数まで（混みすぎない）
+    const cap = gw <= 240 ? 3 : gw <= 300 ? 5 : 7;
+    const plan = [tryFort, tryLighthouse, tryMine, tryRuins, tryTemple, tryFort, tryCave, tryRuins, tryTower];
+    for (const f of plan) {
+      if (out.length >= cap) break;
+      f();
+    }
+    return out;
   }
 
   /**
@@ -1841,6 +2145,25 @@
   // 森・砂漠などの面の名前：字の間の上限（字の大きさの何倍まで。作法の上限は字の高さの4倍）と、名前を付ける面の小ささの下限（マス）
   const AREA_SP = 2.2;
   const AREA_MIN = 300;
+  // 文字の種類ごとの字の間（字の大きさの何倍。地図の描き方の初めの値と同じ）
+  const LABEL_SPACING = { region: 0.55, area: 0.4, sea: 0.7, range: 0.35, river: 0.2, city: 0.08, place: 0.05, title: 0.15 };
+  /** 置いた文字の、字ごとの真ん中の点（地図の描き方と同じ：真ん中の字が基準、弧は文字の長さで curve 度曲がる） */
+  function labelGlyphs(lb) {
+    const s = lb.size || 16; const n = Array.from(String(lb.text || '')).length;
+    const sp = (lb.spacing != null && Number.isFinite(+lb.spacing) ? +lb.spacing : LABEL_SPACING[lb.style] != null ? LABEL_SPACING[lb.style] : 0.3) * s;
+    const w = n * s + Math.max(0, n - 1) * sp;
+    const a = (+lb.rotation || 0) * Math.PI / 180; const ca = Math.cos(a); const sa = Math.sin(a);
+    const cv = (+lb.curve || 0) * Math.PI / 180; const k = Math.sign(cv); const R = cv ? w / Math.abs(cv) : 0;
+    const pts = [];
+    for (let j = 0; j < n; j++) {
+      const u = j * (s + sp) + s / 2 - w / 2;
+      let lx = u; let ly = 0;
+      if (lb.vertical) { lx = cv ? -k * R * (1 - Math.cos(u / R)) : 0; ly = cv ? R * Math.sin(u / R) : u; }
+      else if (cv) { lx = R * Math.sin(u / R); ly = k * R * (1 - Math.cos(u / R)); }
+      pts.push([lb.x + lx * ca - ly * sa, lb.y + lx * sa + ly * ca]);
+    }
+    return pts;
+  }
   function autoFeatureNames(map, seed, H) {
     // 町・国・海の名前と同じ名前は付けない（遠くの町と同じ名前の森などは、まぎらわしい）
     const name = makeNamer((seed >>> 0) + 4243, (map.labels || []).map((l) => l.text).concat((map.stamps || []).map((st) => st.name)));
@@ -1851,7 +2174,7 @@
     const Hh = map.gh * map.cell;
     // すでにある文字（国名・海の名前など）は、文字の形どおりの「回した四角」で避ける
     // （外接の四角で避けると、傾いた国名のまわりが広く使えなくなる）。弧の文字はふくらみの分も
-    const SPACING = { region: 0.55, area: 0.4, sea: 0.7, range: 0.35, river: 0.2, city: 0.08, place: 0.05, title: 0.15 };
+    const SPACING = LABEL_SPACING;
     const obbs = (map.labels || []).filter((lb) => lb && lb.text).map((lb) => {
       const sz = lb.size || 16;
       const n = Array.from(String(lb.text)).length;
@@ -2556,22 +2879,7 @@
         ? [px + Math.cos(a0) * t, py + Math.sin(a0) * t]
         : [px + (Math.sin(a0 + k * t) - Math.sin(a0)) / k, py - (Math.cos(a0 + k * t) - Math.cos(a0)) / k]);
       /** 置いた文字の、字ごとの真ん中の点（地図の描き方と同じ：真ん中の字が基準、弧は文字の長さで curve 度曲がる） */
-      const glyphsOf = (lb) => {
-        const s = lb.size; const n = Array.from(lb.text).length;
-        const sp = (lb.spacing || 0) * s;
-        const w = n * s + (n - 1) * sp;
-        const a = (lb.rotation || 0) * Math.PI / 180; const ca = Math.cos(a); const sa = Math.sin(a);
-        const cv = (lb.curve || 0) * Math.PI / 180; const k = Math.sign(cv); const R = cv ? w / Math.abs(cv) : 0;
-        const pts = [];
-        for (let j = 0; j < n; j++) {
-          const u = j * (s + sp) + s / 2 - w / 2;
-          let lx = u; let ly = 0;
-          if (lb.vertical) { lx = cv ? -k * R * (1 - Math.cos(u / R)) : 0; ly = cv ? R * Math.sin(u / R) : u; }
-          else if (cv) { lx = R * Math.sin(u / R); ly = k * R * (1 - Math.cos(u / R)); }
-          pts.push([lb.x + lx * ca - ly * sa, lb.y + lx * sa + ly * ca]);
-        }
-        return pts;
-      };
+      const glyphsOf = (lb) => labelGlyphs(lb);
       // 町・城など（名前のない絵も）の上にも置かない
       const icons = (map.stamps || []).filter((st) => !/^(tree|bush|grass|reeds|dune|rocks|mountain|volcano|hill|mesa|wave|ship|whale|serpent|kraken|sea-rock|whirlpool|compass)/.test(st.a));
       /**
@@ -5565,6 +5873,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

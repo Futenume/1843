@@ -2217,3 +2217,69 @@ test('地図の川：範囲を詳しい地図にしても、支流の注ぐ先�
   assert.deepEqual(E.riverRange([0.7, 0.3]), [0, 1]);
   assert.deepEqual(E.riverRange(null), [0, 1]);
 });
+
+// 名所：城や砦は道・橋・峠・国境を押さえる所に、灯台は港の入口の岬に、鉱床は山脈に沿い、修道院は人里離れた山に建つ
+test('地図：名所（砦・灯台・鉱山・神殿・遺跡・洞窟・塔）は、実際に建つような所に、離して置く', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const KIND = { fort: /砦$/, lighthouse: /岬灯台$/, mine: /鉱山$/, temple: /神殿$/, ruins: /遺跡$/, cave: /洞窟$/, tower: /の塔$/ };
+  const isLm = (st) => !!(KIND[st.a] && st.name && KIND[st.a].test(st.name));
+  const segD = (p, a, b) => {
+    const dx = b[0] - a[0]; const dy = b[1] - a[1]; const L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / L2));
+    return Math.hypot(p.x - a[0] - dx * t, p.y - a[1] - dy * t);
+  };
+  const lineD = (p, lns) => lns.reduce((m, ln) => { for (let i = 1; i < ln.points.length; i++) m = Math.min(m, segD(p, ln.points[i - 1], ln.points[i])); return m; }, Infinity);
+  const kinds = new Set(); let total = 0;
+  const specs = [['continent', 5, 'warm', 0.42], ['continent', 9, 'dry', 0.42], ['continent', 11, 'cold', 0.42], ['continent', 24680, 'temperate', 0.48], ['islands', 202, 'cold', 0.4]];
+  for (const [preset, seed, climate, land] of specs) {
+    const m = E.newMap('t', { preset, size: 'l', seed, climate, land, towns: true, names: true, countries: true });
+    const H = E.decodeHeights(m.height, m.gw * m.gh);
+    const lm = m.stamps.filter(isLm);
+    const tag = `${preset}${seed}`;
+    total += lm.length;
+    assert.ok(lm.length <= 7, `${tag}：大きい地図でも7か所まで（混みすぎない）`);
+    const roads = m.lines.filter((l) => /^(highway|road|trail)$/.test(l.kind));
+    const rivers = m.lines.filter((l) => /^(river|stream)$/.test(l.kind));
+    const towns = m.stamps.filter((st) => st.name && !isLm(st));
+    const ports = towns.filter((t) => t.a === 'port');
+    const mts = m.stamps.filter((st) => /^(mountain|volcano)/.test(st.a));
+    const names = m.labels.map((l) => l.text).concat(towns.map((t) => t.name));
+    const glyphs = [];
+    m.labels.forEach((lb) => E.labelGlyphs(lb).forEach(([x, y]) => glyphs.push([x, y, (lb.size || 16) * 0.5])));
+    lm.forEach((p) => {
+      kinds.add(p.a);
+      const at = `${tag} ${p.name}`;
+      assert.ok(E.sampleH(H, m.gw, m.gh, m.cell, p.x, p.y) > 0.03, at + ' は陸の上');
+      assert.ok(lineD(p, rivers) >= 6, at + ' は川の上でない');
+      assert.ok(lineD(p, roads) >= 5, at + ' は道の上でない');
+      assert.ok(towns.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 30), at + ' は町に重ならない');
+      const base = p.name.replace(KIND[p.a], '');
+      assert.ok(base.length >= 2 && !names.some((t) => t.includes(base)), at + ' は町・国・川などの名前とまぎらわしくない');
+      // 絵は文字にかけない
+      const box = [p.x - 12, p.y - 24, p.x + 12, p.y + 2];
+      assert.ok(!glyphs.some(([gx, gy, r]) => Math.hypot(gx - Math.max(box[0], Math.min(gx, box[2])), gy - Math.max(box[1], Math.min(gy, box[3]))) < r), at + ' の絵は文字にかからない');
+      if (p.a === 'fort') assert.ok(lineD(p, roads) <= 40, at + '：砦は道のそば（峠・国境・川を渡る所を押さえる）');
+      if (p.a === 'lighthouse') {
+        assert.ok(ports.some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= 135), at + '：灯台は港の近く');
+        const gx = Math.floor(p.x / m.cell); const gy = Math.floor(p.y / m.cell);
+        let sea = false;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (H[(gy + dy) * m.gw + gx + dx] <= 0) sea = true;
+        assert.ok(sea, at + '：灯台は岸に');
+      }
+      if (p.a === 'mine') assert.ok(mts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 80), at + '：鉱山は山すそ');
+      if (/^(temple|ruins|cave|tower)$/.test(p.a)) assert.ok(towns.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 100), at + '：人里離れた所');
+    });
+    for (let i = 0; i < lm.length; i++) for (let j = i + 1; j < lm.length; j++) assert.ok(Math.hypot(lm[i].x - lm[j].x, lm[i].y - lm[j].y) >= 90, `${tag}：${lm[i].name} と ${lm[j].name} は離す`);
+    assert.equal(new Set(lm.map((p) => p.name.replace(KIND[p.a], ''))).size, lm.length, tag + '：同じ名前を付けない');
+  }
+  assert.ok(total >= 15, `いくつも置く（${total}）`);
+  assert.ok(kinds.size >= 5, `いろいろな名所（${[...kinds].join('・')}）`);
+  // 切れる・同じシードなら同じ所に・小さい地図は少なく
+  const opts = { preset: 'continent', size: 'l', seed: 9, climate: 'dry', towns: true, names: true, countries: true };
+  assert.equal(E.newMap('t', Object.assign({}, opts, { landmarks: false })).stamps.filter(isLm).length, 0, '「名所を置く」を切ると置かない');
+  const pick = (m) => m.stamps.filter(isLm).map((p) => [p.a, p.x, p.y, p.name]);
+  assert.deepEqual(pick(E.newMap('t', opts)), pick(E.newMap('t', opts)), '同じシードなら同じ名所');
+  assert.ok(E.newMap('t', Object.assign({}, opts, { size: 's' })).stamps.filter(isLm).length <= 3, '小さい地図は3か所まで');
+  assert.equal(E.newMap('t', Object.assign({}, opts, { towns: false })).stamps.filter(isLm).length, 0, '町を置かない地図には置かない');
+});
