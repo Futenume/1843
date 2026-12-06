@@ -4811,7 +4811,8 @@
         UI.field('書体', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.font = e.target.value; changed(); } },
           Object.keys(FONTS).map((f) => h('option', { value: f, selected: (obj.font || sty.font) === f }, FONTS[f].label))))));
       parts.push(UI.field('大きさ', range(obj.size || sty.size, 6, 96, 1, (v) => { beginEdit(); obj.size = v; changed(); })));
-      parts.push(UI.field('字間', range(obj.spacing != null ? obj.spacing : sty.spacing, 0, 1.5, 0.05, (v) => { beginEdit(); obj.spacing = v; changed(); })));
+      // 字間は字の大きさの何倍か。森や砂漠のような広い面の名前は字の間を広げる（地図の作法の上限は字の高さの4倍）
+      parts.push(UI.field('字間', range(obj.spacing != null ? obj.spacing : sty.spacing, 0, 4, 0.05, (v) => { beginEdit(); obj.spacing = v; changed(); })));
       parts.push(UI.field('回転', range(obj.rotation || 0, -90, 90, 1, (v) => { beginEdit(); obj.rotation = v; changed(); }, (v) => v + '°')));
       parts.push(UI.field(obj.vertical ? '曲げる（弧・縦書きは左右に）' : '曲げる（弧）', range(obj.curve || 0, -180, 180, 5, (v) => { beginEdit(); obj.curve = v; changed(); }, (v) => v + '°')));
       parts.push(UI.field('色', h('div', { class: 'swatches' }, LABEL_COLORS.map(([c, l]) => h('button', {
@@ -4941,7 +4942,7 @@
     return section('地名の一覧', list,
       named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの、地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
       todo.length ? h('div', { class: 'stack' },
-      h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森など）。`),
+      h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森・砂漠など）。`),
       btn('地名をまとめて設定資料に登録', { small: true, icon: 'plus', onClick: () => registerPlaceNames(todo) })) : null);
   }
 
@@ -5252,7 +5253,7 @@
   }
   function beginEditStyle() { pushUndo(); }
 
-  /** 地図の地名のうち、設定資料の「場所」にまだないもの（町や城の名前と、国・川・山脈・森・海などの文字） */
+  /** 地図の地名のうち、設定資料の「場所」にまだないもの（町や城の名前と、国・川・山脈・森・砂漠・湿原・海などの文字） */
   function placeNamesToRegister() {
     const p = P();
     const m = M.map;
@@ -5271,7 +5272,7 @@
       const t = (lb.text || '').trim();
       if (!t || lb.style === 'title' || have.has(t) || seen.has(t) || t.length > 16) return;
       let kind = KIND[lb.style] || '';
-      if (/山脈$/.test(t)) kind = '山脈'; else if (/の森$|森$/.test(t)) kind = '森'; else if (/川$/.test(t)) kind = '川'; else if (/[湖沼池]$/.test(t)) kind = '湖'; else if (/[海洋湾]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
+      if (/山脈$/.test(t)) kind = '山脈'; else if (/(森|森林|樹海)$/.test(t)) kind = '森'; else if (/密林$/.test(t)) kind = '密林'; else if (/砂漠$/.test(t)) kind = '砂漠'; else if (/(湿原|湿地|沼地)$/.test(t)) kind = '湿原'; else if (/川$/.test(t)) kind = '川'; else if (/[湖沼池]$/.test(t)) kind = '湖'; else if (/[海洋湾]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
       if (!kind && lb.style === 'range') kind = '地形';
       if (!kind) return;
       seen.add(t);

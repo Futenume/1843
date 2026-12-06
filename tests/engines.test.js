@@ -1425,16 +1425,18 @@ test('地図：町を置くと、川・山脈・大きな森に仮の名前が�
     const f = m.labels.filter((l) => l.gen === 'feature');
     rivers += f.filter((l) => /川$/.test(l.text) && l.style === 'river').length;
     ranges += f.filter((l) => /山脈$/.test(l.text) && l.style === 'range').length;
-    forests += f.filter((l) => /の森$/.test(l.text)).length;
+    forests += f.filter((l) => /(の森|大森林)$/.test(l.text)).length;
     f.forEach((l) => assert.ok(Math.abs(l.rotation) <= 55, '文字は読める傾きまで'));
     const box = (l) => {
-      const hw = l.text.length * l.size * 0.62;
+      // 字の間を広げた名前（森・砂漠など）は、そのぶん長い
+      const n = Array.from(l.text).length;
+      const hw = l.spacing != null ? (n * l.size + (n - 1) * l.size * l.spacing) / 2 : l.text.length * l.size * 0.62;
       // 縦書き（南北に流れる川の名前など）は、字の列が縦
       return l.vertical ? { x0: l.x - l.size * 0.7, x1: l.x + l.size * 0.7, y0: l.y - hw, y1: l.y + hw } : { x0: l.x - hw, x1: l.x + hw, y0: l.y - l.size * 0.7, y1: l.y + l.size * 0.7 };
     };
     for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) {
       const a = box(f[i]); const b = box(f[j]);
-      if (f[i].rotation || f[j].rotation) continue;
+      if (f[i].rotation || f[j].rotation || f[i].curve || f[j].curve) continue;
       assert.ok(!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0), '名前どうしが重ならない');
     }
   }
@@ -1442,6 +1444,131 @@ test('地図：町を置くと、川・山脈・大きな森に仮の名前が�
   // 名前を付けない設定では付けない
   const m0 = E.newMap('t', { preset: 'continent', size: 'm', seed: 1, land: 0.45, towns: true, names: false });
   assert.equal(m0.labels.filter((l) => l.gen === 'feature').length, 0);
+});
+
+// 面の名前の作法（Imhof の規則を引く自動注記の研究・UNBC の注記の講義資料・UN の地名の教材）：
+// 名前は面の中に収め、面の全体に広げて形に沿わせる。横書きと大差なければ横書き、傾けるなら弧（60度まで）。字の間は字の高さの4倍まで
+test('地図：森・密林・砂漠・湿原の名前は、その土地の中に広げて置き、形に沿う弧・縦書きにし、ほかの文字と重ならない', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const KIND = { 'の森': [1], '大森林': [1], 'の密林': [5], '砂漠': [2], '湿原': [3] };
+  const re = /(の森|大森林|の密林|砂漠|湿原)$/;
+  // 置いた文字の字ごとの真ん中（地図の描き方と同じ：真ん中の字が基準、弧は文字の長さで curve 度曲がる）
+  const glyphs = (lb) => {
+    const s = lb.size; const n = Array.from(lb.text).length; const sp = (lb.spacing || 0) * s; const w = n * s + (n - 1) * sp;
+    const a = (lb.rotation || 0) * Math.PI / 180; const cv = (lb.curve || 0) * Math.PI / 180; const k = Math.sign(cv); const R = cv ? w / Math.abs(cv) : 0;
+    return Array.from({ length: n }, (_, j) => {
+      const u = j * (s + sp) + s / 2 - w / 2;
+      let lx = u; let ly = 0;
+      if (lb.vertical) { lx = cv ? -k * R * (1 - Math.cos(u / R)) : 0; ly = cv ? R * Math.sin(u / R) : u; } else if (cv) { lx = R * Math.sin(u / R); ly = k * R * (1 - Math.cos(u / R)); }
+      return [lb.x + lx * Math.cos(a) - ly * Math.sin(a), lb.y + lx * Math.sin(a) + ly * Math.cos(a)];
+    });
+  };
+  const seen = {}; let spread = 0; let curved = 0; let vertical = 0; let total = 0;
+  const specs = [
+    { preset: 'continent', size: 'l', seed: 5, climate: 'warm' }, { preset: 'continent', size: 'l', seed: 11, climate: 'cold' },
+    { preset: 'continent', size: 'l', seed: 24680, land: 0.48, climate: 'temperate', countries: true }, { preset: 'continent', size: 'l', seed: 9, climate: 'dry' },
+    { preset: 'coast', size: 'm', seed: 42 }, { preset: 'continent', size: 'm', seed: 3, land: 0.45 },
+  ];
+  for (const o of specs) {
+    const m = E.newMap('t', Object.assign({ towns: true, names: true }, o));
+    const n = m.gw * m.gh;
+    const B = E.decodeBiomes(m.biome, n); const H = E.decodeHeights(m.height, n);
+    const cellAt = (x, y) => Math.max(0, Math.min(m.gh - 1, Math.floor(y / m.cell))) * m.gw + Math.max(0, Math.min(m.gw - 1, Math.floor(x / m.cell)));
+    const area = m.labels.filter((l) => l.gen === 'feature' && re.test(l.text));
+    assert.ok(area.length <= 5, '面の名前は地図に5つまで（混みすぎない）');
+    area.forEach((lb) => {
+      total++;
+      const kind = lb.text.match(re)[1];
+      seen[kind] = (seen[kind] || 0) + 1;
+      // 読める向き：横書きは30度まで、縦書きの列は25度まで。弧は60度まで（Imhof）。字の間は字の高さの4倍まで
+      assert.ok(Math.abs(lb.rotation) <= (lb.vertical ? 25 : 30), `${lb.text}：読める傾き（${lb.rotation}度）`);
+      assert.ok(Math.abs(lb.curve) <= 60, `${lb.text}：弧は60度まで（${lb.curve}度）`);
+      assert.ok(lb.spacing >= 0.29 && lb.spacing <= 4, `${lb.text}：字の間（${lb.spacing}）`);
+      if (lb.spacing >= 1) spread++;
+      if (lb.curve) curved++;
+      if (lb.vertical) vertical++;
+      // 字はその土地の上（海・湖や、ほかの土地の上に出ない。面の中の小さな隙間＝2マスまでの草地などは面のうち）。
+      // 小さな面に詰めて置いた名前は、その土地に囲まれた空き地（輪のような森の内側）でもよい
+      const isKind = (x, y) => KIND[kind].includes(B[cellAt(x, y)]);
+      const enclosed = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([ux, uy]) => {
+        for (let t = 1; t <= 24; t++) if (isKind(x + ux * t * m.cell, y + uy * t * m.cell)) return true;
+        return false;
+      }).length >= 3;
+      glyphs(lb).forEach(([x, y]) => {
+        const i = cellAt(x, y);
+        assert.ok(H[i] > 0, `${lb.text}：字が海や湖に出ない`);
+        let ok = false;
+        for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2 && !ok; dx++) ok = isKind(x + dx * m.cell, y + dy * m.cell);
+        assert.ok(ok || (lb.spacing <= 0.45 && enclosed(x, y)), `${lb.text}：字が${kind}の土地の上にある（${Math.round(x)},${Math.round(y)}）`);
+      });
+      // ほかの文字（国名・海・川・山脈・町の名前）と重ならない：字ごとの円が、ほかの文字の字の円と重ならない
+      const mine = glyphs(lb);
+      m.labels.filter((o2) => o2 !== lb && o2.text && (o2.gen === 'feature' || o2.gen === 'country')).forEach((o2) => {
+        const other = glyphs(Object.assign({ spacing: o2.spacing != null ? o2.spacing : ({ region: 0.55, sea: 0.7, range: 0.35, river: 0.2 }[o2.style] || 0.3) }, o2));
+        mine.forEach(([x, y]) => other.forEach(([x2, y2]) => assert.ok(Math.hypot(x - x2, y - y2) > (lb.size + o2.size) * 0.5, `${lb.text} と ${o2.text} が重ならない`)));
+      });
+      (m.stamps || []).filter((st) => st.name).forEach((st) => mine.forEach(([x, y]) => assert.ok(!(Math.abs(x - st.x) < 8 && y > st.y - 14 && y < st.y + 4), `${lb.text}：町の絵（${st.name}）に重ならない`)));
+    });
+  }
+  assert.ok(total >= 14, `面の名前がいくつも付く（${total}）`);
+  assert.ok(seen['砂漠'] >= 2 && (seen['の森'] || 0) + (seen['大森林'] || 0) >= 4 && seen['湿原'] >= 2, `森・砂漠・湿原それぞれに付く（${JSON.stringify(seen)}）`);
+  assert.ok(spread >= 3, `広い面では字の間を広げて面に広げる（${spread}）`);
+  assert.ok(curved >= 3, `形に沿うゆるい弧（${curved}）`);
+  assert.ok(vertical >= 1, `縦に長い面では縦書きも（${vertical}）`);
+});
+
+test('地図：川・山脈・森などの仮の名前は、町・国・海の名前と同じ名前にしない（まぎらわしいので）', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const suffix = /(川|山脈|の森|大森林|の密林|砂漠|湿原|湖|海|湾)$/;
+  let n = 0;
+  for (const [preset, seed] of [['world', 777], ['world', 22], ['continent', 5], ['continent', 24680]]) {
+    const m = E.newMap('t', { preset, size: preset === 'world' ? 'w' : 'l', seed, land: 0.34, names: true, countries: true, towns: true });
+    const others = m.labels.filter((l) => l.gen !== 'feature').map((l) => l.text).concat(m.stamps.filter((st) => st.name).map((st) => st.name));
+    m.labels.filter((l) => l.gen === 'feature').forEach((l) => {
+      n++;
+      const base = l.text.replace(suffix, '');
+      assert.ok(!others.some((t) => t.includes(base)), `${l.text} は ${others.filter((t) => t.includes(base)).join('・')} とまぎらわしい`);
+    });
+  }
+  assert.ok(n >= 20, `仮の名前がいくつも付く（${n}）`);
+});
+
+// 輪のような森（木の帯が細く、帯の上には名前が入らない）：森に囲まれた内側に名前を置く。大きく開いた湾のような所には浮かせない
+test('地図：細い輪のような森の名前は、その内側の空き地に置く（大きく開いた所には置かない）', () => {
+  require('../js/mapengine.js');
+  const E = globalThis.Tsuzuri.MapEngine;
+  const gw = 300; const gh = 120; const cell = 4; const cx = 600; const cy = 240;
+  // 半径 66〜80 画素の木の輪。真下に、左右それぞれ gap 度の切れ目
+  const make = (gap) => {
+    const H = new Float32Array(gw * gh).fill(0.2);
+    const B = new Uint8Array(gw * gh);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const px = (x + 0.5) * cell - cx; const py = (y + 0.5) * cell - cy;
+      const r = Math.hypot(px, py); const a = Math.atan2(px, py) * 180 / Math.PI;
+      if (r >= 66 && r <= 80 && Math.abs(a) > gap) B[y * gw + x] = 1;
+    }
+    return { map: { gw, gh, cell, style: {}, stamps: [], labels: [], areas: [], lines: [], biome: E.encodeBiomes(B) }, H };
+  };
+  const glyphs = (lb) => {
+    const s = lb.size; const n = Array.from(lb.text).length; const sp = (lb.spacing || 0) * s; const w = n * s + (n - 1) * sp;
+    const a = (lb.rotation || 0) * Math.PI / 180;
+    return Array.from({ length: n }, (_, j) => { const u = j * (s + sp) + s / 2 - w / 2; return [lb.x + u * Math.cos(a), lb.y + u * Math.sin(a)]; });
+  };
+  for (const gap of [0, 10]) {
+    const { map, H } = make(gap);
+    const ls = E.autoFeatureNames(map, 7, H).filter((l) => /(の森|大森林)$/.test(l.text));
+    assert.equal(ls.length, 1, `閉じた輪・口の狭い輪（${gap}度）の森にも名前が付く`);
+    const lb = ls[0];
+    assert.ok(!lb.vertical && Math.abs(lb.rotation) <= 12 && Math.abs(lb.curve || 0) <= 20, '小さな面の名前は横書きで、ほぼまっすぐ');
+    glyphs(lb).forEach(([x, y]) => assert.ok(Math.hypot(x - cx, y - cy) < 66 - lb.size * 0.3, `字は輪の内側の空き地に（${Math.round(x)},${Math.round(y)}）`));
+  }
+  // 大きく開いた輪（湾のような形）：空き地は森に囲まれていないので、そこには置かない
+  const { map, H } = make(60);
+  E.autoFeatureNames(map, 7, H).filter((l) => /(の森|大森林)$/.test(l.text)).forEach((lb) => glyphs(lb).forEach(([x, y]) => {
+    assert.ok(Math.hypot(x - cx, y - cy) > 60, '大きく開いた所の真ん中には名前を浮かせない');
+  }));
 });
 
 // 地名の置き方の作法（UN の地名の標準化の教材・英国陸地測量部の手引き・Penn State の地図学の教材）：
