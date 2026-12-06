@@ -1627,7 +1627,7 @@ test('地図：世界地図は山・森を小さく密に（Inkarnate/Wonderdraf
   const avg = (m, re) => { const s = m.stamps.filter((st) => re.test(st.a)); return s.reduce((a, b) => a + b.s, 0) / s.length; };
   assert.ok(avg(world, /^mountain/) < avg(region, /^mountain/) * 0.7, '世界地図の山は小さい');
   assert.ok(avg(world, /^tree-/) < avg(region, /^tree-/) * 0.8, '世界地図の木は小さい');
-  assert.ok(world.stamps.filter((st) => /^mountain/.test(st.a)).length > 250, '世界地図の山は数が多く、連なって見える');
+  assert.ok(world.stamps.filter((st) => /^mountain/.test(st.a)).length > 180, '世界地図の山は数が多く、連なって見える');
   // 雪原には雪の積もった針葉樹の森
   assert.ok(world.stamps.filter((st) => st.a === 'tree-snow').length > 100);
   // 小さな素材は線を太めにして、地図の上での線の太さをそろえる
@@ -1657,6 +1657,42 @@ test('地図：世界地図は山・森を小さく密に（Inkarnate/Wonderdraf
   // 細長い国の国名は国の向きに傾く（傾きは控えめ）
   const tilted = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true }).labels.filter((l) => l.gen === 'country');
   assert.ok(tilted.some((l) => l.rotation) && tilted.every((l) => Math.abs(l.rotation) <= 22));
+});
+
+test('地図：山の記号は山脈の連なりに（頂のない高原は丘で、細かい峰の群れで埋めない）・山脈の名前は山脈に沿わせる', () => {
+  const E = MapEngine;
+  const w = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, palette: 'teal', names: true, countries: true });
+  const r = E.newMap('r', { preset: 'continent', size: 'l', seed: 24680, land: 0.48, palette: 'teal', towns: true, names: true, countries: true });
+  // 世界地図の一部を拡大した詳しい地図（山脈を太らせるので、高原との見分けがいちばん効く所）
+  const z = E.regionMap(w, E.decodeHeights(w.height, w.gw * w.gh), E.decodeBiomes(w.biome, w.gw * w.gh), { x0: 150, y0: 20, x1: 560, y1: 320 }, { seed: 99 }).map;
+  const minorFar = (m) => {
+    const H = E.decodeHeights(m.height, m.gw * m.gh);
+    const hAt = (s) => E.sampleH(H, m.gw, m.gh, m.cell, s.x, s.y);
+    const mts = m.stamps.filter((s) => /^mountain/.test(s.a));
+    const major = mts.filter((s) => hAt(s) >= 0.56);
+    const d = mts.filter((s) => hAt(s) < 0.56).map((p) => Math.min(...major.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))).sort((a, b) => a - b);
+    return d[Math.floor(d.length * 0.9)];
+  };
+  // 低い峰は、山脈の高い峰のすぐそばだけ（低い峰どうしが連なって、山脈から遠い高原に細かい峰の群れが広がらない）
+  for (const m of [w, r, z]) {
+    const far = minorFar(m);
+    assert.ok(far < 60, `低い峰と山脈の峰の距離（9割）${Math.round(far)}px`);
+  }
+  // 頂のない高まり（大陸の中ほどの高原）は丘で描く
+  const Hw = E.decodeHeights(w.height, w.gw * w.gh);
+  assert.ok(w.stamps.filter((s) => /^hill/.test(s.a) && E.sampleH(Hw, w.gw, w.gh, w.cell, s.x, s.y) > 0.42).length >= 10, '高原の丘');
+  // 山脈の名前：どの地図にも3つ以上。どれも山脈のそばで、南北の山脈は縦書きで沿わせる（列の傾きは30度くらいまで）
+  for (const m of [w, r]) {
+    const mts = m.stamps.filter((s) => /^mountain/.test(s.a));
+    const names = m.labels.filter((l) => /山脈$/.test(l.text));
+    assert.ok(names.length >= 3, '山脈の名前 ' + names.length);
+    names.forEach((l) => {
+      const dist = Math.min(...mts.map((q) => Math.hypot(q.x - l.x, q.y - 12 * (q.s || 1) - l.y)));
+      assert.ok(dist < 70, l.text + ' は山脈のそば（' + Math.round(dist) + 'px）');
+      assert.ok(Math.abs(l.rotation) <= (l.vertical ? 32 : 45), l.text + ' の傾き');
+    });
+  }
+  assert.ok([w, r].some((m) => m.labels.some((l) => /山脈$/.test(l.text) && l.vertical)), '南北の山脈は縦書き');
 });
 
 test('地図の色調（フィルター）：色の行列と画素への適用', () => {

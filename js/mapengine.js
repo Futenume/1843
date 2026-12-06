@@ -1439,9 +1439,27 @@
       }
     }
     cand.sort((a, b) => b.o - a.o);
+    // 山脈の筋の上か（低めの所だけ調べる）：近くにもっと高い頂がある（山脈の斜面）か、まわりより十分に高く突き出ている
+    // （低い山脈の頂）か。どちらでもない、なだらかな高まり（高原・台地の上）は、山の記号で埋めずに丘をまばらに置く
+    // （参考：手描きの地図では山は「連なり」で描き、塊を山の記号で埋めない。麓の丘は山脈のすぐそばに沿わせる。
+    // Raisz の地形記号でも高原は山とは別の描き方）
+    const RC = 48 * K;
+    const nearCrest = (c) => {
+      if (c.h >= 0.56) return true;
+      let ring = 0;
+      for (let q = 0; q < 8; q++) {
+        const a = q * Math.PI / 4;
+        const ca = Math.cos(a) * RC; const sa = Math.sin(a) * RC;
+        const far = sampleH(H, gw, gh, cell, c.x + ca, c.y + sa);
+        if (far >= c.h + 0.1 || sampleH(H, gw, gh, cell, c.x + ca * 0.5, c.y + sa * 0.5) >= c.h + 0.1) return true;
+        ring += far / 8;
+      }
+      return c.h - ring >= 0.08;
+    };
     for (const c of cand) {
+      const upland = c.h > 0.42 && !nearCrest(c);
       // 山は山脈の筋（地形の尾根）の上だけ。谷筋や、ところどころ（ゆるやかなノイズで決める）は空けて、連なりに切れ目を作る
-      if (c.h > 0.42) {
+      if (c.h > 0.42 && !upland) {
         if (c.h < 0.72 && (c.ridge < -0.015 || c.gap < 0.3) && rnd() < 0.6) continue;
         const t = Math.min(1, (c.h - 0.42) / 0.45);
         let sc = 0.6 + t * 0.62 + Math.max(0, c.ridge) * 1.8 + rnd() * 0.16;
@@ -1467,7 +1485,7 @@
         const snowy = c.h > 0.74;
         const a = snowy ? (rnd() < 0.55 ? 'mountain-snow' : 'mountain-tall') : (c.h > 0.62 && rnd() < 0.18 ? 'mountain-snow' : 'mountain');
         put(a, c.x, c.y, sc);
-        addPlaced({ x: c.x, y: c.y, r, kind: 'm' });
+        addPlaced({ x: c.x, y: c.y, r, kind: 'm', h: c.h });
       } else if (c.h > 0.35 && c.h <= 0.42 && c.ridge > -0.01 && rnd() < 0.5) {
         // 山脈の両わきの低い峰（山並みに厚みを出す）
         const sc = (0.5 + (c.h - 0.35) * 1.6 + rnd() * 0.1) * K;
@@ -1475,16 +1493,17 @@
         const w = 15 * sc;
         if (![[-w, 0], [w, 0], [0, 2]].every(([dx, dy]) => sampleH(H, gw, gh, cell, c.x + dx, c.y + dy) > 0.03)) continue;
         if (near(c.x, c.y, (q) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.45) < (r + q.r) * 0.62)) continue;
-        // 山脈から離れたところには置かない（平地の真ん中にぽつんと峰が立たないように）
-        if (!near(c.x, c.y, (q) => q.kind === 'm' && Math.hypot(c.x - q.x, c.y - q.y) < (r + q.r) * 1.6)) continue;
+        // しっかりした山脈の峰（高さ0.5以上）のすぐそばだけ（低い峰どうしでつながって、山脈から遠い高原まで峰が
+        // 広がったり、小さな高まりの頂のまわりが細かい峰のかたまりになったりしないように）
+        if (!near(c.x, c.y, (q) => q.kind === 'm' && q.h >= 0.5 && Math.hypot(c.x - q.x, c.y - q.y) < (r + q.r) * 1.6)) continue;
         put('mountain', c.x, c.y, sc);
-        addPlaced({ x: c.x, y: c.y, r, kind: 'm' });
-      } else if (c.h <= 0.42 ? (c.h > 0.26 && rnd() < 0.17) : rnd() < 0.08) {
+        addPlaced({ x: c.x, y: c.y, r, kind: 'f' });
+      } else if (upland ? rnd() < 0.2 : (c.h > 0.26 && c.h <= 0.42 && rnd() < 0.17)) {
         // 裾野の丘・山脈から外れた高原の丘（まばらに）
         const sc = (0.8 + rnd() * 0.35 + (c.h > 0.42 ? 0.15 : 0)) * Math.max(0.6, K);
         if (sampleH(H, gw, gh, cell, c.x - 13 * sc, c.y) <= 0.03 || sampleH(H, gw, gh, cell, c.x + 13 * sc, c.y) <= 0.03) continue;
         const r = 12 * sc;
-        if (near(c.x, c.y, (q) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.5) < (r + q.r) * (q.kind === 'm' ? 0.72 : 1.35))) continue;
+        if (near(c.x, c.y, (q) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.5) < (r + q.r) * (q.kind === 'h' ? 1.35 : 0.72))) continue;
         put('hill', c.x, c.y, sc);
         addPlaced({ x: c.x, y: c.y, r, kind: 'h' });
       }
@@ -2274,30 +2293,109 @@
         }
       });
     }
-    // 山の連なり：近い山をまとめ、7つ以上の連なりに「〇〇山脈」
+    /** 縦書きの山脈名を置く。rot：山脈の向き（度、-90〜90）。字の列を山脈の向きに回す */
+    const putVerticalRange = (g, cx, cy, rot, text, size) => {
+      const th = rot > 0 ? rot - 90 : rot + 90;
+      const t = th * Math.PI / 180;
+      const rx = Math.cos(t); const ry = Math.sin(t); // 列の右向き
+      const dx = -Math.sin(t); const dy = Math.cos(t); // 列の下向き（山脈の向き）
+      const n = Array.from(text).length;
+      const hl = n * size * 0.68 + 2; // 列の長さの半分（字間 0.35）
+      const hw = size * 0.75;
+      const along = (q) => (q.x - cx) * dx + (q.y - cy) * dy;
+      const half = Math.max(...g.map((q) => Math.abs(along(q))));
+      const cand = [];
+      g.filter((q) => Math.abs(along(q)) <= half * 0.5).forEach((q) => {
+        const off = 15 * (q.s || 1) + size * 0.9;
+        const k = Math.abs(along(q));
+        cand.push([q.x + rx * off, q.y + ry * off, k], [q.x - rx * off, q.y - ry * off, k + 4]);
+      });
+      cand.sort((a, b) => a[2] - b[2]);
+      cand.push([cx, cy, 0]);
+      for (const [x, y] of cand) {
+        const ex = Math.abs(rx) * hw + Math.abs(dx) * hl;
+        const ey = Math.abs(ry) * hw + Math.abs(dy) * hl;
+        const b = { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey };
+        if (!free(b)) continue;
+        if (H && ![-1, 0, 1].every((k) => sampleH(H, map.gw, map.gh, map.cell, x + dx * (hl - size * 0.5) * k, y + dy * (hl - size * 0.5) * k) > 0.01)) continue;
+        rects.push(b);
+        out.push({ id: sid(), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text, style: 'range', size, rotation: Math.round(th), vertical: true, curve: 0, gen: 'feature' });
+        return true;
+      }
+      return false;
+    };
+    // 山の連なり：近い山をまとめ、7つ以上の連なりに「〇〇山脈」。つなぐ距離は峰の大きさに合わせる
+    // （大きな峰は間隔も広いので、同じ山脈の峰どうしがつながるように）
     const mts = (map.stamps || []).filter((st) => /^mountain/.test(st.a));
     const parent = mts.map((_, i) => i);
     const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    const linkD = (p, q) => Math.max(36 * Math.max(0.6, K), ((p.s || 1) + (q.s || 1)) * 14 * 1.25);
     for (let i = 0; i < mts.length; i++) for (let j = i + 1; j < mts.length; j++) {
-      if (Math.hypot(mts[i].x - mts[j].x, mts[i].y - mts[j].y) < 36 * Math.max(0.6, K)) parent[find(i)] = find(j);
+      if (Math.hypot(mts[i].x - mts[j].x, mts[i].y - mts[j].y) < linkD(mts[i], mts[j])) parent[find(i)] = find(j);
     }
     const groups = new Map();
     mts.forEach((st, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(st); });
-    Array.from(groups.values()).filter((g) => g.length >= 7).sort((a, b) => b.length - a.length).slice(0, 4).forEach((g) => {
+    // V字・L字に曲がった連なりは、真ん中が山の外に出る。そのときは腕ごとに分けて、それぞれに名前を付ける
+    // （1本の山脈に2つの名前が付いたり、名前が山のない谷間に置かれたりしないように）
+    const splitBent = (g, depth) => {
+      if (g.length < 14 || depth > 2) return [g];
+      const mx = g.reduce((a, q) => a + q.x, 0) / g.length;
+      const my = g.reduce((a, q) => a + q.y, 0) / g.length;
+      const rs = g.map((q) => 14 * (q.s || 1)).sort((a, b) => a - b);
+      const rMed = rs[Math.floor(rs.length / 2)];
+      if (Math.min(...g.map((q) => Math.hypot(q.x - mx, q.y - my))) < rMed * 2.5) return [g];
+      // 2つに分ける（いちばん離れた2つの峰から始めて、近いほうに振り分け直す）
+      const far = (fx, fy) => g.reduce((b, q) => (Math.hypot(q.x - fx, q.y - fy) > Math.hypot(b.x - fx, b.y - fy) ? q : b), g[0]);
+      const pa = far(mx, my); const pb = far(pa.x, pa.y);
+      let ca = [pa.x, pa.y]; let cb = [pb.x, pb.y];
+      let A = []; let Bq = [];
+      for (let it = 0; it < 8; it++) {
+        A = []; Bq = [];
+        g.forEach((q) => (Math.hypot(q.x - ca[0], q.y - ca[1]) <= Math.hypot(q.x - cb[0], q.y - cb[1]) ? A : Bq).push(q));
+        if (!A.length || !Bq.length) return [g];
+        ca = [A.reduce((a, q) => a + q.x, 0) / A.length, A.reduce((a, q) => a + q.y, 0) / A.length];
+        cb = [Bq.reduce((a, q) => a + q.x, 0) / Bq.length, Bq.reduce((a, q) => a + q.y, 0) / Bq.length];
+      }
+      return splitBent(A, depth + 1).concat(splitBent(Bq, depth + 1));
+    };
+    const ranges = [];
+    groups.forEach((g) => splitBent(g, 0).forEach((p) => ranges.push(p)));
+    ranges.filter((g) => g.length >= 7).sort((a, b) => b.length - a.length).slice(0, 4).forEach((g) => {
       const cx = g.reduce((acc, q) => acc + q.x, 0) / g.length;
       const cy = g.reduce((acc, q) => acc + q.y, 0) / g.length;
       // 主軸（連なりの向き）
       let sxx = 0; let syy = 0; let sxy = 0;
       g.forEach((q) => { sxx += (q.x - cx) ** 2; syy += (q.y - cy) ** 2; sxy += (q.x - cx) * (q.y - cy); });
       const rot = readable(0.5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI);
-      const r2 = Math.max(-40, Math.min(40, rot));
+      const r2 = Math.max(-45, Math.min(45, rot));
       const text = name() + '山脈';
-      // 連なりの麓（少し下）に置く
-      const maxY = Math.max(...g.map((q) => q.y));
-      const minY = Math.min(...g.map((q) => q.y - 30 * (q.s || 1)));
-      for (const dy of [maxY - cy + 10, 0, maxY - cy + 22, minY - cy - 10]) {
-        if (put(cx, cy + dy, text, 'range', world ? 17 : 14, r2)) break;
-      }
+      const size = world ? 17 : 14;
+      // 南北に近い向きの山脈は、縦書きで山脈に沿わせる（長い名前は「読む向きを決める線」に沿わせる：UN の地名配置の
+      // 教材。日本語では縦に近い線に沿う読みは縦書きになる。この地図の川の名前と同じ）。山脈の中ほどの横に、
+      // 置けなければ山脈の上に。縦書きの列の傾きは30度くらいまで（それより斜めの山脈は、横書きを45度まで傾けて沿わせる）
+      if (Math.abs(rot) > 58 && putVerticalRange(g, cx, cy, rot, text, size)) return;
+      // 横書き：連なりに沿わせて、麓の下（連なりの向きに直角に、下側へ）に置く。ふさがっていれば山脈の上・頂の上、
+      // 連なりの中ほどで左右にずらした所も試す（斜めの山脈で、真下に置くと山脈から離れた平野に出てしまうので、直角にずらす）
+      const a0 = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      const ux = Math.cos(a0); const uy = Math.sin(a0);
+      let nx = -uy; let ny = ux;
+      if (ny < 0) { nx = -nx; ny = -ny; }
+      const along = (q) => (q.x - cx) * ux + (q.y - cy) * uy;
+      const across = (q) => (q.x - cx) * nx + (q.y - cy) * ny;
+      const half = Math.max(...g.map((q) => Math.abs(along(q))));
+      // 麓・頂の位置は、連なりの中ほどの峰で測る（曲がった山脈の端の峰に引っぱられて、名前が平野に出ないように）
+      const midG = g.filter((q) => Math.abs(along(q)) <= half * 0.4);
+      const mg = midG.length ? midG : g;
+      const below = Math.max(...mg.map(across));
+      const above = Math.min(...mg.map((q) => across(q) - 30 * (q.s || 1) * ny));
+      const at = (f, v) => [cx + ux * half * f + nx * v, cy + uy * half * f + ny * v];
+      const spots = [at(0, below + size * 0.8), [cx, cy], at(0, below + size * 1.6), at(0, above - size * 0.8)];
+      for (const f of [0.3, -0.3, 0.55, -0.55]) spots.push(at(f, below + size * 0.8), at(f, above - size * 0.8));
+      // それでもふさがっていれば、連なりの中ほどの峰ごとに、その峰の麓の下・頂の上を、真ん中に近い順に
+      g.filter((q) => Math.abs(along(q)) <= half * 0.6).sort((p1, p2) => Math.abs(along(p1)) - Math.abs(along(p2))).forEach((q) => {
+        spots.push([q.x + nx * (8 + size * 0.8), q.y + ny * (8 + size * 0.8)], [q.x - nx * (30 * (q.s || 1) * ny + size * 0.8), q.y - ny * (30 * (q.s || 1) * ny + size * 0.8)]);
+      });
+      if (!spots.some(([x, y]) => put(x, y, text, 'range', size, r2))) spots.some(([x, y]) => put(x, y, text, 'range', size - 2, r2));
     });
     // 大きな森：木が密に集まった所に「〇〇の森」。文字の下の木はどけて小さな空き地に
     const trees = (map.stamps || []).filter((st) => /^tree-(round|conifer|jungle|snow)/.test(st.a));
