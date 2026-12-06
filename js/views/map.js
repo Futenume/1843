@@ -4954,7 +4954,7 @@
     return section('地名の一覧', list,
       named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの、地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
       todo.length ? h('div', { class: 'stack' },
-      h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森・砂漠など）。`),
+      h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森・砂漠・砦や遺跡などの名所）。`),
       btn('地名をまとめて設定資料に登録', { small: true, icon: 'plus', onClick: () => registerPlaceNames(todo) })) : null);
   }
 
@@ -5284,7 +5284,7 @@
       const t = (lb.text || '').trim();
       if (!t || lb.style === 'title' || have.has(t) || seen.has(t) || t.length > 16) return;
       let kind = KIND[lb.style] || '';
-      if (/山脈$/.test(t)) kind = '山脈'; else if (/(森|森林|樹海)$/.test(t)) kind = '森'; else if (/密林$/.test(t)) kind = '密林'; else if (/砂漠$/.test(t)) kind = '砂漠'; else if (/(湿原|湿地|沼地)$/.test(t)) kind = '湿原'; else if (/川$/.test(t)) kind = '川'; else if (/[湖沼池]$/.test(t)) kind = '湖'; else if (/[海洋湾]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
+      if (/山脈$/.test(t)) kind = '山脈'; else if (/(森|森林|樹海)$/.test(t)) kind = '森'; else if (/密林$/.test(t)) kind = '密林'; else if (/砂漠$/.test(t)) kind = '砂漠'; else if (/(湿原|湿地|沼地)$/.test(t)) kind = '湿原'; else if (/川$/.test(t)) kind = '川'; else if (/[湖沼池]$/.test(t)) kind = '湖'; else if (/(海峡|水道)$/.test(t)) kind = '海峡'; else if (/湾$/.test(t)) kind = '湾'; else if (/[海洋]$/.test(t)) kind = '海'; else if (/大陸$/.test(t)) kind = '大陸';
       if (!kind && lb.style === 'range') kind = '地形';
       if (!kind) return;
       seen.add(t);
@@ -5321,7 +5321,7 @@
     sorted.forEach((t) => {
       const e = NS.Lore.newEntry('place', t.name);
       e.fields.kind = t.kind;
-      if (t.kind !== '国' && t.kind !== '海' && t.kind !== '大陸') e.fields.parent = countryOf(t.x, t.y);
+      if (!/^(国|海|海峡|湾|大陸)$/.test(t.kind)) e.fields.parent = countryOf(t.x, t.y);
       if (t.stamp && t.stamp.note) e.fields.desc = t.stamp.note;
       p.entries.push(e);
       madeIds.push(e.id);
