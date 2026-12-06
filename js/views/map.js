@@ -2122,8 +2122,15 @@
         // 暗い海の配色では、海の名前は淡い色で（濃い縁取りは付けない）
         const seaPale = lb.style === 'sea' && pl.seaLabel;
         const color = lb.color || (seaPale ? pl.seaLabel : sty.color === 'water' ? pl.water : sty.color === 'glyph' ? pl.glyph : pl.ink);
+        // 海の名前の縁取りは、紙の色の太い縁ではなく、海の色に合わせて細く（波線や経緯線だけを切り、縁取りそのものは目立たせない：
+        // Esri「Polishing your halo」・Penn State GEOG486）。そのぶん字の色は、沖の海の色と3：1以上の差がつく濃さに。
+        // 字の色だけでは差がつかない配色（地図帳の濃い海など）は、今までどおり紙の色の縁取りで読ませる。
+        // 小さな海峡・湾の名前は、細い斜体が縁に埋もれないよう少し太く
+        const ink = lb.style === 'sea' && !seaPale && !lb.color ? seaInk(pl) : null;
+        const size0 = lb.size || sty.size;
         const box = drawText(ctx, lb.text, lb.x, lb.y, {
-          size: lb.size || sty.size, weight: sty.weight, color, spacing: lb.spacing != null ? lb.spacing : sty.spacing, halo: lb.halo === false ? null : (seaPale ? pl.seaHalo : pl.halo),
+          size: size0, weight: lb.style === 'sea' && size0 <= 16 ? Math.max(sty.weight, 600) : sty.weight, color: ink ? ink.color : color, spacing: lb.spacing != null ? lb.spacing : sty.spacing,
+          halo: lb.halo === false ? null : (seaPale ? pl.seaHalo : ink ? ink.halo : pl.halo), haloW: ink ? 0.15 : 0,
           rotation: lb.rotation || 0, vertical: lb.vertical, curve: lb.curve || 0, font: lb.font || sty.font,
           slant: st.waterSlant === false ? 0 : (sty.slant || 0),
         });
@@ -2165,6 +2172,35 @@
       if (st.title && st.title !== 'none' && m.name) drawTitle(ctx, m.name + (st.era && eraAt() && st.eraTitle !== false ? `（${st.era}）` : ''), st.title, pl);
       drawFrame(ctx, st.frame || 'simple', pl);
     }
+  }
+
+  /**
+   * 海の名前の字と縁取りの色（配色ごと）。沖の海（深い所の色）と字の明るさの差（WCAG のコントラスト比）が3：1以上になるよう、
+   * 水の色を濃くした色を使い、縁取りは岸近くの海の色で細く。夜の地図のような暗い海では、明るい字に暗い海の色の縁取り。
+   * どちらでも差がつかなければ null（紙の色の縁取りのまま）
+   */
+  const SEA_INK = new Map();
+  function seaInk(pl) {
+    if (SEA_INK.has(pl)) return SEA_INK.get(pl);
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const cr = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const mm = /^#([0-9a-f]{6})$/i.exec(pl.water || '');
+    let out = null;
+    if (mm && pl.deep && pl.shallow) {
+      const n = parseInt(mm[1], 16);
+      const w = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      const rgb = (c) => `rgb(${c.map((v) => Math.round(v)).join(',')})`;
+      if (cr(w, pl.deep) >= 3 && cr(w, pl.shallow) >= 3) {
+        out = { color: pl.water, halo: `rgba(${(lum(w) > lum(pl.deep) ? pl.deep : pl.shallow).join(',')},0.82)` };
+      } else if (lum(pl.deep) > lum(w)) {
+        for (let f = 0.95; f >= 0.55; f -= 0.05) {
+          const c = w.map((v) => v * f);
+          if (cr(c, pl.deep) >= 3) { out = { color: rgb(c), halo: `rgba(${pl.shallow.join(',')},0.82)` }; break; }
+        }
+      }
+    }
+    SEA_INK.set(pl, out);
+    return out;
   }
 
   function hexA(hex, a) {
@@ -3657,7 +3693,7 @@
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
     const passes = [];
-    if (o.halo) passes.push((c, x, y) => { ctx.strokeStyle = o.halo; ctx.lineWidth = Math.max(2, size * 0.26); ctx.strokeText(c, x, y); });
+    if (o.halo) passes.push((c, x, y) => { ctx.strokeStyle = o.halo; ctx.lineWidth = o.haloW ? Math.max(1.6, size * o.haloW) : Math.max(2, size * 0.26); ctx.strokeText(c, x, y); });
     passes.push((c, x, y) => { ctx.fillStyle = o.color || '#222'; ctx.fillText(c, x, y); });
     const curve = !o.vertical && o.curve ? o.curve * Math.PI / 180 : 0;
     // 縦書きの弧：字の列を左右にゆるく曲げる（＋は右へふくらむ「）」の形）。川に沿う縦書きの名前など
