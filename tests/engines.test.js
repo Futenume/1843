@@ -1067,7 +1067,21 @@ test('生物の図：全部の形を描ける・大きさと体重の目安・SV
   assert.equal(ms.basis, 'length');
   assert.ok(ms.weight > 100000 && ms.weight < 2e6, '40m の竜は百トン〜千トンほど');
   assert.ok(ms.wingspan > 30, '翼を広げた幅も出る');
-  assert.ok(/難しい/.test(C.flightNote(ms)), '重すぎて飛べない目安');
+  assert.ok(/難し/.test(C.flightNote(ms)), '重すぎて飛べない目安');
+  // 飛ぶことの目安は、実在の飛ぶ動物の体重と翼面荷重でくらべる
+  const fi = (o) => C.flightInfo(Object.assign({ weight: 0, wingArea: 0, wingspan: 0 }, o));
+  assert.equal(fi({ weight: 8.94, wingArea: 0.683, wingspan: 2.3 }).tier, 'heavyBird', 'コブハクチョウ（約13kg/m²）は重めの鳥');
+  assert.equal(fi({ weight: 0.3, wingArea: 0.06, wingspan: 0.65 }).tier, 'easy', 'ハトほど');
+  const arg = fi({ weight: 70, wingArea: 8.11, wingspan: 7 });
+  assert.ok(Math.abs(arg.load - 8.63) < 0.01 && arg.tier === 'giantBird', 'アルゲンタヴィス（70kg・8.11m²）は滑空する巨大な鳥');
+  assert.ok(!/要ります/.test(C.flightNote({ weight: 70, wingArea: 8.11, wingspan: 7 })), '翼が十分なら翼の大きさの助言は出さない');
+  assert.equal(fi({ weight: 230, wingArea: 10, wingspan: 10.5 }).tier, 'pterosaur', 'ケツァルコアトルスほど');
+  assert.equal(fi({ weight: 400, wingArea: 20, wingspan: 14 }).tier, 'tooHeavy', '最大の翼竜より重い');
+  assert.equal(fi({ weight: 60, wingArea: 1.4, wingspan: 3.5 }).tier, 'overload', '翼1m²あたり25kgを超える');
+  const peg = C.measure({ preset: 'pegasus' }, {});
+  assert.ok(/翼を広げた幅が約1\d(\.\d)?m/.test(C.flightNote(peg)), '天馬が飛ぶのに要る翼の幅を教える ' + C.flightNote(peg));
+  assert.ok(/翼がない/.test(C.flightNote(C.measure({ preset: 'eastern' }, {}))), '翼なしで飛ぶ東洋の龍');
+  assert.equal(C.flightNote(C.measure({ preset: 'raptor' }, {})), '', '飛ばない生き物には何も言わない');
   // 高さだけ・翼の幅だけでも合わせられる
   assert.ok(Math.abs(C.measure({ preset: 'giant' }, { height: '8m' }).height - 8) < 1e-6);
   assert.ok(Math.abs(C.measure({ preset: 'wyvern' }, { wingspan: '20m' }).wingspan - 20) < 1e-6);

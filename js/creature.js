@@ -2223,14 +2223,50 @@
       lengthLabel: m.measure === 'h' ? '身長' : '全長',
     };
   }
-  /** 飛べるかの目安（翼の面積あたりの重さ） */
+  /*
+   * 飛べるかの目安。体重と、翼の面積あたりの重さ（翼面荷重）を、実在の飛ぶ動物とくらべる。
+   *   ・飛ぶ鳥の翼面荷重はおよそ 1〜20kg/m²、飛べる上限は 25kg/m² ほど（コブハクチョウ 8.9kg・0.68m² で約13kg/m²）
+   *   ・いま生きている飛ぶ鳥でいちばん重いのはノガンのなかま（オスで約18〜20kg）。アホウドリ・コンドルは約12kg
+   *   ・絶滅した巨大な鳥：ペラゴルニス・サンデルシ 約22〜40kg（翼開長 約6.4m）、
+   *     アルゲンタヴィス 約70kg（翼開長 約7m、翼の面積 8.11m²＝約8.6kg/m²）。どちらも羽ばたくより風や上昇気流で滑空
+   *   ・最大の翼竜ケツァルコアトルス 約200〜250kg（翼開長 10〜11m）。前脚で跳び上がって飛び立ったと考えられている
+   * 参考：Alerstam ほか 2007（PLoS Biol）、Chatterjee ほか 2007（PNAS）、Ksepka 2014（PNAS）、
+   *       Sato ほか 2009（PLoS ONE）、Witton・Habib 2010（PLoS ONE）
+   */
+  const FLY = { lightLoad: 12, maxLoad: 25, bird: 20, giantBird: 80, pterosaur: 250, goodLoad: 10 };
+
+  /** 飛ぶことの数字：{ load（kg/m²）, weight, tier, needArea, needSpan }（翼がなければ null） */
+  function flightInfo(ms) {
+    if (!ms || !ms.wingArea) return null;
+    const weight = ms.weightSet || ms.weight;
+    const load = weight / ms.wingArea;
+    const tier = load > FLY.maxLoad ? 'overload'
+      : weight > FLY.pterosaur ? 'tooHeavy'
+        : weight > FLY.giantBird ? 'pterosaur'
+          : weight > FLY.bird ? 'giantBird'
+            : load > FLY.lightLoad ? 'heavyBird' : 'easy';
+    // 大きな鳥なみ（10kg/m²）の軽さにするのに要る翼（翼の形＝縦横の比はそのまま）
+    const aspect = ms.wingspan > 0 ? ms.wingspan * ms.wingspan / ms.wingArea : 8;
+    const needArea = weight / FLY.goodLoad;
+    return { load, weight, tier, needArea, needSpan: Math.sqrt(aspect * needArea) };
+  }
+
+  /** 飛べるかの目安（体重と、翼の面積あたりの重さから） */
   function flightNote(ms) {
-    if (!ms.wingArea) return '';
-    const w = ms.weightSet || ms.weight;
-    const load = w / ms.wingArea; // kg/m²
-    if (load <= 12) return '翼の大きさに対して軽く、現実の生き物でも飛べそうです';
-    if (load <= 25) return '大きな鳥や翼竜くらいの重さで、羽ばたくより滑空が得意そうです';
-    return '現実の生き物なら飛ぶのは難しい重さです（魔力・浮く力などの理由があると説得力が増します）';
+    const f = flightInfo(ms);
+    if (!f) return ms && ms.model && ms.model.c && ms.model.c.fly ? '翼がないので、現実の生き物の飛び方では飛べません（魔力・風や雲を操る力など、浮く理由があると説得力が増します）' : '';
+    const ld = `翼1m²あたり約${f.load >= 10 ? Math.round(f.load) : Math.round(f.load * 10) / 10}kg。`;
+    const need = `大きな鳥くらいの軽さ（1m²あたり10kg）にするには、翼を広げた幅が約${fmtLen(f.needSpan)}（翼の面積 約${f.needArea >= 10 ? Math.round(f.needArea) : Math.round(f.needArea * 10) / 10}m²）ほど要ります`;
+    switch (f.tier) {
+      case 'easy': return ld + '翼の大きさに対して軽く、現実の生き物でも飛べそうです';
+      case 'heavyBird': return ld + '翼の割に体が重め（コブハクチョウで1m²あたり約13kg）で、飛び立つには助走が要り、速く飛ぶ鳥になりそうです' + (f.weight > 10 ? '（いま飛ぶ鳥でいちばん重いノガンのなかまが約18〜20kg）' : '');
+      case 'giantBird': return ld + '絶滅した巨大な鳥（ペラゴルニス 約22〜40kg、アルゲンタヴィス 約70kg）ほどの重さです。羽ばたき続けるのは難しく、風や上昇気流に乗って滑空する飛び方になりそうです' + (f.load > FLY.lightLoad ? '。' + need : '');
+      case 'pterosaur': return ld + '最大の翼竜ケツァルコアトルス（約200〜250kg・翼を広げて10〜11m）ほどの重さです。ケツァルコアトルスのように、脚の力で跳び上がって飛び立ち、上昇気流で滑空する飛び方ならありえます' + (f.load > FLY.lightLoad ? '。' + need : '');
+      case 'tooHeavy': return ld + '実在したどの飛ぶ動物（最大の翼竜で約250kg）より重く、自分の力だけで飛ぶのは難しそうです（魔力・浮く力などの理由があると説得力が増します）';
+      default:
+        if (f.weight > FLY.pterosaur) return ld + '翼に対して重すぎ（現実に飛ぶ生き物は1m²あたり25kgほどまで）、体も実在したどの飛ぶ動物（最大の翼竜で約250kg）より重いので、自分の力だけで飛ぶのは難しそうです（魔力・浮く力などの理由があると説得力が増します）';
+        return ld + '翼に対して重すぎます（現実に飛ぶ生き物は1m²あたり25kgほどまで）。' + need + '（魔力・浮く力などの理由があってもよいでしょう）';
+    }
   }
 
   // ───── 比べるもの（m 単位、左下が原点） ─────
@@ -3055,5 +3091,5 @@
     return render(entry, { width: size || 160, height: Math.round((size || 160) * 0.62), title: false, dims: false, compare: 'none', pins: false });
   }
 
-  NS.Creature = { PRESETS, OPTIONS, VIEWS, HEADS_LIST, COLORS, BELLIES, COMPARE_LIST, ART_RE, resolve, build, render, lineup, thumb, measure, artOf, measureArt, pinsOf, cutBackground, alphaBox, parseSize, parseWeight, fmtLen, fmtWeight, flightNote, guessPreset, figureOf, aspect, drawCanvas, esc };
+  NS.Creature = { PRESETS, OPTIONS, VIEWS, HEADS_LIST, COLORS, BELLIES, COMPARE_LIST, ART_RE, resolve, build, render, lineup, thumb, measure, flightInfo, artOf, measureArt, pinsOf, cutBackground, alphaBox, parseSize, parseWeight, fmtLen, fmtWeight, flightNote, guessPreset, figureOf, aspect, drawCanvas, esc };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
