@@ -855,139 +855,197 @@
    * 地形が変わったときだけ計算し直す（高さの合計で変化を見分ける）。
    */
   const coastCache = new WeakMap();
+  // ───── 地形を描くための場（傾き・崖・海岸からの距離・いちばん近い海岸の点） ─────
+  /**
+   * 高さ H ごとに取っておき、筆で一部を変えたときは、前の高さと比べて変わったマスの範囲を求め、
+   * そのまわりだけを計算し直す（地図全体を筆の一動きごとに計算し直すと、筆が重くなる）。
+   * 海岸からの距離と近い点は、絵に効く距離（波線・海岸の影・海の深さの色：約50単位＝12.5マス）までが
+   * 正しければよいので、変わった所から FIELD_REACH マスの範囲を、さらにその外の海岸まで見て求め直す
+   */
+  const FIELD_REACH = 14;
+  const fieldCache = new WeakMap();
+  function terrainFields(H, gw, gh, cell) {
+    let F = fieldCache.get(H);
+    if (!F || F.gw !== gw || F.gh !== gh || F.cell !== cell || F.prev.length !== H.length) {
+      const N = gw * gh;
+      F = { gw, gh, cell, prev: H.slice(), GX: new Float32Array(N), GY: new Float32Array(N), CL: new Float32Array(N), CD: new Float32Array(N), PX: new Float32Array(N), PY: new Float32Array(N), D: new Float32Array(N) };
+      updateFields(H, F, 0, 0, gw - 1, gh - 1, true);
+      fieldCache.set(H, F);
+      return F;
+    }
+    // 前の高さと比べて、変わったマスの範囲
+    const prev = F.prev;
+    let x0 = gw; let y0 = gh; let x1 = -1; let y1 = -1;
+    for (let y = 0, i = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++, i++) {
+        if (H[i] !== prev[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+      }
+    }
+    if (x1 < 0) return F;
+    updateFields(H, F, x0, y0, x1, y1, false);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) prev[y * gw + x] = H[y * gw + x];
+    return F;
+  }
+  function updateFields(H, F, x0, y0, x1, y1, full) {
+    const { gw, gh, cell } = F;
+    const cx = (v) => Math.max(0, Math.min(gw - 1, v));
+    const cy = (v) => Math.max(0, Math.min(gh - 1, v));
+    // 傾きは、変わったマスと、そのとなり。崖は、まわり2マス
+    gradWindow(H, gw, gh, cell, F.GX, F.GY, cx(x0 - 1), cy(y0 - 1), cx(x1 + 1), cy(y1 + 1));
+    cliffWindow(H, gw, gh, F.CL, cx(x0 - 2), cy(y0 - 2), cx(x1 + 2), cy(y1 + 2));
+    // 海岸からの距離と近い点：変わった所から R マスの範囲（o）を、さらに R マス外の海岸まで含めた範囲（w）で求める
+    const R = FIELD_REACH;
+    const o = full ? [0, 0, gw - 1, gh - 1] : [cx(x0 - R - 1), cy(y0 - R - 1), cx(x1 + R + 1), cy(y1 + R + 1)];
+    const w = full ? o : [cx(x0 - 2 * R - 2), cy(y0 - 2 * R - 2), cx(x1 + 2 * R + 2), cy(y1 + 2 * R + 2)];
+    chamferWindow(H, gw, gh, F.CD, w, o);
+    nearWindow(H, gw, gh, cell, F.PX, F.PY, F.D, w, o, !full);
+  }
   /** 各マスの傾き（となりとの差）。陰影は、これを画素ごとになめらかに補間して使う */
-  const gradCache = new WeakMap();
-  function cellGradients(H, gw, gh, cell) {
-    let sum = 0;
-    for (let i = 0; i < H.length; i += 5) sum += H[i] * ((i % 11) + 1);
-    const hit = gradCache.get(H);
-    if (hit && hit.sum === sum) return hit;
-    const GX = new Float32Array(gw * gh);
-    const GY = new Float32Array(gw * gh);
-    for (let y = 0; y < gh; y++) {
+  function gradWindow(H, gw, gh, cell, GX, GY, x0, y0, x1, y1) {
+    for (let y = y0; y <= y1; y++) {
       const ya = Math.max(0, y - 1);
       const yb = Math.min(gh - 1, y + 1);
-      for (let x = 0; x < gw; x++) {
+      for (let x = x0; x <= x1; x++) {
         const xa = Math.max(0, x - 1);
         const xb = Math.min(gw - 1, x + 1);
         GX[y * gw + x] = (H[y * gw + xb] - H[y * gw + xa]) / ((xb - xa || 1) * cell);
         GY[y * gw + x] = (H[yb * gw + x] - H[ya * gw + x]) / ((yb - ya || 1) * cell);
       }
     }
-    const out = { sum, GX, GY };
-    gradCache.set(H, out);
-    return out;
   }
-
   /**
    * 崖の強さ（陸のマスごと）：海から2マス以内の陸で、まわり2マスにどれだけ高い所があるか。
    * 海岸のすぐそばが高い（山や丘が海に迫る）所ほど強い。0〜1
    */
-  const cliffCache = new WeakMap();
-  function cliffField(H, gw, gh) {
-    let sum = 0;
-    for (let i = 0; i < H.length; i += 7) sum += H[i] * ((i % 5) + 1);
-    const hit = cliffCache.get(H);
-    if (hit && hit.sum === sum) return hit.CL;
-    const N = gw * gh;
-    const nearSea = new Uint8Array(N);
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+  function cliffWindow(H, gw, gh, CL, x0, y0, x1, y1) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const k = y * gw + x;
+      CL[k] = 0;
       if (H[k] <= 0) continue;
       let ns = 0;
-      for (let dy = -2; dy <= 2 && !ns; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const xx = x + dx; const yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-        if (H[yy * gw + xx] <= 0) { ns = 1; break; }
-      }
-      nearSea[k] = ns;
-    }
-    const CL = new Float32Array(N);
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      const k = y * gw + x;
-      if (!nearSea[k]) continue;
       let mx = 0;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
         const xx = x + dx; const yy = y + dy;
         if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-        mx = Math.max(mx, H[yy * gw + xx]);
+        const v = H[yy * gw + xx];
+        if (v <= 0) ns = 1;
+        if (v > mx) mx = v;
       }
-      CL[k] = Math.max(0, Math.min(1, (mx - 0.3) / 0.25));
+      if (ns) CL[k] = Math.max(0, Math.min(1, (mx - 0.3) / 0.25));
     }
-    cliffCache.set(H, { sum, CL });
-    return CL;
   }
-
+  /** 海の各マスから一番近い陸までの距離（マス単位。3-4 チャンファーの2回の走査）を、範囲 w で求めて o の分を書く */
+  function chamferWindow(H, gw, gh, d, w, o) {
+    const [wx0, wy0, wx1, wy1] = w;
+    const ww = wx1 - wx0 + 1;
+    const wh = wy1 - wy0 + 1;
+    const full = ww === gw && wh === gh;
+    const t = full ? d : new Float32Array(ww * wh);
+    const INF = 1e6;
+    const a = 1;
+    const b = 1.4142;
+    for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) t[y * ww + x] = H[(y + wy0) * gw + x + wx0] > 0 ? 0 : INF;
+    for (let y = 0; y < wh; y++) {
+      for (let x = 0; x < ww; x++) {
+        const i = y * ww + x;
+        let v = t[i];
+        if (x > 0) v = Math.min(v, t[i - 1] + a);
+        if (y > 0) {
+          v = Math.min(v, t[i - ww] + a);
+          if (x > 0) v = Math.min(v, t[i - ww - 1] + b);
+          if (x < ww - 1) v = Math.min(v, t[i - ww + 1] + b);
+        }
+        t[i] = v;
+      }
+    }
+    for (let y = wh - 1; y >= 0; y--) {
+      for (let x = ww - 1; x >= 0; x--) {
+        const i = y * ww + x;
+        let v = t[i];
+        if (x < ww - 1) v = Math.min(v, t[i + 1] + a);
+        if (y < wh - 1) {
+          v = Math.min(v, t[i + ww] + a);
+          if (x < ww - 1) v = Math.min(v, t[i + ww + 1] + b);
+          if (x > 0) v = Math.min(v, t[i + ww - 1] + b);
+        }
+        t[i] = v;
+      }
+    }
+    if (full) return;
+    for (let y = o[1]; y <= o[3]; y++) for (let x = o[0]; x <= o[2]; x++) d[y * gw + x] = t[(y - wy0) * ww + x - wx0];
+  }
   /**
    * 海の各マスについて、いちばん近い海岸線上の点（陸と海の境目を、となりのマスとの間で直線補間して求めた点）。
-   * 画素ごとに、まわり4マスの「近い点」までの距離のいちばん小さいものを取れば、海岸からの正確な距離になる
-   * （海岸に沿った波線が、どこでも同じ間隔のきれいな線になる）
+   * 画素ごとに、まわりのマスの「近い点」までの距離のいちばん小さいものを取れば、海岸からの正確な距離になる
+   * （海岸に沿った波線が、どこでも同じ間隔のきれいな線になる）。範囲 w で求めて o の分を書く
    */
-  const nearCache = new WeakMap();
-  function coastNearest(H, gw, gh, cell) {
-    let sum = 0;
-    for (let i = 0; i < H.length; i += 3) sum += H[i] * ((i % 13) + 1);
-    const hit = nearCache.get(H);
-    if (hit && hit.sum === sum) return hit;
-    const N = gw * gh;
-    const PX = new Float32Array(N);
-    const PY = new Float32Array(N);
-    const D = new Float32Array(N).fill(1e9);
-    const cx = (x) => (x + 0.5) * cell;
+  function nearWindow(H, gw, gh, cell, PX, PY, D, w, o, local) {
+    const [wx0, wy0, wx1, wy1] = w;
+    const ww = wx1 - wx0 + 1;
+    const wh = wy1 - wy0 + 1;
+    const full = ww === gw && wh === gh;
+    const n = ww * wh;
+    const px = full ? PX : new Float32Array(n);
+    const py = full ? PY : new Float32Array(n);
+    const dd = full ? D : new Float32Array(n);
+    dd.fill(1e9);
     const offer = (i, x, y, qx, qy) => {
-      const d = Math.hypot(cx(x) - qx, cx(y) - qy);
-      if (d < D[i]) { D[i] = d; PX[i] = qx; PY[i] = qy; }
+      const d = Math.hypot((x + wx0 + 0.5) * cell - qx, (y + wy0 + 0.5) * cell - qy);
+      if (d < dd[i]) { dd[i] = d; px[i] = qx; py[i] = qy; }
     };
-    for (let y = 0; y < gh; y++) {
-      for (let x = 0; x < gw; x++) {
-        const i = y * gw + x;
-        const h0 = H[i];
-        if (x < gw - 1) {
-          const h1 = H[i + 1];
+    for (let y = 0; y < wh; y++) {
+      for (let x = 0; x < ww; x++) {
+        const i = y * ww + x;
+        const g = (y + wy0) * gw + x + wx0;
+        const h0 = H[g];
+        if (x < ww - 1) {
+          const h1 = H[g + 1];
           if ((h0 > 0) !== (h1 > 0)) {
             const t = h0 / (h0 - h1);
-            const qx = cx(x) + t * cell;
-            const qy = cx(y);
+            const qx = (x + wx0 + 0.5) * cell + t * cell;
+            const qy = (y + wy0 + 0.5) * cell;
             offer(i, x, y, qx, qy); offer(i + 1, x + 1, y, qx, qy);
           }
         }
-        if (y < gh - 1) {
-          const h1 = H[i + gw];
+        if (y < wh - 1) {
+          const h1 = H[g + gw];
           if ((h0 > 0) !== (h1 > 0)) {
             const t = h0 / (h0 - h1);
-            const qx = cx(x);
-            const qy = cx(y) + t * cell;
-            offer(i, x, y, qx, qy); offer(i + gw, x, y + 1, qx, qy);
+            const qx = (x + wx0 + 0.5) * cell;
+            const qy = (y + wy0 + 0.5) * cell + t * cell;
+            offer(i, x, y, qx, qy); offer(i + ww, x, y + 1, qx, qy);
           }
         }
       }
     }
-    // となりのマスの「近い点」を受け継ぎながら2回なめる
+    // となりのマスの「近い点」を受け継ぎながら、行きと帰りに なめる（配列を作らずに、となり4つを順に見る）
+    const take = (i, x, y, j) => { if (dd[j] < 1e9) offer(i, x, y, px[j], py[j]); };
     const pass = (fw) => {
-      const ys = fw ? 0 : gh - 1;
-      const ye = fw ? gh : -1;
-      const st = fw ? 1 : -1;
-      for (let y = ys; y !== ye; y += st) {
-        for (let x = fw ? 0 : gw - 1; x !== (fw ? gw : -1); x += st) {
-          const i = y * gw + x;
-          const nb = fw ? [[-1, 0], [0, -1], [-1, -1], [1, -1]] : [[1, 0], [0, 1], [1, 1], [-1, 1]];
-          for (const [dx, dy] of nb) {
-            const nx = x + dx;
-            const ny = y + dy;
-            if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
-            const j = ny * gw + nx;
-            if (D[j] >= 1e9) continue;
-            offer(i, x, y, PX[j], PY[j]);
-          }
+      if (fw) {
+        for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) {
+          const i = y * ww + x;
+          if (x > 0) take(i, x, y, i - 1);
+          if (y > 0) { take(i, x, y, i - ww); if (x > 0) take(i, x, y, i - ww - 1); if (x < ww - 1) take(i, x, y, i - ww + 1); }
+        }
+      } else {
+        for (let y = wh - 1; y >= 0; y--) for (let x = ww - 1; x >= 0; x--) {
+          const i = y * ww + x;
+          if (x < ww - 1) take(i, x, y, i + 1);
+          if (y < wh - 1) { take(i, x, y, i + ww); if (x < ww - 1) take(i, x, y, i + ww + 1); if (x > 0) take(i, x, y, i + ww - 1); }
         }
       }
     };
     pass(true);
     pass(false);
     pass(true);
-    const out = { sum, PX, PY, D };
-    nearCache.set(H, out);
-    return out;
+    if (full) return;
+    for (let y = o[1]; y <= o[3]; y++) for (let x = o[0]; x <= o[2]; x++) {
+      const i = (y - wy0) * ww + x - wx0;
+      const g = y * gw + x;
+      if (dd[i] < 1e9 || !local) { D[g] = dd[i]; PX[g] = px[i]; PY[g] = py[i]; continue; }
+      // 調べた範囲に海岸がない（遠くの海岸の方が近い）：波線や影が届かない遠い点にしておく
+      D[g] = 1e8; PX[g] = (x + 0.5) * cell + 1e4; PY[g] = (y + 0.5) * cell + 1e4;
+    }
   }
 
   function coastDistance(H, gw, gh) {
@@ -1045,14 +1103,15 @@
     const ice = !!(map.style && map.style.ice);
     // 海氷の縁の緯度（0.86＝地球くらい。寒い星ほど赤道に近づく）
     const iceEdge = map.style && map.style.iceEdge > 0 ? Math.min(0.97, Math.max(0.2, map.style.iceEdge)) : 0.86;
-    const CD = coastDistance(H, map.gw, map.gh);
     const { gw, gh, cell } = map;
-    const GR = cellGradients(H, gw, gh, cell);
-    const GX = GR.GX;
-    const GY = GR.GY;
-    const NC = ripples ? coastNearest(H, gw, gh, cell) : null;
+    // 傾き・崖・海岸からの距離・近い海岸の点（筆で一部を変えたときは、そのまわりだけ計算し直す）
+    const F = terrainFields(H, gw, gh, cell);
+    const CD = F.CD;
+    const GX = F.GX;
+    const GY = F.GY;
+    const NC = ripples ? F : null;
     // 崖（山や丘が海に迫る海岸の岩壁）
-    const CL = map.style && map.style.cliffs === false ? null : cliffField(H, gw, gh);
+    const CL = map.style && map.style.cliffs === false ? null : F.CL;
     const rockC = (pal.biome && pal.biome[7]) || [140, 124, 100];
     const W = img.width;
     const data = img.data;

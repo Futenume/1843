@@ -1419,19 +1419,56 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-catch { position: fixed; inset: 0; pointer-events: auto; background: transparent; }
 .tour-catch.dim { background: rgba(20, 16, 12, 0.55); }
 .tour-spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(20, 16, 12, 0.55); outline: 2px solid var(--accent); outline-offset: 2px; transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
-.tour-pop { position: fixed; width: min(380px, calc(100vw - 24px)); background: var(--surface, #fffdf8); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28); padding: 12px 14px 12px; pointer-events: auto; transition: left .25s ease, top .25s ease, opacity .15s; }
+.tour-pop { position: fixed; width: min(380px, calc(100vw - 24px)); background: var(--surface, #fffdf8); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28); padding: 12px 14px 12px; pointer-events: auto; transition: left .25s ease, top .25s ease, opacity .15s; touch-action: pan-y; }
 .tour-pop.loading { opacity: 0.6; }
 .tour-pop.docked { width: calc(100vw - 16px); }
+/* 吹き出しの矢印：照らした所を指す（吹き出しと同じ紙の色で、外側の2辺だけ線を引く） */
+.tour-arrow { position: absolute; width: 14px; height: 14px; background: var(--surface, #fffdf8); border: 1px solid var(--line-strong); transform: rotate(45deg); pointer-events: none; }
+.tour-arrow[hidden] { display: none; }
+.tour-arrow.below { top: -8px; border-right: 0; border-bottom: 0; }
+.tour-arrow.above { bottom: -8px; border-left: 0; border-top: 0; }
+.tour-arrow.right { left: -8px; border-right: 0; border-top: 0; }
+.tour-arrow.left { right: -8px; border-left: 0; border-bottom: 0; }
 .tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.tour-count { font-size: 11.5px; color: var(--muted); }
+.tour-count { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 11.5px; color: var(--muted); }
+.tour-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-num { flex: none; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.tour-close { flex: none; }
 .tour-title { margin: 4px 0 6px; font-size: 16px; }
 .tour-text p { margin: 0 0 6px; line-height: 1.75; font-size: 13.5px; }
+.tour-text .tour-tip { font-size: 12.5px; }
 .tour-dots { display: flex; gap: 5px; margin: 6px 0 8px; flex-wrap: wrap; }
 .tour-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
 .tour-dot.past { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .tour-dot.on { background: var(--accent); }
 .tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-pop { transition: none; } }
+/* 吹き出しの外を押したとき、「次へ」を軽くゆらす */
+.tour-next.nudge { animation: tourNudge .45s ease 2; }
+@keyframes tourNudge { 50% { transform: scale(1.08); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent); } }
+/* 指で押すボタンは 44×44 以上（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
+@media (pointer: coarse) {
+  .tour-actions .btn, .tour-close { min-height: 44px; min-width: 44px; }
+  .tour-actions .btn { padding-inline: 18px; font-size: 15px; }
+}
+/* スマートフォン：画面の幅いっぱいの吹き出し。字を大きく、長い説明は吹き出しの中でスクロール */
+.tour-pop.docked { padding: 12px 16px 12px; }
+.tour-pop.docked .tour-count { font-size: 12.5px; }
+.tour-pop.docked .tour-title { font-size: 17px; }
+.tour-pop.docked .tour-text { max-height: 38vh; overflow-y: auto; }
+.tour-pop.docked .tour-text p { font-size: 15px; line-height: 1.7; }
+.tour-pop.docked .tour-actions .btn { min-height: 44px; padding-inline: 18px; font-size: 15px; }
+.tour-pop.docked .tour-close { min-height: 44px; min-width: 44px; margin: -6px -8px -6px 0; }
+.tour-pop.docked .tour-arrow { width: 18px; height: 18px; }
+.tour-pop.docked .tour-arrow.below { top: -10px; }
+.tour-pop.docked .tour-arrow.above { bottom: -10px; }
+.tour-welcome-pop { width: min(420px, calc(100vw - 16px)); }
+.tour-welcome-pop .tour-actions { margin-top: 10px; }
+/* ツアーの間は、照らす所を画面の上下の帯（見出し・道具の列）の下に隠さない */
+html.touring * { scroll-margin: 64px 0 72px; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot, .tour-pop { transition: none; }
+  .tour-next.nudge { animation: none; outline: 3px solid var(--accent); outline-offset: 2px; }
+}
 .tour-list { display: flex; flex-direction: column; gap: 8px; }
 .tour-item { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: inherit; cursor: pointer; font: inherit; }
 .tour-item:hover, .tour-item:focus-visible { border-color: var(--accent); }
