@@ -1392,22 +1392,28 @@
   function round1(v) { return Math.round(v * 10) / 10; }
 
   // ───── 距離と旅の日数 ─────
-  /** 2点間の距離（km）。世界地図は球面上の最短距離（大圏距離）で測る */
+  const NO_GEO = new WeakSet();
+  /**
+   * 地図の経緯の範囲（世界地図・世界地図から切り出した地図。なければ null）。
+   * 経緯を持たない以前の切り出した地図は、元の世界地図と切り出した範囲から求めて地図に覚えさせる
+   */
+  function geoOf(m) {
+    m = m || M.map;
+    if (!m) return null;
+    const g = E.mapGeo(m);
+    if (g || !m.region || m.region.geo || !m.region.rect || NO_GEO.has(m)) return g;
+    const src = ((P() && P().maps) || []).find((x) => x.id === m.region.from);
+    const lg = src ? E.legacyRegionGeo(m, src) : null;
+    if (!lg) { NO_GEO.add(m); return null; }
+    m.region.geo = lg;
+    return E.mapGeo(m);
+  }
+  /** 2点間の距離（km）。世界地図と、世界地図から切り出した地図は、経度・緯度から球面上の最短距離（大圏距離）で測る */
   function kmBetween(a, b) {
     const m = M.map;
-    const kmPerCell = m.style.kmPerCell || 4;
-    if (m.style.world || m.style.grid === 'latlon') {
-      const R = (kmPerCell * m.gw) / (2 * Math.PI); // 地図の横幅＝赤道一周
-      const lon1 = (a[0] / M.W) * 2 * Math.PI;
-      const lon2 = (b[0] / M.W) * 2 * Math.PI;
-      const lat1 = (0.5 - a[1] / M.Hpx) * Math.PI;
-      const lat2 = (0.5 - b[1] / M.Hpx) * Math.PI;
-      const s1 = Math.sin((lat2 - lat1) / 2);
-      const s2 = Math.sin((lon2 - lon1) / 2);
-      const q = s1 * s1 + Math.cos(lat1) * Math.cos(lat2) * s2 * s2;
-      return 2 * R * Math.asin(Math.min(1, Math.sqrt(q)));
-    }
-    return Math.hypot(b[0] - a[0], b[1] - a[1]) * kmPerCell / m.cell;
+    const g = geoOf(m);
+    if (g) return E.greatCircleKm(E.geoRadius(m, g), E.geoAt(m, g, a[0], a[1]), E.geoAt(m, g, b[0], b[1]));
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) * (m.style.kmPerCell || 4) / m.cell;
   }
   function routeKm(pts) {
     let km = 0;
@@ -1559,7 +1565,7 @@
     box.appendChild(h('p', { class: 'small muted' }, '1日に進む距離：' + list.map((t) => t.label + speedOf(t).kmd + 'km').join('・')));
     return box;
   }
-  /** 面積（km²）。陸だけを塗る領域は陸の部分だけ。世界地図は緯度で面積が縮むのも考える */
+  /** 面積（km²）。陸だけを塗る領域は陸の部分だけ。世界地図（と切り出した地図）は緯度で面積が縮むのも考える */
   function areaKm2(ar) {
     const m = M.map;
     if (!ar.points || ar.points.length < 3) return 0;
@@ -1572,11 +1578,13 @@
     const span = (gx1 - gx0 + 1) * (gy1 - gy0 + 1);
     const step = span > 40000 ? 3 : span > 10000 ? 2 : 1;
     const kc = m.style.kmPerCell || 4;
-    const world = m.style.world || m.style.grid === 'latlon';
+    // 正距円筒図法の1マスの東西の長さは、縮尺の正しい緯度 ts（世界地図は赤道）から離れるほど cos φ / cos φts に縮む
+    const g = geoOf(m);
+    const cts = g ? Math.cos(g.ts * Math.PI / 180) : 1;
     let sum = 0;
     for (let gy = gy0; gy <= gy1; gy += step) {
       const wy = (gy + 0.5) * m.cell;
-      const f = world ? Math.cos((0.5 - wy / M.Hpx) * Math.PI) : 1;
+      const f = g ? Math.cos(E.geoAt(m, g, 0, wy)[1] * Math.PI / 180) / cts : 1;
       for (let gx = gx0; gx <= gx1; gx += step) {
         const wx = (gx + 0.5) * m.cell;
         if (ar.land && M.H[gy * m.gw + gx] <= 0) continue;
@@ -2167,9 +2175,15 @@
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, M.W, M.Hpx);
       }
-      if (st.scale) drawScale(ctx, pl);
-      if (st.legend) drawLegend(ctx, pl);
-      if (st.title && st.title !== 'none' && m.name) drawTitle(ctx, m.name + (st.era && eraAt() && st.eraTitle !== false ? `（${st.era}）` : ''), st.title, pl);
+      const furniture = [];
+      if (st.scale) furniture.push(drawScale(ctx, pl));
+      if (st.legend) furniture.push(drawLegend(ctx, pl));
+      if (st.title && st.title !== 'none' && m.name) furniture.push(drawTitle(ctx, m.name + (st.era && eraAt() && st.eraTitle !== false ? `（${st.era}）` : ''), st.title, pl));
+      // 経緯線の度数は、題名・縮尺・凡例・方位記号・地名を避けて、地図の縁に
+      if (st.grid === 'geo') {
+        const g = geoOf(M.map);
+        if (g && !g.whole) drawGeoLabels(ctx, st, pl, g, furniture.concat(textRects, compassRects()));
+      }
       drawFrame(ctx, st.frame || 'simple', pl);
     }
   }
@@ -3415,6 +3429,23 @@
     ctx.restore();
   }
 
+  /**
+   * 経緯線の線を引く（今の path を）。暗い海の上でも明るい陸の上でも見えるよう、紙の色の淡い縁の上に細い濃い線
+   * （文字の縁取りと同じ考え方。夜の地図は明るい線だけ）
+   */
+  function strokeGraticule(ctx, st, pl, width) {
+    const op = st.gridOpacity != null ? st.gridOpacity : 0.35;
+    if (st.palette !== 'night') {
+      ctx.globalAlpha = Math.min(1, op * 1.3);
+      ctx.strokeStyle = pl.halo;
+      ctx.lineWidth = width + 1.6;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = op;
+    ctx.strokeStyle = st.palette === 'night' ? 'rgba(255,255,255,0.75)' : 'rgba(40,32,24,0.9)';
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
   /** 経緯線（世界地図）：緯線・経線を30°ごと、赤道は太く、回帰線と極圏は点線。端に度数 */
   function drawLatLon(ctx, st, pl) {
     const W = M.W;
@@ -3423,22 +3454,17 @@
     const xOf = (lon) => (lon + 180) / 360 * W;
     const ink = st.palette === 'night' ? 'rgba(255,255,255,0.75)' : 'rgba(40,32,24,0.9)';
     ctx.save();
-    ctx.globalAlpha = st.gridOpacity != null ? st.gridOpacity : 0.35;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 0.6;
     ctx.beginPath();
     for (let lat = -60; lat <= 60; lat += 30) { if (lat) { ctx.moveTo(0, yOf(lat)); ctx.lineTo(W, yOf(lat)); } }
     for (let lon = -150; lon <= 150; lon += 30) { ctx.moveTo(xOf(lon), 0); ctx.lineTo(xOf(lon), Hh); }
-    ctx.stroke();
-    ctx.lineWidth = 1.3;
+    strokeGraticule(ctx, st, pl, 0.6);
     ctx.beginPath();
     ctx.moveTo(0, yOf(0)); ctx.lineTo(W, yOf(0));
-    ctx.stroke();
-    ctx.lineWidth = 0.7;
+    strokeGraticule(ctx, st, pl, 1.3);
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     [23.44, -23.44, 66.56, -66.56].forEach((lat) => { ctx.moveTo(0, yOf(lat)); ctx.lineTo(W, yOf(lat)); });
-    ctx.stroke();
+    strokeGraticule(ctx, st, pl, 0.7);
     ctx.restore();
     const lab = (t, x, y, align) => drawText(ctx, t, 0, 0, { size: Math.max(8, W / 190), weight: 500, color: ink, halo: pl.halo, align, x, y });
     [60, 30, 0, -30, -60].forEach((lat) => lab(lat === 0 ? '0°' : `${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`, 6, yOf(lat) - 6, 'left'));
@@ -3447,8 +3473,105 @@
     }
   }
 
+  /** 経緯線の、地図の上の位置（緯線の y・経線の x）と間隔。g は geoOf の経緯の範囲 */
+  function geoLines(g) {
+    const step = E.geoStep(g);
+    const xOf = (lon) => (lon - g.lon0) / (g.lon1 - g.lon0) * M.W;
+    const yOf = (lat) => (g.lat0 - lat) / (g.lat0 - g.lat1) * M.Hpx;
+    const lats = [];
+    const lons = [];
+    // 地図の縁ぎりぎりの線は引かない（枠と重なる）
+    for (let i = Math.ceil(g.lat1 / step - 1e-9); i * step <= g.lat0 + 1e-9; i++) { const y = yOf(i * step); if (y > 3 && y < M.Hpx - 3) lats.push([i * step, y]); }
+    for (let i = Math.ceil(g.lon0 / step - 1e-9); i * step <= g.lon1 + 1e-9; i++) { const x = xOf(i * step); if (x > 3 && x < M.W - 3) lons.push([i * step, x]); }
+    return { step, lats, lons, xOf, yOf };
+  }
+  /**
+   * 経緯線（世界地図から切り出した地図）：きりのよい間隔（長い方の向きに7本ほど）の緯線・経線。
+   * 赤道は太く、回帰線と極圏は点線（世界地図の経緯線と同じ描き方）。度数は drawGeoLabels で地図の縁に
+   */
+  function drawGeoGrid(ctx, st, pl, g) {
+    const { lats, lons, yOf } = geoLines(g);
+    const W = M.W;
+    const Hh = M.Hpx;
+    ctx.save();
+    ctx.beginPath();
+    lats.forEach(([lat, y]) => { if (lat) { ctx.moveTo(0, y); ctx.lineTo(W, y); } });
+    lons.forEach(([, x]) => { ctx.moveTo(x, 0); ctx.lineTo(x, Hh); });
+    strokeGraticule(ctx, st, pl, 0.6);
+    if (g.lat0 > 0 && g.lat1 < 0) {
+      ctx.beginPath();
+      ctx.moveTo(0, yOf(0)); ctx.lineTo(W, yOf(0));
+      strokeGraticule(ctx, st, pl, 1.3);
+    }
+    const special = [23.44, -23.44, 66.56, -66.56].filter((lat) => lat < g.lat0 && lat > g.lat1);
+    if (special.length) {
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      special.forEach((lat) => { ctx.moveTo(0, yOf(lat)); ctx.lineTo(W, yOf(lat)); });
+      strokeGraticule(ctx, st, pl, 0.7);
+    }
+    ctx.restore();
+  }
+  /**
+   * 経緯線の度数を、地図の縁の内側に（ref0 の古地図のように、緯度は左の縁・経度は上と下の縁。
+   * Esri ArcGIS Pro の経緯線も、度数は経緯線が地図の縁に届く所に付ける）。
+   * 題名・縮尺・凡例・方位記号・地名と重なる所は省き、左の縁で省いた緯度は右の縁に
+   */
+  function drawGeoLabels(ctx, st, pl, g, avoid) {
+    const { lats, lons, yOf } = geoLines(g);
+    const W = M.W;
+    const Hh = M.Hpx;
+    const frame = st.frame || 'simple';
+    const inset = frame === 'none' ? 4 : frame === 'ornate' ? 20 : 8;
+    const fs = Math.max(9, Math.min(13, Math.min(W, Hh) / 70));
+    ensureFont('serif', 600);
+    ctx.save();
+    ctx.font = `600 ${fs}px ${FONTS.serif.family}`;
+    const placed = [];
+    const out = [];
+    const hit = (r, q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0;
+    const put = (t, x, y, align, slant) => {
+      const w = ctx.measureText(t).width * (slant ? 1.05 : 1);
+      const lx = align === 'right' ? x - w : x;
+      const r = { x0: lx - 2, x1: lx + w + 2, y0: y - fs * 0.62, y1: y + fs * 0.62 };
+      if (r.x0 < inset || r.x1 > W - inset || r.y0 < inset || r.y1 > Hh - inset) return false;
+      if (avoid.some((q) => q && hit(r, q)) || placed.some((q) => hit(r, q))) return false;
+      placed.push(r);
+      out.push([t, x, y, align, slant]);
+      return true;
+    };
+    lons.forEach(([lon, x]) => {
+      const t = E.fmtGeo(lon, 'lon');
+      put(t, x + 3, Hh - inset - fs * 0.75, 'left');
+      put(t, x + 3, inset + fs * 0.75, 'left');
+    });
+    lats.forEach(([lat, y]) => {
+      const t = E.fmtGeo(lat, 'lat');
+      if (!put(t, inset + 4, y - fs * 0.72, 'left')) put(t, W - inset - 4, y - fs * 0.72, 'right');
+    });
+    // 赤道（太い線）・回帰線と極圏（点線）には、線の名前を小さな斜体で（地図帳のならわし）。右の縁の近く、だめなら左の縁
+    [[66.56, '北極圏'], [23.44, '北回帰線'], [0, '赤道'], [-23.44, '南回帰線'], [-66.56, '南極圏']].forEach(([lat, t]) => {
+      const y = yOf(lat);
+      if (y < inset + fs * 2 || y > Hh - inset - fs * 2) return;
+      if (!put(t, W - inset - 6, y - fs * 0.72, 'right', 0.18)) put(t, inset + 6, y + fs * 0.78, 'left', 0.18);
+    });
+    ctx.restore();
+    const ink = st.palette === 'night' ? '#e8dcc0' : '#3a2e24';
+    out.forEach(([t, x, y, align, slant]) => drawText(ctx, t, 0, 0, { size: slant ? fs * 0.95 : fs, weight: slant ? 500 : 600, color: ink, halo: pl.halo, align, x, y, slant: slant || 0 }));
+  }
+  /** 方位記号（コンパス）の絵の外枠（経緯線の度数を重ねない） */
+  function compassRects() {
+    if (layerHidden('stamps')) return [];
+    return M.map.stamps.filter((s) => s.a === 'compass').map((s) => {
+      const sp = AS.sprite(s.a, s.v, palKey(), 1, s.tint);
+      const k = s.s || 1;
+      return { x0: s.x + sp.x0 * k, x1: s.x + (sp.x0 + sp.w) * k, y0: s.y + sp.y0 * k, y1: s.y + (sp.y0 + sp.h) * k };
+    });
+  }
+
   function drawGrid(ctx, st, pl) {
     if (st.grid === 'latlon') { drawLatLon(ctx, st, pl); return; }
+    if (st.grid === 'geo') { const g = geoOf(M.map); if (g && !g.whole) drawGeoGrid(ctx, st, pl, g); return; }
     const size = (st.gridSize || 12) * M.map.cell;
     ctx.save();
     ctx.strokeStyle = st.palette === 'night' ? 'rgba(255,255,255,0.6)' : 'rgba(50,40,30,0.85)';
@@ -3811,9 +3934,10 @@
     });
     return rows;
   }
+  /** 凡例を描き、その外枠を返す（経緯線の度数を重ねないため） */
   function drawLegend(ctx, pl) {
     const rows = legendRows();
-    if (!rows.length) return;
+    if (!rows.length) return null;
     const u = Math.max(1, Math.min(2, M.W / 1100)); // 大きな地図では少し大きく
     const fs = 11 * u;
     const rowH = 19 * u;
@@ -3930,6 +4054,7 @@
       ctx.fillText(r.label, ix + icon + 8 * u, cy + 0.5 * u);
     });
     ctx.restore();
+    return { x0: bx, y0: by, x1: bx + bw, y1: by + bh };
   }
 
   function drawScale(ctx, pl) {
@@ -3976,6 +4101,7 @@
       drawText(ctx, fmt((nice / n) * i), x + (len / n) * i, y - 9 * u, { size: 9.5 * u, color: pl.ink, weight: 500 });
     }
     drawText(ctx, nice >= 1 ? 'km' : 'm', 0, 0, { size: 9.5 * u, color: pl.ink, align: 'left', x: x + len + 6 * u, y: y + bh / 2 });
+    return { x0: x - 10 * u, y0: y - 18 * u, x1: x + len + 34 * u, y1: y + 16 * u };
   }
 
   function drawTitle(ctx, name, kind, pl) {
@@ -4021,6 +4147,7 @@
       ctx.stroke();
       ctx.restore();
       drawText(ctx, name, cx, cy - 3, { size, weight: 400, color: '#3a2e24', spacing: 0.15, font: 'brush' });
+      return { x0: x0 - 24, x1: x1 + 24, y0: cy - hgt / 2 - 10, y1: cy + hgt / 2 + 10 };
     } else if (kind === 'plaque') {
       // 額：二重線の長方形に、角を少し切り落とした飾り
       const w = tw + 64;
@@ -4063,9 +4190,10 @@
       });
       ctx.restore();
       drawText(ctx, name, cx, cy - 2, { size, weight: 400, color: '#3a2e24', spacing: 0.15, font: 'brush' });
-    } else {
-      drawText(ctx, name, cx, cy, { size, weight: 400, color: pl.ink, spacing: 0.15, halo: pl.halo, font: 'brush' });
+      return { x0: x0 - 2, x1: x0 + w + 2, y0: y0 - 2, y1: y0 + hgt + 8 };
     }
+    drawText(ctx, name, cx, cy, { size, weight: 400, color: pl.ink, spacing: 0.15, halo: pl.halo, font: 'brush' });
+    return { x0: cx - tw / 2 - 6, x1: cx + tw / 2 + 6, y0: cy - size * 0.75, y1: cy + size * 0.75 };
   }
 
   function drawFrame(ctx, kind, pl) {
@@ -4706,9 +4834,12 @@
         const info = routeInfo(ms.pts);
         parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '道のり'), h('strong', null, fmtKm(info.km))), terrainBar(info), tripTable(info),
           h('p', { class: 'small muted' }, '日数は、通る地形（山・森・湿地など）と、描いてある道を通るかどうかを考えた目安です。'));
-        if (M.map.style.world || M.map.style.grid === 'latlon') {
+        const gm = geoOf(M.map);
+        if (gm && gm.whole) {
           const pl = stagePlanet();
           parts.push(h('p', { class: 'small muted' }, `世界地図では、${pl && pl.other ? `舞台「${pl.name}」（赤道一周 約${UI.fmtNum(Math.round(M.map.gw * (M.map.style.kmPerCell || 4)))}km）` : '地球のような球'}の上での距離として測ります（高緯度ほど、地図の見た目より近くなります）。`));
+        } else if (gm) {
+          parts.push(h('p', { class: 'small muted' }, `世界地図から切り出した地図なので、経度・緯度から球の上の距離として測ります（赤道一周 約${UI.fmtNum(Math.round(E.geoRadius(M.map, gm) * 2 * Math.PI))}km）。`));
         }
       } else {
         parts.push(h('p', { class: 'small' }, '出発地をクリックし、曲がり角ごとにクリックしていくと、道のりと旅の日数が出ます。'));
@@ -5465,7 +5596,12 @@
       } catch (e) { info.textContent = e.message; result = null; return; }
       drawMapPreview(preview, result.map);
       const m = result.map;
-      info.textContent = `約${Math.round(result.zoom * 10) / 10}倍に詳しくします（${m.gw}×${m.gh}マス・1マス＝${m.style.kmPerCell}km）。町・城・道・川・国境・名前を引き継ぎ、山や森は新しい地形に合わせて置き直します。`;
+      // 世界地図から切り出すとき：経緯の範囲と、高緯度で横に伸びた形を直す東西の縮め方
+      const g = m.region && m.region.geo;
+      const sg = g && E.mapGeo(src);
+      const kx = sg ? Math.cos(g.ts * Math.PI / 180) * ((sg.lon1 - sg.lon0) / src.gw) / ((sg.lat0 - sg.lat1) / src.gh) : 1;
+      const geoTxt = g ? `範囲は${geoRangeText(E.mapGeo(m))}です。` + (Math.abs(kx - 1) >= 0.05 ? `緯度${E.fmtGeo(g.ts, 'lat')}で縮尺が正しくなるよう、東西を${Math.round(kx * 100)}%に${kx < 1 ? '縮め' : '広げ'}て、元の地図で${kx < 1 ? '横に伸びて' : '横につぶれて'}いた形を直します。` : '') : '';
+      info.textContent = `約${Math.round(result.zoom * 10) / 10}倍に詳しくします（${m.gw}×${m.gh}マス・1マス＝${m.style.kmPerCell}km）。${geoTxt}町・城・道・川・国境・名前を引き継ぎ、山や森は新しい地形に合わせて置き直します。`;
     };
     rivers.addEventListener('change', run);
     UI.modal({
@@ -5657,6 +5793,18 @@
         slider('warm', '色温度（青み ⇔ 黄み）', -1, 1, 0.05, (v) => (v > 0.02 ? '暖かい ' : v < -0.02 ? '冷たい ' : '') + Math.round(Math.abs(v) * 100))));
   }
 
+  /** 経緯の範囲を日本語で（例：北緯21°〜86°・西経148°〜60°） */
+  function geoRangeText(g) {
+    const dp = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1) >= 10 ? 0 : 1;
+    const f = (v) => String(Math.round(Math.abs(v) * 10 ** dp) / 10 ** dp);
+    // lo＜hi。同じ側どうしは赤道（本初子午線）に近い方から、またぐときは南（西）から
+    const rng = (lo, hi, pos, neg) => {
+      if (lo >= 0) return `${pos}${f(lo)}°〜${f(hi)}°`;
+      if (hi <= 0) return `${neg}${f(hi)}°〜${f(lo)}°`;
+      return `${neg}${f(lo)}°〜${pos}${f(hi)}°`;
+    };
+    return `${rng(g.lat1, g.lat0, '北緯', '南緯')}・${rng(g.lon0, g.lon1, '東経', '西経')}`;
+  }
   /** 地図の縮尺を、舞台の惑星の大きさと比べる（世界地図は横幅＝赤道一周に合わせられる） */
   function planetScaleRow() {
     const pl = stagePlanet();
@@ -5687,7 +5835,8 @@
     const toggle = (k, label, terrain) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st[k], onchange: (e) => set(k, e.target.checked, terrain) }), label);
     const sel = (k, opts, label) => UI.field(label, h('select', { class: 'input', onchange: (e) => { set(k, e.target.value); renderInspector(); } }, opts.map(([v, l]) => h('option', { value: v, selected: String(st[k]) === v }, l))));
     const from = m.region && p.maps.find((x) => x.id === m.region.from);
-    const regionNote = from ? h('p', { class: 'small muted region-note' }, `「${from.name}」の一部を約${m.region.zoom}倍に詳しくした地図です。`,
+    const geo = geoOf(m);
+    const regionNote = from ? h('p', { class: 'small muted region-note' }, `「${from.name}」の一部を約${m.region.zoom}倍に詳しくした地図です。` + (geo && !geo.whole ? `範囲は${geoRangeText(geo)}です。` : ''),
       btn('元の地図を開く', { small: true, ghost: true, onClick: () => NS.App.navigate('map', { id: from.id }) })) : null;
     return section('地図の設定', regionNote,
       UI.field('名前', h('input', { class: 'input', type: 'text', value: m.name, onchange: (e) => {
@@ -5707,7 +5856,7 @@
       UI.field('地名の大きさ', h('select', { class: 'input', onchange: (e) => { set('labelScale', parseFloat(e.target.value)); renderInspector(); } },
         [[0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
       h('div', { class: 'grid-2' },
-        sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）'], ['latlon', '経緯線（世界地図）']], 'マス目'),
+        sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）']].concat(geo && !geo.whole ? [['geo', '経緯線（度数つき）']] : [], [['latlon', '経緯線（世界地図）']]), 'マス目'),
         UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) }))),
       UI.field('縮尺（1マス＝何km）', h('input', { class: 'input input-num', type: 'number', min: 0.01, step: 0.5, value: st.kmPerCell, onchange: (e) => { set('kmPerCell', Math.max(0.01, parseFloat(e.target.value) || 1)); renderInspector(); } }),
         `地図の横幅 ≒ ${UI.fmtNum(Math.round(m.gw * st.kmPerCell))} km`),

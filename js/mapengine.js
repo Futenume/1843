@@ -5229,26 +5229,116 @@
     }
   }
 
+  // ───── 経緯（世界地図と、世界地図から切り出した地図） ─────
+  /**
+   * 地図の経緯の範囲。世界地図（経緯線の地図）は星全体（左上の角が西経180°・北緯90°）、
+   * 世界地図から切り出した地図は region.geo（左上の角と右下の角の経度・緯度と、縮尺の正しい緯度 ts）。ほかは null。
+   * どちらも正距円筒図法（経度・緯度が地図の上でまっすぐ等間隔：x = λ cos φts、y = φ。PROJ「Equidistant Cylindrical」）
+   */
+  function mapGeo(map) {
+    if (!map || !map.style) return null;
+    if (map.style.world || map.style.grid === 'latlon') return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
+    const g = map.region && map.region.geo;
+    if (!g || ![g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) || !(g.lon1 > g.lon0) || !(g.lat0 > g.lat1)) return null;
+    return { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false };
+  }
+  /** 地図の上の点（ピクセル）の [経度, 緯度] */
+  function geoAt(map, g, x, y) {
+    return [g.lon0 + (g.lon1 - g.lon0) * x / (map.gw * map.cell), g.lat0 + (g.lat1 - g.lat0) * y / (map.gh * map.cell)];
+  }
+  /**
+   * 星の半径（km）。世界地図は「横幅＝赤道一周」、切り出した地図は南北の縮尺から
+   * （正距円筒図法は、経線の上ではどこでも縮尺が正しい）
+   */
+  function geoRadius(map, g) {
+    const kc = (map.style && map.style.kmPerCell) || 4;
+    if (g.whole) return kc * map.gw / (2 * Math.PI);
+    return kc * map.gh / ((g.lat0 - g.lat1) * Math.PI / 180);
+  }
+  /** 2点（[経度, 緯度]）の、球の上の最短距離（大圏距離・km） */
+  function greatCircleKm(R, a, b) {
+    const d2r = Math.PI / 180;
+    const s1 = Math.sin((b[1] - a[1]) * d2r / 2);
+    const s2 = Math.sin((b[0] - a[0]) * d2r / 2);
+    const q = s1 * s1 + Math.cos(a[1] * d2r) * Math.cos(b[1] * d2r) * s2 * s2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(q)));
+  }
+  /**
+   * 経緯線を引く「きりのよい間隔」（度）。経度・緯度とも同じ間隔で、長い方の向きにおよそ7本まで
+   * （15′・30′・1°・2°・5°・10°・15°・20°・30°）
+   */
+  function geoStep(g) {
+    const span = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1);
+    return [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30].find((s) => s >= span / 7) || 30;
+  }
+  /** 度数の表記（北緯40度30分 → 「40°30′N」、赤道・本初子午線は「0°」） */
+  function fmtGeo(v, axis) {
+    if (axis === 'lon') v = ((v + 180) % 360 + 360) % 360 - 180; // 180°を越えた経度は反対側から数える（180°は「180°」）
+    const a = Math.round(Math.abs(v) * 60);
+    const deg = Math.floor(a / 60);
+    const min = a % 60;
+    const t = deg + '°' + (min ? String(min).padStart(2, '0') + '′' : '');
+    if (!a || (axis === 'lon' && a === 180 * 60)) return t;
+    return t + (axis === 'lat' ? (v > 0 ? 'N' : 'S') : (v > 0 ? 'E' : 'W'));
+  }
+  /**
+   * 以前に作った、世界地図から切り出した地図（region.geo がない）の経緯の範囲を、元の地図と切り出した範囲から求める。
+   * 以前の切り出しは東西・南北を同じ倍率で拡大していたので、縮尺の正しい緯度は元の地図と同じ（ts）
+   */
+  function legacyRegionGeo(map, src) {
+    const sg = mapGeo(src);
+    const r = map && map.region && map.region.rect;
+    if (!sg || !r || !(r.x1 > r.x0) || !(r.y1 > r.y0)) return null;
+    const Wsrc = src.gw * src.cell;
+    const Hsrc = src.gh * src.cell;
+    const zoom = map.gw / ((r.x1 - r.x0) / src.cell);
+    const r4 = (v) => Math.round(v * 1e4) / 1e4;
+    const lonAt = (px) => sg.lon0 + (sg.lon1 - sg.lon0) * px / Wsrc;
+    const latAt = (py) => sg.lat0 + (sg.lat1 - sg.lat0) * py / Hsrc;
+    return { lon0: r4(lonAt(r.x0)), lat0: r4(latAt(r.y0)), lon1: r4(lonAt(r.x1)), lat1: r4(latAt(r.y0 + map.gh * map.cell / zoom)), ts: sg.ts };
+  }
+
   function regionMap(src, Hs, Bs, rect, opts) {
     opts = opts || {};
     const cell = src.cell;
     const Wsrc = src.gw * cell;
     const Hsrc = src.gh * cell;
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
-    const x0 = cl(Math.min(rect.x0, rect.x1), 0, Wsrc);
-    const x1 = cl(Math.max(rect.x0, rect.x1), 0, Wsrc);
-    const y0 = cl(Math.min(rect.y0, rect.y1), 0, Hsrc);
-    const y1 = cl(Math.max(rect.y0, rect.y1), 0, Hsrc);
-    const rw = (x1 - x0) / cell;
-    const rh = (y1 - y0) / cell;
+    const sx0 = cl(Math.min(rect.x0, rect.x1), 0, Wsrc);
+    const sx1 = cl(Math.max(rect.x0, rect.x1), 0, Wsrc);
+    const sy0 = cl(Math.min(rect.y0, rect.y1), 0, Hsrc);
+    const sy1 = cl(Math.max(rect.y0, rect.y1), 0, Hsrc);
+    const rw = (sx1 - sx0) / cell;
+    const rh = (sy1 - sy0) / cell;
     if (rw < 6 || rh < 6) throw new Error('範囲が小さすぎます');
+    // 世界地図（と、そこから切り出した地図）は経度・緯度がまっすぐ等間隔の正距円筒図法。そのまま拡大すると、
+    // 高緯度の範囲ほど東西に引き伸ばされた形になる（縮尺が正しいのは元の地図の ts の緯度だけ）。
+    // 切り出すときは、縮尺の正しい緯度を範囲の真ん中の緯度に取り直し、東西を cos φ の比で縮める（x = λ cos φts）
+    const sg = mapGeo(src);
+    const lonAt = (px) => sg.lon0 + (sg.lon1 - sg.lon0) * px / Wsrc;
+    const latAt = (py) => sg.lat0 + (sg.lat1 - sg.lat0) * py / Hsrc;
+    const d2r = Math.PI / 180;
+    const ts = sg ? Math.max(-75, Math.min(75, latAt((sy0 + sy1) / 2))) : 0;
+    // 元の地図の1ピクセルあたりの経度と緯度の比（世界地図は1、切り出した地図は 1/cos φts）に掛けて、新しい地図の東西の倍率に
+    const kx = sg ? Math.cos(ts * d2r) * ((sg.lon1 - sg.lon0) / Wsrc) / ((sg.lat0 - sg.lat1) / Hsrc) : 1;
+    const rwE = rw * kx; // 東西の長さ（南北と同じ縮尺にそろえたマス数）
     // 新しい地図の大きさ：長い辺をおよそ300マスに
     const long = 300;
-    let gw = Math.round(rw >= rh ? long : long * rw / rh);
-    let gh = Math.round(rw >= rh ? long * rh / rw : long);
-    gw = cl(gw, 80, 400);
-    gh = cl(gh, 80, 400);
-    const zoom = gw / rw; // 元の1マスが新しい地図の何マスか
+    const gwRaw = Math.round(rwE >= rh ? long : long * rwE / rh);
+    const gw = cl(gwRaw, 80, 400);
+    const gh = cl(Math.round(rwE >= rh ? long * rh / rwE : long), 80, 400);
+    // 元の1マスが新しい地図の何マスか（南北）。ふつうは東西を範囲にぴったり合わせる。
+    // 縦に細長い範囲で横が80マスに足りないときは、南北を範囲に合わせる（横は範囲の両側を広めに写す）
+    const zoom = gw === gwRaw ? gw / rwE : gh / rh;
+    const zx = zoom * kx; // 東西の倍率
+    // 写す範囲（元の地図のピクセル）。範囲より広く写す向きは、範囲が真ん中に来るように
+    const spanX = gw * cell / zx;
+    const spanY = gh * cell / zoom;
+    const fit = (a, b, span, size) => (span <= b - a + cell ? a : span >= size ? 0 : cl((a + b) / 2 - span / 2, 0, size - span));
+    const x0 = fit(sx0, sx1, spanX, Wsrc);
+    const y0 = fit(sy0, sy1, spanY, Hsrc);
+    const x1 = x0 + spanX;
+    const y1 = y0 + spanY;
     const seed = (opts.seed >>> 0) || ((src.seed || 1) * 31 + Math.round(x0 * 7 + y0 * 13)) >>> 0;
     const fine = makeNoise(seed + 11);
     const relief = makeNoise(seed + 29);
@@ -5271,7 +5361,7 @@
     const amp = Math.min(1, 0.35 + Math.log2(Math.max(1, zoom)) * 0.22);
     for (let y = 0; y < gh; y++) {
       for (let x = 0; x < gw; x++) {
-        const sx = x0 / cell + (x + 0.5) / zoom - 0.5;
+        const sx = x0 / cell + (x + 0.5) / zx - 0.5;
         const sy = y0 / cell + (y + 0.5) / zoom - 0.5;
         const h0 = sample(sx, sy);
         const coastAmp = 0.16 * amp * Math.exp(-Math.abs(h0) / 0.12); // 海岸のあたりほど大きく
@@ -5300,11 +5390,13 @@
     if (zoom > 1.4) widenRanges(H, gw, gh, 0.3, 0.5 / Math.max(5, zoom * 5.5));
     const W = gw * cell;
     const Hh = gh * cell;
-    const tf = (p) => [Math.round((p[0] - x0) * zoom * 10) / 10, Math.round((p[1] - y0) * zoom * 10) / 10];
+    const tf = (p) => [Math.round((p[0] - x0) * zx * 10) / 10, Math.round((p[1] - y0) * zoom * 10) / 10];
     const inRect = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
     const st = Object.assign({}, src.style);
-    st.kmPerCell = Math.round((src.style.kmPerCell || 4) / zoom * 100) / 100;
-    if (st.grid === 'latlon') st.grid = 'none';
+    // 縮尺：南北の1マスの長さ（世界地図から切り出したときは、星の半径と1マスの緯度の幅から。東西も真ん中の緯度で同じ長さになる）
+    st.kmPerCell = Math.round((sg ? geoRadius(src, sg) * d2r * (sg.lat0 - sg.lat1) / src.gh : (src.style.kmPerCell || 4)) / zoom * 100) / 100;
+    // 世界地図の経緯線は、切り出した地図では「その範囲の経緯線」に（度数を地図の縁に付ける）
+    if (st.grid === 'latlon') st.grid = sg ? 'geo' : 'none';
     st.world = false;
     st.ice = false;
     const map = {
@@ -5315,6 +5407,11 @@
       region: { from: src.id, rect: { x0, y0, x1, y1 }, zoom: Math.round(zoom * 100) / 100 },
       createdAt: Date.now(), updatedAt: Date.now(),
     };
+    if (sg) {
+      // 左上の角と右下の角の経度・緯度と、縮尺の正しい緯度（経緯線・距離・面積に使う）
+      const r4 = (v) => Math.round(v * 1e4) / 1e4;
+      map.region.geo = { lon0: r4(lonAt(x0)), lat0: r4(latAt(y0)), lon1: r4(lonAt(x1)), lat1: r4(latAt(y1)), ts: r4(ts) };
+    }
     // 線（川・道・国境など）
     const pieces = new Map();
     (src.lines || []).forEach((ln) => {
@@ -6128,6 +6225,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

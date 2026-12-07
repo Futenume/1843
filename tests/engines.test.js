@@ -2442,3 +2442,108 @@ test('地図：世界地図にも湾・海峡（水道）の名前を、海の�
   const pick = (m) => m.labels.filter((l) => /(湾|海峡|水道)$/.test(l.text)).map((l) => [l.text, l.x, l.y, l.rotation, l.vertical]);
   assert.deepEqual(pick(E.newMap('w', o)), pick(E.newMap('w', o)), '同じシードなら同じ所に同じ名前');
 });
+
+test('世界地図から切り出した地図：経緯の範囲・真ん中の緯度で縮尺の正しい正距円筒図法・経緯線・球の上の距離', () => {
+  const E = MapEngine;
+  const w = E.newMap('w', { preset: 'world', size: 'w', seed: 777, land: 0.34, names: true, countries: true });
+  const n = w.gw * w.gh;
+  const Hs = E.decodeHeights(w.height, n);
+  const Bs = E.decodeBiomes(w.biome, n);
+  const W = w.gw * w.cell; const Hh = w.gh * w.cell;
+  const lonOf = (x) => x / W * 360 - 180;
+  const latOf = (y) => 90 - y / Hh * 180;
+  const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}：${a} ≈ ${b}`);
+  // 世界地図そのものは星全体
+  const gw0 = E.mapGeo(w);
+  assert.deepEqual([gw0.lon0, gw0.lat0, gw0.lon1, gw0.lat1, gw0.whole], [-180, 90, 180, -90, true]);
+  // 高緯度（北緯60°あたり）の横長の範囲
+  const rect = { x0: 700, y0: 70, x1: 1100, y1: 230 };
+  const { map: m, zoom } = E.regionMap(w, Hs, Bs, rect, { seed: 3 });
+  const g = m.region.geo;
+  assert.ok(g, '経緯の範囲を持つ');
+  near(g.lon0, lonOf(rect.x0), 1e-3, '西の端の経度');
+  near(g.lon1, lonOf(rect.x1), 1e-3, '東の端の経度');
+  near(g.lat0, latOf(rect.y0), 1e-3, '北の端の緯度');
+  near(g.lat1, latOf(rect.y1), 0.5, '南の端の緯度（マス数の丸めの分だけずれる）');
+  near(g.ts, latOf((rect.y0 + rect.y1) / 2), 1e-3, '縮尺の正しい緯度＝範囲の真ん中');
+  assert.equal(m.style.grid, 'geo', '世界地図の経緯線は、切り出した地図では度数つきの経緯線に');
+  assert.equal(m.style.world, false);
+  // 東西は cos φ で縮む（引き伸ばされたまま拡大しない）：地図の縦横比＝東西の実際の長さ：南北の長さ
+  const c = Math.cos(g.ts * Math.PI / 180);
+  near(m.gw / m.gh, ((rect.x1 - rect.x0) * c) / (rect.y1 - rect.y0), 0.02, '縦横比');
+  near(m.style.kmPerCell, w.style.kmPerCell / zoom, 0.01, '縮尺（南北）');
+  // 真ん中の緯度では、地図の上の長さ（1マス＝kmPerCell）が、東西も南北も球の上の距離と合う
+  const R = E.geoRadius(m, E.mapGeo(m));
+  near(R, w.style.kmPerCell * w.gw / (2 * Math.PI), R * 0.002, '星の半径は世界地図と同じ');
+  const mid = [m.gw * m.cell / 2, m.gh * m.cell / 2];
+  const flat = (dx, dy) => Math.hypot(dx, dy) / m.cell * m.style.kmPerCell;
+  // （真ん中をはさむ2点。真ん中から南北へ離れるほど東西の縮尺は cos φ / cos φts だけずれる）
+  const sphere = (dx, dy) => E.greatCircleKm(R, E.geoAt(m, g, mid[0] - dx / 2, mid[1] - dy / 2), E.geoAt(m, g, mid[0] + dx / 2, mid[1] + dy / 2));
+  [[160, 0], [0, 160], [110, 110]].forEach(([dx, dy]) => near(flat(dx, dy), sphere(dx, dy), sphere(dx, dy) * 0.01, `真ん中の${dx}・${dy}`));
+  // 以前の切り出し方（東西を縮めない）なら、東西の長さは1/cos φ 倍に見えていた
+  assert.ok(sphere(160, 0) / flat(160, 0) > 0.98 && 1 / c > 1.8, '北緯60°では東西が約2倍に伸びていた');
+  // 同じ2点の距離は、世界地図で測っても切り出した地図で測っても同じ（球の上の距離）
+  const pA = [m.gw * m.cell * 0.15, m.gh * m.cell * 0.2]; const pB = [m.gw * m.cell * 0.85, m.gh * m.cell * 0.8];
+  const toW = (p) => { const [lo, la] = E.geoAt(m, g, p[0], p[1]); return [(lo + 180) / 360 * W, (90 - la) / 180 * Hh]; };
+  const dRegion = E.greatCircleKm(R, E.geoAt(m, g, pA[0], pA[1]), E.geoAt(m, g, pB[0], pB[1]));
+  const dWorld = E.greatCircleKm(E.geoRadius(w, gw0), E.geoAt(w, gw0, ...toW(pA)), E.geoAt(w, gw0, ...toW(pB)));
+  near(dRegion, dWorld, dWorld * 0.005, '世界地図と同じ距離');
+  // 世界地図の国名・首都は、東西を縮めた位置に引き継ぐ（地図の外に出ない）
+  m.labels.forEach((l) => assert.ok(l.x > 0 && l.x < m.gw * m.cell && l.y > 0 && l.y < m.gh * m.cell));
+  m.stamps.forEach((s) => assert.ok(s.x >= -1 && s.x <= m.gw * m.cell + 1 && s.y >= -1 && s.y <= m.gh * m.cell + 1));
+  // 切り出した地図をさらに切り出す：経緯は親の地図から求め、縮尺の正しい緯度はその範囲の真ん中に取り直す
+  const n2 = m.gw * m.gh;
+  const W2 = m.gw * m.cell; const H2 = m.gh * m.cell;
+  const r2 = { x0: W2 * 0.5, y0: H2 * 0.05, x1: W2 * 0.95, y1: H2 * 0.4 };
+  const { map: m2 } = E.regionMap(m, E.decodeHeights(m.height, n2), E.decodeBiomes(m.biome, n2), r2, { seed: 4 });
+  const g2 = m2.region.geo;
+  const [lonA, latA] = E.geoAt(m, g, r2.x0, r2.y0);
+  const [lonB, latB] = E.geoAt(m, g, r2.x1, (r2.y0 + r2.y1) / 2);
+  near(g2.lon0, lonA, 1e-3, '孫の地図の西の端'); near(g2.lat0, latA, 1e-3, '孫の地図の北の端'); near(g2.lon1, lonB, 1e-3, '孫の地図の東の端');
+  near(g2.ts, latB, 1e-3, '孫の地図の縮尺の正しい緯度');
+  assert.equal(m2.style.grid, 'geo');
+  near(m2.gw / m2.gh, ((g2.lon1 - g2.lon0) * Math.cos(g2.ts * Math.PI / 180)) / (g2.lat0 - g2.lat1), 0.02, '孫の地図の縦横比');
+  near(E.geoRadius(m2, E.mapGeo(m2)), R, R * 0.003, '孫の地図も同じ星の大きさ');
+  // 経緯線の間隔と度数の書き方
+  assert.equal(E.geoStep({ lon0: 0, lon1: 60, lat0: 50, lat1: 20 }), 10);
+  assert.equal(E.geoStep({ lon0: 0, lon1: 3, lat0: 40, lat1: 38 }), 0.5);
+  assert.equal(E.geoStep({ lon0: -180, lon1: 180, lat0: 90, lat1: -90 }), 30);
+  assert.deepEqual(['40°30′N', '23°15′S', '0°', '135°E', '120°W', '180°', '170°W'],
+    [E.fmtGeo(40.5, 'lat'), E.fmtGeo(-23.25, 'lat'), E.fmtGeo(0, 'lat'), E.fmtGeo(135, 'lon'), E.fmtGeo(-120, 'lon'), E.fmtGeo(180, 'lon'), E.fmtGeo(190, 'lon')]);
+  // 世界地図でない地図から切り出した地図は、経緯を持たず、今までどおり東西・南北を同じ倍率で拡大する
+  const r = E.newMap('r', { preset: 'continent', size: 'l', seed: 6, land: 0.48, stamps: false });
+  const nr = r.gw * r.gh;
+  const rr = { x0: 300, y0: 200, x1: 900, y1: 600 };
+  const { map: mr, zoom: zr } = E.regionMap(r, E.decodeHeights(r.height, nr), E.decodeBiomes(r.biome, nr), rr, { seed: 2 });
+  assert.equal(mr.region.geo, undefined);
+  assert.equal(E.mapGeo(mr), null);
+  near(zr, mr.gw / ((rr.x1 - rr.x0) / r.cell), 1e-9, '倍率');
+  near(mr.gw / mr.gh, (rr.x1 - rr.x0) / (rr.y1 - rr.y0), 0.01, '縦横比はそのまま');
+});
+
+test('詳しい地図：縦に細長い範囲も欠けずに写し、以前に切り出した地図の経緯も元の世界地図から求められる', () => {
+  const E = MapEngine;
+  const w = E.newMap('w', { preset: 'world', size: 'w', seed: 22, land: 0.34 });
+  const n = w.gw * w.gh;
+  const Hs = E.decodeHeights(w.height, n);
+  const Bs = E.decodeBiomes(w.biome, n);
+  const W = w.gw * w.cell; const Hh = w.gh * w.cell;
+  // 細長い範囲（横が80マスに足りない）：南北を範囲に合わせ、東西は範囲の両側を広めに写す
+  const rect = { x0: 800, y0: 100, x1: 860, y1: 400 };
+  const { map: m } = E.regionMap(w, Hs, Bs, rect, { seed: 1 });
+  const g = m.region.geo;
+  assert.ok(m.gw >= 80 && m.gh === 300);
+  const lonOf = (x) => x / W * 360 - 180;
+  const latOf = (y) => 90 - y / Hh * 180;
+  assert.ok(g.lat0 >= latOf(rect.y0) - 1e-3 && g.lat1 <= latOf(rect.y1) + 0.5, `南北を写す（${g.lat0}〜${g.lat1}）`);
+  assert.ok(g.lon0 <= lonOf(rect.x0) + 1e-3 && g.lon1 >= lonOf(rect.x1) - 1e-3, `東西も欠けない（${g.lon0}〜${g.lon1}）`);
+  assert.ok(Math.abs((g.lon0 + g.lon1) / 2 - lonOf((rect.x0 + rect.x1) / 2)) < 0.01, '範囲が真ん中');
+  // 以前の切り出し（経緯なし・東西南北を同じ倍率）：元の世界地図と範囲から経緯を求める
+  const old = { gw: 300, gh: 150, cell: 4, style: { kmPerCell: 10 }, region: { from: w.id, rect: { x0: 420, y0: 210, x1: 840, y1: 420 }, zoom: 2.86 } };
+  const lg = E.legacyRegionGeo(old, w);
+  assert.deepEqual([lg.lon0, lg.lat0, lg.lon1, lg.ts], [-90, 45, 0, 0]);
+  assert.ok(Math.abs(lg.lat1 - (90 - (210 + 150 * 4 / (300 / 105)) / Hh * 180)) < 1e-3);
+  assert.equal(E.legacyRegionGeo(old, E.newMap('r', { preset: 'continent', size: 's', seed: 1, stamps: false })), null, '元の地図が世界地図でなければ求めない');
+  old.region.geo = lg;
+  assert.ok(E.mapGeo(old) && !E.mapGeo(old).whole);
+});
