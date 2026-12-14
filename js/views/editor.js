@@ -399,7 +399,9 @@
       root.classList.remove('focus-writing');
       if (S && S.focusBar) S.focusBar.hidden = true;
       if (S && S.panelStale && panelShown()) renderPanel();
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      // スマホ・タブレットで全画面を使う設定（js/immersive.js）のときは、集中モードを終えても全画面のまま
+      const keep = NS.Immersive && NS.Immersive.wanted();
+      if (!keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (S) requestAnimationFrame(fitTextarea);
       return;
     }

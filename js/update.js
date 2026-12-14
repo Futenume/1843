@@ -205,6 +205,9 @@
     if (NS.Tour && NS.Tour.isActive && NS.Tour.isActive()) return false;
     if (App && App.busy && App.busy()) return false;
     if (App && App.conflict) return false;
+    // アプリのロックを外して使っている間は、勝手に開き直さない（開き直すと、パスワードをもう一度聞くことになる）。
+    // 下の知らせから選ぶか、次にロックしたとき（js/lock.js が開き直すとき）に新しい版になる
+    if (NS.Store && NS.Store.vault && NS.Store.vault.unlocked) return false;
     if (App && App.project && App.saveState !== 'saved') {
       try { await App.saveNow(); } catch (e) { return false; }
       if (App.saveState !== 'saved') return false;
@@ -290,6 +293,19 @@
     if (NS.Boot) NS.Boot.finish(true);
     toast(msg + '。もう一度お試しください', 'error');
   }
+
+  /** アプリのロックで開き直すとき（js/lock.js）：新しい版が待っていれば、ついでに入れ替える */
+  U.reloadForLock = function () {
+    const w = U.reg && U.reg.waiting;
+    if (w && U.state === 'ready' && !reloadsTooOften()) {
+      expectReload = true;
+      autoReload = true;
+      w.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(() => reloadNow(true), 3000); // 入れ替わらなくても、ロックは必ずする
+      return;
+    }
+    reloadNow(false);
+  };
 
   /** 「今すぐ更新」を押したとき（自分で選んだので、ダイアログは閉じ、処理の途中なら確かめてから） */
   U.applyNow = async function () {

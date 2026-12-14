@@ -4,12 +4,14 @@
   "description": "綴り — 小説だけに特化した執筆アプリ（添削・設定資料・設定矛盾チェック・アイデア帳・プロット・空想地図）",
   "private": true,
   "scripts": {
-    "test": "node --test tests/engines.test.js",
+    "test": "node --test tests/engines.test.js tests/vault.test.js",
     "build": "node tools/build.mjs",
     "serve": "python3 -m http.server 8765",
     "e2e": "node tests/e2e-smoke.js",
     "e2e:security": "node tests/e2e-security.js",
     "e2e:pwa": "node tests/e2e-pwa.js",
-    "e2e:update": "node tests/e2e-update.js"
+    "e2e:update": "node tests/e2e-update.js",
+    "e2e:immersive": "node tests/e2e-immersive.js",
+    "e2e:lock": "node tests/e2e-lock.js"
   }
 }

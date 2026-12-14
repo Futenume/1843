@@ -47,6 +47,8 @@
       BAD_FORMAT: '暗号化されたデータの形式が正しくありません',
       UNSUPPORTED: 'このブラウザでは暗号化を使えません',
       TOO_BIG: 'データが大きすぎます',
+      TAMPERED: '保存されたデータが壊れているか、書き換えられています',
+      OTHER_VAULT: '別の鍵で暗号化されたデータです',
     }[code] || code));
     e.code = code;
     return e;
@@ -197,6 +199,127 @@
     return td.decode(plain);
   }
 
+  // ───── 作品データの暗号化（アプリのロック） ─────
+  // 鍵を2段にする（OWASP Cryptographic Storage Cheat Sheet「Key Storage」：データを暗号化する鍵（DEK）と、その鍵を暗号化する鍵（KEK）を分ける）
+  //  ・DEK：32バイトの乱数から作る AES-GCM（256ビット）の鍵。作品の暗号化に使う。取り出せない形（extractable: false）で、このタブのメモリにだけ置く
+  //  ・KEK：パスワードから PBKDF2-HMAC-SHA256（60万回・16バイトの塩）で作る鍵。DEK の元の乱数を AES-GCM で暗号化して、それだけを保存する
+  //  パスワードを変えるときは、DEK を包み直すだけ（作品を暗号化し直さない。作業の途中で止まっても、作品を壊さない）。
+  //  作品は1件ずつ、毎回ちがう12バイトの乱数の IV で暗号化する（NIST SP 800-38D 8.2.2。同じ鍵で 2^32 回までという上限には、ふつうの使い方では届かない）。
+  //  保存の名前（project:… など）を AAD に入れて、ほかの件と入れ替えられたり、書き換えられたりしたら開かない
+  const VAULT = 'tsuzuri-vault';
+  const DEK_LEN = 32;
+  const vaultAad = (id, what) => te.encode([VAULT, VERSION, id, what].join('|'));
+  const importDek = (raw) => C().subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+
+  /** ロックの情報（保存してある包んだ鍵）の形を確かめる */
+  function checkVault(meta) {
+    if (!meta || typeof meta !== 'object' || meta.format !== VAULT || typeof meta.id !== 'string' || !/^[A-Za-z0-9+/]{8,64}$/.test(meta.id)) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+    if (meta.v !== VERSION) throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。綴りを新しくしてから開いてください');
+    const kdf = meta.kdf || {};
+    const it = kdf.iter;
+    if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' || !Number.isInteger(it) || it < MIN_ITER || it > MAX_ITER) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+    const w = meta.wrap || {};
+    if (w.name !== 'AES-GCM') throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+    const salt = unb64(kdf.salt);
+    const iv = unb64(w.iv);
+    const data = unb64(w.data);
+    if (salt.length < 16 || salt.length > 64 || iv.length !== 12 || data.length !== DEK_LEN + 16) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+    return { salt, iv, data, iter: it };
+  }
+  async function wrapDek(raw, pw, id) {
+    const salt = random(16);
+    const s = b64(salt);
+    const kek = await deriveKey(pw, salt, ITER);
+    const iv = random(12);
+    const ct = new Uint8Array(await C().subtle.encrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(id, 'dek|' + ITER + '|' + s), tagLength: 128 }, kek, raw));
+    return { format: VAULT, v: VERSION, id, kdf: { name: 'PBKDF2', hash: 'SHA-256', iter: ITER, salt: s }, wrap: { name: 'AES-GCM', iv: b64(iv), data: b64(ct) }, at: Date.now() };
+  }
+  async function unwrapDek(meta, pw) {
+    const { salt, iv, data, iter } = checkVault(meta);
+    const kek = await deriveKey(pw, salt, iter);
+    try {
+      return new Uint8Array(await C().subtle.decrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(meta.id, 'dek|' + iter + '|' + meta.kdf.salt), tagLength: 128 }, kek, data));
+    } catch (e) {
+      throw err('WRONG_PASSWORD', 'パスワードが違います');
+    }
+  }
+  const vault = {
+    /** 新しく作る：{ meta（保存する。パスワードがないと開けない）, dek（メモリにだけ置く鍵） } */
+    async create(pw) {
+      if (!supported()) throw err('UNSUPPORTED');
+      const raw = random(DEK_LEN);
+      try {
+        const meta = await wrapDek(raw, pw, b64(random(12)));
+        return { meta, dek: await importDek(raw) };
+      } finally { raw.fill(0); }
+    },
+    /** パスワードで開けて、鍵（DEK）を返す。違えば code='WRONG_PASSWORD' */
+    async open(meta, pw) {
+      if (!supported()) throw err('UNSUPPORTED');
+      const raw = await unwrapDek(meta, pw);
+      try { return await importDek(raw); } finally { raw.fill(0); }
+    },
+    /** パスワードを変える（鍵はそのまま、新しいパスワードで包み直す）。新しい meta を返す */
+    async rewrap(meta, oldPw, newPw) {
+      const raw = await unwrapDek(meta, oldPw);
+      try { return await wrapDek(raw, newPw, meta.id); } finally { raw.fill(0); }
+    },
+    check: checkVault,
+    /** 1件を暗号化する。name：保存の名前（AAD に入れる）。asText：localStorage に置くときは文字（base64）で */
+    async seal(dek, id, name, json, asText) {
+      const iv = random(12);
+      const ct = new Uint8Array(await C().subtle.encrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(id, 'rec|' + name), tagLength: 128 }, dek, te.encode(json)));
+      return { $vault: id, iv: asText ? b64(iv) : iv, d: asText ? b64(ct) : ct };
+    },
+    isSealed(rec) { return !!rec && typeof rec === 'object' && typeof rec.$vault === 'string' && rec.iv != null && rec.d != null; },
+    /** 1件を開いて、元の JSON の文字列を返す。書き換えられていたら code='TAMPERED' */
+    async unseal(dek, id, name, rec) {
+      if (rec.$vault !== id) throw err('OTHER_VAULT');
+      const iv = typeof rec.iv === 'string' ? unb64(rec.iv) : new Uint8Array(rec.iv);
+      const d = typeof rec.d === 'string' ? unb64(rec.d) : new Uint8Array(rec.d);
+      if (iv.length !== 12 || d.length < 16) throw err('TAMPERED');
+      let plain;
+      try {
+        plain = await C().subtle.decrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(id, 'rec|' + name), tagLength: 128 }, dek, d);
+      } catch (e) {
+        throw err('TAMPERED');
+      }
+      return td.decode(plain);
+    },
+  };
+
+  // ───── 打ち間違いが続いたときの待ち時間 ─────
+  // NIST SP 800-63B-4「Rate Limiting (Throttling)」：続けて間違えられる回数を抑える。5回目の間違いから待ち時間を入れ、だんだん長くする。
+  // 回数はこの端末に残すので、開き直しても待ち時間は消えない（画面から当て推量を続けられないように）。
+  // 保存されたデータそのものを持ち出された場合は、PBKDF2 の回数と長いパスワードで守る
+  const FAIL_WAIT_S = [0, 0, 0, 0, 30, 60, 120, 300, 900];
+  function throttle(name) {
+    const key = 'tsuzuri.fails.' + name;
+    const read = () => {
+      try {
+        const v = JSON.parse(localStorage.getItem(key) || 'null');
+        return v && Number.isInteger(v.n) && v.n > 0 && Number.isFinite(v.at) ? v : { n: 0, at: 0 };
+      } catch (e) { return { n: 0, at: 0 }; }
+    };
+    return {
+      /** あと何ミリ秒待つか（0 なら今すぐ入れられる） */
+      wait() {
+        const v = read();
+        if (!v.n) return 0;
+        const ms = FAIL_WAIT_S[Math.min(v.n, FAIL_WAIT_S.length) - 1] * 1000;
+        // 端末の時計を戻されても、待ち時間がそれ以上に長くはならないように
+        return Math.max(0, Math.min(ms, v.at + ms - Date.now()));
+      },
+      fail() { const v = read(); try { localStorage.setItem(key, JSON.stringify({ n: v.n + 1, at: Date.now() })); } catch (e) { /* 数えられなくても続ける */ } },
+      clear() { try { localStorage.removeItem(key); } catch (e) { /* 何もしない */ } },
+      get count() { return read().n; },
+    };
+  }
+  function fmtWait(ms) {
+    const s = Math.ceil(ms / 1000);
+    return s < 60 ? s + '秒' : Math.ceil(s / 60) + '分';
+  }
+
   // ───── AI の APIキーの形を確かめる ─────
   /**
    * 貼り付けたキーを確かめる。{ ok, key, msg, warn }
@@ -283,55 +406,102 @@
   }
 
   /**
+   * パスワードを入れる欄（ダイアログの中にも、ロックの画面にも置ける）。
+   * opts: { message, account, okLabel, verify, forgot: { label, text, button, onClick }, throttle, cancel, onForgot }
+   *  ・verify(pw) が値を返したら finish(その値)。例外なら、その文を出して入れ直してもらう
+   *  ・throttle：打ち間違いを数える名前（'app' など）。続けて間違えたら、しばらく入れられないようにする
+   * 返す：{ form, input, showWait, destroy }
+   */
+  function passwordForm(opts, finish) {
+    const { h } = ui();
+    const th = opts.throttle ? throttle(opts.throttle) : null;
+    const label = opts.okLabel || '開く';
+    let busy = false;
+    let waiting = false;
+    let tick = 0;
+    const p = pwInput('current-password', 'パスワード');
+    const msg = h('p', { class: 'small error-text', 'aria-live': 'assertive' });
+    const ok = h('button', { type: 'submit', class: 'btn btn-primary' }, label);
+    // 間違いが続いて待っている間は、ボタンを押せないようにして、残りの時間を出す
+    let prefix = '';
+    const showWait = () => {
+      clearTimeout(tick);
+      const ms = th ? th.wait() : 0;
+      if (ms > 0) {
+        waiting = true;
+        ok.disabled = true;
+        msg.textContent = `${prefix}続けて${th.count}回間違えたため、あと${fmtWait(ms)}待ってから入れてください。`;
+        tick = setTimeout(showWait, Math.min(1000, ms));
+        return true;
+      }
+      if (waiting) {
+        waiting = false;
+        prefix = '';
+        msg.textContent = '';
+        if (!busy) ok.disabled = false;
+      }
+      return false;
+    };
+    const forgot = opts.forgot ? h('details', { class: 'small pw-forgot' }, h('summary', null, opts.forgot.label || 'パスワードを忘れたとき'),
+      h('p', null, opts.forgot.text || ''),
+      opts.forgot.onClick ? h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: async () => {
+        if (await opts.forgot.onClick() && opts.onForgot) opts.onForgot();
+      } }, opts.forgot.button || '消す') : null) : null;
+    const form = h('form', { class: 'stack pw-form', onsubmit: async (e) => {
+      e.preventDefault();
+      if (busy || !p.value) return;
+      if (showWait()) return;
+      busy = true;
+      ok.disabled = true;
+      ok.textContent = '確かめています…';
+      msg.textContent = '';
+      let r;
+      try {
+        r = await opts.verify(p.value);
+      } catch (er) {
+        const wrong = !!er && er.code === 'WRONG_PASSWORD';
+        if (wrong && th) th.fail();
+        busy = false;
+        ok.textContent = label;
+        ok.disabled = false;
+        msg.textContent = (er && er.message) || String(er);
+        if (wrong) { prefix = msg.textContent + '。'; showWait(); }
+        p.select();
+        return;
+      }
+      if (th) th.clear();
+      busy = false;
+      ok.textContent = label;
+      ok.disabled = false;
+      destroy();
+      finish(r);
+    } },
+    accountField(opts.account || '綴り'),
+    opts.message ? h('p', { class: 'small' }, opts.message) : null,
+    h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'パスワード'), p),
+    showToggle([p]),
+    msg,
+    forgot,
+    h('div', { class: 'row pw-actions' }, opts.cancel ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => opts.cancel() }, opts.cancelLabel || 'やめる') : null, ok));
+    function destroy() { clearTimeout(tick); }
+    showWait();
+    return { form, input: p, showWait, destroy };
+  }
+
+  /**
    * 決めてあるパスワードを入れてもらう。verify(pw) が値を返したら、その値で終わる（例外なら、その文を出して入れ直してもらう）
-   * opts: { title, message, account, okLabel, verify, forgot: { label, text, onClick } }。やめたら null
+   * opts: { title, message, account, okLabel, verify, forgot: { label, text, button, onClick }, throttle }。やめたら null
    */
   function askPassword(opts) {
     opts = opts || {};
-    const { h, modal } = ui();
     return new Promise((resolve) => {
       let done = false;
-      let busy = false;
-      const p = pwInput('current-password', 'パスワード');
-      const msg = h('p', { class: 'small error-text', 'aria-live': 'assertive' });
-      const ok = h('button', { type: 'submit', class: 'btn btn-primary' }, opts.okLabel || '開く');
-      const forgot = opts.forgot ? h('details', { class: 'small pw-forgot' }, h('summary', null, opts.forgot.label || 'パスワードを忘れたとき'),
-        h('p', null, opts.forgot.text || ''),
-        opts.forgot.onClick ? h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: async () => {
-          if (await opts.forgot.onClick()) { done = true; resolve(null); close(); }
-        } }, opts.forgot.button || '消す') : null) : null;
-      const form = h('form', { class: 'stack pw-form', onsubmit: async (e) => {
-        e.preventDefault();
-        if (busy || !p.value) return;
-        busy = true;
-        ok.disabled = true;
-        const label = ok.textContent;
-        ok.textContent = '確かめています…';
-        msg.textContent = '';
-        try {
-          const r = await opts.verify(p.value);
-          done = true;
-          resolve(r);
-          close();
-        } catch (er) {
-          msg.textContent = (er && er.message) || String(er);
-          p.select();
-        } finally {
-          busy = false;
-          ok.disabled = false;
-          ok.textContent = label;
-        }
-      } },
-      accountField(opts.account || '綴り'),
-      opts.message ? h('p', { class: 'small' }, opts.message) : null,
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'パスワード'), p),
-      showToggle([p]),
-      msg,
-      forgot,
-      h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => close() }, 'やめる'), ok));
-      const close = modal({ title: opts.title || 'パスワードを入れる', body: form, onClose: () => { if (!done) resolve(null); } });
+      let close = () => {};
+      const end = (r) => { done = true; resolve(r); close(); };
+      const pf = passwordForm(Object.assign({}, opts, { cancel: () => close(), onForgot: () => end(null) }), end);
+      close = ui().modal({ title: opts.title || 'パスワードを入れる', body: pf.form, onClose: () => { pf.destroy(); if (!done) resolve(null); } });
     });
   }
 
-  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, checkApiKey, maskKey, askNewPassword, askPassword, MIN_LEN, ITER };
+  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, ITER };
 })(globalThis.Tsuzuri = globalThis.Tsuzuri || {});

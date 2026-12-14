@@ -9,18 +9,18 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a6a4cb815ab1';
-const DATE = '2026-12-14';
+const VERSION = '66dde200abc5';
+const DATE = '2026-12-15';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "3090e51adfd38a94",
-  "manifest.webmanifest": "98392189b763bead",
-  "css/app.css": "b8d7738d4919f2e0",
-  "js/version.js": "c61a428bdb4852e3",
+  "index.html": "54d9fc0bd230d0b4",
+  "manifest.webmanifest": "78e7e4ae59bce97c",
+  "css/app.css": "52f0286c9e0c9f23",
+  "js/version.js": "719bf8f9f91a1958",
   "js/boot.js": "3542033c3312bddc",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -36,15 +36,18 @@ const FILES = {
   "js/creature.js": "6c20d4aaf1e1fa57",
   "js/proofread.js": "6a9c0eb0080cb44d",
   "js/consistency.js": "582eb92c29ef50bf",
+  "js/scoring.js": "3662fe4c862454cc",
   "js/mapengine.js": "21a98ca02c3d999c",
   "js/mapassets.js": "bd413225218f891c",
-  "js/util.js": "c73c55a43c6344ce",
-  "js/secure.js": "ace926d868e7c059",
-  "js/store.js": "f74a070d0ae81d55",
-  "js/app.js": "5468412bb5c41afc",
-  "js/update.js": "eb4b50e1e835bc26",
+  "js/util.js": "a1833f7f257ab9c5",
+  "js/secure.js": "10287e449cd60e93",
+  "js/immersive.js": "3529947e24b4fc1e",
+  "js/store.js": "b4a4616badb4fc73",
+  "js/lock.js": "82a2bd4f3db3dd8f",
+  "js/app.js": "be775344ce575815",
+  "js/update.js": "b778054b5682d2b3",
   "js/autobackup.js": "32457ce0fc882d5a",
-  "js/views/editor.js": "8734ea1cd6a89b5c",
+  "js/views/editor.js": "f9949bcc3d26a6b3",
   "js/views/lore.js": "452d2e068e7ad96e",
   "js/views/relmap.js": "df17d01ba41d44b5",
   "js/views/ideas.js": "e94156434036db24",
@@ -54,9 +57,10 @@ const FILES = {
   "js/views/publish-dialog.js": "d85af2c320fc01ab",
   "js/views/import-dialog.js": "19ad5a97b207a59f",
   "js/views/manuscript.js": "16a4085da17693f1",
-  "js/ai.js": "21a6c19f44a610b9",
+  "js/views/score.js": "e65d41d21178f677",
+  "js/ai.js": "c4c5ccc81b64364e",
   "js/sample.js": "d743c4b0463ff3f9",
-  "js/tour.js": "af81d7666160535f",
+  "js/tour.js": "b3c722a2e26a46e7",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "icons/icon-192.png": "a73f8fac7a947821",
   "icons/icon-288.png": "fd87b4d2ae570ae9",

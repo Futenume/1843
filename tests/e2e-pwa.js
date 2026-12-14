@@ -14,7 +14,7 @@ function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) process.
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:8765/index.html');
   await page.waitForTimeout(500);
   const man = await page.evaluate(async () => { const r = await fetch('manifest.webmanifest'); return r.ok ? r.json() : null; });
-  ok(man && man.display === 'standalone' && man.icons.length === 3, 'manifest を読める');
+  ok(man && man.display === 'fullscreen' && man.icons.length === 3, 'manifest を読める（全画面で開く）');
   const icons = await page.evaluate(async (list) => Promise.all(list.map(async (i) => (await fetch(i.src)).status)), man.icons);
   ok(icons.every((s) => s === 200), 'アイコンがある');
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});

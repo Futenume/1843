@@ -22,6 +22,8 @@
     fullSpace: true,
     backupLock: true,
     netDict: true,
+    immersive: true,
+    lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
   };
 
   const ROUTES = [
@@ -109,6 +111,8 @@
       // 保存中に書き足された分があれば、まだ「編集中」のまま（このあと続けて保存される）
       App.setSaveState(version === editVersion ? 'saved' : 'dirty');
     } catch (e) {
+      // アプリのロック中（ほかのタブでロックをかけた など）：書きかけは残しておき、ロックを外したら保存する（js/lock.js）
+      if (e && e.code === 'LOCKED') { App.setSaveState('dirty'); return; }
       console.error(e);
       App.setSaveState('error');
       // 容量が足りないときは、何をすればよいかを伝える（大きな画像が原因になりやすい）
@@ -319,6 +323,12 @@
     nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-help', title: '使い方（画面を照らして案内するツアーと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
     }, icon('info', 20), h('span', null, '使い方')));
+    // アプリのロックをかけているときは、すぐにロックできるように（スマートフォンでは、作品の一覧と設定から）
+    if (Store.vault && Store.vault.on && NS.Lock) {
+      nav.appendChild(h('a', {
+        href: '#', class: 'nav-item nav-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onclick: (e) => { e.preventDefault(); NS.Lock.lockNow('manual'); },
+      }, icon('lock', 20), h('span', null, 'ロック')));
+    }
     nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-settings', onclick: (e) => { e.preventDefault(); App.openSettings(); },
     }, icon('sliders', 20), h('span', null, '設定')));
@@ -348,6 +358,7 @@
         const c = App.currentChapter();
         NS.Preview.open({ chapterId: App.route === 'write' && c ? c.id : (App.project.lastChapterId || null) });
       } }));
+      actions.appendChild(btn('', { icon: 'trophy', ghost: true, title: '作品を採点する（面白さ・奇抜さ・売れるか）', class: 'score-btn', onClick: () => { if (NS.ScoreView) NS.ScoreView.open(); } }));
       const exportBtn = btn('', { icon: 'download', ghost: true, title: '書き出し・バックアップ' });
       exportBtn.addEventListener('click', () => UI.menu(exportBtn, [
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
@@ -436,6 +447,14 @@
     toast('バックアップを書き出しました');
   };
 
+  /** アプリのロックをかけた・やめたとき（js/lock.js から）：ロックのボタンを出し入れする */
+  App.onVaultChange = function (what) {
+    if (what === 'enabled' || what === 'disabled' || what === 'on' || what === 'off' || what === 'unlocked') {
+      renderChrome();
+      if (App.route === 'home' && (what === 'enabled' || what === 'disabled' || what === 'off')) render('home', {});
+    }
+  };
+
   // ───── バックアップの記録と、しばらくしていないときのお知らせ ─────
   App.markBackup = function (ids) {
     const rec = UI.lsGet('tsuzuri.backups', {});
@@ -459,7 +478,7 @@
   };
 
   // ───── 設定画面 ─────
-  App.openSettings = function () {
+  App.openSettings = function (initialTab) {
     const s = App.settings;
     const tabs = [
       { id: 'view', label: '表示・入力' },
@@ -501,6 +520,33 @@
         h('span', { class: 'rule-text' }, h('strong', null, r.name), h('span', { class: 'muted small' }, r.desc || '')));
     }));
 
+    // 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）：js/immersive.js
+    const immersiveSection = () => {
+      const I = NS.Immersive;
+      if (!I) return null;
+      const box = h('div', { class: 'stack-sm immersive-settings' });
+      let drawn = false;
+      const fill = () => {
+        // 設定を閉じたり別のタブに移ったりして画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く）
+        if (drawn && !box.isConnected) { I.offChange(fill); return; }
+        drawn = true;
+        clear(box);
+        const fsNow = !!I.element;
+        const canToggle = I.supported() && !I.appFullscreen();
+        UI.append(box, [
+          h('h3', { class: 'form-section' }, '全画面'),
+          h('label', { class: 'rule-row' },
+            h('input', { type: 'checkbox', checked: s.immersive !== false, onchange: (e) => { s.immersive = e.target.checked; changed(); I.apply(); } }),
+            h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
+              h('span', { class: 'muted small' }, '隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、しばらく出ます。ホーム画面に入れたアプリは、Android では開いたときから全画面です。'))),
+          h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
+          canToggle && !I.touchDevice() ? h('div', { class: 'row' },
+            btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
+      };
+      I.onChange(fill);
+      fill();
+      return box;
+    };
     const SETTINGS_PANES = {
       view: () => h('div', { class: 'stack' },
         UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); })),
@@ -511,7 +557,8 @@
         h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
           h('span', { class: 'rule-text' }, h('strong', null, 'スペースキーで全角の空白（　）を入れる'),
-            h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。')))),
+            h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。'))),
+        immersiveSection()),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },
           UI.field('一文の最大文字数', number(s.maxSentenceLength, 30, 400, 5, (v) => { s.maxSentenceLength = v; changed(); })),
@@ -526,21 +573,54 @@
         const AI = NS.AI;
         const AB = NS.AutoBackup;
         const item = (level, title, desc, action) => h('li', null, h('span', { class: 'sec-dot sec-' + level, 'aria-hidden': 'true' }),
-          h('div', { class: 'sec-body' }, h('strong', null, title), desc ? h('div', { class: 'small muted' }, desc) : null, action ? h('div', { class: 'row' }, action) : null));
+          h('div', { class: 'sec-body' }, h('strong', null, title), desc ? h('div', { class: 'small muted' }, desc) : null, action && (!Array.isArray(action) || action.some(Boolean)) ? h('div', { class: 'row wrap' }, action) : null));
         const w = AI ? AI.keyWhere() : 'local';
-        const keyItem = !AI || !AI.hasKey() ? item('good', 'AIのAPIキー：入っていません', 'AIを使わないなら、このままで大丈夫です。')
-          : w === 'locked' ? item('good', 'AIのAPIキー：パスワードで保護しています', AI.isLocked() ? 'いまはロック中です（AIを使うときにパスワードを聞きます）。' : 'いまはロックを外しています（タブを閉じるか、30分使わないと、またロックします）。',
-            AI.isLocked() ? null : btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { AI.lockKey(); toast('APIキーをロックしました'); show('security'); } }))
-            : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
-              : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。パスワードをかけるのがおすすめです。',
-                btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
+        // アプリのロック（作品の暗号化）：js/lock.js・js/store.js
+        const V = Store.vault;
+        const L = NS.Lock;
+        const vaultOn = !!(V && V.on);
+        const vaultReady = !!(V && V.unlocked);
+        // アプリのロックで守る（キーも作品と同じ鍵で暗号化する。別のパスワードでロック中なら、そのパスワードを聞いてから）
+        const toVault = (primary) => btn('アプリのロックで守る', { small: true, primary, ghost: !primary, icon: 'shield', onClick: async () => {
+          try {
+            if (await AI.moveKeyToVault({ ask: true })) toast('APIキーを、アプリのロックで守るようにしました', 'success');
+          } catch (e) { toast('できませんでした：' + (e && e.message ? e.message : e), 'error'); }
+          show('security');
+        } });
+        const keyItem = !AI ? null : !AI.hasKey()
+          ? (AI.vaultKeyGone && AI.vaultKeyGone()
+            ? item('warn', 'AIのAPIキー：開けなくなりました', 'アプリのロックをやめた（またはかけ直した）ため、前のキーを開けません。AIを使うときは、キーを入れ直してください。', btn('AIのタブへ', { small: true, onClick: () => show('ai') }))
+            : item('good', 'AIのAPIキー：入っていません', 'AIを使わないなら、このままで大丈夫です。'))
+          : w === 'vault' ? item('good', 'AIのAPIキー：アプリのロックで保護しています', '作品と同じ鍵で暗号化しています。綴りのロックを外している間だけ使えます。')
+            : w === 'locked' ? item('good', 'AIのAPIキー：パスワードで保護しています', (AI.isLocked() ? 'いまはロック中です（AIを使うときにパスワードを聞きます）。' : 'いまはロックを外しています（タブを閉じるか、30分使わないと、またロックします）。') +
+              (vaultReady ? 'アプリのロックとは別のパスワードです。アプリのロックで守ると、パスワードが1つで済みます。' : ''),
+              [AI.isLocked() ? null : btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { AI.lockKey(); toast('APIキーをロックしました'); show('security'); } }), vaultReady ? toVault(false) : null])
+              : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
+                : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。' + (vaultReady ? 'アプリのロックで守ると、作品と同じ鍵で暗号化します。' : 'パスワードをかけるのがおすすめです。'),
+                  vaultReady ? toVault(true) : btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
+        const lockItem = !L || !V ? null : !V.available
+          ? item('info', 'アプリのロック：このブラウザでは使えません', '作品を保存できないブラウザか、暗号化に対応していないブラウザです。')
+          : !vaultOn
+            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも綴りを開いて作品を読めます。パスワードでロックすると、作品を暗号化して保存し、開くたびにパスワードを聞きます。',
+              btn('パスワードでロックする', { small: true, primary: true, icon: 'lock', onClick: async () => { if (await L.enableFlow()) show('security'); } }))
+            : item('good', 'アプリのロック：かけています', '作品・設定資料・地図などは、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。',
+              [btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
+                btn('パスワードを変える', { small: true, ghost: true, onClick: () => L.changeFlow() }),
+                btn('ロックをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })]);
+        const idleField = vaultOn && L ? UI.field('使わない時間がこれだけ続いたら、自動でロックする',
+          select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
+          'ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わってからロックします。') : null;
         const abItem = !AB || AB.state === 'off' ? null : AB.locked
           ? item('good', 'フォルダへの自動バックアップ：パスワード付き', '別の端末で読み込むときに、パスワードを聞きます。')
-          : item('warn', 'フォルダへの自動バックアップ：パスワードなし', 'クラウドと同期しているフォルダなら、パスワードをかけるのがおすすめです。', btn('データのタブへ', { small: true, onClick: () => show('data') }));
-        const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。`);
+          : item(vaultOn ? 'bad' : 'warn', 'フォルダへの自動バックアップ：パスワードなし', vaultOn
+            ? 'アプリのロックで作品を暗号化していても、フォルダには誰でも読める形で書き出しています。パスワードをかけてください。'
+            : 'クラウドと同期しているフォルダなら、パスワードをかけるのがおすすめです。', btn('データのタブへ', { small: true, onClick: () => show('data') }));
+        const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。` +
+          (vaultOn ? 'アプリのロックをかけているときは、パスワードをかけるのがおすすめです。' : ''));
         const host = (name, what) => h('li', null, h('span', { class: 'sec-hosts' }, name), '：', what);
         return h('div', { class: 'stack' },
-          h('ul', { class: 'sec-list' }, [keyItem, abItem, bkItem].filter(Boolean)),
+          h('ul', { class: 'sec-list' }, [lockItem, keyItem, abItem, bkItem].filter(Boolean)),
+          idleField,
           h('h3', { class: 'form-section' }, 'つながる先（連携）'),
           h('p', { class: 'small muted' }, '綴りは、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
           h('ul', { class: 'small' },
@@ -555,6 +635,7 @@
           h('ul', { class: 'small' },
             h('li', null, 'APIキーは画面に出しません（先頭と末尾4文字だけ）。作品のバックアップにも入りません。管理用のキー（Admin key）は受け付けません。'),
             h('li', null, 'パスワードはどこにも保存しません。暗号化は、ブラウザに入っている Web Crypto（PBKDF2 60万回＋AES-GCM 256ビット）で行います。'),
+            h('li', null, 'パスワードを続けて5回間違えると、しばらく入れられなくなります（間違えるたびに、待つ時間が長くなります）。'),
             h('li', null, '画面に HTML を入れる所を一か所に絞り、危ないタグや属性を取り除いています（Trusted Types）。'),
             h('li', null, '読み込んだバックアップは、中身を確かめてから使います。ほかのサイトに埋め込まれて開かれたときは、作品を開きません。')));
       },
@@ -600,7 +681,7 @@
       },
     };
     modal({ title: '設定', body, wide: true });
-    show('view');
+    show(tabs.some((t) => t.id === initialTab) ? initialTab : 'view');
   };
 
   App.exportAll = async function () {
@@ -655,7 +736,7 @@
       view.appendChild(wrap);
       wrap.appendChild(h('section', { class: 'home-hero' },
         h('h1', null, '綴り', h('small', null, '小説執筆スタジオ')),
-        h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます。'),
+        h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます' + (Store.vault && Store.vault.on ? '（パスワードで暗号化しています）。' : '。')),
         h('div', { class: 'row wrap' },
           btn('新しい作品', { icon: 'plus', primary: true, onClick: async () => {
             const t = await UI.prompt('新しい作品', '', { placeholder: '作品名', okLabel: '作成' });
@@ -680,6 +761,7 @@
             }
           } }),
           btn('使い方を見る', { icon: 'info', ghost: true, title: 'サンプル作品の上で、画面を照らしながら使い方を案内します', onClick: () => NS.Tour && NS.Tour.menu() }),
+          Store.vault && Store.vault.on && NS.Lock ? btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') }) : null,
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
           App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));
@@ -795,7 +877,12 @@
 
   // ───── アプリとして入れる（PWA） ─────
   let installEvent = null;
-  App.standalone = () => (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  // ホーム画面に入れたアプリとして開いているか。manifest の指定で全画面（fullscreen）に開いたときも含める
+  // （全画面 API で全画面にしたブラウザのタブは含めない）
+  App.standalone = () => {
+    const mm = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
+    return mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)) || window.navigator.standalone === true;
+  };
   App.canInstall = () => !!installEvent && !App.standalone();
   App.install = async function () {
     if (!installEvent) return false;
@@ -852,10 +939,21 @@
     const Boot = NS.Boot;
     if (framedByOtherSite()) { if (Boot) Boot.finish(true); return; }
     let firstRun = false;
+    let gated = false;
     try {
+      await prepare();
+      // アプリのロック：作品を読み込む前に、パスワードを聞く（js/lock.js）
+      if (NS.Lock && Store.vault && Store.vault.locked) {
+        // 新しい版があれば、パスワードを聞く前に取り込む（入れた直後に開き直して、もう一度聞くことのないように）
+        if (NS.Update && await NS.Update.atLaunch()) return;
+        if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
+        if (Boot) await Boot.finish();
+        gated = true;
+        await NS.Lock.gate();
+      }
       firstRun = await open();
       // 新しい版があれば、読み込み画面のまま取り込んで開き直す
-      if (NS.Update && await NS.Update.atLaunch()) return;
+      if (!gated && NS.Update && await NS.Update.atLaunch()) return;
       // 書体を読み込み終えてから見せる（字が途中で入れ替わって、行がずれるのを見せない。長くは待たない）
       await UI.afterPaint();
       if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
@@ -863,17 +961,24 @@
       console.error(e);
     }
     if (Boot) await Boot.finish();
+    if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
     if (NS.Update) NS.Update.afterLaunch();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
     if (firstRun) setTimeout(() => NS.Tour.start('intro', { auto: true }), 150);
   }
 
-  /** 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true */
-  async function open() {
+  /** 作品を読む前の用意（色・全画面・保存の場所） */
+  async function prepare() {
     setupPWA();
     App.applySettings();
     installFullSpace();
+    // スマホ・タブレットでは、ゲームのアプリのように全画面で使う（js/immersive.js）
+    if (NS.Immersive) NS.Immersive.init(() => App.settings);
     await Store.init();
+  }
+
+  /** 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true */
+  async function open() {
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
     window.addEventListener('popstate', () => {
       const r = parseHash();
@@ -885,6 +990,7 @@
       }
     });
     window.addEventListener('beforeunload', (e) => {
+      if (App.locking) return; // ロックするために開き直すとき（保存は済ませてある）
       if (App.saveState === 'dirty' || App.saveState === 'saving' || App.conflict) {
         saveDebounced.flush();
         e.preventDefault();

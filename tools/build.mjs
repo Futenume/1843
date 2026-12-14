@@ -48,6 +48,26 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   return `<style>\n${css}\n</style>`;
 });
 
+// 1ファイル版は、AI ライブラリ（js/vendor/anthropic-sdk.js と同じ版）も埋め込む。
+// file:// では import() でファイルを読めないため、前は CDN から読み込んでいた。埋め込めば、外部のサイトのスクリプトを一切読み込まない（CSP からも外せる）。
+// ライブラリは ES モジュールなので、最後の export{…} を「globalThis.__tsuzuriSDK に入れる」に書き換え、ふつうのスクリプトとして包む（モジュールと同じく strict）
+{
+  const sdk = readFileSync(join(root, 'js', 'vendor', 'anthropic-sdk.js'), 'utf8');
+  const at = sdk.lastIndexOf('export{');
+  const end = at < 0 ? -1 : sdk.indexOf('}', at);
+  if (at < 0 || sdk.indexOf('export{') !== at || end < 0) throw new Error('js/vendor/anthropic-sdk.js の export{…} が見つからないか、2つ以上あります');
+  const after = sdk.slice(end + 1).replace(/^;/, '');
+  if (!/^\s*(\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*$/.test(after)) throw new Error('js/vendor/anthropic-sdk.js の export{…} のあとに、コード以外のものがあります');
+  if (/(^|[;\n])\s*import\s*[{*\w]/.test(sdk.slice(0, at)) || /\bimport\.meta\b/.test(sdk)) throw new Error('js/vendor/anthropic-sdk.js に import があるので、埋め込めません');
+  const names = sdk.slice(at + 7, end).split(',').map((x) => x.trim().split(/\s+as\s+/));
+  if (!names.length || names.some((n) => !/^[\w$]+$/.test(n[0]) || (n[1] && !/^[\w$]+$/.test(n[1])))) throw new Error('js/vendor/anthropic-sdk.js の export{…} を読めません');
+  const obj = names.map(([local, name]) => JSON.stringify(name || local) + ':' + local).join(',');
+  const js = `(function () {\n'use strict';\n${sdk.slice(0, at)}\nglobalThis.__tsuzuriSDK = Object.freeze({${obj}});\n${after}\n})();`.replace(/<\/script/gi, '<\\/script');
+  const tag = '<script src="js/ai.js"></script>';
+  if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
+  html = html.replace(tag, () => `<script>\n// js/vendor/anthropic-sdk.js（AI ライブラリ。1ファイル版に埋め込み）\n${js}\n</script>\n${tag}`);
+}
+
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {
   const js = readFileSync(join(root, src), 'utf8').replace(/<\/script/gi, '<\\/script');
   return `<script>\n// ${src}\n${js}\n</script>`;
@@ -56,9 +76,7 @@ html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {
 // 1ファイル版はスクリプトが埋め込みになるので、CSP は「この中身のスクリプトだけ」を許可する（sha256 のハッシュ）
 const hashes = [];
 html.replace(/<script>([\s\S]*?)<\/script>/g, (_, js) => { hashes.push(`'sha256-${createHash('sha256').update(js, 'utf8').digest('base64')}'`); return _; });
-html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*script-src )'self'/, `$1'self' ${hashes.join(' ')} https://cdn.jsdelivr.net`);
-// 1ファイル版は file:// で開くため、AI ライブラリ（同じ版）だけは CDN から読み込む
-html = html.replace(/(connect-src [^;"]*)/, '$1 https://cdn.jsdelivr.net');
+html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*script-src )'self'/, `$1'self' ${hashes.join(' ')}`);
 // サービスワーカーと manifest は1ファイル版では使わない（file:// では動かないため）
 html = html.replace(/<link rel="manifest"[^>]*>\n?/, '').replace(/<link rel="apple-touch-icon"[^>]*>\n?/, '');
 

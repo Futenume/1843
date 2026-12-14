@@ -1576,3 +1576,120 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .update-bar { left: 16px; right: 16px; width: auto; transform: none; max-width: none; bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 @media print { .boot, .update-bar { display: none !important; } }
+
+/* ───── 作品の採点（面白さ・奇抜さ・売れるか） ───── */
+.score { display: flex; flex-direction: column; gap: 14px; }
+.score h3 { font-size: 15px; margin: 2px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.score h4 { font-size: 13.5px; margin: 0 0 6px; }
+.score h5 { font-size: 13px; margin: 0 0 6px; }
+.sc-sub { font-size: 12px; font-weight: 400; color: var(--muted); }
+.sc-scope { align-items: center; }
+.sc-verdict { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--radius); margin-bottom: 10px; }
+.sc-verdict strong { font-size: 16px; }
+.sc-verdict .small { color: var(--ink-2); margin-top: 2px; }
+.sc-verdict .icon { flex: none; }
+.sc-verdict.ok { background: var(--accent-soft); color: var(--accent); }
+.sc-verdict.ng { background: var(--mark-warning); color: var(--ink); }
+.sc-verdict.ng .icon { color: var(--sev-warning); }
+.sc-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sc-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sc-card-market { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sc-card-label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.sc-num { display: flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
+.sc-big { font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--ink); }
+.sc-of { font-size: 13px; color: var(--muted); }
+.sc-card-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.65; overflow-wrap: anywhere; }
+.sc-bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-3); }
+.sc-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+.sc-tick { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink-2); border-radius: 1px; }
+.sc-meta { margin: 8px 0 0; }
+.sc-notes { background: var(--surface-2); border-radius: 8px; padding: 6px 10px; margin-top: 8px; color: var(--ink-2); }
+.sc-notes p { margin: 2px 0; }
+.sc-notes .icon { vertical-align: -2px; }
+.sc-block { margin-top: 12px; }
+.sc-block > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 4px 0; }
+.sc-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.7; }
+.sc-axis { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+.sc-works { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.sc-work { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--surface-2); min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sc-work p { margin: 0; line-height: 1.65; }
+.sc-src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sc-src a { color: var(--accent); }
+.sc-parts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+.sc-part { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.sc-part-head { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; }
+.sc-part .sc-bar { height: 6px; }
+.sc-part-w { font-size: 11.5px; white-space: nowrap; }
+.sc-ai { border-top: 1px solid var(--line); padding-top: 12px; }
+.sc-ai-actions { flex-wrap: wrap; margin: 8px 0 4px; }
+.sc-ai-status { min-height: 1.4em; }
+.sc-ai-result { margin-top: 12px; }
+.sc-logline { font-size: 14px; margin: 10px 0 0; }
+.sc-table-wrap { overflow-x: auto; }
+.sc-table { border-collapse: collapse; font-size: 12.5px; width: 100%; min-width: 480px; }
+.sc-table th, .sc-table td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; white-space: nowrap; }
+.sc-table th { color: var(--ink-2); font-weight: 600; }
+.sc-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sc-pass { color: var(--accent); font-weight: 700; }
+.sc-error { color: var(--danger); }
+@media (max-width: 759px) {
+  .sc-cards, .sc-parts-grid { grid-template-columns: minmax(0, 1fr); }
+  .sc-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 4px; }
+  .sc-card-label { grid-column: 1; }
+  .sc-card .sc-num { grid-column: 2; justify-self: end; }
+  .sc-card .sc-bar, .sc-card .sc-card-desc { grid-column: 1 / -1; }
+  .sc-big { font-size: 26px; }
+  .sc-works { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ───── アプリのロック（js/lock.js）─────
+   ロックの画面（z-index 99）は、隠した作品の画面やダイアログより上、「パスワードを忘れたとき」に後から開く確認のダイアログ（.modal-overlay・100）より下。
+   ロックの間は、それまで出ていたもの（作品の画面・ダイアログ・知らせ）を .lock-under で見えなくし、inert で触れなくする */
+.lock-screen {
+  position: fixed; inset: 0; z-index: 99; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+}
+.lock-card { width: min(400px, 100%); margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.lock-icon { display: block; width: 72px; height: 72px; user-select: none; -webkit-user-drag: none; }
+.lock-title { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 20px; }
+.lock-title .icon { color: var(--accent); }
+.lock-sub { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
+.lock-card .pw-form { width: 100%; max-width: none; margin-top: 4px; text-align: left; }
+.lock-card .pw-actions .btn-primary { min-width: 9em; min-height: 44px; }
+.lock-card .pw-form .input { min-height: 44px; font-size: 16px; }
+.lock-opening .lock-sub { color: var(--accent); }
+.lock-under { visibility: hidden !important; }
+/* 裏に回したときと、ロックして開き直すまでの間にかける覆い（作品を写さない・触らせない） */
+.lock-cover { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.lock-cover-icon { width: 64px; height: 64px; opacity: 0.85; }
+.lock-explain ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; }
+/* スマートフォンの下の列には入れない（作品の一覧と設定から、ロックできる） */
+@media (max-width: 759px) { .nav-lock { display: none; } }
+@media print { .lock-cover { display: none !important; } }
+
+/* ───── 全画面と画面の切り欠き（安全な余白） ─────
+   全画面（js/immersive.js、manifest の display: fullscreen）や viewport-fit=cover のときは、カメラの切り欠き・丸い角・
+   iPhone のホームバーの下まで画面を使う。部品がそこに隠れないよう、ブラウザが教える安全な余白 env(safe-area-inset-*) の分だけ内側に寄せる。
+   切り欠きのない画面では 0 なので、見た目は変わらない。上の規則より後ろに置いて、確実に効かせる。 */
+#app { grid-template-columns: calc(76px + env(safe-area-inset-left)) minmax(0, 1fr); }
+#sidebar { padding: max(10px, env(safe-area-inset-top)) 6px max(10px, env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left)); }
+#main { padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+#topbar { height: calc(52px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+.modal-overlay {
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.modal { max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); }
+.pv-overlay { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+.conflict-bar { top: calc(64px + env(safe-area-inset-top)); }
+.focus-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
+@media (max-width: 759px) {
+  #app { grid-template-columns: minmax(0, 1fr); }
+  #sidebar { padding: 4px max(4px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
+  #main { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  #topbar { padding: env(safe-area-inset-top) 8px 0 12px; }
+  /* 下のメニューに重ならないよう、知らせはその上に出す */
+  #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}

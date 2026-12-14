@@ -42,11 +42,34 @@ fs.writeFileSync(evilPath, text);
     page.on('pageerror', (e) => errs.push(e.message));
     await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sourceFile || '') + ':' + e.lineNumber)); });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-    await page.route(/cdn\.jsdelivr\.net\/npm\/@anthropic-ai\/sdk@1\.7\.0\/\+esm|\/js\/vendor\/anthropic-sdk\.js/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: FAKE }));
+    // 通常版：AI のライブラリ（js/vendor）を、テスト用の偽物に差し替える
+    await page.route(/\/js\/vendor\/anthropic-sdk\.js/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: FAKE }));
+    // 1ファイル版：ライブラリはファイルの中に入っている（本物）。API の返事だけを用意する
+    let apiCalls = 0;
+    await page.route(/api\.anthropic\.com\/v1\/messages/, (r) => {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+      apiCalls++;
+      const text = JSON.stringify({ summary: 'テンポのよい導入です。', items: [{ quote: '違和感を感じたのは', suggestion: '違和感を覚えたのは', reason: '「違和感」と「感じる」が重複', category: '表現', severity: 'warning' }] });
+      const ev = (t, d) => `event: ${t}\ndata: ${JSON.stringify(d)}\n\n`;
+      const body = ev('message_start', { type: 'message_start', message: { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }) +
+        ev('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }) +
+        ev('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }) +
+        ev('content_block_stop', { type: 'content_block_stop', index: 0 }) +
+        ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 20 } }) +
+        ev('message_stop', { type: 'message_stop' });
+      return r.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'text/event-stream' }, cors), body });
+    });
     await page.route(/ja\.wikipedia\.org\/w\/api\.php/, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ query: { search: [{ title: '黄昏' }] } }) }));
     await page.route(/ja\.wikipedia\.org\/api\/rest_v1/, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ title: '黄昏', extract: 'テスト', content_urls: { desktop: { page: 'javascript:alert(1)' } }, thumbnail: { source: 'https://evil.example/x.png' } }) }));
     await page.route(/ja\.wiktionary\.org/, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ parse: { title: '黄昏', text: { '*': '<div class="mw-parser-output"><h2>日本語</h2><ol><li>夕方<img src=x onerror="window.__xss=1"></li></ol></div>' } } }) }));
     await page.goto(url);
+    if (url === DIST) {
+      const policy = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content);
+      const scriptSrc = (/script-src ([^;]*)/.exec(policy) || [])[1] || '';
+      ok(scriptSrc.split(/\s+/).every((t) => t === "'self'" || /^'sha256-[A-Za-z0-9+/=]+'$/.test(t)) && !/jsdelivr|https?:/.test(scriptSrc), '1ファイル版も、外部のサイトのスクリプトを許可しない（ファイルに入れたスクリプトだけ）');
+      ok(await page.evaluate(() => !!globalThis.__tsuzuriSDK && typeof globalThis.__tsuzuriSDK.default === 'function' && Object.isFrozen(globalThis.__tsuzuriSDK)), '1ファイル版は、AI の公式ライブラリをファイルの中に持っている（書き換えられない）');
+    }
     await page.evaluate(() => localStorage.setItem('tsuzuri.apiKey', 'sk-ant-test'));
     await page.getByRole('button', { name: 'サンプル作品を開く' }).click();
     await page.waitForTimeout(700);
@@ -65,7 +88,9 @@ fs.writeFileSync(evilPath, text);
     await page.locator('.panel-tabs .tab[data-tab="ai"]').click();
     await page.getByRole('button', { name: 'AIで添削' }).click();
     await page.waitForTimeout(800);
-    ok(await page.locator('.ai-card').count() >= 1, 'CSP の下でも AI（SDK の読み込み）が動く');
+    if (url === DIST) await page.waitForSelector('.ai-card', { timeout: 15000 }).catch(() => {});
+    ok(await page.locator('.ai-card').count() >= 1, 'CSP の下でも AI（SDK の読み込み）が動く' + (url === DIST ? '（ファイルの中の公式ライブラリから API へ ' + apiCalls + '回）' : ''));
+    if (url === DIST) ok(apiCalls === 1, '1ファイル版の AI は、ファイルの中の公式ライブラリで API を呼ぶ');
     const v = await page.evaluate(() => window.__csp);
     ok(v.length === 0, 'CSP の違反なし ' + v.slice(0, 5).join(' | '));
     ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
@@ -273,7 +298,7 @@ fs.writeFileSync(evilPath, text);
     await pwReady();
     await dlg().locator('input[autocomplete="current-password"]').fill('chigau pasuwaado desu yo');
     await dlg().locator('button[type="submit"]').click();
-    await page.waitForFunction(() => /違う/.test((document.querySelector('.pw-form .error-text') || {}).textContent || ''));
+    await page.waitForFunction(() => /違(う|い)/.test((document.querySelector('.pw-form .error-text') || {}).textContent || ''));
     ok(!(await page.evaluate(() => (window.__aiCalls || []).length)), '違うパスワードではロックが外れず、AI も呼ばない');
     await dlg().locator('input[autocomplete="current-password"]').fill(PW);
     await dlg().locator('button[type="submit"]').click();
@@ -295,7 +320,7 @@ fs.writeFileSync(evilPath, text);
       await dlg().locator('button[type="submit"]').click();
     };
     await load(bkPath, 'machigai no pasuwaado da yo');
-    await page.waitForFunction(() => /違う/.test((document.querySelector('.pw-form .error-text') || {}).textContent || ''));
+    await page.waitForFunction(() => /違(う|い)/.test((document.querySelector('.pw-form .error-text') || {}).textContent || ''));
     ok(true, '違うパスワードでは読み込めない');
     await dlg().getByRole('button', { name: 'やめる' }).click();
     const o = JSON.parse(raw);

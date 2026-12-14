@@ -106,6 +106,9 @@
     upload: 'M12 21V9|M7 14l5-5 5 5|M5 3h14',
     check: 'M20 6 9 17l-5-5',
     x: 'M18 6 6 18|M6 6l12 12',
+    expand: 'M4 9V4h5|M20 9V4h-5|M4 15v5h5|M20 15v5h-5',
+    shrink: 'M9 4v5H4|M15 4v5h5|M9 20v-5H4|M15 20v-5h5',
+    trophy: 'M8 21h8|M12 17v4|M7 4h10v5a5 5 0 0 1-10 0z|M17 5h3v2a3 3 0 0 1-3 3|M7 5H4v2a3 3 0 0 0 3 3',
     left: 'M15 18l-6-6 6-6',
     right: 'M9 18l6-6-6-6',
     up: 'M12 19V5|M5 12l7-7 7 7',
@@ -263,7 +266,10 @@
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(overlay);
     // 最初の入力欄へ。パスワード管理ソフト向けの隠れた欄（tabindex="-1"・aria-hidden）には行かない
+    // （もう中の欄で打ち始めているときは動かさない。重い端末ではこの待ちが遅れ、打った字が前の欄に入ってしまうため）
     setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== box && box.contains(a)) return;
       const f = box.querySelector('[autofocus]') || [...box.querySelectorAll('input, textarea, select')]
         .find((x) => x.type !== 'hidden' && x.tabIndex >= 0 && !x.closest('[aria-hidden="true"]'));
       if (f) f.focus();

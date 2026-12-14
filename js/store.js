@@ -1,5 +1,6 @@
 /*
  * 綴り — 保存（IndexedDB。使えない環境では localStorage → メモリの順にフォールバック）
+ * アプリのロックをかけているときは、作品をパスワードから作った鍵で暗号化して保存する（下の「アプリのロック」）
  */
 (function (NS) {
   'use strict';
@@ -35,6 +36,7 @@
         mode = 'mem';
       }
     }
+    await refreshVault();
     // ブラウザの空き容量が少ないときに、作品データが自動で消されないよう頼む
     // （Firefox では確認が出るので、返事を待たずに起動を続ける）
     try {
@@ -59,7 +61,8 @@
     });
   }
 
-  async function get(key) {
+  // ───── そのままの読み書き（暗号化の前後） ─────
+  async function rawGet(key) {
     if (mode === 'idb') return tx('readonly', (st) => st.get(key));
     if (mode === 'ls') {
       try { const v = localStorage.getItem('tsuzuri.kv.' + key); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; }
@@ -67,18 +70,213 @@
     return mem.has(key) ? JSON.parse(mem.get(key)) : undefined;
   }
 
-  async function set(key, value) {
+  async function rawSet(key, value) {
     if (mode === 'idb') return tx('readwrite', (st) => st.put(value, key));
     const json = JSON.stringify(value);
     if (mode === 'ls') { localStorage.setItem('tsuzuri.kv.' + key, json); return; }
     mem.set(key, json);
   }
 
-  async function del(key) {
+  async function rawDel(key) {
     if (mode === 'idb') return tx('readwrite', (st) => st.delete(key));
     if (mode === 'ls') { localStorage.removeItem('tsuzuri.kv.' + key); return; }
     mem.delete(key);
   }
+
+  async function rawKeys() {
+    if (mode === 'idb') return tx('readonly', (st) => st.getAllKeys());
+    if (mode === 'ls') {
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('tsuzuri.kv.') === 0) out.push(k.slice(11)); }
+      return out;
+    }
+    return [...mem.keys()];
+  }
+
+  // ───── アプリのロック（作品データの暗号化） ─────
+  // 鍵の作り方と暗号化は js/secure.js（NS.Secure.vault）。ここでは、どの値を暗号化するかと、タブどうしの食い違いを防ぐことを受け持つ。
+  //  ・暗号化しないもの：ロックの情報（包んだ鍵。パスワードがないと開けない）と、自動バックアップのフォルダの指定・鍵
+  //    （ブラウザの特別な入れ物で、文字にできないため。作品の中身は入っていない）
+  //  ・それ以外（作品・作品の一覧・ごみ箱）は、ロックをかけている間、すべて暗号化して保存する
+  //  ・書くたびに、いまのロックの情報を読み直す。ロックをかける・外す・パスワードを変えるときは、
+  //    ほかのタブの書き込みが終わるのを待ち、その間は書かせない（Web Locks API）。暗号化していない値が紛れ込まないように
+  const VAULT_KEY = 'vault';
+  const PLAIN_KEYS = new Set([VAULT_KEY, 'autoBackupDir', 'autoBackupLock']);
+  const V = { meta: null, dek: null };
+  const vaultListeners = new Set();
+  const vaultEmit = (what) => vaultListeners.forEach((fn) => { try { fn(what); } catch (e) { console.error(e); } });
+  const SV = () => NS.Secure && NS.Secure.vault;
+  const isSealed = (v) => !!SV() && SV().isSealed(v);
+
+  /** タブをまたいで順番を守る（使えないブラウザでは、そのまま進める） */
+  function withLock(lockMode, fn) {
+    const L = typeof navigator !== 'undefined' ? navigator.locks : null;
+    if (!L || typeof L.request !== 'function') return fn();
+    return L.request('tsuzuri-vault', { mode: lockMode }, () => fn());
+  }
+  function lockedError() {
+    const e = new Error('アプリがロックされています。パスワードを入れると続けられます');
+    e.code = 'LOCKED';
+    vaultEmit('need-unlock');
+    return e;
+  }
+  /** 保存してあるロックの情報を読み直す（ほかのタブで、かけた・外した・パスワードを変えた） */
+  async function refreshVault() {
+    let m;
+    try { m = await rawGet(VAULT_KEY); } catch (e) { return; }
+    m = m && typeof m === 'object' && m.format ? m : null;
+    const before = V.meta;
+    if (!m) {
+      if (before) { V.meta = null; V.dek = null; vaultEmit('off'); }
+      return;
+    }
+    if (!before || before.id !== m.id) { V.meta = m; V.dek = null; vaultEmit('on'); return; }
+    V.meta = m; // パスワードが変わっただけなら、開けた鍵はそのまま使える
+  }
+
+  async function get(key) {
+    const v = await rawGet(key);
+    if (!isSealed(v)) return v;
+    if (!V.dek || !V.meta || v.$vault !== V.meta.id) {
+      await refreshVault();
+      if (!V.meta || !V.dek) throw lockedError();
+    }
+    return JSON.parse(await SV().unseal(V.dek, V.meta.id, key, v));
+  }
+
+  async function set(key, value) {
+    if (PLAIN_KEYS.has(key)) return rawSet(key, value);
+    return withLock('shared', async () => {
+      await refreshVault();
+      if (!V.meta) return rawSet(key, value);
+      if (!V.dek) throw lockedError();
+      return rawSet(key, await SV().seal(V.dek, V.meta.id, key, JSON.stringify(value), mode !== 'idb'));
+    });
+  }
+
+  async function del(key) {
+    return rawDel(key);
+  }
+
+  /** 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま） */
+  async function sweep(fn) {
+    const keys = (await rawKeys()).filter((k) => typeof k === 'string' && !PLAIN_KEYS.has(k));
+    let n = 0;
+    for (const k of keys) {
+      const v = await rawGet(k);
+      if (v === undefined) continue;
+      const nv = await fn(k, v);
+      if (nv !== undefined) { await rawSet(k, nv); n++; }
+    }
+    return n;
+  }
+  const sweepEncrypt = () => sweep(async (k, v) => (isSealed(v) ? undefined : SV().seal(V.dek, V.meta.id, k, JSON.stringify(v), mode !== 'idb')));
+  const sweepDecrypt = () => sweep(async (k, v) => (isSealed(v) ? JSON.parse(await SV().unseal(V.dek, V.meta.id, k, v)) : undefined));
+
+  const vault = {
+    /** ロックをかけているか */
+    get on() { return !!V.meta; },
+    /** ロックをかけていて、いまは外してあるか（このタブ） */
+    get unlocked() { return !!V.meta && !!V.dek; },
+    /** ロックをかけていて、まだ外していないか（このタブ） */
+    get locked() { return !!V.meta && !V.dek; },
+    /** このブラウザで使えるか（保存できない・暗号化できないブラウザでは使えない） */
+    get available() { return mode !== 'mem' && !!NS.Secure && NS.Secure.supported(); },
+    get since() { return V.meta ? V.meta.at || 0 : 0; },
+    /** いまのロックの見分け（かけ直すと変わる） */
+    get id() { return V.meta ? V.meta.id : ''; },
+    /** かけた・外した・変えた などを知らせてもらう（fn(what)） */
+    listen(fn) { vaultListeners.add(fn); return () => vaultListeners.delete(fn); },
+    refresh: refreshVault,
+    /** パスワードでロックを外す（違えば code='WRONG_PASSWORD'） */
+    async unlock(pw) {
+      await refreshVault();
+      if (!V.meta) return true;
+      V.dek = await SV().open(V.meta, pw);
+      // 前に途中で止まっていた分（暗号化していない値）が残っていたら、ここで暗号化する
+      try { await withLock('exclusive', async () => { await refreshVault(); if (V.dek) await sweepEncrypt(); }); } catch (e) { console.warn(e); }
+      vaultEmit('unlocked');
+      return true;
+    },
+    /** パスワードが合っているかだけを確かめる（設定を変える前に） */
+    async verify(pw) {
+      await refreshVault();
+      if (!V.meta) throw new Error('ロックをかけていません');
+      await SV().open(V.meta, pw);
+      return true;
+    },
+    /** ロックをかける：この端末の作品をすべて暗号化する */
+    async enable(pw) {
+      if (!vault.available) throw new Error('このブラウザでは、作品を暗号化して保存できません');
+      return withLock('exclusive', async () => {
+        await refreshVault();
+        if (V.meta) throw new Error('すでにロックをかけています');
+        const made = await SV().create(pw);
+        // 先にロックの情報を書く（途中で止まっても、次にロックを外したときに続きを暗号化する）
+        await rawSet(VAULT_KEY, made.meta);
+        V.meta = made.meta;
+        V.dek = made.dek;
+        await sweepEncrypt();
+        vaultEmit('enabled');
+      });
+    },
+    /** ロックをやめる：作品をすべて元に戻してから、ロックの情報を消す（逆の順だと、戻していない作品が開けなくなる） */
+    async disable(pw) {
+      return withLock('exclusive', async () => {
+        await refreshVault();
+        if (!V.meta) return;
+        V.dek = await SV().open(V.meta, pw);
+        await sweepDecrypt();
+        await rawDel(VAULT_KEY);
+        V.meta = null;
+        V.dek = null;
+        vaultEmit('disabled');
+      });
+    },
+    /** パスワードを変える（作品はそのまま。鍵を包み直すだけ） */
+    async changePassword(oldPw, newPw) {
+      return withLock('exclusive', async () => {
+        await refreshVault();
+        if (!V.meta) throw new Error('ロックをかけていません');
+        const meta = await SV().rewrap(V.meta, oldPw, newPw);
+        await rawSet(VAULT_KEY, meta);
+        V.meta = meta;
+        vaultEmit('changed');
+      });
+    },
+    /**
+     * 短い文字（AI の APIキーなど）を、作品と同じ鍵で暗号化する（localStorage に置ける形で返す）。
+     * name は AAD に入れる（作品の保存の名前とは別の「ls|」の名前で、入れ替えられないように）。ロック中は code='LOCKED'
+     */
+    async sealText(name, text) {
+      if (!V.meta || !V.dek) throw lockedError();
+      return SV().seal(V.dek, V.meta.id, 'ls|' + name, String(text), true);
+    },
+    /** sealText で暗号化した文字を開く。ロックをやめた・かけ直したあとは code='NO_VAULT' / 'OTHER_VAULT'、ロック中は 'LOCKED' */
+    async openText(name, box) {
+      if (!V.meta || !V.dek) await refreshVault();
+      if (!V.meta) { const e = new Error('アプリのロックをかけていません'); e.code = 'NO_VAULT'; throw e; }
+      if (!V.dek) throw lockedError();
+      if (!isSealed(box)) { const e = new Error('暗号化した形ではありません'); e.code = 'TAMPERED'; throw e; }
+      return SV().unseal(V.dek, V.meta.id, 'ls|' + name, box);
+    },
+    /** 開けた鍵を、このタブのメモリから捨てる（画面はこのあと開き直す） */
+    lock() {
+      if (!V.meta || !V.dek) return;
+      V.dek = null;
+      vaultEmit('locked');
+    },
+    /** パスワードを忘れたとき：この端末の作品をすべて消し、ロックもやめる（自動バックアップのフォルダの指定は残す） */
+    async reset() {
+      return withLock('exclusive', async () => {
+        const keys = await rawKeys();
+        for (const k of keys) { if (k !== 'autoBackupDir' && k !== 'autoBackupLock') await rawDel(k); }
+        V.meta = null;
+        V.dek = null;
+        vaultEmit('reset');
+      });
+    },
+  };
 
   function newChapter(title, body) {
     return { id: UI.uid('ch'), title: title || '新しい話', body: body || '', memo: '', ignored: [], snapshots: [], updatedAt: Date.now() };
@@ -275,6 +473,18 @@
       }
     });
     p.log = obj(p.log);
+    // 作品の採点の記録（面白さ・奇抜さ・売れるか。古い順に30件まで）と、AI の最後の採点（js/scoring.js でそろえる）
+    const ten = (v) => (v !== null && v !== '' && Number.isFinite(+v) ? Math.round(Math.max(0, Math.min(10, +v)) * 10) / 10 : null);
+    p.scoreLog = arr(p.scoreLog).filter((x) => x && typeof x === 'object').map((x) => ({
+      at: Number.isFinite(+x.at) ? +x.at : 0,
+      kind: x.kind === 'ai' ? 'ai' : 'quick',
+      scope: x.scope === 'chapter' ? 'chapter' : 'all',
+      chapter: str(x.chapter).slice(0, 80),
+      chars: Number.isFinite(+x.chars) ? Math.max(0, Math.round(+x.chars)) : 0,
+      fun: ten(x.fun), novelty: ten(x.novelty), market: ten(x.market),
+    })).filter((x) => x.at > 0 && x.fun != null && x.novelty != null && x.market != null).slice(-30);
+    const ai = p.scoreAi != null && NS.Scoring && NS.Scoring.sanitizeAi ? NS.Scoring.sanitizeAi(p.scoreAi) : null;
+    if (ai) p.scoreAi = ai; else delete p.scoreAi;
     p.goal = obj(p.goal);
     p.goal.daily = Number.isFinite(+p.goal.daily) && p.goal.daily !== null && p.goal.daily !== '' ? Math.max(0, +p.goal.daily) : 2000;
     p.goal.total = Number.isFinite(+p.goal.total) && p.goal.total !== null && p.goal.total !== '' ? Math.max(0, +p.goal.total) : 100000;
@@ -378,7 +588,7 @@
   }
 
   NS.Store = {
-    init, get, set, del, get mode() { return mode; }, get persisted() { return persisted; },
+    init, get, set, del, vault, get mode() { return mode; }, get persisted() { return persisted; },
     newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars,
     listTrash, restoreProject, purgeProject, TRASH_DAYS,
   };

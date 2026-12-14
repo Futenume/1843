@@ -2646,3 +2646,119 @@ test('AIのAPIキーの形（管理用・ログイン用は断る、見えない
   assert.ok(!S.checkApiKey('sk-ant-api03-abc').ok, '短すぎる');
   assert.ok(S.checkApiKey('sk-ant-zzz01-' + 'a'.repeat(90)).warn, '見慣れない形は注意だけ');
 });
+
+// ───── 作品の採点（面白さ・奇抜さ・売れるか） ─────
+require('../js/scoring.js');
+const SC = globalThis.Tsuzuri.Scoring;
+const TROPE_TEXT = [
+  '　目が覚めると、知らない天井だった。俺の名前は佐藤太郎、普通の高校生だったはずなのだが、どうやら帰り道にトラックに轢かれて死んでしまったらしく、気がついたらこの異世界に転生していたということになるらしいのであるが、よくわからないのでステータスオープンと唱えてみることにしたのである。',
+  '「ステータスオープン」',
+  '　するとステータス画面が出てきて、スキルの欄にはチートとしか言いようのない最強のスキルが並んでいて、これなら無双できるのではないかと俺は思ったのであり、実際に試してみることにしたのだった。',
+  '　俺は森の中を歩いていると魔物が出てきたので魔法を使って倒したところレベルアップしてレベルが上がったのでさらに強くなった俺は最強なのでどんな魔物でも倒すことができるので無双することにした。',
+  '　村の娘のエルフと王女がなぜか俺のことを好きになりハーレム状態になったが、俺は元のパーティーから追放された過去があるので、追放した奴らにざまぁしてやろうと考えていたのである。',
+].join('\n');
+const CRAFT_TEXT = [
+  '　祖父の工房には、止まった時計しか置いていない。',
+  '　壁にも棚にも、針を止めた時計が百二十個。どれも祖父が修理を引き受けて、持ち主が取りに来なかったものだ。',
+  '　その朝、私は工房の鍵を開けて、息を呑んだ。',
+  '　音がする。コチ、コチ、と乾いた音が重なって、薄暗い部屋を満たしている。祖父の葬儀から、三日目の朝だった。',
+  '「……誰か、いるの？」',
+  '　返事はない。油の匂いと、古い木の匂い。窓から差し込む光の中で、埃がゆっくりと回っている。',
+  '「これ、直してもらえますか」と、戸口に立った少年が言った。「母さんの形見なんです。ぼくには、これしかないから」',
+  '「ごめんね。わたしには直せないの。でも、見せてくれる？」',
+  '　少年の時計は、逆さまに回っていた。針が、左へ進んでいる。私の指先が冷たくなった。',
+  '　柱時計が鳴った。三時十七分。祖父が息を引き取った時刻まで、あと二日。',
+  '　時計たちは、そこへ向かって戻っているのだと、私は気づいた。',
+].join('\n');
+const scoreProject = (body, extra, n = 1) => {
+  const chapters = [];
+  for (let i = 0; i < n; i++) chapters.push({ id: 'c' + i, title: '第' + (i + 1) + '話', body });
+  return SC.score(Object.assign({ title: '逆さ時計の工房', synopsis: '', chapters, entries: [], rules: {} }, extra || {}));
+};
+
+test('採点：基準にした人気作は20作以上で、出典がそろっている', () => {
+  assert.ok(SC.WORKS.length >= 20);
+  const ids = new Set();
+  SC.WORKS.forEach((w) => {
+    assert.ok(w.id && !ids.has(w.id), w.id);
+    ids.add(w.id);
+    assert.ok(w.title && w.author && w.year >= 1990 && w.label, w.id);
+    assert.ok(w.kind === 'general' || w.kind === 'light', w.id);
+    assert.ok(w.hook && w.why && w.facts, w.id);
+    assert.ok(w.tags.length >= 1 && w.tags.every((t) => SC.TAGS[t]), w.id);
+    assert.ok(w.src.length >= 1 && w.src.every((s) => s.t && /^https:\/\/[^\s]+$/.test(s.u)), w.id);
+  });
+  assert.ok(SC.WORKS.filter((w) => w.kind === 'light').length >= 8);
+  assert.ok(SC.WORKS.filter((w) => w.kind === 'general').length >= 8);
+});
+
+test('採点：10点満点・小数1けた、売れるかが5.0点以上で「売れる可能性あり」', () => {
+  const r = scoreProject(CRAFT_TEXT);
+  ['fun', 'novelty', 'market'].forEach((k) => {
+    const v = r.scores[k];
+    assert.ok(v >= 0 && v <= 10, k + ' ' + v);
+    assert.equal(Math.round(v * 10) / 10, v, k + ' は小数1けた');
+  });
+  assert.equal(r.verdict.ok, r.scores.market >= 5);
+  assert.ok(SC.verdict(5).ok && SC.verdict(7.3).ok);
+  assert.ok(!SC.verdict(4.9).ok && SC.verdict(4.9).gap === 0.1);
+  assert.ok(!SC.verdict(NaN).ok && !SC.verdict(undefined).ok);
+});
+
+test('採点：定番の型ばかりで読みにくい文章は、どの点も低い', () => {
+  const bad = scoreProject(TROPE_TEXT, { title: '異世界に転生したら最強チートで無双' }, 12);
+  const good = scoreProject(CRAFT_TEXT, {}, 12);
+  ['fun', 'novelty', 'market'].forEach((k) => assert.ok(good.scores[k] > bad.scores[k] + 1, `${k}: ${good.scores[k]} > ${bad.scores[k]}`));
+  assert.ok(bad.scores.market < 5 && !bad.verdict.ok);
+  ['トラックにはねられて転生', 'ステータス画面', 'チート・最強・無双', '追放・ざまぁ', 'ハーレム', '目覚めや自己紹介から始まる冒頭'].forEach((t) => assert.ok(bad.tropes.includes(t), t));
+  assert.equal(good.tropes.length, 0);
+  assert.ok(bad.tags.some((t) => t.id === 'isekai'));
+  assert.ok(bad.similar.length && bad.similar.every((s) => s.shared.length), '似ている人気作は題材が重なる');
+  assert.ok(bad.similar.some((s) => ['tensura', 'mushoku', 'rezero', 'overlord', 'honzuki'].includes(s.id)));
+  assert.ok(bad.tips.length >= 1 && bad.tips.every((t) => t.text));
+});
+
+test('採点：短い文章は良い点を割り引き、冒頭の誤りは減点する', () => {
+  const short = scoreProject(CRAFT_TEXT);
+  const long = scoreProject(CRAFT_TEXT, {}, 60);
+  assert.ok(short.metrics.reliability < 0.5 && long.metrics.reliability === 1);
+  assert.ok(short.scores.fun < long.scores.fun, `${short.scores.fun} < ${long.scores.fun}`);
+  assert.ok(short.notes.some((n) => n.includes('割り引')));
+  assert.ok(!long.notes.some((n) => n.includes('割り引')));
+  assert.equal(short.confidence, 'low');
+  assert.equal(long.confidence, 'high');
+  const typo = scoreProject(CRAFT_TEXT.replace('その朝、私は', 'その朝、私は全然大丈夫で、違和感を感じながら、見れない物を見ようと') + '\n「待って!?」', {}, 60);
+  const op = (r) => r.parts.fun.find((p) => p.key === 'opening').value;
+  assert.ok(op(typo) < op(long), `${op(typo)} < ${op(long)}`);
+  assert.ok(typo.metrics.proof.warnings > long.metrics.proof.warnings);
+});
+
+test('採点：1話だけ・空の作品・壊れたデータでも止まらない', () => {
+  const p = { title: 't', chapters: [{ id: 'a', body: CRAFT_TEXT }, { id: 'b', body: TROPE_TEXT }] };
+  const one = SC.score(p, { chapterId: 'a' });
+  assert.equal(one.scope, 'chapter');
+  assert.equal(one.chapters, 1);
+  assert.ok(one.chars < SC.score(p).chars);
+  [undefined, {}, { chapters: [] }, { chapters: [null, 1, { id: 'x', body: 42 }], entries: [null, { type: 'character' }], rules: { setting: null, currency: 'x' }, goal: { total: -5 } }].forEach((bad) => {
+    const r = SC.score(bad);
+    assert.equal(r.chars, 0);
+    ['fun', 'novelty', 'market'].forEach((k) => assert.ok(Number.isFinite(r.scores[k])));
+    assert.ok(!r.verdict.ok);
+  });
+  // 同じ原稿なら同じ点
+  const a = scoreProject(CRAFT_TEXT, {}, 3);
+  const b = scoreProject(CRAFT_TEXT, {}, 3);
+  assert.deepEqual(a.scores, b.scores);
+});
+
+test('採点：設定資料の人物（一人称・口調・目的）は「人物の立ち方」に効く', () => {
+  const people = [
+    { type: 'character', name: '私', fields: { role: '主人公', firstPerson: '私', speech: '丁寧', personality: '慎重', goal: '祖父の最後の依頼を果たす' } },
+    { type: 'character', name: '少年', fields: { role: '相手役', firstPerson: 'ぼく', speech: '敬語', personality: 'まっすぐ', goal: '母の時計を直す' } },
+  ];
+  const ch = (r) => r.parts.fun.find((p) => p.key === 'chara').raw;
+  const without = scoreProject(CRAFT_TEXT, {}, 20);
+  const withLore = scoreProject(CRAFT_TEXT, { entries: people }, 20);
+  assert.ok(ch(withLore) > ch(without));
+  assert.ok(withLore.metrics.heroGoal);
+});

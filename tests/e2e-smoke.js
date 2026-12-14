@@ -574,6 +574,20 @@ function assert(cond, msg) {
   fs.unlinkSync(dpath);
   assert(/\.docx$/.test(dl3.suggestedFilename()) && head[0] === 0x50 && head[1] === 0x4b, 'Word（.docx）を書き出せる（' + dl3.suggestedFilename() + '）');
 
+  console.log('作品の採点');
+  await page.locator('.score-btn').click();
+  await page.waitForSelector('.sc-quick .sc-cards');
+  const sc = await page.evaluate(() => ({ nums: [...document.querySelectorAll('.sc-quick .sc-big')].map((e) => e.textContent), verdict: document.querySelector('.sc-quick .sc-verdict').textContent, works: document.querySelectorAll('.sc-ref .sc-work').length, links: [...document.querySelectorAll('.sc-ref .sc-src a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href)), log: Tsuzuri.App.project.scoreLog.length }));
+  assert(sc.nums.length === 3 && sc.nums.every((t) => /^\d{1,2}\.\d$/.test(t)), '採点：面白さ・奇抜さ・売れるかを10点満点・小数1けたで出す（' + sc.nums.join('／') + '）');
+  assert(/売れる可能性あり/.test(sc.verdict) && /5\.0点以上/.test(sc.verdict), '採点：5.0点の線と判定を出す');
+  assert(sc.works >= 20 && sc.links, '採点：基準にした人気作（' + sc.works + '作）を出典つきで見られる');
+  assert(sc.log >= 1, '採点：記録が作品に残る');
+  await page.locator('.sc-scope .chip', { hasText: '表示中の話' }).click();
+  await page.waitForSelector('.sc-quick .sc-cards');
+  assert((await page.locator('.sc-quick .sc-meta').textContent()).includes('1話'), '採点：表示中の話だけでも採点できる');
+  await page.keyboard.press('Escape');
+  assert(await page.locator('.modal').count() === 0, '採点：Esc で閉じる');
+
   console.log('フォルダへの自動バックアップ');
   await page.evaluate(() => Tsuzuri.App.openSettings());
   await page.locator('.modal').getByRole('tab', { name: 'データ' }).click();
@@ -623,6 +637,11 @@ function assert(cond, msg) {
   await mp.goBack();
   await mp.waitForTimeout(300);
   assert(await mp.locator('.entry-item').count() === 3, 'スマートフォンの設定資料：「戻る」で一覧へ');
+  await mp.locator('.score-btn').click();
+  await mp.waitForSelector('.sc-quick .sc-cards');
+  assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth), 'スマートフォンの採点：画面からはみ出さない');
+  await mp.screenshot({ path: path.join(OUT, 'mobile-score.png') });
+  await mp.keyboard.press('Escape');
   await mp.locator('.nav-item[data-route="map"]').click();
   await mp.waitForTimeout(800);
   await mp.screenshot({ path: path.join(OUT, 'mobile-map.png') });
