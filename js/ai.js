@@ -793,6 +793,6 @@
     try { return JSON.parse(out); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
   }
 
-  NS.AI = { hasKey, isLocked, ensureKey, lockKey, removeKey, onKey: (fn) => keyListeners.add(fn), offKey: (fn) => keyListeners.delete(fn), keyWhere, keyMask, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, MODELS };
+  NS.AI = { busy: () => !!running, hasKey, isLocked, ensureKey, lockKey, removeKey, onKey: (fn) => keyListeners.add(fn), offKey: (fn) => keyListeners.delete(fn), keyWhere, keyMask, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, MODELS };
   NS.AIPanel = Panel;
 })(window.Tsuzuri = window.Tsuzuri || {});

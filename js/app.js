@@ -49,7 +49,9 @@
   };
   App.applySettings = function () {
     const root = document.documentElement;
-    if (App.settings.theme === 'auto') root.removeAttribute('data-theme');
+    // 色（data-theme）と、上の帯の色（theme-color）をそろえて替える
+    if (NS.Boot) NS.Boot.applyTheme(App.settings.theme);
+    else if (App.settings.theme === 'auto') root.removeAttribute('data-theme');
     else root.setAttribute('data-theme', App.settings.theme);
     root.style.setProperty('--editor-font', App.settings.font === 'sans' ? 'var(--font-sans)' : 'var(--font-serif)');
     root.style.setProperty('--editor-size', App.settings.fontSize + 'px');
@@ -292,7 +294,9 @@
     document.getElementById('view-title').textContent = r ? r.label : '';
     const V = route === 'home' ? Home : NS.Views[route];
     App.current = V || null;
-    if (V && V.mount) V.mount(view, params);
+    // 画面の用意（作品一覧のように読み込みを待つものもある）が済むまでの Promise を返す
+    if (V && V.mount) return V.mount(view, params);
+    return undefined;
   }
 
   // ───── 画面の枠（サイドバー・上部バー） ─────
@@ -591,7 +595,8 @@
           abBox,
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
-          App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null);
+          App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
+          NS.Update ? NS.Update.section() : null);
       },
     };
     modal({ title: '設定', body, wide: true });
@@ -808,20 +813,21 @@
       if (App.route === 'home') render('home', {});
     });
     window.addEventListener('appinstalled', () => { installEvent = null; toast('アプリとして入れました'); });
-    // サービスワーカーは http(s) で開いたときだけ（file:// の1ファイル版では使えない）
-    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
-    // 初めて開いたとき（前の版がない）は「新しい版」と知らせない
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register(UI.swURL('./sw.js')).then((reg) => {
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        if (!w) return;
-        w.addEventListener('statechange', () => {
-          if (w.state === 'activated' && hadController) toast('新しい版を取り込みました。次に開いたときから反映されます');
-        });
-      });
-    }).catch(() => { /* 使えない環境では何もしない */ });
+    // サービスワーカー（オフライン・新しい版の取り込み）は js/update.js（http(s) で開いたときだけ）
+    if (NS.Update) NS.Update.init();
   }
+
+  /**
+   * 今、開き直す（新しい版に入れ替える）と困る処理の途中か。
+   * AI の添削・相談の途中、スプリントの途中、画面ごとの途中の操作（地図の描きかけなど）
+   */
+  App.busy = function () {
+    if (NS.AI && NS.AI.busy && NS.AI.busy()) return true;
+    const W = NS.Views && NS.Views.write;
+    if (W && W.sprintRunning && W.sprintRunning()) return true;
+    if (App.current && typeof App.current.busy === 'function' && App.current.busy()) return true;
+    return false;
+  };
 
   // ───── 起動 ─────
   /** ほかのサイトの中（iframe）に埋め込まれていたら、作品を開かずに知らせる（だまして操作させる手口を防ぐ） */
@@ -839,8 +845,31 @@
     return true;
   }
 
+  /** p が済むか ms 経つまで待つ（読み込み画面を長く出しすぎない） */
+  const settle = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => console.error(e)), new Promise((r) => setTimeout(r, ms))]);
+
   async function start() {
-    if (framedByOtherSite()) return;
+    const Boot = NS.Boot;
+    if (framedByOtherSite()) { if (Boot) Boot.finish(true); return; }
+    let firstRun = false;
+    try {
+      firstRun = await open();
+      // 新しい版があれば、読み込み画面のまま取り込んで開き直す
+      if (NS.Update && await NS.Update.atLaunch()) return;
+      // 書体を読み込み終えてから見せる（字が途中で入れ替わって、行がずれるのを見せない。長くは待たない）
+      await UI.afterPaint();
+      if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
+    } catch (e) {
+      console.error(e);
+    }
+    if (Boot) await Boot.finish();
+    if (NS.Update) NS.Update.afterLaunch();
+    if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
+    if (firstRun) setTimeout(() => NS.Tour.start('intro', { auto: true }), 150);
+  }
+
+  /** 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true */
+  async function open() {
     setupPWA();
     App.applySettings();
     installFullSpace();
@@ -872,12 +901,12 @@
     }
     renderChrome();
     // はじめて開いたときは、使い方ツアーを自動で始める（この端末で一度だけ。途中で閉じても、次からは始まらない）
+    // （読み込み画面が消えてから始める）
     const firstRun = !!NS.Tour && !UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length;
     if (firstRun) { UI.lsSet('tsuzuri.tourAutoStarted', true); UI.lsSet('tsuzuri.tourOffered', true); }
     const r = parseHash();
-    render(App.project ? r.route : 'home', r.params);
-    if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
-    if (firstRun) setTimeout(() => NS.Tour.start('intro', { auto: true }), 400);
+    await settle(render(App.project ? r.route : 'home', r.params), 3000);
+    return firstRun;
   }
 
   NS.App = App;

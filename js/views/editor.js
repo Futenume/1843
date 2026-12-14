@@ -1874,5 +1874,7 @@
     return h('div', { class: 'stat' }, h('dt', null, label), h('dd', null, value));
   }
 
+  /** スプリントの途中か（新しい版に入れ替えて開き直すと、途中の記録が消えるため） */
+  V.sprintRunning = () => !!SPRINT.end;
   NS.Views.write = V;
 })(window.Tsuzuri = window.Tsuzuri || {});

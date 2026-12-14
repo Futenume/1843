@@ -8096,6 +8096,8 @@
   }
 
   V.TOOLS = TOOLS;
+  /** 描きかけ（道・川・領域の点を打っている途中、距離を測っている途中、ドラッグ中）か。開き直すと消えるため */
+  V.busy = () => !!(M && (M.draft || M.drag || (M.measure && !M.measure.done)));
   /** テストや外からの操作用：素材を選ぶ */
   V.selectStamps = function (ids) {
     if (!M || !M.map) return;

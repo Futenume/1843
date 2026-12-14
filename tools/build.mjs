@@ -8,23 +8,40 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let html = readFileSync(join(root, 'index.html'), 'utf8');
 
-// ───── サービスワーカー（sw.js）：index.html が読み込むファイルを保存する一覧と、版（中身のハッシュ）を作る ─────
+// ───── サービスワーカー（sw.js）と版の札（js/version.js） ─────
+// 版：アプリのファイル（版の札を除く）とサービスワーカーの作りの中身のハッシュ。中身が変わらなければ版も日付も変わらない。
+// sw.js には、ファイルごとの中身のハッシュも書き込む（取り込むときに確かめ、変わったファイルだけ取り寄せる）。
+const VERSION_FILE = 'js/version.js';
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
-  const icons = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+  const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
-  const files = ['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...icons];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...icons])];
+  if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
+  const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
-  files.forEach((f) => h.update(readFileSync(join(root, f))));
+  files.filter((f) => f !== VERSION_FILE).forEach((f) => { h.update(f + '\n'); h.update(readFileSync(join(root, f))); });
+  h.update(template);
   const version = h.digest('hex').slice(0, 12);
-  const list = ['./', ...files.map((f) => './' + f)];
-  const sw = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8')
-    .replace('__VERSION__', version)
-    .replace('__FILES__', JSON.stringify(list, null, 2));
+  // 日付は日本時間。版が前と同じなら、前の日付のまま
+  let date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+  try {
+    const m = /id: '([0-9a-f]+)', date: '(\d{4}-\d{2}-\d{2})'/.exec(readFileSync(join(root, VERSION_FILE), 'utf8'));
+    if (m && m[1] === version) date = m[2];
+  } catch (e) { /* はじめて作るとき */ }
+  writeFileSync(join(root, VERSION_FILE), '// 綴り — この版（tools/build.mjs が作ります。手で書き換えないでください）\n' +
+    `(function (NS) { NS.VERSION = { id: '${version}', date: '${date}' }; })(window.Tsuzuri = window.Tsuzuri || {});\n`);
+  const map = {};
+  files.forEach((f) => { map[f] = createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16); });
+  const sw = template.replace('__VERSION__', () => version).replace('__DATE__', () => date).replace('__FILES__', () => JSON.stringify(map, null, 2));
   writeFileSync(join(root, 'sw.js'), sw);
-  console.log(`sw.js を作成しました（版 ${version}、${list.length} ファイル）`);
+  console.log(`sw.js を作成しました（版 ${version}・${date}、${files.length} ファイル）`);
 }
+
+// 1ファイル版は、読み込み画面のアイコンを埋め込む（ファイルを直接開くと、icons/ が隣にないため）
+html = html.replace(/(<img class="boot-icon"[^>]*?) src="icons\/icon-192\.png" srcset="[^"]*"/, (_, head) =>
+  `${head} src="data:image/png;base64,${readFileSync(join(root, 'icons', 'icon-192.png')).toString('base64')}"`);
 
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) => {
   const css = readFileSync(join(root, href), 'utf8');

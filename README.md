@@ -3,6 +3,7 @@
 小説を書くことだけに特化した執筆アプリです。原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳・プロット・空想地図（世界地図・国・旅の日数）・プレビュー・辞書・電子書籍（EPUB）や原稿用紙での書き出しを、作品ごとにひとつにまとめて管理できます。
 
 - インストール不要。ブラウザだけで動きます（パソコン・スマートフォン対応）
+- ホーム画面やデスクトップに入れて、アプリとしても使えます（オフライン可。新しい版を公開すると、アプリが自分で取り込んで切り替わります → [アプリとして使う](#アプリとして使うホーム画面デスクトップから開く)）
 - データはお使いの端末のブラウザ内に保存され、外部には送信されません（AI機能を使うときは本文が、辞書のネット検索では調べた言葉だけが送られます）
 - 添削と設定矛盾チェックは、AIなしでもその場で自動的に行われます
 
@@ -449,8 +450,18 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 3. 入れたあとは、ホーム画面やデスクトップのアイコンから開けます。一度開けば、電波のない所でも執筆・設定資料・地図などが使えます（AI と辞書のネット検索だけは通信が必要です）
 
 - 作品データは、入れたアプリでもブラウザと同じく端末の中に保存されます。ブラウザで書いた作品をアプリに移すときは、バックアップを書き出して読み込んでください
-- 新しい版を公開すると、次に開いたときに自動で取り込まれます
 - 1ファイル版（`dist/tsuzuri.html` を直接開く使い方）は、ブラウザの制限でアプリとしては入れられません
+
+### 開いたときの読み込み画面と、新しい版への自動更新
+- **読み込み画面**：開くと、ほかのアプリと同じように、アプリのアイコンの読み込み画面がすぐに出ます（ライト・ダーク・セピアの色に合わせ、スマートフォンの上の帯の色もそろえます）。作品データの準備ができたら、さっと薄れて執筆画面になります（早く準備ができても、ちらつかないよう0.65秒は出しておきます）。待つ間は細い棒が動き、1.6秒を超えるときは「読み込んでいます…」と文字でも知らせます。端末で「視差効果を減らす（動きを減らす）」を選んでいるときは、棒を動かさずに文字で知らせ、消える動きも省きます。不具合で準備ができないときも、12秒ほどで読み込み画面は消えます（読み込み画面に閉じ込められません）
+- **新しい版への更新**：新しい版を公開すると、アプリが自分で取り込んで切り替えます（「次に開いたときから」ではなく、その場で新しい版になります）
+  - **開いたとき**：新しい版があれば、読み込み画面のまま取り込み、そのまま新しい版で開きます。時間がかかるときは「新しい版を取り込んでいます…」と進み具合を出し、2.5秒たつと「今は更新しない」で今の版のまま開くこともできます
+  - **ほかのアプリから戻ってきたとき**：ホーム画面に入れたアプリは、閉じずに裏で待っていて、戻ると続きから始まることが多いので、戻ってきたときにも新しい版を確かめます（1分に1回まで）。戻ってから何も触っていない数秒のうちに取り込めたら、そのまま新しい版に切り替えます（もう書き始めていたら、下の「新しい版があります」で知らせます）
+  - **書いている途中**：勝手に開き直すことはせず、画面の下に「新しい版があります［今すぐ更新］」と出します。×で閉じても、設定 → データ →「アプリの版と更新」から、今の版の日付の確認・「新しい版を確かめる」・「今すぐ更新」ができます。開いたままでも30分ごとに確かめます
+- **書いた内容は消えません**：切り替える前に、書きかけの内容を必ず保存します（保存できないときは切り替えません）。ダイアログを開いているとき・AI の返事を待っているとき・スプリント中・地図を描いている途中は、勝手に開き直しません。「今すぐ更新」を自分で押したときは、開いているダイアログを閉じて切り替えます（AI の返事待ち・スプリント中・地図の描きかけのときは、止めてよいかを先に確かめます）
+- **途中で切れても安全**：変わったファイルだけを取り込み（前の版と同じファイルは端末の中のものを使い回します）、取り込んだファイルは版ごとに中身の指紋（SHA-256）を確かめてから使います。電波が切れたり、指紋が合わなかったりしたときは、今の版のまま使い続けられます（オフラインでも開けます）
+- 同じ版のまま自動の開き直しが続くときは、自動では開き直さず「新しい版があります」の表示に切り替えます（開き直しが止まらなくなるのを防ぐため）
+- 参考にした資料：[Android「スプラッシュ画面」](https://developer.android.com/about/versions/12/features/splash-screen)（アイコンと背景色だけの画面を、準備ができたらすぐ消す）、[Apple Human Interface Guidelines「Launching」](https://developer.apple.com/design/human-interface-guidelines/launching)（開いてすぐ使える画面に・読み込み画面に余計なものを置かない）、[MDN「background_color」](https://developer.mozilla.org/docs/Web/Manifest/background_color)、[NN/g「Progress Indicators」](https://www.nngroup.com/videos/progress-indicators/)・[「Response Time」](https://www.nngroup.com/topic/response-time/)（1秒を超えたら何をしているかを、長いときは進み具合を見せる）、[WCAG 2.2「2.2.2 一時停止・停止・非表示」](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)（動く表示は短く・動きを減らす設定に従う）、[Chrome「Handling service worker updates with immediacy」](https://developer.chrome.com/docs/workbox/handling-service-worker-updates)（新しい版を知らせ、利用者の操作で切り替える）、[web.dev「The service worker lifecycle」](https://web.dev/articles/service-worker-lifecycle)・[「Update（Learn PWA）」](https://web.dev/learn/pwa/update)、[MDN「ServiceWorkerRegistration.update()」](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/update)（開いたまま・戻ってきたときにも確かめる）、[Chrome「Fresher service workers, by default」](https://developer.chrome.com/blog/fresher-sw)・[MDN「Request.cache」](https://developer.mozilla.org/docs/Web/API/Request/cache)（ブラウザの一時保存を通さずに新しいファイルを取る）
 
 ### App Store・Google Play で配るには
 今の作りのまま「アプリの包み」をかぶせれば、ストア向けのアプリにもできます（このリポジトリでは、まだ用意していません）。
@@ -505,8 +516,11 @@ js/mapassets.js     地図の素材（ベクターで描画）
 js/creature.js      生物の図（体の形・骨格・大きさ比べを SVG で描く）
 js/ai.js            Claude API 連携（公式 SDK をブラウザで読み込み）・APIキーの保管
 js/secure.js        パスワードでの暗号化（Web Crypto）・パスワードとAPIキーの確かめ・パスワードの画面
+js/boot.js          開いたときの読み込み画面（進み具合・「今は更新しない」）
+js/update.js        新しい版を確かめる・取り込みを待つ・安全なときに切り替える（更新の表示と設定の「アプリの版と更新」）
+js/version.js       この版の名前と日付（build で作り直す）
 js/views/*.js       各画面（執筆・設定資料・相関図・アイデア／プロット・地図・プレビュー・辞書）
-tools/build.mjs     1ファイル版 dist/tsuzuri.html と、オフライン用の sw.js の作成
+tools/build.mjs     1ファイル版 dist/tsuzuri.html と、オフライン用の sw.js（tools/sw.template.js から。ファイルごとの指紋つき）・js/version.js の作成
 manifest.webmanifest, icons/, sw.js   アプリ（PWA）として入れるためのファイル（sw.js は build で作り直す）
 tests/              テスト
 ```
@@ -520,5 +534,6 @@ node tests/e2e-ai-mock.js   # AI機能の結合テスト（APIキー不要）
 node tests/e2e-sweep.js     # 全画面を巡回し、null などの表示崩れがないか確認
 node tests/e2e-security.js  # CSP・Trusted Types・APIキーの暗号化・パスワード付きバックアップ・細工したデータの読み込み・ネット辞書の安全確認（先に npm run build）
 node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・オフラインで使えるか
+node tests/e2e-update.js    # 読み込み画面と、新しい版への自動更新（開いたとき・戻ってきたとき・書いている途中・取り込みが遅い／失敗したとき・オフライン・複数の窓）。サイトを一時フォルダに写して版を作り変えるので、serve は不要（先に npm run build）
 node tests/e2e-tour.js      # 使い方ツアーの全手順で案内する場所が見つかるか（パソコン・スマートフォンの幅）
 ```

@@ -1523,3 +1523,56 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sec-list .sec-dot.sec-bad { background: var(--sev-error); }
 .sec-list .sec-body { min-width: 0; }
 .sec-hosts { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+/* ───── 起動の読み込み画面（js/boot.js）─────
+   アイコンと背景色だけの画面を、開いた瞬間から出す（Android「Splash screens」と同じ考え）。
+   時間がかかるときだけ、細い棒（0.3秒後から）と文字で知らせる。消えるときは短く薄れる */
+.boot {
+  position: fixed; inset: 0; z-index: 10000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: var(--bg); color: var(--ink-2); font-family: var(--font-sans);
+  transition: opacity 0.18s ease;
+}
+.boot.boot-out { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.28s ease, visibility 0s linear 0.28s; }
+.boot.boot-again { animation: boot-appear 0.18s ease; }
+.boot-icon { display: block; width: 96px; height: 96px; transition: transform 0.28s ease; user-select: none; -webkit-user-drag: none; }
+.boot.boot-out .boot-icon { transform: scale(1.06); }
+.boot-bar { position: relative; width: 132px; height: 3px; border-radius: 3px; overflow: hidden; background: var(--line); opacity: 0; animation: boot-appear 0.25s ease 0.3s forwards; }
+.boot-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: inherit; background: var(--accent); animation: boot-slide 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.boot.boot-determinate .boot-bar { opacity: 1; animation: none; }
+.boot.boot-determinate .boot-fill { animation: none; width: var(--boot-p, 0%); transition: width 0.25s ease; }
+.boot-msg { margin: 0; min-height: 1.6em; font-size: 13.5px; text-align: center; }
+.boot:not(.boot-show-msg) .boot-msg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.boot-actions:empty { display: none; }
+.boot-action {
+  font: inherit; font-size: 13.5px; color: var(--accent); background: none; border: 0; border-radius: 8px;
+  min-height: 44px; padding: 10px 16px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.boot-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes boot-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+/* 動きを減らす設定：棒を動かさず、文字で知らせる（取り込みの進み具合の棒は出す） */
+@media (prefers-reduced-motion: reduce) {
+  .boot.boot-out, .boot.boot-out .boot-icon, .boot-icon, .boot.boot-determinate .boot-fill { transition-duration: 0.01s; transition-delay: 0s; }
+  .boot.boot-again { animation: none; }
+  .boot:not(.boot-determinate) .boot-bar { display: none; }
+  .boot:not(.boot-show-msg) .boot-msg { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+
+/* ───── 新しい版の知らせ（js/update.js）───── */
+/* ダイアログ（.modal-overlay・z-index 100）より下に置く：ダイアログの中身を隠さない（設定には同じ「今すぐ更新」がある） */
+.update-bar {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 95;
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 14px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); font-size: 14px;
+}
+.update-bar[hidden] { display: none; }
+.update-bar > svg { flex: none; color: var(--accent); }
+.update-bar-text { flex: 1 1 auto; min-width: 0; }
+.update-status.ready { color: var(--accent); font-weight: 500; }
+@media (max-width: 759px) {
+  .update-bar { left: 16px; right: 16px; width: auto; transform: none; max-width: none; bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+@media print { .boot, .update-bar { display: none !important; } }

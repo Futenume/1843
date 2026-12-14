@@ -9,6 +9,7 @@
     "serve": "python3 -m http.server 8765",
     "e2e": "node tests/e2e-smoke.js",
     "e2e:security": "node tests/e2e-security.js",
-    "e2e:pwa": "node tests/e2e-pwa.js"
+    "e2e:pwa": "node tests/e2e-pwa.js",
+    "e2e:update": "node tests/e2e-update.js"
   }
 }

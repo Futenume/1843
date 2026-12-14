@@ -15,7 +15,10 @@ function assert(cond, msg) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  // Linux の Chrome は、文字コードの設定（ロケール）が C のままだと、日本語のファイル名（エルミナ王国全図.png など）を
+  // 保存できず「download」にしてしまう（アプリの不具合ではない）。テストを動かす環境によらないよう、UTF-8 を渡す
+  const utf8 = /utf-?8/i.test(process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || '') ? {} : { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' };
+  const browser = await chromium.launch({ env: { ...process.env, ...utf8 } });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
   const page = await ctx.newPage();

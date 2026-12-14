@@ -7,19 +7,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>綴り 小説執筆スタジオ</title>
 <meta name="description" content="小説だけに特化した執筆アプリ。添削、設定資料と設定矛盾チェック、アイデア帳、プロットボード、空想地図をひとつに。">
-<meta name="theme-color" content="#f4f1ea">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="綴り">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233a5a9b'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='white' font-family='serif'%3E綴%3C/text%3E%3C/svg%3E">
+<script src="js/version.js"></script>
+<script src="js/boot.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@400;600;700&family=Shippori+Mincho:wght@500;700&family=Zen+Antique&family=Yuji+Syuku&family=Klee+One:wght@600&family=Dela+Gothic+One&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<div id="boot" class="boot" aria-busy="true">
+  <img class="boot-icon" src="icons/icon-192.png" srcset="icons/icon-192.png 2x, icons/icon-288.png 3x" width="96" height="96" alt="" decoding="sync">
+  <div class="boot-bar" role="progressbar" aria-label="読み込みの進み具合" aria-valuemin="0" aria-valuemax="100"><span class="boot-fill"></span></div>
+  <p class="boot-msg" role="status" aria-live="polite">綴りを読み込んでいます…</p>
+  <div class="boot-actions"></div>
+</div>
 <div id="app">
   <nav id="sidebar" aria-label="メインメニュー"></nav>
   <div id="main">
@@ -52,6 +61,7 @@
 <script src="js/secure.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>
+<script src="js/update.js"></script>
 <script src="js/autobackup.js"></script>
 <script src="js/views/editor.js"></script>
 <script src="js/views/lore.js"></script>
