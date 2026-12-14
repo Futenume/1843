@@ -19,6 +19,9 @@
     endingRepeat: 3,
     aiModel: 'claude-opus-5-5',
     aiEffort: 'medium',
+    fullSpace: true,
+    backupLock: true,
+    netDict: true,
   };
 
   const ROUTES = [
@@ -52,6 +55,39 @@
     root.style.setProperty('--editor-size', App.settings.fontSize + 'px');
     root.style.setProperty('--editor-lh', String(App.settings.lineHeight));
   };
+
+  // ───── 文章を書く欄：スペースキーで全角の空白 ─────
+  // 和文では、段落頭の字下げや文中の「！」「？」の後の空白は全角（　）にするのが基本（W3C「日本語組版処理の要件」）。
+  // ところが日本語入力をオフにしているときや、スマホの多くのキーボードでは半角の空白が入る。
+  // そこで、文章を書く欄（複数行の欄）では、キーで打った半角の空白を全角に置き換える。
+  //  ・英数字のすぐ後（New York・Mr. Smith）は欧文の語の区切りなので半角のまま
+  //  ・Shift＋スペースは、いつでも半角
+  //  ・変換中（未確定の文字があるとき）のスペースは変換キーなので触らない（InputEvent.isComposing）
+  //  ・貼り付けた文や、置換・添削の直しでアプリが入れる文字は変えない（添削の「和文中の半角スペース」で知らせる）
+  // beforeinput を止めて insertText で入れ直すので、Ctrl+Z の「元に戻す」は1回で戻る。
+  const FULL_SPACE = '　';
+  App.fullSpaceTarget = (el) => !!el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && !el.hasAttribute('data-halfspace');
+  App.wantsHalfSpace = (text, pos) => /[A-Za-z0-9][.,;:!?'")\]]?$/.test(String(text).slice(Math.max(0, pos - 2), pos));
+  let spaceWithShift = false;
+  const isSpaceKey = (e) => e.key === ' ' || e.code === 'Space';
+  function installFullSpace() {
+    document.addEventListener('keydown', (e) => { spaceWithShift = isSpaceKey(e) && e.shiftKey; }, true);
+    document.addEventListener('keyup', (e) => { if (isSpaceKey(e) || e.key === 'Shift') spaceWithShift = false; }, true);
+    document.addEventListener('beforeinput', (e) => {
+      if (e.inputType !== 'insertText' || e.data !== ' ' || e.isComposing || !e.cancelable) return;
+      if (App.settings.fullSpace === false || spaceWithShift || App.programmaticInput > 0) return;
+      const ta = e.target;
+      if (!App.fullSpaceTarget(ta) || App.wantsHalfSpace(ta.value, ta.selectionStart)) return;
+      e.preventDefault();
+      const before = ta.value;
+      let ok = false;
+      try { ok = document.execCommand('insertText', false, FULL_SPACE); } catch (err) { ok = false; }
+      if (!ok || ta.value === before) {
+        ta.setRangeText(FULL_SPACE, ta.selectionStart, ta.selectionEnd, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, true);
+  }
 
   // ───── 保存 ─────
   // 同じ作品を別のタブでも開いているとき、黙って上書きし合わないよう知らせ合う
@@ -344,9 +380,52 @@
     p.chapters.forEach((c) => { parts.push('', c.title, '', c.body, ''); });
     UI.download(UI.safeFilename(p.title) + '.txt', parts.join('\n'));
   };
-  App.exportBackup = function () {
+  // ───── バックアップの書き出し（パスワードをかけられる） ─────
+  // クラウド（Google ドライブ・iCloud など）やメールに置くバックアップは、パスワードで暗号化できる（js/secure.js：PBKDF2＋AES-GCM）。
+  // パスワードはどこにも保存しない。読み込むときに聞く。
+  function askBackupLock(count) {
+    const S = NS.Secure;
+    if (!S || !S.supported()) return Promise.resolve('plain');
+    const last = App.settings.backupLock !== false;
+    return new Promise((resolve) => {
+      let done = false;
+      const pick = (v) => { done = true; App.settings.backupLock = v === 'locked'; App.saveSettings(); resolve(v); };
+      modal({
+        title: 'バックアップを書き出す',
+        body: h('div', { class: 'stack-sm' },
+          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'のバックアップ（.tsuzuri.json）を書き出します。'),
+          h('p', { class: 'small muted' }, 'クラウド（Google ドライブ・iCloud など）やメールに置くなら、パスワードをかけるのがおすすめです。中身が暗号化され、パスワードを知らない人には読めなくなります。'),
+          h('p', { class: 'small warn-text' }, 'パスワードを忘れると、そのバックアップは誰にも（このアプリにも）開けません。パスワードを覚えるアプリなどに控えてください。')),
+        onClose: () => { if (!done) resolve(null); },
+        actions: [
+          { label: 'かけずに書き出す', ghost: last, primary: !last, onClick: () => pick('plain') },
+          { label: 'パスワードをかけて書き出す', primary: last, ghost: !last, onClick: () => pick('locked') },
+        ],
+      });
+    });
+  }
+  /** バックアップを書き出す。書き出したら true */
+  App.writeBackup = async function (filename, payload, count) {
+    const mode = await askBackupLock(count || 1);
+    if (!mode) return false;
+    const json = JSON.stringify(payload, null, 1);
+    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return true; }
+    const S = NS.Secure;
+    const pw = await S.askNewPassword({
+      title: 'バックアップにかけるパスワード',
+      message: '読み込むときに、このパスワードを聞きます。',
+      account: '綴り（バックアップ）',
+      okLabel: 'パスワードをかけて書き出す',
+      warn: 'パスワードはどこにも保存されません。忘れると、このバックアップは誰にも（このアプリにも）開けません。',
+    });
+    if (!pw) return false;
+    const box = await S.seal(json, pw, 'backup');
+    UI.download(filename.replace(/\.tsuzuri\.json$/, '') + '_パスワード付き.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
+    return true;
+  };
+  App.exportBackup = async function () {
     const p = App.project;
-    UI.download(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, project: p }, null, 1), 'application/json');
+    if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
     App.markBackup([p.id]);
     toast('バックアップを書き出しました');
   };
@@ -377,10 +456,11 @@
   App.openSettings = function () {
     const s = App.settings;
     const tabs = [
-      { id: 'view', label: '表示' },
+      { id: 'view', label: '表示・入力' },
       { id: 'rules', label: '添削ルール' },
       { id: 'cons', label: '設定チェック' },
       { id: 'ai', label: 'AI' },
+      { id: 'security', label: 'セキュリティ' },
       { id: 'data', label: 'データ' },
     ];
     const body = h('div', { class: 'settings' });
@@ -420,7 +500,12 @@
         UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); })),
         UI.field('本文の書体', select(s.font, [['serif', '明朝体'], ['sans', 'ゴシック体']], (v) => { s.font = v; changed(); })),
         UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
-        UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); }))),
+        UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
+        h('h3', { class: 'form-section' }, '入力'),
+        h('label', { class: 'rule-row' },
+          h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
+          h('span', { class: 'rule-text' }, h('strong', null, 'スペースキーで全角の空白（　）を入れる'),
+            h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。')))),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },
           UI.field('一文の最大文字数', number(s.maxSentenceLength, 30, 400, 5, (v) => { s.maxSentenceLength = v; changed(); })),
@@ -431,6 +516,42 @@
         h('p', { class: 'muted small' }, '設定資料（人物の一人称・呼び方・髪や瞳の色・年齢・登場範囲、世界観ルール）と本文を照らし合わせます。台詞の話者は「」の前後の文から推定します。'),
         toggleList(NS.Consistency.RULES, s.consistency)),
       ai: () => NS.AIPanel ? NS.AIPanel.settingsPane(changed) : h('p', null, 'AI機能を読み込めませんでした'),
+      security: () => {
+        const AI = NS.AI;
+        const AB = NS.AutoBackup;
+        const item = (level, title, desc, action) => h('li', null, h('span', { class: 'sec-dot sec-' + level, 'aria-hidden': 'true' }),
+          h('div', { class: 'sec-body' }, h('strong', null, title), desc ? h('div', { class: 'small muted' }, desc) : null, action ? h('div', { class: 'row' }, action) : null));
+        const w = AI ? AI.keyWhere() : 'local';
+        const keyItem = !AI || !AI.hasKey() ? item('good', 'AIのAPIキー：入っていません', 'AIを使わないなら、このままで大丈夫です。')
+          : w === 'locked' ? item('good', 'AIのAPIキー：パスワードで保護しています', AI.isLocked() ? 'いまはロック中です（AIを使うときにパスワードを聞きます）。' : 'いまはロックを外しています（タブを閉じるか、30分使わないと、またロックします）。',
+            AI.isLocked() ? null : btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { AI.lockKey(); toast('APIキーをロックしました'); show('security'); } }))
+            : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
+              : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。パスワードをかけるのがおすすめです。',
+                btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
+        const abItem = !AB || AB.state === 'off' ? null : AB.locked
+          ? item('good', 'フォルダへの自動バックアップ：パスワード付き', '別の端末で読み込むときに、パスワードを聞きます。')
+          : item('warn', 'フォルダへの自動バックアップ：パスワードなし', 'クラウドと同期しているフォルダなら、パスワードをかけるのがおすすめです。', btn('データのタブへ', { small: true, onClick: () => show('data') }));
+        const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。`);
+        const host = (name, what) => h('li', null, h('span', { class: 'sec-hosts' }, name), '：', what);
+        return h('div', { class: 'stack' },
+          h('ul', { class: 'sec-list' }, [keyItem, abItem, bkItem].filter(Boolean)),
+          h('h3', { class: 'form-section' }, 'つながる先（連携）'),
+          h('p', { class: 'small muted' }, '綴りは、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
+          h('ul', { class: 'small' },
+            host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
+            host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
+            host('fonts.googleapis.com・fonts.gstatic.com', '文字の形（フォント）')),
+          h('label', { class: 'rule-row' },
+            h('input', { type: 'checkbox', checked: s.netDict !== false, onchange: (e) => { s.netDict = e.target.checked; changed(); } }),
+            h('span', { class: 'rule-text' }, h('strong', null, 'ネット辞書（Wikipedia・ウィクショナリー）を使う'),
+              h('span', { class: 'muted small' }, '辞書で調べた言葉だけが、ウィキメディア財団のサイトへ送られます。未発表の造語などを外へ出したくないときは切ってください（切っても、押したときだけ調べられます）。'))),
+          h('h3', { class: 'form-section' }, 'このほかの守り'),
+          h('ul', { class: 'small' },
+            h('li', null, 'APIキーは画面に出しません（先頭と末尾4文字だけ）。作品のバックアップにも入りません。管理用のキー（Admin key）は受け付けません。'),
+            h('li', null, 'パスワードはどこにも保存しません。暗号化は、ブラウザに入っている Web Crypto（PBKDF2 60万回＋AES-GCM 256ビット）で行います。'),
+            h('li', null, '画面に HTML を入れる所を一か所に絞り、危ないタグや属性を取り除いています（Trusted Types）。'),
+            h('li', null, '読み込んだバックアップは、中身を確かめてから使います。ほかのサイトに埋め込まれて開かれたときは、作品を開きません。')));
+      },
       data: () => {
         const info = h('p', { class: 'muted small' },
           '作品データはこの端末のブラウザ内（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
@@ -446,14 +567,19 @@
         const renderAB = () => {
           UI.clear(abBox);
           if (!AB) return;
-          abBox.append(h('h3', { class: 'form-section' }, 'フォルダへの自動バックアップ'),
+          // （DOM の append は null を「null」という文字にしてしまうので、UI.append で足す）
+          UI.append(abBox, [h('h3', { class: 'form-section' }, 'フォルダへの自動バックアップ'),
             h('p', { class: 'small' + (AB.state === 'on' ? '' : ' muted') }, AB.statusText()),
             h('p', { class: 'muted small' }, 'パソコンのフォルダ（クラウドと同期しているフォルダでも）を選ぶと、書いている作品のバックアップを数分おきに自動で書き出します。「作品名.tsuzuri.json」はいつも最新、「日ごと」フォルダには14日分の版が残ります。ブラウザのデータが消えても、ここから「バックアップから読み込む」で戻せます。'),
             AB.supported() ? h('div', { class: 'row wrap' },
               AB.state === 'need-permission' ? btn('続ける（書き込みを許可）', { icon: 'check', primary: true, onClick: async () => { await AB.resume(); renderAB(); } }) : null,
               btn(AB.state === 'off' ? 'フォルダを選んで始める' : '別のフォルダにする', { icon: 'save', primary: AB.state === 'off', onClick: async () => { await AB.choose(); renderAB(); } }),
               AB.state === 'on' ? btn('今すぐ書き出す', { small: true, ghost: true, onClick: async () => { if (await AB.writeNow(true)) toast('バックアップを書き出しました'); renderAB(); } }) : null,
-              AB.state !== 'off' ? btn('やめる', { small: true, ghost: true, onClick: async () => { await AB.stop(); renderAB(); } }) : null) : null);
+              AB.state !== 'off' ? btn('やめる', { small: true, ghost: true, onClick: async () => { await AB.stop(); renderAB(); } }) : null) : null,
+            AB.supported() && AB.state !== 'off' ? h('label', { class: 'rule-row' },
+              h('input', { type: 'checkbox', checked: AB.locked, onchange: async (e) => { const want = e.target.checked; if (!await AB.setLock(want)) e.target.checked = !want; else toast(want ? '自動バックアップにパスワードをかけました' : 'パスワードを外しました'); renderAB(); } }),
+              h('span', { class: 'rule-text' }, h('strong', null, 'パスワードをかけて書き出す'),
+                h('span', { class: 'muted small' }, 'クラウドと同期しているフォルダでも、中身を読まれないように暗号化します。これまでに書き出したファイルはそのままです（日ごとの版は14日で消えます）。'))) : null]);
         };
         renderAB();
         return h('div', { class: 'stack' }, info,
@@ -478,7 +604,7 @@
       const p = await Store.loadProject(m.id);
       if (p) projects.push(p);
     }
-    UI.download('tsuzuri_all_' + UI.today() + '.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, projects }, null, 1), 'application/json');
+    if (!await App.writeBackup('tsuzuri_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
     App.markBackup(projects.map((x) => x.id));
     toast(projects.length + '作品をまとめてバックアップしました');
     if (App.route === 'home') render('home', {});
@@ -488,7 +614,21 @@
     const file = await UI.pickFile('.json,application/json');
     if (!file) return;
     try {
-      const data = JSON.parse(await UI.readFileText(file));
+      let data = JSON.parse(await UI.readFileText(file));
+      // パスワード付きのバックアップ
+      if (data && data.encrypted && NS.Secure && NS.Secure.isSealed(data.encrypted)) {
+        const box = data.encrypted;
+        const plain = await NS.Secure.askPassword({
+          title: 'パスワード付きのバックアップ',
+          message: `「${file.name}」はパスワードで守られています。書き出したときのパスワードを入れてください。`,
+          account: '綴り（バックアップ）',
+          okLabel: '開く',
+          verify: (pw) => NS.Secure.open(box, pw, 'backup'),
+        });
+        if (plain == null) return;
+        data = JSON.parse(plain);
+      }
+      if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
       const projects = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
       if (!projects.length) throw new Error('作品データが見つかりません');
       let last = null;
@@ -514,10 +654,23 @@
             const t = await UI.prompt('新しい作品', '', { placeholder: '作品名', okLabel: '作成' });
             if (t != null) App.createProject(t.trim() || '無題の作品');
           } }),
-          btn('サンプル作品を開く', { icon: 'sparkles', onClick: async () => {
-            const p = NS.Sample.create();
-            await Store.saveProject(p);
-            App.openProject(p.id, 'write');
+          btn('サンプル作品を開く', { icon: 'sparkles', onClick: async (e) => {
+            // サンプルの地図の地形を作るのに少し時間がかかる（スマホでは0.5秒ほど）。先に「用意しています」と出してから作る
+            // （押してもしばらく何も変わらない、とならないように。web.dev「Optimize Interaction to Next Paint」）
+            const b = e && e.currentTarget;
+            const label = b && b.querySelector('span');
+            if (b) { if (b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+            if (label) label.textContent = '用意しています…';
+            try {
+              await UI.afterPaint();
+              const p = NS.Sample.create();
+              await Store.saveProject(p);
+              App.openProject(p.id, 'write');
+            } catch (err) {
+              toast('サンプル作品を開けませんでした：' + err.message, 'error');
+              if (label) label.textContent = 'サンプル作品を開く';
+              if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
+            }
           } }),
           btn('使い方を見る', { icon: 'info', ghost: true, title: 'サンプル作品の上で、画面を照らしながら使い方を案内します', onClick: () => NS.Tour && NS.Tour.menu() }),
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
@@ -576,7 +729,7 @@
             } },
             { label: 'バックアップを書き出す', icon: 'save', onClick: async () => {
               const p = await Store.loadProject(m.id);
-              UI.download(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, project: p }, null, 1), 'application/json');
+              if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
               App.markBackup([p.id]);
               render('home', {});
             } },
@@ -657,7 +810,7 @@
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
     // 初めて開いたとき（前の版がない）は「新しい版」と知らせない
     const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    navigator.serviceWorker.register(UI.swURL('./sw.js')).then((reg) => {
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (!w) return;
@@ -688,6 +841,7 @@
     if (framedByOtherSite()) return;
     setupPWA();
     App.applySettings();
+    installFullSpace();
     await Store.init();
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
     window.addEventListener('popstate', () => {

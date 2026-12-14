@@ -843,7 +843,7 @@
       const isActive = best.i >= 0 && best.i === S.active;
       html += '<mark class="' + best.cls + (isActive ? ' active' : '') + '" data-i="' + best.i + '">' + seg + '</mark>';
     }
-    S.backdrop.innerHTML = html + '\n​';
+    UI.setHTML(S.backdrop, html + '\n​');
   }
 
   function onCaret() {
@@ -889,9 +889,12 @@
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(start, end);
     let ok = false;
+    // （アプリが入れる文字なので、スペースキーの全角化はしない。置換で半角の空白に直すときなど）
+    const A = App();
+    A.programmaticInput = (A.programmaticInput || 0) + 1;
     try {
       ok = str === '' ? document.execCommand('delete') : document.execCommand('insertText', false, str);
-    } catch (e) { ok = false; }
+    } catch (e) { ok = false; } finally { A.programmaticInput--; }
     if (!ok || ta.value.slice(start, start + str.length) !== str) {
       if (ta.value.slice(start, start + str.length) !== str) {
         ta.setRangeText(str, start, end, 'end');

@@ -33,40 +33,132 @@
     return sdkPromise;
   }
 
-  // キーの保存先：この端末（localStorage）か、このタブを閉じるまで（sessionStorage）
-  function keyStore() {
-    try { return localStorage.getItem(KEY_STORAGE + '.where') === 'session' ? sessionStorage : localStorage; } catch (e) { return null; }
-  }
+  // ───── APIキーのしまい方 ─────
+  // ・locked  … パスワードで暗号化して、この端末に保存（おすすめ）。開いたキーはこのタブのメモリだけに置き、
+  //             タブを閉じる・30分使わない・「今すぐロック」で忘れる（OWASP HTML5 Security Cheat Sheet：秘密を平文でブラウザの保存領域に置かない）
+  // ・session … このタブを閉じるまで（sessionStorage。共用の端末向け）
+  // ・local   … パスワードなしで、この端末に保存（前からのやり方。おすすめしない）
+  // どの場合も、キーは作品のバックアップに入らず、画面にも出さない（末尾4文字だけ）。送り先は api.anthropic.com だけ（CSP で制限）。
+  const WHERE_KEY = KEY_STORAGE + '.where';
+  const SEALED_KEY = KEY_STORAGE + '.sealed';
+  const IDLE_LOCK_MS = 30 * 60 * 1000;
+  let memKey = '';
+  let idleTimer = 0;
+  const keyListeners = new Set();
+  const emitKey = () => keyListeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function keyWhere() {
-    try { return localStorage.getItem(KEY_STORAGE + '.where') === 'session' ? 'session' : 'local'; } catch (e) { return 'local'; }
+    const w = lsGet(WHERE_KEY);
+    return w === 'session' || w === 'locked' ? w : 'local';
   }
-  function setKeyWhere(where) {
-    const k = getKey();
+  function sealedInfo() {
+    try {
+      const v = JSON.parse(lsGet(SEALED_KEY) || 'null');
+      return v && NS.Secure && NS.Secure.isSealed(v.box) ? v : null;
+    } catch (e) { return null; }
+  }
+  function plainKey() {
+    try {
+      const w = keyWhere();
+      if (w === 'session') return sessionStorage.getItem(KEY_STORAGE) || '';
+      if (w === 'local') return localStorage.getItem(KEY_STORAGE) || '';
+    } catch (e) { /* 何もしない */ }
+    return '';
+  }
+  /** キーが入っているか（ロック中でも true） */
+  function hasKey() { return keyWhere() === 'locked' ? !!sealedInfo() : !!plainKey(); }
+  /** パスワードのロックがかかっていて、まだ外していないか */
+  function isLocked() { return keyWhere() === 'locked' && !memKey && !!sealedInfo(); }
+  /** いま使えるキー（ロック中は空） */
+  function getKey() { return keyWhere() === 'locked' ? memKey : plainKey(); }
+  function keyMask() {
+    if (keyWhere() === 'locked') { const s = sealedInfo(); return s ? s.mask : ''; }
+    return NS.Secure ? NS.Secure.maskKey(plainKey()) : '';
+  }
+  function touchIdle() {
+    clearTimeout(idleTimer);
+    if (memKey) idleTimer = setTimeout(lockKey, IDLE_LOCK_MS);
+  }
+  function lockKey() {
+    const had = !!memKey;
+    memKey = '';
+    clearTimeout(idleTimer);
+    if (had) emitKey();
+  }
+  function forgetAll() {
     try {
       localStorage.removeItem(KEY_STORAGE);
       sessionStorage.removeItem(KEY_STORAGE);
-      if (where === 'session') localStorage.setItem(KEY_STORAGE + '.where', 'session');
-      else localStorage.removeItem(KEY_STORAGE + '.where');
+      localStorage.removeItem(SEALED_KEY);
+      localStorage.removeItem(WHERE_KEY);
     } catch (e) { /* 何もしない */ }
-    if (k) setKey(k);
+    memKey = '';
+    clearTimeout(idleTimer);
   }
-  function getKey() {
-    try { const st = keyStore(); return (st && st.getItem(KEY_STORAGE)) || ''; } catch (e) { return ''; }
+  /** キーを消す */
+  function removeKey() { forgetAll(); emitKey(); }
+  /** キーをしまう。where：'locked'（pw が要る）・'session'・'local' */
+  async function storeKey(key, where, pw) {
+    if (where === 'locked') {
+      const box = await NS.Secure.seal(key, pw, 'apikey', { zip: false });
+      forgetAll();
+      localStorage.setItem(SEALED_KEY, JSON.stringify({ box, mask: NS.Secure.maskKey(key), at: Date.now() }));
+      localStorage.setItem(WHERE_KEY, 'locked');
+      memKey = key;
+      touchIdle();
+    } else {
+      forgetAll();
+      if (where === 'session') { localStorage.setItem(WHERE_KEY, 'session'); sessionStorage.setItem(KEY_STORAGE, key); }
+      else localStorage.setItem(KEY_STORAGE, key);
+    }
+    emitKey();
   }
-  function setKey(k) {
-    try {
-      const st = keyStore();
-      if (!st) return false;
-      if (k) st.setItem(KEY_STORAGE, k);
-      else { localStorage.removeItem(KEY_STORAGE); sessionStorage.removeItem(KEY_STORAGE); }
-      return true;
-    } catch (e) { return false; }
+  /** パスワードでロックを外す（違えば例外） */
+  async function unlockKey(pw) {
+    const s = sealedInfo();
+    if (!s) throw new Error('キーが保存されていません');
+    const key = await NS.Secure.open(s.box, pw, 'apikey');
+    memKey = key;
+    touchIdle();
+    emitKey();
+    return key;
+  }
+  /** ロック中なら、パスワードを聞いて外す。外せたら true */
+  async function askUnlock() {
+    if (!isLocked()) return hasKey();
+    const r = await NS.Secure.askPassword({
+      title: 'APIキーのロックを外す',
+      message: 'AIを使うには、APIキーにかけたパスワードを入れてください。外したキーは、このタブを閉じるか、30分使わないと、またロックされます。',
+      account: '綴り（AIのAPIキー）',
+      okLabel: 'ロックを外す',
+      verify: unlockKey,
+      forgot: {
+        text: 'パスワードは保存していないので、元に戻せません。キーを消して、Claude Console で新しいキーを作って入れ直してください（前のキーは Console で削除しておくと安心です）。',
+        button: 'キーを消す',
+        onClick: async () => { if (!await UI.confirm('この端末からAPIキーを消しますか？', { okLabel: '消す', danger: true })) return false; removeKey(); toast('APIキーを消しました'); return true; },
+      },
+    });
+    return !!r;
+  }
+  /** AI を呼ぶ前に：使えるキーを返す（ロック中ならパスワードを聞く） */
+  async function ensureKey() {
+    if (!hasKey()) throw new Error('APIキーが設定されていません（設定 → AI）');
+    if (isLocked() && !(await askUnlock())) throw new Error('キャンセルしました');
+    touchIdle();
+    return getKey();
+  }
+  if (typeof window !== 'undefined') {
+    // ページを離れる（戻る・進むで残る場合も）ときは、開いたキーを忘れる
+    window.addEventListener('pagehide', lockKey);
+    // ほかのタブでキーを消したり変えたりしたら、こちらも開いたキーを忘れる
+    window.addEventListener('storage', (e) => { if (e.key && e.key.indexOf(KEY_STORAGE) === 0) { memKey = ''; emitKey(); } });
   }
 
   function settings() { return NS.App ? NS.App.settings : {}; }
 
   async function makeClient() {
-    const key = getKey();
+    const key = await ensureKey();
     if (!key) throw new Error('APIキーが設定されていません');
     const mod = await loadSDK();
     const Anthropic = mod.default || mod.Anthropic;
@@ -360,7 +452,7 @@
 
   Panel.render = function (ctx) {
     const wrap = h('div', { class: 'stack-sm ai-panel' });
-    if (!getKey()) {
+    if (!hasKey()) {
       wrap.appendChild(h('div', { class: 'empty' },
         icon('sparkles', 32),
         h('p', null, 'Claude（AI）による添削・設定矛盾チェック・相談が使えます。'),
@@ -455,8 +547,22 @@
     if (prev) { question.value = prev.q; answer.textContent = prev.a; answerBox.hidden = false; }
 
     const st = settings();
+    // キーのロックの様子（この行だけを描き直す。パネル全体を描き直すと、動いているAIの表示が切れるため）
+    const lockLine = h('p', { class: 'small muted row ai-lock' });
+    const fillLock = () => {
+      if (!lockLine.isConnected && lockLine.parentNode) { keyListeners.delete(fillLock); return; }
+      clear(lockLine);
+      lockLine.hidden = keyWhere() !== 'locked';
+      if (lockLine.hidden) return;
+      lockLine.append(icon(isLocked() ? 'lock' : 'unlock', 14),
+        h('span', null, isLocked() ? 'APIキーはパスワードでロックされています（使うときにパスワードを聞きます）' : 'APIキーのロックを外しています（30分使わないと、またロックします）'));
+      if (!isLocked()) lockLine.append(btn('今すぐロック', { small: true, ghost: true, onClick: () => { lockKey(); toast('APIキーをロックしました'); } }));
+    };
+    fillLock();
+    keyListeners.add(fillLock);
     wrap.append(
       h('p', { class: 'small muted' }, `モデル：${(MODELS.find((m) => m[0] === st.aiModel) || MODELS[0])[1].replace(/（.*）/, '')}。本文と設定資料がAnthropicのAPIに送信されます。`),
+      lockLine,
       scopeRow,
       h('div', { class: 'grid-2' },
         btn('AIで添削', { icon: 'sparkles', primary: true, class: 'ai-run', onClick: () => start('proof') }),
@@ -484,38 +590,142 @@
   /** 設定画面の「AI」タブ */
   Panel.settingsPane = function (changed) {
     const st = settings();
-    const key = h('input', { class: 'input', type: 'password', value: getKey(), placeholder: 'sk-ant-…', autocomplete: 'off', 'aria-label': 'APIキー' });
-    const show = h('input', { type: 'checkbox', onchange: (e) => { key.type = e.target.checked ? 'text' : 'password'; } });
+    const S = NS.Secure;
+    const canLock = !!(S && S.supported());
+    const box = h('div', { class: 'stack ai-settings' });
+    let replacing = false;
+    // キーの状態が変わったら描き直す（画面を閉じたら、やめる）
+    const rerender = () => { if (!box.isConnected) { keyListeners.delete(rerender); return; } render(); };
+    keyListeners.add(rerender);
+    const busy = async (b, label, fn) => {
+      const old = b.textContent;
+      b.disabled = true;
+      b.textContent = label;
+      try { return await fn(); } finally { b.disabled = false; b.textContent = old; }
+    };
+    const askPw = (message, key) => S.askNewPassword({
+      title: 'APIキーにかけるパスワード',
+      message,
+      account: '綴り（AIのAPIキー）',
+      secret: key,
+      warn: 'パスワードはどこにも保存されません。忘れたときは、キーを消して入れ直します（Claude Console でキーを作り直せます）。',
+    });
+
+    // キーが入っているとき：状態と操作
+    const statusBox = () => {
+      const w = keyWhere();
+      const badge = w === 'locked' ? (isLocked() ? ['lock', 'パスワードで保護・ロック中', ''] : ['unlock', 'パスワードで保護・ロックを外しています', ''])
+        : w === 'session' ? ['clock', 'このタブを閉じるまで', ''] : ['alert', 'パスワードなしで保存', ' key-bad'];
+      const acts = [];
+      if (w === 'locked' && isLocked()) acts.push(btn('ロックを外す', { small: true, icon: 'unlock', onClick: async () => { if (await askUnlock()) toast('ロックを外しました'); } }));
+      if (w === 'locked' && !isLocked()) acts.push(btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { lockKey(); toast('APIキーをロックしました'); } }));
+      if (w === 'locked') {
+        acts.push(btn('パスワードを変える', { small: true, ghost: true, onClick: async (e) => {
+          const b = e.currentTarget;
+          if (isLocked() && !(await askUnlock())) return;
+          const key = getKey();
+          const pw = await askPw('新しいパスワードを決めてください。', key);
+          if (!pw) return;
+          await busy(b, '暗号化しています…', () => storeKey(key, 'locked', pw));
+          toast('パスワードを変えました');
+        } }));
+      } else if (canLock) {
+        acts.push(btn('パスワードをかける', { small: true, primary: w === 'local', icon: 'lock', onClick: async (e) => {
+          const b = e.currentTarget;
+          const key = plainKey();
+          const pw = await askPw('このパスワードでキーを暗号化して、この端末に保存します。AIを使うときに、このパスワードでロックを外します。', key);
+          if (!pw) return;
+          await busy(b, '暗号化しています…', () => storeKey(key, 'locked', pw));
+          toast('APIキーにパスワードをかけました');
+        } }));
+      }
+      acts.push(btn('キーを入れ替える', { small: true, ghost: true, onClick: () => { replacing = true; render(); } }));
+      acts.push(btn('消す', { small: true, ghost: true, onClick: async () => {
+        if (!await UI.confirm('この端末からAPIキーを消しますか？（Claude Console のキーそのものは消えません）', { okLabel: '消す', danger: true })) return;
+        removeKey();
+        toast('APIキーを消しました');
+      } }));
+      return h('div', { class: 'stack-sm' },
+        h('div', { class: 'key-status' },
+          h('span', { class: 'key-mask', title: 'キーの先頭と末尾4文字だけを出しています' }, keyMask() || '—'),
+          h('span', { class: 'key-badge' + badge[2] }, icon(badge[0], 12), ' ', badge[1])),
+        h('div', { class: 'row wrap' }, acts),
+        w === 'local' ? h('p', { class: 'small warn-text' }, 'キーがパスワードなしでこの端末に保存されています。端末を人に使われたり、なくしたりすると、キーを使われる（利用料を請求される）おそれがあります。パスワードをかけるのがおすすめです。') : null);
+    };
+
+    // キーを入れる
+    const entryBox = () => {
+      const key = h('input', { class: 'input', type: 'password', placeholder: 'sk-ant-api…', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'APIキー' });
+      const show = h('label', { class: 'check small' }, h('input', { type: 'checkbox', onchange: (e) => { key.type = e.target.checked ? 'text' : 'password'; } }), '入れているキーを表示する');
+      const err = h('p', { class: 'small error-text', 'aria-live': 'assertive' });
+      let mode = canLock ? 'locked' : 'session';
+      const opt = (v, title, desc) => h('label', null, h('input', { type: 'radio', name: 'key-mode', value: v, checked: mode === v, disabled: v === 'locked' && !canLock, onchange: () => { mode = v; } }),
+        h('span', null, h('strong', null, title), h('br'), h('span', { class: 'muted small' }, desc)));
+      const save = btn('保存', { primary: true, small: true, onClick: async (e) => {
+        const b = e.currentTarget;
+        const r = S.checkApiKey(key.value);
+        if (!r.ok) { err.textContent = r.msg; key.focus(); return; }
+        err.textContent = '';
+        if (mode === 'locked') {
+          const pw = await askPw('AIを使うときに、このパスワードでキーのロックを外します。', r.key);
+          if (!pw) return;
+          await busy(b, '暗号化しています…', () => storeKey(r.key, 'locked', pw));
+        } else {
+          await storeKey(r.key, mode);
+        }
+        key.value = '';
+        replacing = false;
+        toast(r.warn || 'APIキーを保存しました', r.warn ? 'info' : 'success');
+        render();
+      } });
+      return h('div', { class: 'stack-sm' },
+        UI.field('APIキー', h('div', { class: 'row' }, key, save, replacing ? btn('やめる', { small: true, ghost: true, onClick: () => { replacing = false; render(); } }) : null)),
+        show, err,
+        h('div', { class: 'key-modes', role: 'radiogroup', 'aria-label': 'キーのしまい方' },
+          opt('locked', 'パスワードをかけて、この端末に保存（おすすめ）', canLock ? 'キーを暗号化してしまいます。AIを使うときにパスワードを聞き、30分使わないとまたロックします。' : 'このブラウザでは使えません（https のページで開いてください）'),
+          opt('session', 'このタブを閉じるまで（共用の端末向け）', '保存しません。開くたびに入れ直します。'),
+          opt('local', 'パスワードなしで、この端末に保存', 'おすすめしません。この端末を使える人なら、誰でもキーを使えます。')));
+    };
+
     const model = h('select', { class: 'input', onchange: (e) => { st.aiModel = e.target.value; changed(); } },
       MODELS.map(([v, l]) => h('option', { value: v, selected: st.aiModel === v }, l)));
     const effort = h('select', { class: 'input', onchange: (e) => { st.aiEffort = e.target.value; changed(); } },
       [['low', '速さ優先'], ['medium', '標準'], ['high', '丁寧']].map(([v, l]) => h('option', { value: v, selected: (st.aiEffort || 'medium') === v }, l)));
     const testOut = h('span', { class: 'small muted' });
-    return h('div', { class: 'stack' },
-      h('p', { class: 'small muted' }, 'Anthropic の Claude を使ってAI添削・設定チェック・相談を行います。APIキーは Anthropic Console（console.anthropic.com）で発行できます。キーはこの端末のブラウザにだけ保存され、作品のバックアップには含まれません。共用のパソコンでは保存先を「このタブを閉じるまで」にするか、使い終わったら削除してください。'),
-      UI.field('APIキー', h('div', { class: 'row' }, key, btn('保存', { primary: true, small: true, onClick: () => {
-        const v = key.value.trim();
-        if (v && !/^sk-/.test(v)) { toast('APIキーの形式が正しくないようです', 'error'); return; }
-        setKey(v);
-        toast(v ? 'APIキーを保存しました' : 'APIキーを削除しました');
-      } }), btn('削除', { small: true, ghost: true, onClick: () => { setKey(''); key.value = ''; toast('APIキーを削除しました'); } }))),
-      h('label', { class: 'check small' }, show, 'キーを表示'),
-      UI.field('キーの保存先', h('select', { class: 'input', onchange: (e) => { setKeyWhere(e.target.value); toast(e.target.value === 'session' ? 'キーはこのタブを閉じると消えます' : 'キーをこの端末に保存します'); } },
-        [['local', 'この端末に保存する（次に開いたときも使える）'], ['session', 'このタブを閉じるまで（共用の端末向け）']].map(([v, l]) => h('option', { value: v, selected: keyWhere() === v }, l))),
-        'どちらの場合も、キーは作品のバックアップには含まれず、Anthropic 以外には送られません'),
-      h('div', { class: 'grid-2' }, UI.field('モデル', model), UI.field('考える深さ', effort)),
-      h('div', { class: 'row' }, btn('接続テスト', { small: true, icon: 'check', onClick: async () => {
-        if (key.value.trim() && key.value.trim() !== getKey()) setKey(key.value.trim());
-        testOut.textContent = '確認中…';
-        try {
-          const params = baseParams('「OK」とだけ返してください。', 'テスト', 64);
-          params.output_config.effort = 'low';
-          const out = await run(params);
-          testOut.textContent = '接続できました（応答：' + out.trim().slice(0, 20) + '）';
-        } catch (e) {
-          testOut.textContent = e.message;
-        }
-      } }), testOut));
+    const link = (href, label) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
+    const tips = h('details', { class: 'small ai-key-tips' },
+      h('summary', null, 'APIキーを安全に使うために'),
+      h('ol', null,
+        h('li', null, 'この綴り専用のキーを作り、ほかのアプリと使い回さない（Claude Console の「API keys」で作れます。作るときに有効期限も選べます）。'),
+        h('li', null, 'Console で「ワークスペース」を作り、月の利用上限（Monthly limit）を決めて、そのワークスペースでキーを作る（もしキーが漏れても、使われる額に上限がかかります）。'),
+        h('li', null, '端末をなくした・キーが漏れたかもしれないときは、Console でそのキーを削除する（すぐに使えなくなります）。'),
+        h('li', null, '共用の端末では「このタブを閉じるまで」を選ぶか、使い終わったら消す。'),
+        h('li', null, '管理用のキー（Admin key：sk-ant-admin…）や、ログイン情報は入れない（綴りも受け付けません）。')),
+      h('p', null, '参考：', link('https://support.claude.com/ja/articles/9767949', 'APIキーのベストプラクティス（Anthropic）'), '・',
+        link('https://support.claude.com/ja/articles/9796807', 'ワークスペースと利用上限（Anthropic）'), '・',
+        link('https://platform.claude.com/settings/keys', 'Claude Console の API keys')));
+
+    function render() {
+      clear(box);
+      box.append(
+        h('p', { class: 'small muted' }, 'Anthropic の Claude を使ってAI添削・設定チェック・相談を行います。APIキーは Claude Console（platform.claude.com）で作れます。キーは作品のバックアップに入らず、Anthropic（api.anthropic.com）以外には送られません。'),
+        hasKey() && !replacing ? statusBox() : entryBox(),
+        tips,
+        h('div', { class: 'grid-2' }, UI.field('モデル', model), UI.field('考える深さ', effort)),
+        h('div', { class: 'row' }, btn('接続テスト', { small: true, icon: 'check', disabled: !hasKey(), onClick: async () => {
+          testOut.textContent = '確認中…';
+          try {
+            const params = baseParams('「OK」とだけ返してください。', 'テスト', 64);
+            params.output_config.effort = 'low';
+            const out = await run(params);
+            testOut.textContent = '接続できました（応答：' + out.trim().slice(0, 20) + '）';
+          } catch (e) {
+            testOut.textContent = e.message;
+          }
+        } }), testOut));
+    }
+    render();
+    return box;
   };
 
   /** 生物の設定の文章から、図の体の形（ひな形・各部の大きさ・角・翼・色）を選ぶ */
@@ -583,6 +793,6 @@
     try { return JSON.parse(out); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
   }
 
-  NS.AI = { getKey, setKey, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, MODELS };
+  NS.AI = { hasKey, isLocked, ensureKey, lockKey, removeKey, onKey: (fn) => keyListeners.add(fn), offKey: (fn) => keyListeners.delete(fn), keyWhere, keyMask, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, MODELS };
   NS.AIPanel = Panel;
 })(window.Tsuzuri = window.Tsuzuri || {});

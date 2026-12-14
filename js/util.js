@@ -4,6 +4,55 @@
 (function (NS) {
   'use strict';
 
+  // ───── HTML を画面に入れる入口（Trusted Types） ─────
+  // CSP の require-trusted-types-for 'script' により、innerHTML などへ文字列をそのまま入れるとブラウザが止める
+  // （DOM の XSS を防ぐしくみ。MDN「Trusted Types API」）。HTML を入れるのは setHTML だけにして、
+  // ①スクリプトが動かない場所（template）で組み立て、②危ないタグ・属性（script・iframe・on〜=・javascript: など）を取り除いてから、
+  // ③できた要素を画面へ移す。作品の文字はもともとエスケープしてから HTML にしているので、ここは念のための二重の守り。
+  const TT = typeof window !== 'undefined' && window.trustedTypes && window.trustedTypes.createPolicy ? window.trustedTypes : null;
+  const inertPolicy = TT ? TT.createPolicy('tsuzuri-html', { createHTML: (s) => String(s) }) : null;
+  const swPolicy = TT ? TT.createPolicy('tsuzuri-sw', {
+    createScriptURL: (u) => {
+      const x = new URL(u, location.href);
+      if (x.origin === location.origin && /\/sw\.js$/.test(x.pathname)) return x.href;
+      throw new TypeError('読み込めないスクリプトです');
+    },
+  }) : null;
+  const BAD_TAGS = new Set(['script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'link', 'meta', 'base', 'form', 'input', 'button', 'textarea', 'select',
+    'template', 'noscript', 'style', 'foreignobject', 'animate', 'set', 'animatemotion', 'animatetransform', 'handler', 'listener', 'portal']);
+  const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'srcset', 'background', 'poster', 'data', 'codebase']);
+  const BAD_URL = /^\s*(javascript|vbscript|data:(?!image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]))/i;
+  let blocked = 0;
+  function cleanTree(root) {
+    const walker = document.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */);
+    const drop = [];
+    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+      if (BAD_TAGS.has(el.localName.toLowerCase())) { drop.push(el); continue; }
+      for (let i = el.attributes.length - 1; i >= 0; i--) {
+        const a = el.attributes[i];
+        const n = a.name.toLowerCase();
+        if (n.startsWith('on') || (URL_ATTRS.has(n) && BAD_URL.test(a.value.replace(/[\u0000-\u001f]/g, '')))) { el.removeAttribute(a.name); blocked++; }
+      }
+    }
+    drop.forEach((el) => { el.remove(); blocked++; });
+  }
+  /** HTML（自分で組み立てたもの）を el の中身にする */
+  function setHTML(el, html) {
+    const t = document.createElement('template');
+    t.innerHTML = inertPolicy ? inertPolicy.createHTML(html) : String(html);
+    const before = blocked;
+    cleanTree(t.content);
+    if (blocked !== before && typeof console !== 'undefined') console.warn('綴り：安全でない HTML の一部を取り除きました');
+    el.replaceChildren(t.content);
+    return el;
+  }
+  /** ほかのサイトから来た HTML を、表示せずに読む（DOMParser の文書ではスクリプトも画像も動かない） */
+  function parseHTMLDoc(html) {
+    return new DOMParser().parseFromString(inertPolicy ? inertPolicy.createHTML(html) : String(html), 'text/html');
+  }
+  /** サービスワーカーの URL（このサイトの sw.js だけ） */
+  function swURL(u) { return swPolicy ? swPolicy.createScriptURL(u) : u; }
+
   function h(tag, props, ...children) {
     const el = document.createElement(tag);
     if (props) {
@@ -13,7 +62,7 @@
         if (k === 'class') el.className = v;
         else if (k === 'style' && typeof v === 'object') Object.keys(v).forEach((sk) => { if (sk.startsWith('--')) el.style.setProperty(sk, v[sk]); else el.style[sk] = v[sk]; });
         else if (k === 'dataset') Object.assign(el.dataset, v);
-        else if (k === 'html') el.innerHTML = v;
+        else if (k === 'html') setHTML(el, v);
         else if (k === 'value') el.value = v;
         else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'readOnly' || k === 'multiple') el[k] = !!v;
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
@@ -173,6 +222,12 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.className = ''; }, action ? 7000 : 2600);
   }
+  /** 出しているお知らせを消す（「用意しています…」など、済んだらすぐ消したいとき） */
+  function hideToast() {
+    clearTimeout(toastTimer);
+    const el = document.getElementById('toast');
+    if (el) el.className = '';
+  }
 
   /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
   function modal(opts) {
@@ -207,8 +262,10 @@
     overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(overlay);
+    // 最初の入力欄へ。パスワード管理ソフト向けの隠れた欄（tabindex="-1"・aria-hidden）には行かない
     setTimeout(() => {
-      const f = box.querySelector('[autofocus], input, textarea, select');
+      const f = box.querySelector('[autofocus]') || [...box.querySelectorAll('input, textarea, select')]
+        .find((x) => x.type !== 'hidden' && x.tabIndex >= 0 && !x.closest('[aria-hidden="true"]'));
       if (f) f.focus();
     }, 30);
     return close;
@@ -412,8 +469,19 @@
 
   const SWATCHES = ['#c8553d', '#d9a441', '#6a994e', '#3d7ea6', '#5f4b8b', '#b5838d', '#6c757d', '#2b9348'];
 
+  /**
+   * 次の画面の描き替えが済んでから続ける（重い処理の前に、押した手応え（ボタンの様子・お知らせ）を先に画面に出す。
+   * web.dev「Optimize Interaction to Next Paint」：描画の機会を譲ってから重い処理をする。requestAnimationFrame の後の setTimeout は、そのこまを描いた後に動く）
+   */
+  function afterPaint() {
+    return new Promise((r) => {
+      if (typeof requestAnimationFrame !== 'function' || document.hidden) { setTimeout(r, 0); return; }
+      requestAnimationFrame(() => setTimeout(r, 0));
+    });
+  }
+
   NS.UI = {
-    h, append, clear, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
-    fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES,
+    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
+    fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast,
   };
 })(window.Tsuzuri = window.Tsuzuri || {});

@@ -148,7 +148,7 @@
     }
     if (e.type === 'creature' && NS.Creature) {
       const th = h('div', { class: 'cf-thumb', role: 'img', 'aria-label': e.name + 'の姿' });
-      try { th.innerHTML = NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, pins: false, units: (p.rules.units && p.rules.units.list) || [] }); } catch (err) { /* 図が描けなくても資料は出す */ }
+      try { UI.setHTML(th, NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, pins: false, units: (p.rules.units && p.rules.units.list) || [] })); } catch (err) { /* 図が描けなくても資料は出す */ }
       dl.appendChild(h('dd', { class: 'cf-thumb-row' }, th));
     }
     const add = (k, v) => { if (v && String(v).trim()) dl.append(h('dt', null, k), h('dd', null, v)); };
@@ -1060,7 +1060,7 @@
     synCount();
     const synChars = h('select', { class: 'input syn-chars', 'aria-label': 'あらすじの字数' }, [400, 800, 1200, 2000].map((n) => h('option', { value: n, selected: n === 800 }, `${n}字`)));
     const synBtn = btn('本文からあらすじを作る（AI）', { small: true, ghost: true, icon: 'sparkles', title: '全話の本文を読んで、結末まで書いた応募用のあらすじを作ります', onClick: async () => {
-      if (!NS.AI || !NS.AI.getKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+      if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
       if (!p.chapters.some((c) => (c.body || '').trim())) { toast('本文がまだありません', 'error'); return; }
       if ((p.synopsis || '').trim() && !(await UI.confirm('今のあらすじを、AIが作ったあらすじで置き換えます（今の文章は下に残します）。', { okLabel: '作る' }))) return;
       const before = p.synopsis || '';
@@ -1539,7 +1539,7 @@
   function ecologyAI(e) {
     const p = P();
     const b = btn(e.art ? '絵と設定から生態の案を出す（AI）' : '設定から生態の案を出す（AI）', { small: true, ghost: true, icon: 'sparkles', title: '空いている欄だけを埋めます。書いてある欄はそのままです', onClick: async () => {
-      if (!NS.AI || !NS.AI.getKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+      if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
       const keys = Object.keys(NS.AI.ECO_KEYS);
       if (keys.every((k) => String(e.fields[k] || '').trim())) { toast('生態の欄はすべて書かれています'); return; }
       b.disabled = true;
@@ -1718,7 +1718,7 @@
       try {
         // 狭い画面では小さめの図にして、文字が読める大きさを保つ
         const W = narrow() ? 480 : 900;
-        stage.innerHTML = C.render({ name: e.name, fields: e.fields, figure: f, art: e.art, pins: e.pins }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() });
+        UI.setHTML(stage, C.render({ name: e.name, fields: e.fields, figure: f, art: e.art, pins: e.pins }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() }));
       } catch (err) {
         stage.textContent = '図を描けませんでした';
         return;
@@ -1960,7 +1960,7 @@
       }
       // 保存・書き込み・AI
       const aiBtn = art ? null : btn('説明から形を決める（AI）', { small: true, ghost: true, icon: 'sparkles', title: '設定の文章を読んで、体の形・角・翼・色などをAIが選びます', onClick: async () => {
-        if (!NS.AI || !NS.AI.getKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+        if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
         aiBtn.disabled = true;
         const label = aiBtn.textContent;
         aiBtn.textContent = 'AIが考えています…';
@@ -2007,7 +2007,7 @@
     const units = (p.rules.units && p.rules.units.list) || [];
     const list = p.entries.filter((e) => e.type === 'creature');
     const stage = h('div', { class: 'cf-lineup' });
-    try { stage.innerHTML = C.lineup(list, { width: 1100, height: 560, units }); } catch (err) { stage.textContent = '図を描けませんでした'; }
+    try { UI.setHTML(stage, C.lineup(list, { width: 1100, height: 560, units })); } catch (err) { stage.textContent = '図を描けませんでした'; }
     const name = UI.safeFilename((p.title || '作品') + '_生物の大きさくらべ');
     UI.modal({
       title: '生物の大きさくらべ', wide: true,
@@ -2191,7 +2191,7 @@
         // 生物が2種以上なら、はじめに大きさくらべの図
         if (type === 'creature' && sel.figures && NS.Creature && items.length >= 2) {
           const fig = h('div', { class: 'book-figure book-lineup' });
-          try { fig.innerHTML = NS.Creature.lineup(items, { width: 1100, height: 560, units }); sec.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+          try { UI.setHTML(fig, NS.Creature.lineup(items, { width: 1100, height: 560, units })); sec.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
         }
         items.forEach((e) => {
           const rows = [];
@@ -2220,7 +2220,7 @@
           }
           if (type === 'creature' && sel.figures && NS.Creature) {
             const fig = h('div', { class: 'book-figure' });
-            try { fig.innerHTML = NS.Creature.render(e, { width: 900, height: 520, units }); card.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+            try { UI.setHTML(fig, NS.Creature.render(e, { width: 900, height: 520, units })); card.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
             const notes = NS.Creature.pinsOf(e);
             if (notes.length) card.appendChild(h('ol', { class: 'book-pins' }, notes.map((q) => h('li', null, String(q.t || '')))));
           }

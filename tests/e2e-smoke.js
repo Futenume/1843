@@ -64,6 +64,22 @@ function assert(cond, msg) {
   await page.waitForTimeout(300);
   assert((await ta.inputValue()).includes('頭痛が痛'), 'Ctrl+Z で適用を取り消せる');
 
+  console.log('スペースキーで全角の空白');
+  {
+    const before = await ta.inputValue();
+    await ta.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText('\n本当に？');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('Hi there');
+    await page.keyboard.press('Shift+Space');
+    const v = await ta.inputValue();
+    assert(v.endsWith('\n本当に？　Hi there '), '和文の後は全角、英字の後と Shift＋スペースは半角');
+    // 打った分を消して元の本文に戻す
+    await ta.evaluate((t, s) => { t.value = s; t.dispatchEvent(new Event('input')); }, before);
+    await page.waitForTimeout(300);
+  }
+
   console.log('設定チェック');
   await page.locator('.panel-tabs .tab[data-tab="cons"]').click();
   const consText = await page.locator('.panel-body').textContent();

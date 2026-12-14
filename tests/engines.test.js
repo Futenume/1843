@@ -1995,6 +1995,44 @@ test('地図：海岸の崖・砂丘・湿地の描き方（崖は高い海岸�
   assert.ok(diff < W * Hh * 0.05, '崖は高い海岸の細い帯だけ ' + diff);
 });
 
+test('地図：筆で塗っている間の下書き（2×2 画素ずつ）でも、陸地マスク（川・領域の切り抜き）は細かく描いたときと同じ', () => {
+  const E = MapEngine;
+  const m = E.newMap('d', { preset: 'continent', size: 's', seed: 4242, land: 0.45, stamps: false, rivers: false });
+  const H = E.decodeHeights(m.height, m.gw * m.gh); const B = E.decodeBiomes(m.biome, m.gw * m.gh);
+  // 海岸線のマスを、地図のあちこちから選んで、そのまわりを比べる
+  const coastCells = [];
+  for (let y = 2; y < m.gh - 2; y += 7) for (let x = 2; x < m.gw - 2; x += 3) if ((H[y * m.gw + x] > 0) !== (H[y * m.gw + x + 1] > 0)) { coastCells.push([x, y]); break; }
+  assert.ok(coastCells.length >= 6, '海岸線がある ' + coastCells.length);
+  let coast = 0;
+  let diffAll = 0;
+  for (const res of [1, 1.37, 2]) {
+    const W = Math.round(m.gw * m.cell * res); const Hh = Math.round(m.gh * m.cell * res);
+    const mk = () => ({ img: { data: new Uint8ClampedArray(W * Hh * 4), width: W, height: Hh }, mask: { data: new Uint8ClampedArray(W * Hh * 4), width: W, height: Hh } });
+    for (const [cx, cy] of coastCells.slice(0, 6)) {
+      // 範囲の左上は奇数の画素にもする（下書きの 2×2 のますの区切りがずれても同じ）
+      const x0 = Math.max(0, Math.round((cx + 0.5) * m.cell * res) - 41); const y0 = Math.max(0, Math.round((cy + 0.5) * m.cell * res) - 31);
+      const x1 = Math.min(W, x0 + 83); const y1 = Math.min(Hh, y0 + 61);
+      const a = mk(); const b = mk();
+      E.renderTerrain(m, H, B, a.img, x0, y0, x1, y1, res, a.mask);
+      E.renderTerrain(m, H, B, b.img, x0, y0, x1, y1, res, b.mask, 0, 0, 2);
+      let diff = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const i = (y * W + x) * 4 + 3;
+        if (a.mask.data[i] !== b.mask.data[i]) diff++;
+        if (a.mask.data[i] > 0 && a.mask.data[i] < 255) coast++;
+      }
+      diffAll += diff;
+      // 色は下書き（2×2 画素ずつ同じ色）
+      let same = 0; let n = 0;
+      for (let y = y0; y + 1 < y1; y += 2) for (let x = x0; x + 1 < x1; x += 2) { n++; const i = (y * W + x) * 4; const j = i + 4; if (b.img.data[i] === b.img.data[j] && b.img.data[i + 1] === b.img.data[j + 1]) same++; }
+      assert.equal(same, n, '下書きの色は 2×2 画素ずつ同じ');
+    }
+  }
+  assert.ok(coast > 200, '海岸線の中間の濃さの画素を比べた ' + coast);
+  // ほぼ平らな海岸などのごくまれな画素だけ（違いがあれば、手を離した後の仕上げで直る）
+  assert.ok(diffAll <= Math.max(2, coast * 0.002), `下書きの陸地マスクが違う画素 ${diffAll}（海岸線の画素 ${coast}）`);
+});
+
 test('気候：風上は湿り、山を越えた風下は乾く（雨陰）。世界地図は緯度で風向きが変わる', () => {
   const E = MapEngine;
   // 西が海、真ん中に南北の山脈がある陸
@@ -2546,4 +2584,65 @@ test('詳しい地図：縦に細長い範囲も欠けずに写し、以前に�
   assert.equal(E.legacyRegionGeo(old, E.newMap('r', { preset: 'continent', size: 's', seed: 1, stamps: false })), null, '元の地図が世界地図でなければ求めない');
   old.region.geo = lg;
   assert.ok(E.mapGeo(old) && !E.mapGeo(old).whole);
+});
+
+test('パスワードで暗号化（PBKDF2＋AES-GCM）：開ける・違うパスワードや書き換えでは開かない', async () => {
+  require('../js/secure.js');
+  const S = globalThis.Tsuzuri.Secure;
+  const text = '　王都の朝は、鐘の音で始まる。'.repeat(200);
+  const box = await S.seal(text, 'correct horse battery staple', 'backup');
+  assert.equal(box.format, 'tsuzuri-enc');
+  assert.equal(box.kdf.iter, 600000);
+  assert.equal(box.zip, 'gzip');
+  assert.ok(!JSON.stringify(box).includes('王都'));
+  assert.equal(await S.open(box, 'correct horse battery staple', 'backup'), text);
+  // 同じ文でも、塩と IV が毎回違うので、暗号文も毎回違う
+  const box2 = await S.seal(text, 'correct horse battery staple', 'backup');
+  assert.notEqual(box2.data, box.data);
+  assert.notEqual(box2.kdf.salt, box.kdf.salt);
+  await assert.rejects(S.open(box, 'correct horse battery stapler', 'backup'), (e) => e.code === 'WRONG_PASSWORD');
+  await assert.rejects(S.open(box, 'correct horse battery staple', 'apikey'), (e) => e.code === 'BAD_FORMAT');
+  const t = JSON.parse(JSON.stringify(box));
+  t.data = (t.data[5] === 'A' ? t.data.slice(0, 5) + 'B' : t.data.slice(0, 5) + 'A') + t.data.slice(6);
+  await assert.rejects(S.open(t, 'correct horse battery staple', 'backup'), (e) => e.code === 'WRONG_PASSWORD');
+  const z = JSON.parse(JSON.stringify(box));
+  z.zip = '';
+  await assert.rejects(S.open(z, 'correct horse battery staple', 'backup'), (e) => e.code === 'WRONG_PASSWORD');
+  const big = JSON.parse(JSON.stringify(box));
+  big.kdf.iter = 1e9;
+  await assert.rejects(S.open(big, 'x', 'backup'), (e) => e.code === 'BAD_FORMAT');
+  // 全角で打った英数字も同じパスワード
+  const k = await S.seal('k', 'Ｍｏｒｎｉｎｇ ｔｅａ ｗｉｔｈ ｌｅｍｏｎ', 'apikey');
+  assert.equal(await S.open(k, 'Morning tea with lemon', 'apikey'), 'k');
+  // 鍵を作っておいて何度も使う（自動バックアップ）
+  const mk = await S.makeKey('dareka no himitsu no kotoba');
+  const b1 = await S.seal('一', mk, 'backup');
+  const b2 = await S.seal('二', mk, 'backup');
+  assert.equal(b1.kdf.salt, b2.kdf.salt);
+  assert.notEqual(b1.cipher.iv, b2.cipher.iv);
+  assert.equal(await S.open(b2, 'dareka no himitsu no kotoba', 'backup'), '二');
+});
+
+test('パスワードの決まり（15文字以上・よくあるものは断る・文字の種類は問わない）', () => {
+  require('../js/secure.js');
+  const S = globalThis.Tsuzuri.Secure;
+  const ok = (p) => S.checkPassword(p).ok;
+  ['', 'short', 'password1234567', 'Password!!!!!!!2', 'passwordpassword', '1234567890123456', 'qwertyuiopasdfgh', 'aaaaaaaaaaaaaaaa', 'abababababababab', 'tsuzuri20241234!'].forEach((p) => assert.ok(!ok(p), p));
+  ['correct horse battery staple', 'kumo no ue de odoru 7', 'きょうはあめがふるのでかさをもっていく'].forEach((p) => assert.ok(ok(p), p));
+  assert.ok(!S.checkPassword('sk-ant-api03-abcdefghijklmnop', { secret: 'sk-ant-api03-abcdefghijklmnop' }).ok, 'APIキーそのものは不可');
+});
+
+test('AIのAPIキーの形（管理用・ログイン用は断る、見えない文字は取る）', () => {
+  require('../js/secure.js');
+  const S = globalThis.Tsuzuri.Secure;
+  const k = 'sk-ant-api03-' + 'Ab9_'.repeat(22) + 'XyZ1';
+  const r = S.checkApiKey('  ' + k + '​\n');
+  assert.ok(r.ok && r.key === k && !r.warn);
+  assert.equal(S.maskKey(k), 'sk-ant-api03-…XyZ1');
+  assert.ok(!S.checkApiKey('sk-ant-admin01-' + 'a'.repeat(90)).ok);
+  assert.ok(!S.checkApiKey('sk-ant-sid01-' + 'a'.repeat(90)).ok);
+  assert.ok(!S.checkApiKey('sk-ant-oat01-' + 'a'.repeat(90)).ok);
+  assert.ok(!S.checkApiKey('sk-proj-' + 'a'.repeat(90)).ok);
+  assert.ok(!S.checkApiKey('sk-ant-api03-abc').ok, '短すぎる');
+  assert.ok(S.checkApiKey('sk-ant-zzz01-' + 'a'.repeat(90)).warn, '見慣れない形は注意だけ');
 });

@@ -51,7 +51,7 @@
       .replace(/<(script|style|iframe|object|embed|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, '')
       .replace(/<(img|iframe|object|embed|link|meta|source|video|audio|picture)\b[^>]*>/gi, '')
       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-    const doc = new DOMParser().parseFromString(clean, 'text/html');
+    const doc = UI.parseHTMLDoc(clean);
     const h2s = Array.from(doc.querySelectorAll('h2'));
     const jp = h2s.find((x) => /^\s*日本語/.test(x.textContent));
     if (!jp) return [];
@@ -244,14 +244,18 @@
       const netBox = h('div', { class: 'dict-net' });
       out.appendChild(section('ネット辞書', netBox,
         h('p', { class: 'small muted' }, '入力した言葉だけが Wikipedia／ウィクショナリー（ウィキメディア財団）に送られます。')));
-      loadNet(q, netBox);
+      // 設定でネット辞書を切っているときは、押したときだけ調べる（未発表の造語などを外へ出したくないとき）
+      if (NS.App && NS.App.settings.netDict === false) {
+        netBox.appendChild(h('div', { class: 'row wrap' }, h('span', { class: 'small muted' }, 'ネット辞書はオフです（設定 → セキュリティ）。'),
+          btn('今回だけネットで調べる', { small: true, ghost: true, onClick: () => loadNet(q, netBox) })));
+      } else loadNet(q, netBox);
       // 外部サイト
       out.appendChild(section('ほかのサイトで調べる', h('div', { class: 'row wrap' }, LINKS.map(([label, url]) => h('a', {
         class: 'btn btn-sm', href: url(q), target: '_blank', rel: 'noopener noreferrer',
       }, label)))));
       // AI
       const aiBox = h('div', { class: 'dict-ai' });
-      const hasKey = NS.AI && NS.AI.getKey && NS.AI.getKey();
+      const hasKey = NS.AI && NS.AI.hasKey && NS.AI.hasKey();
       out.appendChild(section('AIに聞く', hasKey
         ? h('div', { class: 'stack-sm' }, btn(`「${q}」の意味・例文・言い換えを聞く`, { icon: 'sparkles', small: true, onClick: () => askAI(q, aiBox) }), aiBox)
         : h('p', { class: 'small muted' }, '設定 → AI で APIキーを入れると、Claude に意味や例文、言い換えを聞けます。')));

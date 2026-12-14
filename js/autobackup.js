@@ -3,11 +3,14 @@
  * 選んだフォルダに、保存のたびに（数分おきにまとめて）作品のバックアップ（.tsuzuri.json）を書き出す。
  * 「作品名.tsuzuri.json」はいつも最新、「日ごと」フォルダには日付ごとの版を14日分残す。
  * ブラウザのデータが消えても、このフォルダから「バックアップから読み込む」で戻せる。
+ * パスワードをかけると、書き出すファイルを暗号化する（クラウドと同期しているフォルダでも、中身を読まれないように）。
+ * そのとき、パスワードから作った鍵だけを、取り出せない形（extractable: false）でこのブラウザに覚えておき、パスワードそのものは保存しない。
  */
 (function (NS) {
   'use strict';
   const UI = NS.UI;
   const KEY = 'autoBackupDir';
+  const LOCK_KEY = 'autoBackupLock';
   const KEEP_DAYS = 14;
   const WAIT_MS = 90 * 1000; // 書いている間は、まとめて1分半ごとに
 
@@ -19,6 +22,7 @@
     persisted: false, // フォルダの指定を次に開いたときも覚えているか
     timer: 0,
     pending: null,
+    lock: null, // パスワードから作った鍵 { key, salt, iter }（null ならパスワードなし）
     listeners: new Set(),
   };
   const emit = () => AB.listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
@@ -35,6 +39,10 @@
       AB.handle = hnd;
       AB.persisted = true;
       AB.lastAt = UI.lsGet('tsuzuri.autoBackupAt', 0) || 0;
+      try {
+        const lk = await NS.Store.get(LOCK_KEY);
+        if (lk && lk.key && lk.salt && lk.iter) AB.lock = lk;
+      } catch (e) { /* 何もしない */ }
       const perm = await hnd.queryPermission({ mode: 'readwrite' });
       AB.state = perm === 'granted' ? 'on' : 'need-permission';
     } catch (e) {
@@ -80,8 +88,35 @@
     clearTimeout(AB.timer);
     AB.handle = null;
     AB.state = 'off';
-    try { await NS.Store.del(KEY); } catch (e) { /* 何もしない */ }
+    AB.lock = null;
+    try { await NS.Store.del(KEY); await NS.Store.del(LOCK_KEY); } catch (e) { /* 何もしない */ }
     emit();
+  }
+
+  /** 書き出すファイルにパスワードをかける／外す（ボタンを押したときに呼ぶ）。変えたら true */
+  async function setLock(on) {
+    const S = NS.Secure;
+    if (on) {
+      if (!S || !S.supported()) { UI.toast('このブラウザでは暗号化を使えません', 'error'); return false; }
+      const pw = await S.askNewPassword({
+        title: '自動バックアップにかけるパスワード',
+        message: 'フォルダに書き出すバックアップを、このパスワードで暗号化します。別の端末やブラウザで読み込むときに、このパスワードを聞きます（この端末では、パスワードから作った鍵を覚えておくので、毎回は聞きません）。',
+        account: '綴り（バックアップ）',
+        okLabel: 'パスワードをかける',
+        warn: 'パスワードはどこにも保存されません。忘れると、パスワード付きのバックアップは誰にも開けません。',
+      });
+      if (!pw) return false;
+      const lk = await S.makeKey(pw);
+      AB.lock = lk;
+      try { await NS.Store.set(LOCK_KEY, lk); } catch (e) { /* 覚えておけないブラウザ：開いている間だけ */ }
+    } else {
+      if (!await UI.confirm('自動バックアップのパスワードを外しますか？ これからは、暗号化せずに書き出します。', { okLabel: '外す' })) return false;
+      AB.lock = null;
+      try { await NS.Store.del(LOCK_KEY); } catch (e) { /* 何もしない */ }
+    }
+    emit();
+    if (AB.state === 'on') await writeNow(true);
+    return true;
   }
 
   /** 保存のあとに呼ぶ：しばらく待って、まとめて書き出す */
@@ -108,7 +143,8 @@
     if (!AB.handle || AB.state !== 'on' || !p) return false;
     if (!force && AB.pending && AB.pending !== p.id) return false;
     try {
-      const text = JSON.stringify({ app: 'tsuzuri', version: 1, project: p }, null, 1);
+      let text = JSON.stringify({ app: 'tsuzuri', version: 1, project: p }, null, 1);
+      if (AB.lock) text = JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: await NS.Secure.seal(text, AB.lock, 'backup') });
       const base = dayName(p.title);
       await writeFile(AB.handle, `${base}.tsuzuri.json`, text);
       // 日ごとの版（同じ日は上書き）。古いものは消す
@@ -145,8 +181,8 @@
     const name = AB.handle ? `「${AB.handle.name}」フォルダ` : 'フォルダ';
     if (AB.state === 'need-permission') return `${name}への書き込みの許可が必要です（「続ける」を押してください）`;
     if (AB.state === 'error') return `${name}に書き出せませんでした：${AB.lastError}`;
-    return `${name}に自動で書き出しています${AB.lastAt ? `（最後：${UI.relTime(AB.lastAt)}）` : ''}${AB.persisted ? '' : '。このブラウザでは、次に開いたときにもう一度フォルダを選んでください'}`;
+    return `${name}に自動で書き出しています${AB.lock ? '（パスワード付き）' : ''}${AB.lastAt ? `（最後：${UI.relTime(AB.lastAt)}）` : ''}${AB.persisted ? '' : '。このブラウザでは、次に開いたときにもう一度フォルダを選んでください'}`;
   }
 
-  NS.AutoBackup = { supported, init, choose, resume, stop, onSaved, writeNow, statusText, get state() { return AB.state; }, get folder() { return AB.handle ? AB.handle.name : ''; }, on: (fn) => AB.listeners.add(fn), off: (fn) => AB.listeners.delete(fn) };
+  NS.AutoBackup = { supported, init, choose, resume, stop, setLock, onSaved, writeNow, statusText, get locked() { return !!AB.lock; }, get state() { return AB.state; }, get folder() { return AB.handle ? AB.handle.name : ''; }, on: (fn) => AB.listeners.add(fn), off: (fn) => AB.listeners.delete(fn) };
 })(window.Tsuzuri = window.Tsuzuri || {});

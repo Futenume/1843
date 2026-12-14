@@ -860,7 +860,10 @@
    * 高さ H ごとに取っておき、筆で一部を変えたときは、前の高さと比べて変わったマスの範囲を求め、
    * そのまわりだけを計算し直す（地図全体を筆の一動きごとに計算し直すと、筆が重くなる）。
    * 海岸からの距離と近い点は、絵に効く距離（波線・海岸の影・海の深さの色：約50単位＝12.5マス）までが
-   * 正しければよいので、変わった所から FIELD_REACH マスの範囲を、さらにその外の海岸まで見て求め直す
+   * 正しければよいので、変わった所から FIELD_REACH マスの範囲を、さらにその外の海岸まで見て求め直す。
+   * 計算し直して値が変わったマスには chg に印をつける（筆で塗った後に、絵が変わりうる所だけを描き直せるように。
+   * 印を消すのは使う側。海岸からの距離が、前も後も絵に効く距離より遠いマスは、変わっても印をつけない）。
+   * 地図全体を計算し直したときは、新しい場になる（前の場の chg の印は使えない）
    */
   const FIELD_REACH = 14;
   const fieldCache = new WeakMap();
@@ -868,7 +871,7 @@
     let F = fieldCache.get(H);
     if (!F || F.gw !== gw || F.gh !== gh || F.cell !== cell || F.prev.length !== H.length) {
       const N = gw * gh;
-      F = { gw, gh, cell, prev: H.slice(), GX: new Float32Array(N), GY: new Float32Array(N), CL: new Float32Array(N), CD: new Float32Array(N), PX: new Float32Array(N), PY: new Float32Array(N), D: new Float32Array(N) };
+      F = { gw, gh, cell, prev: H.slice(), GX: new Float32Array(N), GY: new Float32Array(N), CL: new Float32Array(N), CD: new Float32Array(N), PX: new Float32Array(N), PY: new Float32Array(N), D: new Float32Array(N), chg: new Uint8Array(N) };
       updateFields(H, F, 0, 0, gw - 1, gh - 1, true);
       fieldCache.set(H, F);
       return F;
@@ -890,26 +893,31 @@
     const { gw, gh, cell } = F;
     const cx = (v) => Math.max(0, Math.min(gw - 1, v));
     const cy = (v) => Math.max(0, Math.min(gh - 1, v));
+    const chg = full ? null : F.chg;
     // 傾きは、変わったマスと、そのとなり。崖は、まわり2マス
-    gradWindow(H, gw, gh, cell, F.GX, F.GY, cx(x0 - 1), cy(y0 - 1), cx(x1 + 1), cy(y1 + 1));
-    cliffWindow(H, gw, gh, F.CL, cx(x0 - 2), cy(y0 - 2), cx(x1 + 2), cy(y1 + 2));
+    gradWindow(H, gw, gh, cell, F.GX, F.GY, cx(x0 - 1), cy(y0 - 1), cx(x1 + 1), cy(y1 + 1), chg);
+    cliffWindow(H, gw, gh, F.CL, cx(x0 - 2), cy(y0 - 2), cx(x1 + 2), cy(y1 + 2), chg);
     // 海岸からの距離と近い点：変わった所から R マスの範囲（o）を、さらに R マス外の海岸まで含めた範囲（w）で求める
     const R = FIELD_REACH;
     const o = full ? [0, 0, gw - 1, gh - 1] : [cx(x0 - R - 1), cy(y0 - R - 1), cx(x1 + R + 1), cy(y1 + R + 1)];
     const w = full ? o : [cx(x0 - 2 * R - 2), cy(y0 - 2 * R - 2), cx(x1 + 2 * R + 2), cy(y1 + 2 * R + 2)];
-    chamferWindow(H, gw, gh, F.CD, w, o);
-    nearWindow(H, gw, gh, cell, F.PX, F.PY, F.D, w, o, !full);
+    chamferWindow(H, gw, gh, F.CD, w, o, chg);
+    nearWindow(H, gw, gh, cell, F.PX, F.PY, F.D, w, o, !full, chg);
   }
   /** 各マスの傾き（となりとの差）。陰影は、これを画素ごとになめらかに補間して使う */
-  function gradWindow(H, gw, gh, cell, GX, GY, x0, y0, x1, y1) {
+  function gradWindow(H, gw, gh, cell, GX, GY, x0, y0, x1, y1, chg) {
     for (let y = y0; y <= y1; y++) {
       const ya = Math.max(0, y - 1);
       const yb = Math.min(gh - 1, y + 1);
       for (let x = x0; x <= x1; x++) {
         const xa = Math.max(0, x - 1);
         const xb = Math.min(gw - 1, x + 1);
-        GX[y * gw + x] = (H[y * gw + xb] - H[y * gw + xa]) / ((xb - xa || 1) * cell);
-        GY[y * gw + x] = (H[yb * gw + x] - H[ya * gw + x]) / ((yb - ya || 1) * cell);
+        const k = y * gw + x;
+        const gx = Math.fround((H[y * gw + xb] - H[y * gw + xa]) / ((xb - xa || 1) * cell));
+        const gy = Math.fround((H[yb * gw + x] - H[ya * gw + x]) / ((yb - ya || 1) * cell));
+        if (chg && (GX[k] !== gx || GY[k] !== gy)) chg[k] = 1;
+        GX[k] = gx;
+        GY[k] = gy;
       }
     }
   }
@@ -917,25 +925,28 @@
    * 崖の強さ（陸のマスごと）：海から2マス以内の陸で、まわり2マスにどれだけ高い所があるか。
    * 海岸のすぐそばが高い（山や丘が海に迫る）所ほど強い。0〜1
    */
-  function cliffWindow(H, gw, gh, CL, x0, y0, x1, y1) {
+  function cliffWindow(H, gw, gh, CL, x0, y0, x1, y1, chg) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const k = y * gw + x;
-      CL[k] = 0;
-      if (H[k] <= 0) continue;
-      let ns = 0;
-      let mx = 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const xx = x + dx; const yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-        const v = H[yy * gw + xx];
-        if (v <= 0) ns = 1;
-        if (v > mx) mx = v;
+      let c = 0;
+      if (H[k] > 0) {
+        let ns = 0;
+        let mx = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx; const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+          const v = H[yy * gw + xx];
+          if (v <= 0) ns = 1;
+          if (v > mx) mx = v;
+        }
+        if (ns) c = Math.fround(Math.max(0, Math.min(1, (mx - 0.3) / 0.25)));
       }
-      if (ns) CL[k] = Math.max(0, Math.min(1, (mx - 0.3) / 0.25));
+      if (chg && CL[k] !== c) chg[k] = 1;
+      CL[k] = c;
     }
   }
   /** 海の各マスから一番近い陸までの距離（マス単位。3-4 チャンファーの2回の走査）を、範囲 w で求めて o の分を書く */
-  function chamferWindow(H, gw, gh, d, w, o) {
+  function chamferWindow(H, gw, gh, d, w, o, chg) {
     const [wx0, wy0, wx1, wy1] = w;
     const ww = wx1 - wx0 + 1;
     const wh = wy1 - wy0 + 1;
@@ -972,14 +983,21 @@
       }
     }
     if (full) return;
-    for (let y = o[1]; y <= o[3]; y++) for (let x = o[0]; x <= o[2]; x++) d[y * gw + x] = t[(y - wy0) * ww + x - wx0];
+    // 海の深さの色・沖の横波に効くのは約50単位（12.5マス）まで：前も後もそれより遠ければ、変わっても印をつけない
+    const far = FIELD_REACH + 2;
+    for (let y = o[1]; y <= o[3]; y++) for (let x = o[0]; x <= o[2]; x++) {
+      const g = y * gw + x;
+      const v = t[(y - wy0) * ww + x - wx0];
+      if (chg && d[g] !== v && Math.min(d[g], v) < far) chg[g] = 1;
+      d[g] = v;
+    }
   }
   /**
    * 海の各マスについて、いちばん近い海岸線上の点（陸と海の境目を、となりのマスとの間で直線補間して求めた点）。
    * 画素ごとに、まわりのマスの「近い点」までの距離のいちばん小さいものを取れば、海岸からの正確な距離になる
    * （海岸に沿った波線が、どこでも同じ間隔のきれいな線になる）。範囲 w で求めて o の分を書く
    */
-  function nearWindow(H, gw, gh, cell, PX, PY, D, w, o, local) {
+  function nearWindow(H, gw, gh, cell, PX, PY, D, w, o, local, chg) {
     const [wx0, wy0, wx1, wy1] = w;
     const ww = wx1 - wx0 + 1;
     const wh = wy1 - wy0 + 1;
@@ -1039,12 +1057,18 @@
     pass(false);
     pass(true);
     if (full) return;
+    // 波線・海岸の影に効く距離（約50単位）より、前も後も遠い点は、変わっても印をつけない
+    const far = (FIELD_REACH + 2) * cell;
     for (let y = o[1]; y <= o[3]; y++) for (let x = o[0]; x <= o[2]; x++) {
       const i = (y - wy0) * ww + x - wx0;
       const g = y * gw + x;
-      if (dd[i] < 1e9 || !local) { D[g] = dd[i]; PX[g] = px[i]; PY[g] = py[i]; continue; }
-      // 調べた範囲に海岸がない（遠くの海岸の方が近い）：波線や影が届かない遠い点にしておく
-      D[g] = 1e8; PX[g] = (x + 0.5) * cell + 1e4; PY[g] = (y + 0.5) * cell + 1e4;
+      let nd; let nx; let ny;
+      if (dd[i] < 1e9 || !local) { nd = dd[i]; nx = px[i]; ny = py[i]; } else {
+        // 調べた範囲に海岸がない（遠くの海岸の方が近い）：波線や影が届かない遠い点にしておく
+        nd = 1e8; nx = Math.fround((x + 0.5) * cell + 1e4); ny = Math.fround((y + 0.5) * cell + 1e4);
+      }
+      if (chg && (D[g] !== nd || PX[g] !== nx || PY[g] !== ny) && Math.min(D[g], nd) < far) chg[g] = 1;
+      D[g] = nd; PX[g] = nx; PY[g] = ny;
     }
   }
 
@@ -1089,8 +1113,11 @@
     return d;
   }
 
-  function renderTerrain(map, H, B, img, rx0, ry0, rx1, ry1, res, mask, offX, offY) {
+  function renderTerrain(map, H, B, img, rx0, ry0, rx1, ry1, res, mask, offX, offY, step) {
     res = res || 1;
+    // step：2 なら、2×2 画素ごとに1回だけ計算して塗る（筆で塗っている間の下書き。手を離したら、細かく描き直す）
+    const st = step > 1 ? Math.round(step) : 1;
+    const half = st * 0.5;
     // offX, offY：画像の左上がワールド座標のどこか（拡大表示用の細かい部分画像）
     offX = offX || 0;
     offY = offY || 0;
@@ -1113,19 +1140,61 @@
     // 崖（山や丘が海に迫る海岸の岩壁）
     const CL = map.style && map.style.cliffs === false ? null : F.CL;
     const rockC = (pal.biome && pal.biome[7]) || [140, 124, 100];
-    const W = img.width;
-    const data = img.data;
-    rx0 = Math.max(0, rx0 | 0); ry0 = Math.max(0, ry0 | 0);
-    rx1 = Math.min(W, Math.ceil(rx1)); ry1 = Math.min(img.height, Math.ceil(ry1));
-    for (let py = ry0; py < ry1; py++) {
-      const wy = (py + 0.5) / res + offY;
+    /**
+     * 画素 (qx, qy) の陸地マスクの濃さ（0〜255）。下書き（step＞1）の海岸線の近くで使う。
+     * 下の画素ごとの計算（高さ・傾き・海岸線の細かな凹凸・符号つき距離）と、同じ式を同じ順で計算する（値が1つも違わないように）
+     */
+    const maskAlpha = (qx, qy) => {
+      const wy = (qy + 0.5) / res + offY;
       const gy = wy / cell - 0.5;
       const y0 = Math.floor(gy);
       const fy = gy - y0;
       const ya = Math.max(0, Math.min(gh - 1, y0));
       const yb = Math.max(0, Math.min(gh - 1, y0 + 1));
-      for (let px = rx0; px < rx1; px++) {
-        const wx = (px + 0.5) / res + offX;
+      const wx = (qx + 0.5) / res + offX;
+      const gx = wx / cell - 0.5;
+      const x0 = Math.floor(gx);
+      const fx = gx - x0;
+      const xa = Math.max(0, Math.min(gw - 1, x0));
+      const xb = Math.max(0, Math.min(gw - 1, x0 + 1));
+      const h00 = H[ya * gw + xa];
+      const h10 = H[ya * gw + xb];
+      const h01 = H[yb * gw + xa];
+      const h11 = H[yb * gw + xb];
+      const top = h00 + (h10 - h00) * fx;
+      const bot = h01 + (h11 - h01) * fx;
+      let h = top + (bot - top) * fy;
+      const i00 = ya * gw + xa;
+      const i10 = ya * gw + xb;
+      const i01 = yb * gw + xa;
+      const i11 = yb * gw + xb;
+      const sx = (GX[i00] + (GX[i10] - GX[i00]) * fx) * (1 - fy) + (GX[i01] + (GX[i11] - GX[i01]) * fx) * fy;
+      const sy = (GY[i00] + (GY[i10] - GY[i00]) * fx) * (1 - fy) + (GY[i01] + (GY[i11] - GY[i01]) * fx) * fy;
+      const dhdx = ((h10 - h00) * (1 - fy) + (h11 - h01) * fy) / cell;
+      const dhdy = (bot - top) / cell;
+      const gl = Math.sqrt(dhdx * dhdx + dhdy * dhdy);
+      const gsm = Math.sqrt(sx * sx + sy * sy);
+      const near = Math.min(1, Math.abs(h) / Math.max(1e-6, gl * cell * 1.5));
+      const gm = gl + (gsm - gl) * near + 1e-6;
+      const amp = Math.min(0.05, gm * 3.5);
+      if (amp > 0.002) h += ((vnoise(wx * 0.09, wy * 0.09) * 0.65 + vnoise(wx * 0.31, wy * 0.31) * 0.35) - 0.5) * amp;
+      const sd = gm < 0.0004 ? (h > 0 ? 9 : -9) : h / gm;
+      const a = 0.5 + sd * res;
+      return a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
+    };
+    const W = img.width;
+    const data = img.data;
+    rx0 = Math.max(0, rx0 | 0); ry0 = Math.max(0, ry0 | 0);
+    rx1 = Math.min(W, Math.ceil(rx1)); ry1 = Math.min(img.height, Math.ceil(ry1));
+    for (let py = ry0; py < ry1; py += st) {
+      const wy = (py + half) / res + offY;
+      const gy = wy / cell - 0.5;
+      const y0 = Math.floor(gy);
+      const fy = gy - y0;
+      const ya = Math.max(0, Math.min(gh - 1, y0));
+      const yb = Math.max(0, Math.min(gh - 1, y0 + 1));
+      for (let px = rx0; px < rx1; px += st) {
+        const wx = (px + half) / res + offX;
         const gx = wx / cell - 0.5;
         const x0 = Math.floor(gx);
         const fx = gx - x0;
@@ -1152,7 +1221,7 @@
         const gsm = Math.sqrt(sx * sx + sy * sy);
         const near = Math.min(1, Math.abs(h) / Math.max(1e-6, gl * cell * 1.5));
         const gm = gl + (gsm - gl) * near + 1e-6;
-        // 海岸線の細かな凹凸（平らな所では付けない）
+        // 海岸線の細かな凹凸（平らな所では付けない）。ここまでの高さ・傾きの式を変えるときは、maskAlpha も同じに直す
         const amp = Math.min(0.05, gm * 3.5);
         if (amp > 0.002) h += ((vnoise(wx * 0.09, wy * 0.09) * 0.65 + vnoise(wx * 0.31, wy * 0.31) * 0.35) - 0.5) * amp;
         const dist = gm < 0.0004 ? 99 : Math.abs(h) / gm;
@@ -1384,17 +1453,39 @@
           c = [c[0] + n, c[1] + n, c[2] + n];
         }
         const o = (py * W + px) * 4;
+        // 下書きで、海岸線から6画素より近い所は、陸地マスクだけは1画素ずつ正しく求める
+        // （ますの真ん中で6画素離れていれば、4つの画素とも真ん中と同じ値になる。ほぼ平らな海岸などのごくまれな例外は、
+        //  手を離した後の仕上げで直る）
+        let exact = false;
         if (md) {
           // 海岸線からの符号つき距離（陸が正）を1画素ぶんの幅でなめらかにする
           const sd = gm < 0.0004 ? (h > 0 ? 9 : -9) : h / gm;
           const a = 0.5 + sd * res;
           md[o] = 255; md[o + 1] = 255; md[o + 2] = 255;
           md[o + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
+          exact = st > 1 && Math.abs(sd * res) < 6;
         }
         data[o] = c[0] < 0 ? 0 : c[0] > 255 ? 255 : c[0];
         data[o + 1] = c[1] < 0 ? 0 : c[1] > 255 ? 255 : c[1];
         data[o + 2] = c[2] < 0 ? 0 : c[2] > 255 ? 255 : c[2];
         data[o + 3] = 255;
+        if (st > 1) {
+          // 下書き：同じ色を、まわりの画素（st×st のます）にも塗る。陸地マスク（川や領域の切り抜きに使う）は、
+          // 海岸線の近くだけ1画素ずつ求め、細かく描いたときと同じにする（手を離した後の仕上げでマスクが変わらないので、
+          // 切り抜いた層を描き直さずに済む）
+          for (let dy = 0; dy < st && py + dy < ry1; dy++) {
+            for (let dx = 0; dx < st && px + dx < rx1; dx++) {
+              const o2 = ((py + dy) * W + px + dx) * 4;
+              if (dx || dy) { data[o2] = data[o]; data[o2 + 1] = data[o + 1]; data[o2 + 2] = data[o + 2]; data[o2 + 3] = 255; }
+              if (md && (dx || dy)) { md[o2] = 255; md[o2 + 1] = 255; md[o2 + 2] = 255; md[o2 + 3] = md[o + 3]; }
+            }
+          }
+          if (exact) {
+            for (let dy = 0; dy < st && py + dy < ry1; dy++) {
+              for (let dx = 0; dx < st && px + dx < rx1; dx++) md[((py + dy) * W + px + dx) * 4 + 3] = maskAlpha(px + dx, py + dy);
+            }
+          }
+        }
       }
     }
   }
@@ -6283,7 +6374,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, autoWorldLabels, autoCountries, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

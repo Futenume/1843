@@ -156,6 +156,8 @@
   /** 生物の絵が読み込めたら、地図と素材の一覧を描き直す */
   function onCreatureArt() {
     if (!M || !M.ctx) return;
+    // 取っておいた画像（元に戻すとき用）は、読み込む前の絵なので使わない
+    dropKept();
     draw();
     const ae = document.activeElement;
     if (M.inspector && M.inspector.querySelector('.asset-grid') && !(ae && M.inspector.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) renderInspector();
@@ -469,6 +471,8 @@
 
     M.canvas = h('canvas', { class: 'map-canvas', tabindex: 0, 'aria-label': '地図キャンバス', dataset: { tool: PREF.tool } });
     M.ctx = M.canvas.getContext('2d');
+    // 端末の都合で canvas の中身が消えたとき（GPU のリセットなど）は、全体を描き直す（変わった所だけ貼り直すことはしない）
+    M.canvas.addEventListener('contextrestored', () => { if (M && M.canvas) { M.screen = null; draw(true); } });
     M.hint = h('div', { class: 'map-hint' });
     M.draftBar = h('div', { class: 'map-draftbar', hidden: true });
     M.progress = h('div', { class: 'map-progress', hidden: true });
@@ -481,7 +485,13 @@
     M.ro = new ResizeObserver(() => resize());
     M.ro.observe(M.stage);
     resize();
-    renderInspector();
+    // 狭い画面では詳細のパネルは閉じているので、中身（素材の一覧・地図の設定・物語の足どりの道のりなど）は、
+    // 地図の最初の絵を出してから作る（開いた直後の待ちを短く。web.dev「Optimize long tasks」）
+    if (M.layout.classList.contains('sheet-open')) renderInspector();
+    else {
+      const m0 = M;
+      requestAnimationFrame(() => setTimeout(() => { if (M === m0 && M.inspector && !M.inspector.firstChild) renderInspector(); }, 0));
+    }
     updateHint();
     updateUndoButtons();
   }
@@ -568,6 +578,8 @@
     M.dpr = dpr;
     M.cw = r.width;
     M.ch = r.height;
+    // canvas の大きさを変えると絵が消えるので、次のこまは全体を描く
+    M.screen = null;
     if (M.canvas.width !== w) M.canvas.width = w;
     if (M.canvas.height !== hh) M.canvas.height = hh;
     M.canvas.style.width = M.cw + 'px';
@@ -617,50 +629,284 @@
   }
 
   // ───── 地形の描画（重いので少しずつ） ─────
+  /**
+   * こまに分けた仕事の、1こまの持ち時間（ミリ秒）。指やマウスが動いている間・地図を動かしている間は短く（操作のこまを先に）、
+   * 止まっている間は長めにして早く仕上げる（それでも 50 ミリ秒の「長い処理」にはしない。web.dev「Optimize long tasks」）。
+   * 持ち時間は、同じこま（requestAnimationFrame の1回分）に動く仕事（地形の描き直し・場面の画像・画面の絵・細かい地形・
+   * 紙の質感）みんなで分け合う（仕事ごとに持ち時間を使うと、同じこまに重なって長くなる）。使った時間は sliceUsed で足す。
+   * 残りがなければ 0（その仕事は次のこまに回す）
+   */
+  const frameUse = { t: NaN, used: 0 };
+  function sliceBudget(short) {
+    const busy = !!(M && (M.navigating || M.drag || performance.now() - (M.lastInput || 0) < 300));
+    const total = busy ? short : 30;
+    // 同じこまの requestAnimationFrame の中では、document.timeline.currentTime（こまの時刻）が同じ。
+    // 使えない環境（NaN・null）では分け合わない
+    const ft = typeof document !== 'undefined' && document.timeline ? document.timeline.currentTime : NaN;
+    if (ft == null || ft !== frameUse.t) { frameUse.t = ft; frameUse.used = 0; }
+    return Math.max(0, total - frameUse.used);
+  }
+  /** こまに分けた仕事が、t0（performance.now()）から使った時間を、この こまの分に足す */
+  function sliceUsed(t0) { frameUse.used += performance.now() - t0; }
   function renderTerrainFull() {
     invalidateDetail();
     if (M.job) M.job.cancel = true;
-    const job = { y: 0, cancel: false };
+    // 一部だけを描き直している途中なら、それも含めて全体を描く
+    M.tpart = null;
+    exactPart();
+    const job = { y: 0, cancel: false, rows: 4 };
     M.job = job;
     const iw = M.base.width;
     const ih = M.base.height;
     M.progress.hidden = false;
     const step = () => {
       if (job.cancel || !M) return;
+      // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
+      const budget = sliceBudget(10);
+      if (budget <= 0) { requestAnimationFrame(step); return; }
       const t0 = performance.now();
+      // 地形の傾き・海岸からの距離など（地図全体の計算）は、開いた最初の1回だけ重いので、それだけで1こまにする
+      if (!job.fields) {
+        job.fields = true;
+        E.terrainFields(M.H, M.map.gw, M.map.gh, M.map.cell);
+        sliceUsed(t0);
+        requestAnimationFrame(step);
+        return;
+      }
       const y0 = job.y;
-      while (job.y < ih && performance.now() - t0 < 14) {
-        const y1 = Math.min(ih, job.y + 16);
+      // 1回に描く行の数は、かかった時間に合わせて変える（遅い端末で、1回で1こまを長く止めない。1回6ミリ秒ほど）
+      while (job.y < ih && performance.now() - t0 < budget) {
+        const y1 = Math.min(ih, job.y + job.rows);
+        const t1 = performance.now();
         E.renderTerrain(M.map, M.H, M.B, M.img, 0, job.y, iw, y1, M.res, M.maskImg);
+        job.rows = Math.max(1, Math.min(64, Math.round(((y1 - job.y) * 6) / Math.max(0.25, performance.now() - t1))));
         job.y = y1;
       }
+      sliceUsed(t0);
       M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, job.y - y0);
       M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, job.y - y0);
       M.maskRev++;
       markLive(0, y0 / M.res, M.W, job.y / M.res);
       M.progress.textContent = `地形を描いています… ${Math.round((job.y / ih) * 100)}%`;
       if (job.y < ih) requestAnimationFrame(step);
-      // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、全体を描き直す
-      else { M.progress.hidden = true; M.job = null; M.live = null; }
-      // 描いている間は、地形だけが変わる（地名や素材の絵は、取っておいたものを重ねる）
+      else {
+        // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
+        // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
+        M.job = null;
+        M.live = null;
+        if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
+        else M.progress.textContent = '地名や素材を描いています…';
+      }
       drawTerrain();
+    };
+    // 1こま目は、地図の枠と紙だけを先に見せる（開いた直後の待ちを短く）。地形は次のこまから描く
+    requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
+  }
+  /**
+   * 高さを変えたマスから、地形の絵が変わりうる所までの幅（地図の座標）。海岸からの距離（波線・海岸の影・海の深さの色）は
+   * 変わったマスから FIELD_REACH マス先まで変わり、傾き・崖の計算と、マスの間をなめらかにつなぐ分（2マス）を足す
+   */
+  function fieldPad() { return (E.FIELD_REACH + 3) * M.map.cell + 2; }
+  // 描き直す所は、8マス四方の区画ごとに印をつけて覚える（筆の跡が長く斜めでも、跡のまわりだけを描き直す）
+  const TILE = 8;
+  function tileMask() {
+    const tw = Math.ceil(M.map.gw / TILE);
+    const th = Math.ceil(M.map.gh / TILE);
+    return { tw, th, a: new Uint8Array(tw * th) };
+  }
+  /** 地図の座標の範囲にかかる区画に印をつける */
+  function tileRect(T, wx0, wy0, wx1, wy1) {
+    const s = TILE * M.map.cell;
+    const x0 = Math.max(0, Math.floor(wx0 / s));
+    const x1 = Math.min(T.tw - 1, Math.floor((wx1 - 1e-6) / s));
+    const y0 = Math.max(0, Math.floor(wy0 / s));
+    const y1 = Math.min(T.th - 1, Math.floor((wy1 - 1e-6) / s));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) T.a[y * T.tw + x] = 1;
+  }
+  /** 地形のエンジンの「値が変わったマス」の印を消し、その場を控える（筆で塗り始める前・元に戻す前に呼ぶ） */
+  function fieldsMark() {
+    const F = E.terrainFields(M.H, M.map.gw, M.map.gh, M.map.cell);
+    F.chg.fill(0);
+    return F;
+  }
+  /** fieldsMark で控えた場が、今も同じ（地図全体で計算し直していない）なら、それを今の高さに合わせて返す（印が使える）。違えば null */
+  function fieldsSince(F0) {
+    if (!F0) return null;
+    const F = E.terrainFields(M.H, M.map.gw, M.map.gh, M.map.cell);
+    return F === F0 ? F : null;
+  }
+  /**
+   * 地形の絵が変わりうる区画に印をつける。地形の絵の1画素は、まわり2マスまでのマスの値（高さ・地面・傾き・崖・
+   * 海岸からの距離・近い海岸の点）を読む（地面の色の境目をゆらす分）ので、値が変わったマスから3マスの所までの区画。
+   * 高さ・地面は前（H0・B0）と今（H1・B1）を比べ、ほかの値は地形のエンジンがつけた印（F.chg）を見る
+   * （海岸の形が変わっても、波線などが本当に変わる所だけを描き直す）。F がなければ、広めに取る（tileChangesWide）
+   */
+  function tileChanges(T, H0, B0, H1, B1, F) {
+    if (!F) return tileChangesWide(T, H0, B0, H1, B1);
+    const gw = M.map.gw;
+    const K = 3;
+    const chg = F.chg;
+    let any = false;
+    for (let i = 0; i < H1.length; i++) {
+      if (H0[i] === H1[i] && B0[i] === B1[i] && !chg[i]) continue;
+      any = true;
+      const x = i % gw;
+      const y = (i - x) / gw;
+      const tx0 = Math.max(0, Math.floor((x - K) / TILE));
+      const tx1 = Math.min(T.tw - 1, Math.floor((x + K) / TILE));
+      const ty0 = Math.max(0, Math.floor((y - K) / TILE));
+      const ty1 = Math.min(T.th - 1, Math.floor((y + K) / TILE));
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) T.a[ty * T.tw + tx] = 1;
+    }
+    return any;
+  }
+  /**
+   * 高さ（H）・地面（B）が変わったマスのまわりの区画に印をつける。海岸線にかかるマス（前か後で、まわりに陸と海の
+   * 両方がある）の高さが変わると、海岸からの距離と近い海岸の点が変わるので、波線などが届く所まで（fieldPad）。
+   * それ以外（陸の中・海の中の高さ、地面の色）は、傾きと崖が変わる筆と同じ3マス（となりの区画まで）。変わったマスがあれば true
+   */
+  function tileChangesWide(T, H0, B0, H1, B1) {
+    const gw = M.map.gw;
+    const gh = M.map.gh;
+    const hT = new Uint8Array(T.a.length);
+    const bT = new Uint8Array(T.a.length);
+    const coastal = (H, x, y) => {
+      const s = H[y * gw + x] > 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(gh - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(gw - 1, x + 1); xx++) if ((H[yy * gw + xx] > 0) !== s) return true;
+      return false;
+    };
+    let any = false;
+    for (let i = 0; i < H1.length; i++) {
+      const hd = H0[i] !== H1[i];
+      if (!hd && B0[i] === B1[i]) continue;
+      const x = i % gw;
+      const y = (i - x) / gw;
+      const t = Math.floor(y / TILE) * T.tw + Math.floor(x / TILE);
+      if (hd && (coastal(H0, x, y) || coastal(H1, x, y))) hT[t] = 1; else bT[t] = 1;
+      any = true;
+    }
+    const grow = (src, k) => {
+      for (let ty = 0; ty < T.th; ty++) {
+        for (let tx = 0; tx < T.tw; tx++) {
+          if (!src[ty * T.tw + tx]) continue;
+          for (let y = Math.max(0, ty - k); y <= Math.min(T.th - 1, ty + k); y++) for (let x = Math.max(0, tx - k); x <= Math.min(T.tw - 1, tx + k); x++) T.a[y * T.tw + x] = 1;
+        }
+      }
+    };
+    grow(hT, Math.ceil(fieldPad() / (TILE * M.map.cell)));
+    grow(bT, 1);
+    return any;
+  }
+  /** 印をつけた区画を、横につながる帯ごとに、上から順に、こまに分けて描き直す */
+  function renderTiles(T) {
+    const s = TILE * M.map.cell;
+    for (let ty = 0; ty < T.th; ty++) {
+      let tx = 0;
+      while (tx < T.tw) {
+        if (!T.a[ty * T.tw + tx]) { tx++; continue; }
+        const a = tx;
+        while (tx < T.tw && T.a[ty * T.tw + tx]) tx++;
+        renderTerrainPart(a * s, ty * s, tx * s, (ty + 1) * s);
+      }
+    }
+  }
+  /**
+   * 地形の一部（地図の座標の範囲）を、上から帯に分けて、こまごとに描き直す（筆で変えた地形を元に戻す・やり直すとき、
+   * 筆で塗り終えた後に、海岸の波線などが届く所まで仕上げるとき）。地図全体は描き直さず、地名や素材の絵は取っておいた
+   * ものを重ねるので、筆で塗るときと同じように、変わった所が見えていく。描く範囲は順番に並べ、重なる範囲はまとめる
+   */
+  function renderTerrainPart(wx0, wy0, wx1, wy1) {
+    const r = { x0: Math.max(0, wx0), x1: Math.min(M.W, wx1), y: Math.max(0, wy0), y1: Math.min(M.Hpx, wy1) };
+    if (r.x1 <= r.x0 || r.y1 <= r.y) return;
+    const o = M.tpart;
+    if (o) {
+      // 描き直している途中の範囲と重なれば、まとめる（重なった所を2度描かない。描き残しは、まとめた範囲で描く。
+      // となり合うだけの帯はまとめない：まとめると、筆の跡を囲む大きな四角を描き直すことになる）
+      for (let i = 0; i < o.rects.length; i++) {
+        const q = o.rects[i];
+        if (q.x0 < r.x1 && r.x0 < q.x1 && q.y < r.y1 && r.y < q.y1) {
+          r.x0 = Math.min(r.x0, q.x0); r.x1 = Math.max(r.x1, q.x1); r.y = Math.min(r.y, q.y); r.y1 = Math.max(r.y1, q.y1);
+          o.rects.splice(i, 1);
+          i = -1;
+        }
+      }
+      o.rects.push(r);
+      return;
+    }
+    // rate：1ミリ秒に描ける画素の数（はじめは少なめに見積もり、描いた時間から見直す）
+    const job = { rects: [r], rate: 100 };
+    M.tpart = job;
+    const step = () => {
+      if (!M || M.tpart !== job) return;
+      // 指やマウスで押している間（筆で塗る・物を動かす・線をなぞる・範囲を囲む・距離を測る・地図を動かす・拡大する）は休む
+      // （操作のこまを先に描く。web.dev「Optimize long tasks」：急がない仕事は、操作への応答の後に回す）。手を離したら続ける。
+      // 押した直後（まだ動かしていない）も休む（なぞり始めのこまに重ねない）。
+      // 地形より上の層（陸の形に合わせた川・領域の塗り）をこまに分けて用意している間も休む（そちらを先に。1こまに重い仕事を重ねない）
+      if (M.drag || M.pinch || M.navigating || (M.viewJob && M.viewJob.live)) { requestAnimationFrame(step); return; }
+      // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
+      const budget = sliceBudget(10);
+      if (budget <= 0) { requestAnimationFrame(step); return; }
+      const t0 = performance.now();
+      let el;
+      while (job.rects.length && (el = performance.now() - t0) < budget) {
+        const q = job.rects[0];
+        // 1回に描く行の数は、帯の幅と描く速さから、1回6ミリ秒ほど（持ち時間の残りが少なければ、その分）になるように決める
+        // （幅の広い帯で長く止めない）
+        const wpx = Math.max(1, (q.x1 - q.x0) * M.res);
+        const rows = Math.max(1, Math.min(64, Math.floor((job.rate * Math.min(6, budget - el)) / wpx)));
+        const y2 = Math.min(q.y1, q.y + rows / M.res);
+        const t1 = performance.now();
+        // 陸地マスクが変わったか（筆で塗った後の仕上げでは、下書きでもマスクは正しく描いてあるので、ふつうは変わらない）
+        if (terrainRect(q.x0, q.y, q.x1, y2, 1, true)) job.maskCh = true;
+        const rate = (wpx * (y2 - q.y) * M.res) / Math.max(0.25, performance.now() - t1);
+        job.rate = job.rate * 0.5 + rate * 0.5;
+        q.y = y2;
+        if (q.y >= q.y1) job.rects.shift();
+      }
+      sliceUsed(t0);
+      if (job.rects.length) { requestAnimationFrame(step); drawTerrain(false); return; }
+      M.tpart = null;
+      exactPart();
+      // 描き終えたら、陸地マスクが変わっていれば、その版を1回だけ上げる（マスクで切り抜く川・領域の塗りなどを描き直す。
+      // 途中で上げると、そのたびに取っておいた層や作りかけの絵を捨てることになる）
+      if (job.maskCh) M.maskRev++;
+      drawTerrain(!!job.maskCh);
     };
     requestAnimationFrame(step);
   }
 
-  function terrainRect(wx0, wy0, wx1, wy1) {
+  /**
+   * 地形の絵の一部（地図の座標の範囲）を描き直す。step：2 なら下書き。
+   * keep：陸地マスクが変わったかを調べ、変わったときだけマスクの画像を直す（版は上げない。呼んだ側が、まとめて上げる）。
+   * 返り値：陸地マスクが変わったか（keep のときだけ。そうでなければ、いつも版を上げて true）
+   */
+  function terrainRect(wx0, wy0, wx1, wy1, step, keep) {
     const r = M.res;
     const x0 = Math.max(0, Math.floor(wx0 * r));
     const y0 = Math.max(0, Math.floor(wy0 * r));
     const x1 = Math.min(M.base.width, Math.ceil(wx1 * r));
     const y1 = Math.min(M.base.height, Math.ceil(wy1 * r));
-    if (x1 <= x0 || y1 <= y0) return;
-    E.renderTerrain(M.map, M.H, M.B, M.img, x0, y0, x1, y1, r, M.maskImg);
+    if (x1 <= x0 || y1 <= y0) return false;
+    const IW = M.maskImg.width;
+    const md = M.maskImg.data;
+    const w = x1 - x0;
+    let before = null;
+    if (keep) {
+      before = new Uint8Array(w * (y1 - y0));
+      for (let y = y0, k = 0; y < y1; y++) for (let i = (y * IW + x0) * 4 + 3, e = i + w * 4; i < e; i += 4) before[k++] = md[i];
+    }
+    E.renderTerrain(M.map, M.H, M.B, M.img, x0, y0, x1, y1, r, M.maskImg, 0, 0, step);
     M.baseCtx.putImageData(M.img, 0, 0, x0, y0, x1 - x0, y1 - y0);
     punchDetail(x0 / r, y0 / r, x1 / r, y1 / r);
-    M.maskCtx.putImageData(M.maskImg, 0, 0, x0, y0, x1 - x0, y1 - y0);
-    M.maskRev++;
+    let changed = true;
+    if (before) {
+      changed = false;
+      for (let y = y0, k = 0; y < y1 && !changed; y++) for (let i = (y * IW + x0) * 4 + 3, e = i + w * 4; i < e; i += 4) if (before[k++] !== md[i]) { changed = true; break; }
+    }
+    if (changed) M.maskCtx.putImageData(M.maskImg, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    if (!keep) M.maskRev++;
     markLive(x0 / r, y0 / r, x1 / r, y1 / r);
+    return changed;
   }
 
   function applyBrush(wx, wy) {
@@ -805,24 +1051,117 @@
   // ───── 元に戻す ─────
   function snapshot() {
     const m = M.map;
-    return { H: M.H.slice(), B: M.B.slice(), v: JSON.stringify({ stamps: m.stamps, lines: m.lines, areas: m.areas, labels: m.labels, style: m.style, layers: m.layers, seed: m.seed, name: m.name }) };
+    return {
+      H: M.H.slice(), B: M.B.slice(), v: JSON.stringify({ stamps: m.stamps, lines: m.lines, areas: m.areas, labels: m.labels, style: m.style, layers: m.layers, seed: m.seed, name: m.name }),
+      // 場面の画像が、この中身どおりに描き終えてあるときは、その画像の版（この中身に戻すとき、取っておいた画像を使える）
+      gen: sceneExact() ? M.sceneGen || 0 : -1,
+    };
   }
-  function restore(s) {
+  /** 場面の画像が、今の中身・地形どおりに描き終えてある */
+  function sceneExact() { return !!(M.scene && !M.sceneDirty && !M.sceneStandIn && !M.job && !M.tpart); }
+  /** 中身（元に戻すの写し）のほかに、場面の画像の絵を左右するもの（到達圏の表示・画面の画素の細かさ） */
+  function sceneEnv() { const r = M.reach; return M.dpr + '|' + (r ? r.stampId + ':' + r.mode : ''); }
+
+  // 元に戻す・やり直すときに地図全体を描き直さない（川や木が多いと、スマホでは描き直しで画面が止まる）ように、
+  // 操作する前の中身の場面の画像を取っておく。同じ写し（snap）に戻ったときだけ使う。
+  // 新しい順に4枚・合わせて800万画素まで（スマホのメモリを使いすぎない。1枚が大きすぎるものは取っておかない）
+  function keepScene(s) {
+    if (!s || !(s.gen >= 0) || s.gen !== (M.sceneGen || 0) || !M.scene || !spareOk(M.scene.canvas)) return;
+    const list = (M.kept || []).concat([{ snap: s, canvas: M.scene.canvas, scale: M.scene.scale, env: M.scene.env }]);
+    const seen = new Set();
+    let px = 0;
+    let from = 0;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const c = list[i].canvas;
+      if (!seen.has(c)) { seen.add(c); px += c.width * c.height; }
+      if (seen.size > 4 || px > 8e6) { from = i + 1; break; }
+    }
+    setKept(list.slice(from));
+  }
+  function isKept(c) { return !!(M.kept && M.kept.some((k) => k.canvas === c)); }
+  /** 取っておく画像を入れ替える（使わなくなった画像は、場面の画像を作り直すときの予備にする） */
+  function setKept(list) {
+    const old = M.kept || [];
+    M.kept = list;
+    for (const k of old) {
+      const c = k.canvas;
+      if (!M.sceneSpare && c !== (M.scene && M.scene.canvas) && !isKept(c)) M.sceneSpare = spareOk(c);
+    }
+  }
+  /** 元に戻す・やり直すの写しにもうない中身の画像は手放す */
+  function pruneKept() {
+    if (!M.kept || !M.kept.length) return;
+    const live = new Set(M.undo.concat(M.redo));
+    setKept(M.kept.filter((k) => live.has(k.snap)));
+  }
+  /** 地図の絵そのものが変わった（字の形や素材の絵を読み込んだ）：取っておいた画像は、もう使えない */
+  function dropKept() { if (M && M.kept && M.kept.length) setKept([]); }
+  /**
+   * 写し s の中身に戻した直後（地形・見た目は変わらないとき）：取っておいた画像があれば、それを場面の画像にする
+   * （地図全体を描き直さない）。今の場面の画像（cur の中身どおりなら）は、やり直す・元に戻すときのために取っておく
+   */
+  function useKept(s, cur) {
+    const K = M.kept && M.kept.find((k) => k.snap === s);
+    keepScene(cur);
+    if (!K || !M.scene || M.job || M.tpart || K.env !== sceneEnv()) return;
+    cancelSceneJob();
+    const old = M.scene.canvas;
+    if (K.canvas !== old) {
+      M.scene.canvas = K.canvas;
+      if (!M.sceneSpare && !isKept(old)) M.sceneSpare = spareOk(old);
+    }
+    M.scene.scale = K.scale;
+    M.scene.env = K.env;
+    M.sceneGen = (M.sceneGen || 0) + 1;
+    M.sceneRev = M.contentRev;
+    sceneFresh();
+    // 取っておいた層の絵は、戻す前の中身なので手放す
+    if (M.live && liveOld(M.live)) M.live = null;
+    M.livePending = null;
+    if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep();
+  }
+  function restore(s, cur) {
     const m = M.map;
     const terrainChanged = !sameArr(M.H, s.H) || !sameArr(M.B, s.B);
+    // 筆で地形を変えただけの操作を元に戻す・やり直すとき（ほかの中身は同じ）：変わったマスのまわりだけを、
+    // こまに分けて描き直す（筆で塗るときと同じ。地図全体を描き直して、しばらく前の絵のままになることがない）
+    if (terrainChanged && cur && cur.v === s.v && !M.job && M.H.length === s.H.length && M.B.length === s.B.length) {
+      // 高さが変わったマスのまわりは、海岸の波線などが届く所まで描き直す（地面の色だけなら、筆と同じ幅で足りる）
+      const T = tileMask();
+      const fm = fieldsMark();
+      const H0 = M.H.slice();
+      const B0 = M.B.slice();
+      // 高さの配列はそのまま使い続ける（海岸からの距離などを、変わった所のまわりだけ計算し直せる）
+      M.H.set(s.H);
+      M.B.set(s.B);
+      tileChanges(T, H0, B0, M.H, M.B, fieldsSince(fm));
+      commit(true);
+      renderTiles(T);
+      // 地名や素材などの層を取っておいていないときは、新しい絵をこまに分けて作り終えるまで、前の絵のままにしておく
+      // （地図全体を一度に描き直して止まらない。変わるのは筆で塗った所だけ）
+      M.sceneStandIn = true;
+      renderInspector();
+      return;
+    }
     const look = (st) => st.palette + st.hillshade + st.ripples;
     const before = look(m.style);
-    M.H = s.H.slice();
-    M.B = s.B.slice();
+    // 地形が同じなら、高さの配列はそのまま使う（新しい配列にすると、海岸からの距離などの計算を地図全体でやり直すことになる）
+    if (terrainChanged) {
+      M.H = s.H.slice();
+      M.B = s.B.slice();
+    }
     Object.assign(m, JSON.parse(s.v));
     // 元に戻した後も、まだあるものは選んだままにする
     M.sel = M.sel.filter((x) => findObj(x.k, x.id));
     if (M.sel.length !== 1) M.vertex = null;
-    if (terrainChanged || before !== look(m.style)) renderTerrainFull();
+    const lookChanged = before !== look(m.style);
+    if (terrainChanged || lookChanged) renderTerrainFull();
     commit(terrainChanged);
     applyScreenGrade();
     renderInspector();
     draw();
+    // 地形も見た目も変わらないとき：この中身の場面の画像を取っておいてあれば、それに差し替える（すぐ戻る）
+    if (!terrainChanged && !lookChanged) useKept(s, cur);
   }
   function sameArr(a, b) {
     if (a.length !== b.length) return false;
@@ -830,21 +1169,29 @@
     return true;
   }
   function pushUndo(snap) {
-    M.undo.push(snap || snapshot());
+    const s = snap || snapshot();
+    M.undo.push(s);
     if (M.undo.length > 40) M.undo.shift();
     M.redo = [];
+    // 操作する前の場面の画像（まだ描き直していなければ）を、元に戻すときのために取っておく
+    keepScene(s);
+    pruneKept();
     updateUndoButtons();
   }
   function undo() {
     if (!M.undo.length) return;
-    M.redo.push(snapshot());
-    restore(M.undo.pop());
+    const cur = snapshot();
+    M.redo.push(cur);
+    restore(M.undo.pop(), cur);
+    pruneKept();
     updateUndoButtons();
   }
   function redo() {
     if (!M.redo.length) return;
-    M.undo.push(snapshot());
-    restore(M.redo.pop());
+    const cur = snapshot();
+    M.undo.push(cur);
+    restore(M.redo.pop(), cur);
+    pruneKept();
     updateUndoButtons();
   }
   function updateUndoButtons() {
@@ -1048,6 +1395,8 @@
       if ((def.terrain || tool === 'ground') && layerLocked('terrain')) { toast('地形レイヤーが隠れているか、ロックされています'); return; }
       if ((tool === 'scatter' || tool === 'erase') && layerLocked('stamps')) { toast('素材レイヤーが隠れているか、ロックされています'); return; }
       M.drag = { kind: 'stroke', last: w, snap: snapshot(), changed: false };
+      // 地形の筆：地形の絵が読む値（傾き・海岸からの距離など）が変わったマスを、ここから覚えておく（手を離したら、そのまわりだけ仕上げる）
+      if (TERRAIN_TOOLS.includes(tool)) M.drag.fm = fieldsMark();
       if (tool === 'scatter') adoptLive(M.drag);
       // 消しゴム：消し始める前に、画面に出ている地図の絵の元を控える（消した所だけ描き直すため）
       if (tool === 'erase') M.drag.base0 = eraseBase();
@@ -1218,6 +1567,8 @@
       if (!f) return;
       if (!f.active && Math.hypot(w.sx - f.start.sx, w.sy - f.start.sy) > 6) f.active = true;
       if (f.active) {
+        // 描いている間は、地形の仕上げなどの後回しにできる仕事を休む（線を描くこまを先に）
+        d.moved = true;
         const last = f.pts[f.pts.length - 1];
         if (Math.hypot(w.x - last[0], w.y - last[1]) * M.zoom > 4) f.pts.push([round1(w.x), round1(w.y)]);
         draw(true);
@@ -1236,7 +1587,10 @@
           const i = list.findIndex((x) => x.id === o.id);
           if (i >= 0) list[i] = o.data;
         });
+        const v0 = snap.v;
         snap.v = JSON.stringify(v);
+        // 押した時から中身が変わっていたら、今の場面の画像はこの写しの絵ではない（元に戻すときに使わない）
+        if (snap.v !== v0) snap.gen = -1;
         pushUndo(snap);
       }
       d.orig.forEach((o) => {
@@ -1254,13 +1608,16 @@
       draw();
     } else if (d.kind === 'box') {
       d.end = w;
+      d.moved = true;
       draw(true);
     } else if (d.kind === 'region') {
       d.end = w;
+      d.moved = true;
       draw(true);
     } else if (d.kind === 'measure') {
       if (!d.active && Math.hypot(w.sx - d.start.sx, w.sy - d.start.sy) > 6) d.active = true;
       if (d.active) {
+        d.moved = true;
         const last = d.pts[d.pts.length - 1];
         if (Math.hypot(w.x - last[0], w.y - last[1]) * M.zoom > 4) d.pts.push([round1(w.x), round1(w.y)]);
         draw(true);
@@ -1352,12 +1709,22 @@
     const d = M.drag;
     M.drag = null;
     if (!d) return;
-    flushTerrain();
+    flushTerrain(d.kind === 'stroke' ? d : null);
     const terrain = TERRAIN_TOOLS.includes(PREF.tool);
     if (d.changed) {
       pushUndo(d.snap);
       commit(terrain);
     }
+    // 塗っている間は、筆のまわり3マスだけを、下書きで描いている（こまを軽くするため）。手を離したら、下書きの所と、
+    // 高さを変えたマスから海岸の波線などが届く所までを、細かく、こまに分けて描き直す（新しい海岸に合わせた波線が途中で切れない）
+    const T = d.tiles || (terrain && d.changed ? tileMask() : null);
+    if (T) {
+      if (terrain && d.changed && d.snap) tileChanges(T, d.snap.H, d.snap.B, M.H, M.B, fieldsSince(d.fm));
+      renderTiles(T);
+    }
+    // 塗っている間に速い描き方で重ねた所は、全体と同じ描き方で重ね直す（取っておいた絵を、全体を描いた絵と同じにする）。
+    // 仕上げが続くときは、仕上げが終わってから（そのときまでは速い描き方を続け、最後に1回だけ重ね直す）
+    if (!M.tpart) exactPart();
     // 地形の筆なら、地名や素材の絵は描き直さない（場面の画像は、手を止めてから作り直す）。
     // 陸の形に合わせる川・領域の塗りなどの層は、手を止めたらすぐ、こまに分けて描き直す（別の画像に描くので、続けて塗り始めても止まらない）
     if (terrain) { drawTerrain(); scheduleLivePrep(); }
@@ -1867,14 +2234,23 @@
   function draw(viewOnly) {
     if (!M || !M.ctx) return;
     if (!viewOnly) {
-      M.sceneDirty = true;
-      M.contentRev = (M.contentRev || 0) + 1;
-      // 物を足しただけ（素材を置く・まく、線や領域を引く、文字を置く）で、画面が「場面の画像＋足した物」のままなら、
-      // 場面の画像を作り直す間も、それに足した物を重ねて見せられる（作り直しは、こまに分けて進める）
-      const S0 = M.sceneAdds || (M.sceneAdds = new Set());
-      if (M.adding && M.consistent) M.adding.forEach((k) => S0.add(k));
-      else M.consistent = false;
+      const rev0 = M.contentRev || 0;
+      const add = M.adding;
       M.adding = null;
+      // 物を足しただけ（素材を置く・まく、線や領域を引く、文字を置く）で、画面が「場面の画像＋足した物」のままなら、
+      // 場面の画像を作り直す間も、それに足した物を重ねて見せられる（作り直しは、こまに分けて進める）。
+      // 地形を仕上げている間などに見せている、間に合わせの場面の画像のときも同じ
+      const onScene = !!(add && (M.consistent || (M.sceneStandIn && M.shown === 'scene')));
+      M.sceneDirty = true;
+      if (!onScene) M.sceneStandIn = false;
+      M.contentRev = rev0 + 1;
+      const S0 = M.sceneAdds || (M.sceneAdds = new Set());
+      if (onScene) add.forEach((k) => S0.add(k));
+      else {
+        M.consistent = false;
+        // 画面が取っておいた層の絵のときは、足した物をその上に重ねる（足した瞬間に地図全体を描き直して止まらないように）
+        if (add) addOnLive(add, rev0);
+      }
     }
     if (M.raf) return;
     M.raf = requestAnimationFrame(frame);
@@ -1882,14 +2258,37 @@
   /** 次の draw() は、これらの物（'stamp:id' など）を足しただけの変更 */
   function markAdd(keys) { if (M) M.adding = keys; }
   /**
+   * 物を足したとき、取っておいた層（足す前の中身どおり）があれば、それを使い続け、足した物はその上に描く
+   * （散布し終えた後と同じ「手を離した後に重ねる物」として。正しい重なりの絵は、手が止まってから作り直す）。
+   * rev0：足す前の中身の版
+   */
+  function addOnLive(keys, rev0) {
+    const L = M.live;
+    if (!keys.length || !L || L.flat || !L.mid || L.key !== liveKey(curView())) return;
+    const P = M.livePending;
+    if (P && L.drag === P.drag) {
+      // 動かし終えた・まき終えた物を重ねている間に足した：重ねる物に加える
+      if (P.rev !== rev0) return;
+      keys.forEach((k) => P.only.add(k));
+      P.rev = M.contentRev;
+      return;
+    }
+    if (L.drag || L.rev !== rev0) return;
+    const d = { kind: 'add', added: new Set(keys) };
+    L.drag = d;
+    M.livePending = { drag: d, only: d.added, trips: false, rev: M.contentRev };
+  }
+  /**
    * 地形（陸・海・起伏・地面の絵）だけが変わったときの再描画。地名や素材などの絵は描き直さず、
    * 取っておいた「地形より上の絵」を新しい地形に重ねる（場面の画像は、手を止めてから作り直す）
    */
-  function drawTerrain() {
+  function drawTerrain(maskChanged) {
     if (!M || !M.ctx) return;
     M.sceneDirty = true;
     M.terrainView = (M.terrainView || 0) + 1;
-    if (M.live) M.live.stale = true;
+    // 陸地マスクが変わった（陸の形が変わった）ときは、取っておいた層の川・領域の塗りが古くなる（手が止まったら用意し直す）。
+    // 地形の色だけを仕上げたとき（maskChanged＝false）は、層はそのまま使える
+    if (M.live && maskChanged !== false) M.live.stale = true;
     if (M.raf) return;
     M.raf = requestAnimationFrame(frame);
   }
@@ -1898,11 +2297,21 @@
     const r = M.tdirty;
     M.tdirty = r ? [Math.min(r[0], x0), Math.min(r[1], y0), Math.max(r[2], x1), Math.max(r[3], y1)] : [x0, y0, x1, y1];
   }
-  function flushTerrain() {
+  /**
+   * d（筆で塗っている途中）があり、地図を縮めて見ているときは、2×2 画素ずつの下書きで描き、描いた所を覚えておく
+   * （手を離したら細かく描き直す）。地形の絵は1画素ずつ計算するので重く、縮めて見ているときは指の少しの動きで広い所を
+   * 塗るので、細かく描くと こまが追いつかない。下書きの2×2 画素が画面で1.5画素より大きくなる倍率（拡大して見ている
+   * とき）は、粗さが見えるので細かく描く（このときは指の動きで塗る所がせまいので、細かく描いても軽い）
+   */
+  function flushTerrain(d) {
     const r = M && M.tdirty;
     if (!r) return;
     M.tdirty = null;
-    terrainRect(r[0], r[1], r[2], r[3]);
+    if (d && M.dpr * M.zoom * 2 <= M.res * 1.5) {
+      if (!d.tiles) d.tiles = tileMask();
+      tileRect(d.tiles, r[0], r[1], r[2], r[3]);
+      terrainRect(r[0], r[1], r[2], r[3], 2);
+    } else terrainRect(r[0], r[1], r[2], r[3]);
   }
 
   /** 拡大・移動の操作中（止まってから少しして、くっきり描き直す） */
@@ -1920,6 +2329,12 @@
     const w = Math.max(1, Math.ceil(M.W * cs));
     const hh = Math.max(1, Math.ceil(M.Hpx * cs));
     if (!M.scene) M.scene = { canvas: document.createElement('canvas'), scale: 0 };
+    else if (isKept(M.scene.canvas)) {
+      // 元に戻すときのために取っておいた画像には描かない（予備の画像か、新しい画像に描く）
+      const sp = M.sceneSpare;
+      M.sceneSpare = null;
+      M.scene.canvas = sp && !isKept(sp) ? sp : document.createElement('canvas');
+    }
     const c = M.scene.canvas;
     if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
     const g = c.getContext('2d');
@@ -1927,13 +2342,24 @@
     g.clearRect(0, 0, w, hh);
     renderMap(g, { scale: cs, tx: 0, ty: 0, w, h: hh, editing: true, scene: true }, { underCache: 'scene' });
     M.scene.scale = cs;
-    sceneFresh();
+    M.scene.env = sceneEnv();
+    M.sceneGen = (M.sceneGen || 0) + 1;
+    M.sceneRev = M.contentRev;
+    sceneFresh(!!M.tpart);
   }
-  /** 場面の画像が今の中身どおりになった */
-  function sceneFresh() {
-    M.sceneDirty = false;
+  /**
+   * 場面の画像が今の中身どおりになった。terrainOld：地形だけは仕上げの途中の絵（地形を描き終えたら作り直す。
+   * それまでは、ほかに見せる絵がないときの間に合わせ）
+   */
+  function sceneFresh(terrainOld) {
+    M.sceneDirty = !!terrainOld;
     M.consistent = true;
+    M.sceneStandIn = !!terrainOld;
     if (M.sceneAdds) M.sceneAdds.clear();
+    // 開いた直後に見せていた「地形だけの絵」は、もう使わない（画面と同じ大きさの画像なので手放す）
+    if (M.bare) { M.bare.comp.width = 0; M.bare.comp.height = 0; M.bare = null; }
+    // （画像の書き出し中は、その進み具合を出しているので消さない）
+    if (!M.job && !M.exporting && M.progress && !M.progress.hidden) M.progress.hidden = true;
   }
 
   /**
@@ -1945,8 +2371,9 @@
     cancelSceneJob();
     // 急がない作り直し：画面はもう正しい絵（地図を動かすときの下絵・足した物を重ねて見せている間）。
     // マウスや指が動いている間は休む（筆の輪を動かす間などに重ならないように）。倍率が変わって ぼやけているときは急ぐ
+    // 開いた直後（場面の画像がまだなく、地形だけを見せている）も急ぐ
     const S = M.dpr * M.zoom;
-    const urgent = !!(M.scene && Math.abs(M.scene.scale - cs) > 1e-6 && S <= sceneCap() + 1e-6);
+    const urgent = !M.scene || !!(Math.abs(M.scene.scale - cs) > 1e-6 && S <= sceneCap() + 1e-6);
     M.sceneJob = { cs, urgent, rev: M.contentRev, maskRev: M.maskRev, it: null, canvas: null, boost: pathBoost, raf: 0 };
     const J = M.sceneJob;
     J.raf = requestAnimationFrame(() => stepSceneJob(J));
@@ -1954,10 +2381,23 @@
   function stepSceneJob(J) {
     if (!M || !M.ctx || M.sceneJob !== J) return;
     J.raf = 0;
+    // 地形の一部を描き直している間（筆で塗った後の仕上げ・元に戻す）：場面の画像の中身が今どおりで、変わったのが地形だけなら、
+    // 描き直し終えるまで待つ（2度作らない）。その間は、地形より上の層を今の中身で用意しておき、場面の画像の代わりに使う。
+    // 中身を変えたとき（塗った後すぐに散布する・素材を動かす・物を足す・元に戻すなど）は待たずに作る（地形は仕上げの途中の絵になるので、
+    // 地形を描き終えたら、もう一度作る）。物を消す・元に戻すときなどに、地図全体を一度に描き直すことになっても、軽く済むように
+    if (M.tpart && M.scene && M.sceneRev === J.rev) {
+      if (!M.viewJob && !M.prepTimer && !M.drag && !liveFresh(curView())) scheduleLivePrep();
+      J.raf = requestAnimationFrame(() => stepSceneJob(J));
+      return;
+    }
     if (J.rev !== M.contentRev || J.maskRev !== M.maskRev) { cancelSceneJob(); draw(true); return; }
     const busy = !J.urgent && performance.now() - (M.lastInput || 0) < 300;
     // 画面の絵を作り直している間は休む（見えている絵が先。場面の画像は地図を動かすときの下絵）
     if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || busy || (M.viewJob && !J.urgent)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
+    // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
+    const budget = sliceBudget(J.urgent ? 12 : 8);
+    if (budget <= 0) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
+    const t0 = performance.now();
     if (!J.it) {
       const w = Math.max(1, Math.ceil(M.W * J.cs));
       const hh = Math.max(1, Math.ceil(M.Hpx * J.cs));
@@ -1968,15 +2408,18 @@
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, hh);
       J.canvas = c;
+      // 描き始めたときの地形の版（描いている間に地形が変わったら、でき上がりは地形だけが古い絵）
+      J.tv = M.terrainView || 0;
+      // 到達圏の表示などを変えると中身の版が変わる（描きかけは捨てる）ので、描き始めたときのものが、でき上がりの絵のもの
+      J.env = sceneEnv();
       J.it = renderSteps(g, { scale: J.cs, tx: 0, ty: 0, w, h: hh, editing: true, scene: true }, { underCache: 'scene', slice: 'scene' });
     }
     // 道の太さの倍率は、ほかの描画と共用なので、この仕事の分を出し入れする
     const saved = pathBoost;
     pathBoost = J.boost;
-    const t0 = performance.now();
     let done = false;
     try {
-      while (performance.now() - t0 < (J.urgent ? 12 : 8)) {
+      while (performance.now() - t0 < budget) {
         const r = J.it.next();
         if (r.done) { done = true; break; }
         // canvas の命令は、ためておいて後でまとめて描かれる（画面に出すときに一度に描くと、そのこまが止まる）。
@@ -1986,12 +2429,28 @@
     } finally {
       J.boost = pathBoost;
       pathBoost = saved;
+      sliceUsed(t0);
     }
     if (!done) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     M.sceneJob = null;
     freeSliceLayer('scene');
     if (!M.scene) M.scene = { canvas: J.canvas, scale: J.cs };
-    else { M.sceneSpare = spareOk(M.scene.canvas); M.scene.canvas = J.canvas; M.scene.scale = J.cs; }
+    else {
+      // 前の場面の画像は予備にする（元に戻すときのために取っておいた画像なら、そのまま取っておく）
+      if (!isKept(M.scene.canvas)) M.sceneSpare = spareOk(M.scene.canvas);
+      M.scene.canvas = J.canvas;
+      M.scene.scale = J.cs;
+    }
+    M.scene.env = J.env;
+    M.sceneGen = (M.sceneGen || 0) + 1;
+    M.sceneRev = J.rev;
+    if (M.tpart || J.tv !== (M.terrainView || 0)) {
+      // 中身は今どおりだが、地形は仕上げの途中の絵：地形を描き終えたら作り直す（それまでは間に合わせ）。
+      // 取っておいた層の絵（新しい地形の上に描いた絵）を見せているときは、それを使い続ける（見え方を行き来させない）
+      sceneFresh(true);
+      draw(true);
+      return;
+    }
     sceneFresh();
     // 手を離した後・地形を変えた後に取っておいた絵は、ここで手放す（手が止まってから用意した新しい絵は、そのまま使う）
     if (M.live && liveOld(M.live)) M.live = null;
@@ -2028,10 +2487,11 @@
       const fine = !!(M.scene && M.dpr * M.zoom > sceneCap() + 1e-6 && M.scene.scale >= cs * 0.75);
       let changed = false;
       if (M.sceneDirty || !M.scene || (Math.abs(M.scene.scale - cs) > 1e-6 && !fine)) {
-        // 前の場面の画像があれば、こまに分けて作り直す（描き終えたら、取っておいた絵を手放して入れ替える）
-        if (M.scene) { startSceneJob(cs); return; }
-        buildScene(cs);
-        changed = true;
+        // こまに分けて作り直す（描き終えたら、取っておいた絵を手放して入れ替える。前の場面の画像がないときは、
+        // 地形だけの絵を見せておく）。同じ細かさ・同じ中身で作っている途中なら、それを続ける
+        const J = M.sceneJob;
+        if (!(J && Math.abs(J.cs - cs) < 1e-6 && J.rev === M.contentRev)) startSceneJob(cs);
+        return;
       }
       // 取っておいた「地形より上の絵」は、古くなっていれば、ここで手放す（地形を変えた後の陸地の形に合わせた領域の塗りも、ここで描き直る）
       if (M.live && liveOld(M.live)) { M.live = null; changed = true; }
@@ -2059,8 +2519,15 @@
   function liveSpec(view) {
     const d = M.drag;
     if (d && d.kind === 'stroke') {
-      if (TERRAIN_TOOLS.includes(PREF.tool)) return { drag: null, only: null };
-      if (PREF.tool === 'scatter') return addOnScene(view) ? null : { drag: d, only: d.added || (d.added = new Set()) };
+      if (TERRAIN_TOOLS.includes(PREF.tool)) {
+        // 動かし終えた・足した物を重ねている間に塗り始めたら、それを続けて使う（地形は層の下なので、変わった所だけ重ね直せる。
+        // 塗り始めに地形より上の絵を全部描き直して止まらないように）
+        const P0 = M.livePending;
+        const L0 = M.live;
+        if (P0 && L0 && !L0.flat && L0.drag === P0.drag && P0.rev === M.contentRev && L0.key === liveKey(view)) return { drag: P0.drag, only: P0.only, trips: P0.trips };
+        return { drag: null, only: null };
+      }
+      if (PREF.tool === 'scatter') return addOnScene(view) ? null : { drag: d, only: d.added || (d.added = new Set()), trips: !!d.trips };
       if (PREF.tool === 'erase' && eraseLive(view, d)) return { drag: d, only: null, erase: true };
       return null;
     }
@@ -2070,9 +2537,11 @@
     }
     const L = M.live;
     // 動かし終えた・散布し終えた直後：ほかに何も変わっていなければ、場面の画像を作り直すまで（手が止まるまで）、
-    // 取っておいた絵に、動かした物・まいた素材を重ねて描く（離した瞬間に地図全体を描き直して止まらないように）
+    // 取っておいた絵に、動かした物・まいた素材を重ねて描く（離した瞬間に地図全体を描き直して止まらないように）。
+    // 次の物をつかんだだけ（まだ動かしていない）・範囲を囲んでいる間なども、中身と見る位置が同じなら続けて使う
+    // （つかんだ瞬間に地図全体を描き直して止まらないように。中身を変える操作は、上で別に扱っている）
     const P = M.livePending;
-    if (P && !d && !M.job && L && L.drag === P.drag && P.rev === M.contentRev && M.sceneDirty && L.key === liveKey(view)) return { drag: P.drag, only: P.only, trips: P.trips };
+    if (P && !M.job && L && L.drag === P.drag && P.rev === M.contentRev && M.sceneDirty && L.key === liveKey(view)) return { drag: P.drag, only: P.only, trips: P.trips };
     // 地形を描いている途中に拡大・移動するときは、場面の画像で間に合わせる（こまごとに取っておく絵を作り直さない）
     if (M.job) return M.navigating ? null : { drag: null, only: null };
     if (L && !L.drag && M.sceneDirty && L.rev === M.contentRev && L.key === liveKey(view)) return { drag: null, only: null };
@@ -2086,16 +2555,29 @@
   function keepLive(d) {
     const L = M.live;
     const only = d.live ? d.live.keys : d.added;
-    M.livePending = L && L.drag === d && only && only.size ? { drag: d, only, trips: d.live ? d.live.trips : false, rev: M.contentRev } : null;
+    M.livePending = L && L.drag === d && only && only.size ? { drag: d, only, trips: d.live ? d.live.trips : !!d.trips, rev: M.contentRev } : null;
   }
-  /** 続けて散布するとき：前の散布の取っておいた絵を引き継ぎ、前にまいた素材も一緒に上に描く（描き始めに作り直さない） */
+  /**
+   * 散布し始めるとき：前に散布した・動かした・足した物を重ねている取っておいた絵があれば、それを引き継ぎ、
+   * 重ねていた物も一緒に上に描く（描き始めに作り直さない）
+   */
   function adoptLive(d) {
     const P = M.livePending;
     const L = M.live;
-    if (!P || !P.drag.added || !L || L.drag !== P.drag || P.rev !== M.contentRev || L.key !== liveKey(curView())) return;
-    d.added = new Set(P.only);
-    L.drag = d;
-    M.livePending = null;
+    const view = curView();
+    if (P && L && L.drag === P.drag && P.rev === M.contentRev && L.key === liveKey(view)) {
+      d.added = new Set(P.only);
+      d.trips = !!P.trips;
+      L.drag = d;
+      M.livePending = null;
+      return;
+    }
+    // 地形の筆で塗った直後など、場面の画像がまだ古く、今の中身どおりの層（動かしている物なし）を取ってあるときは、
+    // それを引き継いで、まいた素材をその上に描く（まき始めに、地形より上の絵を全部描き直して止まらないように）
+    if (!P && L && !L.drag && !L.flat && L.mid && L.rev === M.contentRev && L.key === liveKey(view) && !addOnScene(view)) {
+      d.added = new Set();
+      L.drag = d;
+    }
   }
   /**
    * 動かしている物の印（keys）。物語の足どり・年表の出来事に使われている場所（名前や設定資料とつながった素材）を
@@ -2351,7 +2833,8 @@
    */
   function buildLiveFlat(view, spec, P, B) {
     const S = view.scale;
-    if (!B || B.key !== liveKey(view)) return null;
+    // 地形を仕上げている間は使わない（層に分けていない絵は、地形が変わった所を重ね直せない）
+    if (!B || B.key !== liveKey(view) || M.tpart) return null;
     if (M.viewJob && M.viewJob.live) cancelViewJob();
     let ox = view.tx;
     let oy = view.ty;
@@ -2472,6 +2955,13 @@
     const dt = M.detail;
     return view.scale > M.res * 1.4 && dt && dt.ready ? dt : null;
   }
+  /** 速い描き方（composeRegion）で重ねた所を、全体と同じ描き方で重ね直すように印をつける */
+  function exactPart() {
+    const a = M.partArea;
+    if (!a) return;
+    M.partArea = null;
+    markLive(a[0], a[1], a[2], a[3]);
+  }
   /** 地形が変わった範囲（地図の座標）を覚えておく。でき上がりの絵は、その範囲だけ重ね直す */
   function markLive(x0, y0, x1, y1) {
     const r = M.liveDirty;
@@ -2481,9 +2971,11 @@
    * でき上がりの絵を重ねる：紙と影 → 地形 → 取っておいた絵 → 紙の質感・暗がり → 縮尺など（'all' で描いたのと同じ絵）。
    * rect（地図の座標）を渡すと、その範囲だけ重ね直す（MDN「Optimizing canvas」：変わった所だけ描く）
    */
+  /** 取っておいた絵（L.comp）の rect（地図の座標。null なら全体）を重ね直す。返り値：重ね直した画面の画素の範囲（なければ null） */
   function composeRegion(L, view, rect) {
     const g = L.comp.getContext('2d');
     const S = view.scale;
+    let out = { x0: 0, y0: 0, x1: view.w, y1: view.h };
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (rect) {
@@ -2492,24 +2984,187 @@
       const y0 = Math.max(0, Math.floor(rect[1] * S + view.ty) - 1);
       const x1 = Math.min(view.w, Math.ceil(rect[2] * S + view.tx) + 1);
       const y1 = Math.min(view.h, Math.ceil(rect[3] * S + view.ty) + 1);
-      if (x1 <= x0 || y1 <= y0) { g.restore(); return; }
+      if (x1 <= x0 || y1 <= y0) { g.restore(); return null; }
+      out = { x0, y0, x1, y1 };
       g.beginPath();
       g.rect(x0, y0, x1 - x0, y1 - y0);
       g.clip();
       g.clearRect(x0, y0, x1 - x0, y1 - y0);
     } else g.clearRect(0, 0, view.w, view.h);
+    // 取っておいた絵の版（画面に貼った絵と同じかを確かめるため）
+    L.cv = (L.cv || 0) + 1;
     g.setTransform(S, 0, 0, S, view.tx, view.ty);
-    drawSheet(g);
-    drawTerrainImage(g, null, L.detail);
+    // 地形の筆で塗っている間と、塗った後に地形を仕上げている間（地形の絵を、こまごとに書き換えている間）は、速い描き方にする：
+    // 紙と影は地図の縁のまわりだけに描き（地図の中は、地形の絵が覆う）、地形は変わった所のまわりだけを写して縮める。
+    // どちらも、全体を描いたときと色がごくわずかに違うこと（平均0.5段階ほど）があるので、塗り終えて仕上げも終わったら、
+    // その範囲を全体と同じ描き方で重ね直す（endStroke・仕上げの終わり）
+    const fast = !!(rect && ((M.drag && M.drag.kind === 'stroke') || M.tpart));
+    if (!fast || !insideSheet(out, view)) drawSheet(g);
+    if (fast) {
+      drawTerrainPart(g, view, out, L.detail);
+      const a = M.partArea;
+      M.partArea = a ? [Math.min(a[0], rect[0]), Math.min(a[1], rect[1]), Math.max(a[2], rect[2]), Math.max(a[3], rect[3])] : rect.slice();
+    } else drawTerrainImage(g, null, L.detail);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(L.mid, 0, 0);
+    if (L.mid) g.drawImage(L.mid, 0, 0);
     if (!layerHidden('deco')) {
       g.setTransform(S, 0, 0, S, view.tx, view.ty);
-      drawFinish(g, M.map.style);
+      drawFinish(g, M.map.style, L.noTex);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
-    g.drawImage(L.top, 0, 0);
+    if (L.top) g.drawImage(L.top, 0, 0);
     g.restore();
+    return out;
+  }
+  /** 画面の画素の範囲 R が、地図の紙の内側（縁から少し内）にあるか */
+  function insideSheet(R, view) {
+    const S = view.scale;
+    // 地形の絵の縁は、拡大して描くと数画素ぶんにじむので、そのぶん内側だけ
+    const m = 2 + 3 * Math.max(1, S / M.res);
+    return R.x0 >= view.tx + m && R.y0 >= view.ty + m && R.x1 <= view.tx + M.W * S - m && R.y1 <= view.ty + M.Hpx * S - m;
+  }
+  /**
+   * 地形の絵の、画面の画素の範囲 out の所だけを重ねる（g は地図の座標で描く向き）。地形の絵を書き換えた直後に、大きな地形の絵を
+   * そのまま縮めて描くと、縮めて描くための小さな版（ミップマップ）を絵全体について作り直すので、変わった所が小さくても毎こま重い
+   * （CPU を4倍遅くしたスマートフォン相当で1こま約9ms）。そこで、その所のまわりだけを小さな画像に写してから縮める（約1.6ms）。
+   * 写す所の左上は4画素ごとにそろえ、まわりに余白を取る（縮めたときの色の混ぜ方が、全体を縮めて描いたときと同じになるように）
+   */
+  function drawTerrainPart(g, view, out, dt) {
+    if (layerHidden('terrain')) { drawTerrainImage(g, null, dt); return; }
+    const S = view.scale;
+    // 地形の絵の1画素の大きさ（地図の座標）。絵の幅・高さは画素の整数に丸めてあるので、M.res の逆数ではなく、
+    // 全体を描くとき（drawTerrainImage：絵全体を地図の幅・高さに合わせる）と同じ対応にする
+    const ux = M.W / M.base.width;
+    const uy = M.Hpx / M.base.height;
+    const pad = 12;
+    const sx0 = Math.max(0, (Math.floor((out.x0 - view.tx) / (S * ux)) - pad) & ~3);
+    const sy0 = Math.max(0, (Math.floor((out.y0 - view.ty) / (S * uy)) - pad) & ~3);
+    const sx1 = Math.min(M.base.width, Math.ceil((out.x1 - view.tx) / (S * ux)) + pad);
+    const sy1 = Math.min(M.base.height, Math.ceil((out.y1 - view.ty) / (S * uy)) + pad);
+    // 地図の外（紙の影だけの所）
+    if (sx1 <= sx0 || sy1 <= sy0) return;
+    // 小さな画像の幅・高さの偶数・奇数は、地形の絵全体と同じにする（縮めて描くための版を作るときの、色の混ぜ方の向きがそろう）
+    let sw = sx1 - sx0;
+    let sh = sy1 - sy0;
+    if ((sw & 1) !== (M.base.width & 1)) sw += sx0 + sw < M.base.width ? 1 : -1;
+    if ((sh & 1) !== (M.base.height & 1)) sh += sy0 + sh < M.base.height ? 1 : -1;
+    if (sw <= 0 || sh <= 0) return;
+    // 広い所なら、そのまま全体を縮めて描く（写す手間の分、得にならない）
+    if (sw * sh > M.base.width * M.base.height * 0.25) { drawTerrainImage(g, null, dt); return; }
+    const t = M.partTmp || (M.partTmp = document.createElement('canvas'));
+    if (t.width !== sw || t.height !== sh) { t.width = sw; t.height = sh; }
+    const tg = t.getContext('2d');
+    tg.drawImage(M.base, sx0, sy0, sw, sh, 0, 0, sw, sh);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(t, sx0 * ux, sy0 * uy, sw * ux, sh * uy);
+    if (dt && dt.ready) g.drawImage(dt.canvas, dt.x, dt.y, dt.w, dt.h);
+  }
+  /** 画面の画素の範囲 a・b を合わせた範囲（どちらかが null なら、もう一方） */
+  function unionRect(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+  }
+  /** 筆の輪の半径（地図の座標。輪を出さない道具なら 0） */
+  function ringRadius() {
+    const t = PREF.tool;
+    if (t === 'land' || t === 'water' || t === 'relief' || t === 'ground') return PREF.brush.size * M.map.cell;
+    if (t === 'scatter') return PREF.scatter.size;
+    if (t === 'erase') return PREF.erase.size;
+    return 0;
+  }
+  /** 画面に出している筆の輪が覆う、画面の画素の範囲（線の太さとにじみの分を足す。輪がなければ null） */
+  function ringRect(view) {
+    if (!M.hover || M.space || (M.drag && M.drag.kind === 'pan')) return null;
+    const r = ringRadius();
+    if (!r) return null;
+    const S = view.scale;
+    const cx = view.tx + M.hover.x * S;
+    const cy = view.ty + M.hover.y * S;
+    // 外側の輪は半径 r＋1.2/zoom（画面で r×S＋1.2×dpr）、線の太さは 1.2×dpr。余裕を持たせる
+    const R = r * S + 3 * M.dpr + 2;
+    const x0 = Math.max(0, Math.floor(cx - R));
+    const y0 = Math.max(0, Math.floor(cy - R));
+    const x1 = Math.min(view.w, Math.ceil(cx + R));
+    const y1 = Math.min(view.h, Math.ceil(cy + R));
+    return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+  }
+  /** 地図の上に重ねる印（drawOverlay）が、筆の輪だけ（または何もない）か */
+  function ringOnlyOverlay() {
+    if (M.sel.length || M.measure || M.regionPick || (M.draft && M.draft.length) || (M.freehand && M.freehand.active)) return false;
+    const d = M.drag;
+    if (d && (d.kind === 'box' || d.kind === 'region' || d.kind === 'measure')) return false;
+    return PREF.tool !== 'stamp';
+  }
+  /** 画面を全部消す（画面に何を貼ってあるかの控えも消す） */
+  function clearScreen(ctx) {
+    M.screen = null;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, M.canvas.width, M.canvas.height);
+  }
+  /** 取っておいた絵（L.comp）＋筆の輪だけを画面に描いたときは、そのことを控えておく（次のこまで、変わった所だけ貼り直すため） */
+  function rememberLiveScreen(view, spec) {
+    const L = M.live;
+    M.screen = L && !L.flat && !spec.erase && !(spec.only && spec.only.size) && ringOnlyOverlay()
+      ? { L, cv: L.cv || 0, key: liveKey(view), w: M.canvas.width, h: M.canvas.height, ring: ringRect(view) } : null;
+  }
+  /**
+   * 画面が前のこまのまま「取っておいた絵（L.comp）＋筆の輪」なら、画面全体を貼り直さず、取っておいた絵の変わった所と、
+   * 筆の輪の前の所・今の所だけを貼り直す（MDN「Optimizing canvas」：画面の違う所だけを描く。地形の筆で塗っている間、
+   * 1こまに画面全体の大きな画像を写さない）。できないとき（絵を作り直す・全体を重ね直す・ほかの印がある）は false
+   */
+  function livePatch(ctx, view, spec) {
+    const sc = M.screen;
+    const L = M.live;
+    if (!sc || !L || sc.L !== L || sc.cv !== (L.cv || 0) || sc.key !== liveKey(view) || sc.w !== M.canvas.width || sc.h !== M.canvas.height) return false;
+    if (spec.erase || (spec.only && spec.only.size) || !ringOnlyOverlay()) return false;
+    // composeLive がそのまま使う場合だけ（作り直す・倍率で細かい地形を替えて全体を重ね直すときは、いつもどおり）
+    if (L.flat || L.key !== liveKey(view) || L.drag !== spec.drag || !(spec.drag || L.rev === M.contentRev) || liveDetail(view) !== L.detail) return false;
+    let R = null;
+    if (M.liveDirty) {
+      const r = M.liveDirty;
+      M.liveDirty = null;
+      R = composeRegion(L, view, r);
+      sc.cv = L.cv || 0;
+    }
+    const ring = ringRect(view);
+    R = unionRect(unionRect(R, sc.ring), ring);
+    sc.ring = ring;
+    if (!R) return true;
+    const w = R.x1 - R.x0;
+    const h = R.y1 - R.y0;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(R.x0, R.y0, w, h);
+    ctx.drawImage(L.comp, R.x0, R.y0, w, h, R.x0, R.y0, w, h);
+    ctx.setTransform(view.scale, 0, 0, view.scale, view.tx, view.ty);
+    drawOverlay(ctx);
+    return true;
+  }
+  /**
+   * 地形だけの絵（紙と影・地形・紙の質感）。地図を開いて、地形を少しずつ描いている間と、描き終えて場面の画像を
+   * こまに分けて作っている間に見せる（地名や素材などの層を一度に描くと、開いた直後に画面が止まる。
+   * web.dev「Optimize long tasks」）。画面と同じ大きさの画像に描いておき、地形を描き足した帯だけ重ね直す
+   */
+  function drawBare(ctx, view) {
+    const key = liveKey(view);
+    let B = M.bare;
+    if (!B) B = M.bare = { comp: document.createElement('canvas'), key: '', mid: null, top: null, detail: null, noTex: false };
+    // 紙の質感の画像がまだなければ、こまに分けて作り始め、それまでは質感なしで描く（できたら描き直す）
+    if (!paperCanvas) { warmPaper(); if (!B.noTex) { B.noTex = true; B.key = ''; } } else if (B.noTex) { B.noTex = false; B.key = ''; }
+    if (B.key !== key) {
+      const c = B.comp;
+      if (c.width !== view.w || c.height !== view.h) { c.width = view.w; c.height = view.h; }
+      B.key = key;
+      if (!M.live) M.liveDirty = null;
+      composeRegion(B, view, null);
+    } else if (M.liveDirty && !M.live) {
+      const r = M.liveDirty;
+      M.liveDirty = null;
+      composeRegion(B, view, r);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(B.comp, 0, 0);
   }
   /**
    * 取っておいたでき上がりの絵を貼り、動かしている物だけをその上に描く。
@@ -2525,10 +3180,9 @@
       ctx.drawImage(L.comp, 0, 0);
       return;
     }
-    // 地形を少しずつ描いている間は、陸地の形に合わせる領域や川のために、ときどき描き直す
     const ok = L && L.key === liveKey(view) && L.drag === spec.drag
       && !(L.flat && (M.liveDirty || L.tv !== (M.terrainView || 0)))
-      && (spec.drag || (L.rev === M.contentRev && !(M.job && L.stale && performance.now() - L.t > 400)));
+      && (spec.drag || L.rev === M.contentRev);
     if (!ok) L = buildLive(view, spec);
     else if (L.flat) { /* 写して元の所だけ直した絵（層に分けていないので、重ね直さずにそのまま使う） */ }
     else if (liveDetail(view) !== L.detail) { L.detail = liveDetail(view); M.liveDirty = null; composeRegion(L, view, null); }
@@ -2554,7 +3208,8 @@
    */
   function currentPicture() {
     const V = M.vcache;
-    if (V && V.view && V.canvas && V.rev === M.contentRev && V.tv === (M.terrainView || 0)) return V;
+    // 地形の一部だけを描き直したとき（元に戻す・やり直す）は、新しい絵ができるまで、前の画面の絵で間に合わせる
+    if (V && V.view && V.canvas && V.rev === M.contentRev && (V.tv === (M.terrainView || 0) || M.sceneStandIn)) return V;
     const L = M.live;
     // 層に分けていない絵（flat）は、動かしている物がなく、地形も同じときだけ（地形を重ね直せないので）
     if (L && L.view && L.comp && !L.drag && !M.job && L.rev === M.contentRev && !(L.flat && L.tv !== (M.terrainView || 0))) {
@@ -2573,9 +3228,13 @@
   function scheduleLivePrep() {
     clearTimeout(M.prepTimer);
     M.prepTimer = setTimeout(() => {
-      if (!M || !M.ctx || M.drag || M.navigating || M.job || !TERRAIN_TOOLS.includes(PREF.tool)) return;
+      if (M) M.prepTimer = 0;
+      if (!M || !M.ctx || M.drag || M.navigating || M.job) return;
+      // 地形の筆を選んでいる間と、筆で塗った後の地形を仕上げている間（場面の画像を作り直せない間。どの道具でも）
+      if (!TERRAIN_TOOLS.includes(PREF.tool) && !M.tpart) return;
       const view = curView();
-      const key = liveKey(view) + '|' + (M.contentRev || 0) + '|' + (M.terrainView || 0);
+      // 取っておく層は地形の絵によらないので、地形を描き直しても（terrainView が変わっても）作り直さない
+      const key = liveKey(view) + '|' + (M.contentRev || 0);
       const J = M.viewJob;
       if (J && J.live && J.key === key) return;
       // 画面の絵をこまに分けて作り直している間は待つ（終わったら、作り直した下の層を使って軽く用意できる）
@@ -2643,12 +3302,15 @@
     // 今の中身どおりの前の画面の絵（場面の画像の上に、位置・倍率を合わせて重ねる）
     const pic = !liveOk && M.scene ? currentPicture() : null;
     // 場面の画像が今の中身どおりなら、それを拡大しただけでも間に合う（場面の画像の細かさを初めて越えて拡大したときなど）
-    const sceneOk = !!(M.scene && !M.sceneDirty && M.scene.scale > 0);
+    // 配色や海面を変えて地形を描き直した後は、新しい絵ができるまで、前の地図の絵のままにしておく
+    const sceneOk = !!(M.scene && (!M.sceneDirty || M.sceneStandIn) && M.scene.scale > 0);
     if (!liveOk && !pic && !sceneOk) { drawView(ctx, view, detail, false); return; }
-    // 新しい絵は、こまに分けて描いてから入れ替える（地形の筆を選んでいる間は、取っておく層として描く）
+    // 新しい絵は、こまに分けて描いてから入れ替える（地形の筆を選んでいる間は、取っておく層として描く。
+    // 取っておく層の印には、地形の版を入れない：地形だけを描き直しても、層を作り直さない）
     const jd = terrainTool ? liveDetail(view) : detail;
+    const jk = terrainTool ? liveKey(view) + '|' + (M.contentRev || 0) : key;
     const J = M.viewJob;
-    if (!J || J.key !== key || J.detail !== jd || J.live !== terrainTool) startViewJob(view, key, jd, terrainTool);
+    if (!J || J.key !== jk || J.detail !== jd || J.live !== terrainTool) startViewJob(view, jk, jd, terrainTool);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (liveOk) { ctx.drawImage(L.comp, 0, 0); return; }
     const v0 = pic ? pic.view : null;
@@ -2657,15 +3319,49 @@
       ctx.drawImage(pic.canvas, 0, 0);
       return;
     }
-    // 場面の画像を拡大して下に敷き、前の画面の絵（あれば）を、位置・倍率を合わせて重ねる
-    drawSceneImage(ctx, view);
-    if (!v0) return;
-    const k = view.scale / v0.scale;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(pic.canvas, view.tx - v0.tx * k, view.ty - v0.ty * k, v0.w * k, v0.h * k);
+    // 場面の画像を拡大して下に敷き、前の画面の絵（あれば）を、位置・倍率を合わせて重ねる（重ねた絵が覆う所には敷かない）
+    const P = pic ? picPlace(view, pic) : null;
+    drawSceneImage(ctx, view, P && P.hole);
+    if (P) P.draw(ctx);
   }
-  /** 紙の影と、場面の画像（今の倍率に合わせて。同じ倍率なら画素の境目にそろえて等倍で） */
-  function drawSceneImage(ctx, view) {
+  /**
+   * 今の中身どおりの前の画面の絵 pic（{ canvas, view }）を、今の位置・倍率に合わせて重ねるときの置き方。
+   * hole：pic が地図を覆う所（画面の画素の範囲。そこには下の場面の画像を写さなくてよい）。draw(ctx)：pic を重ねる。
+   * 同じ倍率（地図を動かしているだけ）なら、画素の境目にそろえて等倍で写す（拡大・縮小しないので軽く、にじまない）。
+   * 拡大・縮小して重ねるときは、縁のにじみの分、hole を1画素内側にする（下の絵を残す）
+   */
+  function picPlace(view, pic) {
+    const S = view.scale;
+    const v0 = pic.view;
+    const k = S / v0.scale;
+    const same = Math.abs(k - 1) < 1e-9;
+    const ox = same ? Math.round(view.tx - v0.tx) : view.tx - v0.tx * k;
+    const oy = same ? Math.round(view.ty - v0.ty) : view.ty - v0.ty * k;
+    const w = v0.w * k;
+    const h = v0.h * k;
+    const e = same ? 0 : 1;
+    // pic の中の地図の範囲は、今の地図の範囲と同じ所に来る（等倍で写すときは、画素にそろえた分だけずれる）
+    const mx = same ? ox + v0.tx : view.tx;
+    const my = same ? oy + v0.ty : view.ty;
+    const x0 = Math.ceil(Math.max(mx, ox) + e);
+    const y0 = Math.ceil(Math.max(my, oy) + e);
+    const x1 = Math.floor(Math.min(mx + M.W * S, ox + w) - e);
+    const y1 = Math.floor(Math.min(my + M.Hpx * S, oy + h) - e);
+    return {
+      hole: x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null,
+      draw(ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (same) ctx.drawImage(pic.canvas, ox, oy);
+        else ctx.drawImage(pic.canvas, ox, oy, w, h);
+      },
+    };
+  }
+  /**
+   * 紙の影と、場面の画像（今の倍率に合わせて。同じ倍率なら画素の境目にそろえて等倍で）。
+   * hole（画面の画素の範囲 {x0, y0, x1, y1}）があれば、そこには場面の画像を写さない（上に別の絵を重ねる所）。
+   * そのまわりの見えている所だけを、上下左右の帯に分けて写す
+   */
+  function drawSceneImage(ctx, view, hole) {
     const S = view.scale;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2675,16 +3371,45 @@
     ctx.fillRect(view.tx, view.ty, M.W * S, M.Hpx * S);
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (Math.abs(M.scene.scale - S) < 1e-6) {
-      // ちょうどの細かさの画像は、拡大・縮小せずに画素の境目にそろえて写す（並べ直すだけなので軽く、にじまない）。
-      // 画像の幅は画素の切り上げなので、地図の幅（M.W * S）に合わせて縮めると、細かい補間で毎こま重くなる
-      ctx.drawImage(M.scene.canvas, Math.round(view.tx), Math.round(view.ty));
-    } else {
-      const k = S / M.scene.scale;
+    const c = M.scene.canvas;
+    const same = Math.abs(M.scene.scale - S) < 1e-6;
+    // ちょうどの細かさの画像は、拡大・縮小せずに画素の境目にそろえて写す（並べ直すだけなので軽く、にじまない）。
+    // 画像の幅は画素の切り上げなので、地図の幅（M.W * S）に合わせて縮めると、細かい補間で毎こま重くなる
+    const k = same ? 1 : S / M.scene.scale;
+    const x = same ? Math.round(view.tx) : view.tx;
+    const y = same ? Math.round(view.ty) : view.ty;
+    if (!same) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = M.navigating ? 'low' : 'high';
-      ctx.drawImage(M.scene.canvas, view.tx, view.ty, M.scene.canvas.width * k, M.scene.canvas.height * k);
     }
+    if (!hole) {
+      if (same) ctx.drawImage(c, x, y);
+      else ctx.drawImage(c, x, y, c.width * k, c.height * k);
+      return;
+    }
+    // 画面に見えている、場面の画像の範囲
+    const X0 = Math.max(0, Math.floor(x));
+    const Y0 = Math.max(0, Math.floor(y));
+    const X1 = Math.min(view.w, Math.ceil(x + c.width * k));
+    const Y1 = Math.min(view.h, Math.ceil(y + c.height * k));
+    const hx0 = Math.max(X0, Math.min(X1, hole.x0));
+    const hx1 = Math.max(hx0, Math.min(X1, hole.x1));
+    const hy0 = Math.max(Y0, Math.min(Y1, hole.y0));
+    const hy1 = Math.max(hy0, Math.min(Y1, hole.y1));
+    const band = (dx0, dy0, dx1, dy1) => {
+      if (dx1 <= dx0 || dy1 <= dy0) return;
+      // 画像の中の範囲（画像の外にはみ出さないように）
+      const sx0 = Math.max(0, (dx0 - x) / k);
+      const sy0 = Math.max(0, (dy0 - y) / k);
+      const sx1 = Math.min(c.width, (dx1 - x) / k);
+      const sy1 = Math.min(c.height, (dy1 - y) / k);
+      if (sx1 <= sx0 || sy1 <= sy0) return;
+      ctx.drawImage(c, sx0, sy0, sx1 - sx0, sy1 - sy0, x + sx0 * k, y + sy0 * k, (sx1 - sx0) * k, (sy1 - sy0) * k);
+    };
+    band(X0, Y0, X1, hy0); // 上
+    band(X0, hy1, X1, Y1); // 下
+    band(X0, hy0, hx0, hy1); // 左
+    band(hx1, hy0, X1, hy1); // 右
   }
   /** live：地形の筆を選んでいる間は、画面の絵の代わりに「取っておく層」（buildLive と同じもの）をこまに分けて描く */
   function startViewJob(view, key, detail, live) {
@@ -2705,10 +3430,21 @@
   function stepViewJob(J) {
     if (!M || !M.ctx || M.viewJob !== J) return;
     J.raf = 0;
-    // 中身・見る位置が変わったら、描きかけは捨てる（新しい位置で描き直すかは、次のこまで決める）
-    const now = liveKey(curView()) + '|' + (M.contentRev || 0) + '|' + (M.terrainView || 0);
+    // 中身・見る位置が変わったら、描きかけは捨てる（新しい位置で描き直すかは、次のこまで決める）。
+    // 取っておく層（live）は地形の絵によらないので、地形を描き直しても続ける
+    const lk = liveKey(curView()) + '|' + (M.contentRev || 0);
+    const now = J.live ? lk : lk + '|' + (M.terrainView || 0);
+    // 地形の一部を描き直している間は、地形を含む画面の絵は待つ（描き直すたびに作りかけを捨てない）
+    if (M.tpart && !J.live) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
     if (J.key !== now || J.maskRev !== M.maskRev) { cancelViewJob(); draw(true); return; }
-    if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
+    // 筆で塗る・物を動かす・線をなぞる・範囲を囲む間は休む（操作のこまを先に）。押しただけの間は続ける
+    // （手を離して線を足したときは、用意してあった層の上に重ねて描く）
+    const d = M.drag;
+    if (M.navigating || (d && d.kind !== 'pan' && (d.kind === 'stroke' || d.moved)) || M.job) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
+    // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
+    const budget = sliceBudget(10);
+    if (budget <= 0) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
+    const t0 = performance.now();
     if (!J.it) {
       if (J.live) {
         // 取っておく層は、今の層とは別の画像に描いて、描き終えてから入れ替える（それまでは前の層・絵のまま使える）
@@ -2726,10 +3462,9 @@
     }
     const saved = pathBoost;
     pathBoost = J.boost;
-    const t0 = performance.now();
     let done = false;
     try {
-      while (performance.now() - t0 < 10) {
+      while (performance.now() - t0 < budget) {
         const r = J.it.next();
         if (r.done) { done = true; break; }
         flushCanvas(r.value);
@@ -2737,6 +3472,7 @@
     } finally {
       J.boost = pathBoost;
       pathBoost = saved;
+      sliceUsed(t0);
     }
     if (!done) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
     // 描き終えたら入れ替える
@@ -2752,7 +3488,11 @@
       if (c.width !== J.view.w || c.height !== J.view.h) { c.width = J.view.w; c.height = J.view.h; }
       M.live = { key: liveKey(J.view), view: viewBox(J.view), drag: null, rev: J.rev, tv: J.tv, t: performance.now(), stale: false, mid: buf.mid, top: buf.top, comp: c, detail: liveDetail(J.view) };
       M.liveDirty = null;
+      // 新しい層には、離した後に上に重ねていた物（動かした物・まいた素材）も入っている
+      M.livePending = null;
       composeRegion(M.live, J.view, null);
+      // 地形の筆以外（地形を仕上げている間に用意したとき）は、予備の2枚を手放す（スマホのメモリを使い続けない）
+      if (!TERRAIN_TOOLS.includes(PREF.tool)) freeLiveSpare();
       draw(true);
       return;
     }
@@ -2837,14 +3577,18 @@
         if (!M || job.cancel || gen !== M.terrainGen) return;
         // 地図を動かしている間・筆や素材を動かしている間は休む（その こまを先に描く）
         if (M.navigating || M.drag) { requestAnimationFrame(step); return; }
+        // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
+        const budget = sliceBudget(8);
+        if (budget <= 0) { requestAnimationFrame(step); return; }
         const t0 = performance.now();
-        while (y < ph && performance.now() - t0 < 8) {
+        while (y < ph && performance.now() - t0 < budget) {
           const y2 = Math.min(ph, y + rows);
           const t1 = performance.now();
           E.renderTerrain(M.map, M.H, M.B, img, 0, y, pw, y2, res, null, rx, ry);
           rows = Math.max(1, Math.min(48, Math.round(((y2 - y) * 4) / Math.max(0.25, performance.now() - t1))));
           y = y2;
         }
+        sliceUsed(t0);
         if (y < ph) { requestAnimationFrame(step); return; }
         g.putImageData(img, 0, 0);
         M.detail = { canvas, x: rx, y: ry, w: pw / res, h: ph / res, res, ready: true };
@@ -2883,25 +3627,55 @@
   function frame() {
     if (!M || !M.ctx) return;
     M.raf = 0;
-    // 筆で変えた地形を、このこまの分だけまとめて描く
-    flushTerrain();
+    // 筆で変えた地形を、このこまの分だけまとめて描く（塗っている間は下書き）
+    flushTerrain(M.drag && M.drag.kind === 'stroke' ? M.drag : null);
     const ctx = M.ctx;
     const S = M.dpr * M.zoom;
     const cap = sceneCap();
     const view = curView();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, M.canvas.width, M.canvas.height);
-    const spec = liveSpec(view);
-    if (spec) {
-      // 中身の一部だけが変わり続けている間：変わらない絵は取っておいたものを重ね、変わる物だけを描く
-      composeLive(ctx, view, spec);
-      // 画面は場面の画像より先の絵になった（場面の画像に戻すときは、作り直してから）
-      M.consistent = false;
-      scheduleSceneBuild();
+    // 画面を消すのは、下の描き方ごとに（地形の筆で塗っている間などは、消さずに変わった所だけを貼り直す）
+    // 地形を少しずつ描いている間（地図を開いたとき・配色や海面を変えたとき）は、地名や素材などの層を作り直さない
+    // （層を一度に描くと、そのたびに画面が止まる。web.dev「Optimize long tasks」）。前の地図の絵（場面の画像）が
+    // あればそれを、なければ地形だけの絵を見せる。描き終えたら、場面の画像をこまに分けて作ってから入れ替える
+    const d0 = M.drag;
+    const editing0 = !!(d0 && (d0.kind === 'stroke' || (d0.moved && (d0.kind === 'move' || d0.kind === 'scale' || d0.kind === 'rotate'))));
+    if (!editing0 && (M.job || !M.scene)) {
+      clearScreen(ctx);
+      if (M.scene) {
+        drawSceneImage(ctx, view);
+        if (M.sceneAdds && M.sceneAdds.size) renderMap(ctx, view, { part: 'objects', only: M.sceneAdds });
+        M.consistent = true;
+        M.shown = 'scene';
+      } else {
+        drawBare(ctx, view);
+        M.shown = 'bare';
+        if (!M.job && !M.sceneJob) startSceneJob(Math.min(S, cap));
+      }
       ctx.setTransform(S, 0, 0, S, view.tx, view.ty);
       drawOverlay(ctx);
       return;
     }
+    const spec = liveSpec(view);
+    if (spec) {
+      // 中身の一部だけが変わり続けている間：変わらない絵は取っておいたものを重ね、変わる物だけを描く。
+      // 画面が前のこまのまま（取っておいた絵＋筆の輪だけ）なら、変わった所と筆の輪の所だけを貼り直す
+      const patched = livePatch(ctx, view, spec);
+      if (!patched) {
+        clearScreen(ctx);
+        composeLive(ctx, view, spec);
+      }
+      // 画面は場面の画像より先の絵になった（場面の画像に戻すときは、作り直してから）
+      M.consistent = false;
+      M.shown = 'live';
+      scheduleSceneBuild();
+      if (!patched) {
+        ctx.setTransform(S, 0, 0, S, view.tx, view.ty);
+        drawOverlay(ctx);
+        rememberLiveScreen(view, spec);
+      }
+      return;
+    }
+    clearScreen(ctx);
     // 消しゴムなどで中身が変わり続けている間は、見えている所だけを直接描く（場面の画像は後で作る）
     const d = M.drag;
     // 散布の筆（素材を足すだけ）は、場面の画像に足した物を重ねて描く
@@ -2912,12 +3686,19 @@
     if (!editingLive) {
       // 全体が場面の画像に収まる倍率なら、ちょうどの細かさで作り直して使う
       if (!M.navigating && S <= cap + 1e-6 && (M.sceneDirty || !M.scene || Math.abs(M.scene.scale - S) > 1e-6)) {
-        // 倍率が変わっただけ・物を足しただけなら、前の場面の画像（＋足した物）を見せたまま、こまに分けて作り直す（止まらない）
-        if (M.scene && M.consistent) {
+        // 倍率が変わっただけ・物を足しただけなら、前の場面の画像（＋足した物）を見せたまま、こまに分けて作り直す（止まらない）。
+        // 地形の筆の後に地図を動かしたときなども、今の中身どおりの前の画面の絵があれば、それを重ねて間に合わせる
+        // （止まった瞬間に、地図全体を一度に描き直さない）
+        if (M.scene && !M.consistent) overlay = currentPicture();
+        if (M.scene && (M.consistent || overlay || M.sceneStandIn)) {
           stale = true;
           const J = M.sceneJob;
           if (!d && (!J || Math.abs(J.cs - S) > 1e-6 || J.rev !== M.contentRev)) startSceneJob(S);
-        } else buildScene(S);
+        } else {
+          buildScene(S);
+          // 地形の仕上げの途中に作ったときは、地形だけが少し古い（仕上げ終えたら作り直す）。それでも、ここではこれを見せる
+          stale = true;
+        }
       }
       // 拡大・移動を始めたときに中身が変わっていたら、1回だけ作り直して、操作の間はそれを使う（こまごとに全体を描かない）
       // （足しただけなら、前の場面の画像に足した物を重ねて間に合わせる。拡大して描いた直後なら、前の場面の画像に、
@@ -2930,16 +3711,18 @@
     // 地形を少しずつ描いている途中の拡大・移動は、少し前の場面の画像で間に合わせる（止まったら描き直す）
     const useScene = M.scene && (stale || overlay || !M.sceneDirty || (M.navigating && (M.job || M.consistent) && !editingLive)) && (stale || M.navigating || M.scene.scale >= S - 1e-6);
     if (useScene) {
-      // 地図の下の影と、場面の画像
-      drawSceneImage(ctx, view);
+      // 前の画面の絵（今の中身どおり）を重ねるときは、その絵が覆う地図の所には場面の画像を描かない（見えるのは重ねた絵。
+      // 場面の画像は、地図を動かして新しく見えた所だけを、帯に分けて写す。1こまで画面全体の大きな画像を2枚描かない）。
+      // 重ねる絵は地図の所では不透明（紙・地形まで描いてある）。
+      // 切り抜き（clip）は使わない（形で切り抜くと、写すたびに切り抜きの形を1画素ずつ確かめることになり、かえって重い）
+      const P = overlay ? picPlace(view, overlay) : null;
+      // 地図の下の影と、場面の画像（重ねた絵が覆う所を除く）
+      drawSceneImage(ctx, view, P && P.hole);
+      // 何を見せているか（物を足したとき、見せている絵に重ねて描けるかを決める）。前の画面の絵を重ねたときは、場面の画像だけではない
+      M.shown = overlay ? 'overlay' : 'scene';
       // 場面の画像を作ってから足した物（作り直し終えるまで、上に重ねる）
       if (M.sceneDirty && M.sceneAdds && M.sceneAdds.size) renderMap(ctx, view, { part: 'objects', only: M.sceneAdds });
-      if (overlay) {
-        const v0 = overlay.view;
-        const k = S / v0.scale;
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(overlay.canvas, view.tx - v0.tx * k, view.ty - v0.ty * k, v0.w * k, v0.h * k);
-      }
+      if (P) P.draw(ctx);
     } else {
       // 地形の基本の画像より細かく拡大しているとき：見えている範囲の細かい地形を使う（なければ作る）
       let detail = null;
@@ -2955,6 +3738,7 @@
       }
       if (!editingLive && S > cap + 1e-6) drawViewSoon(ctx, view, detail);
       else drawView(ctx, view, detail, editingLive);
+      M.shown = 'view';
       if (M.sceneDirty) M.consistent = false;
       if (S > cap || editingLive) scheduleSceneBuild();
     }
@@ -2963,15 +3747,30 @@
   }
 
   let paperCanvas = null;
-  /** 紙の質感：向きのない細かな粒と、いろいろな向きの短い繊維、ところどころの淡いしみ */
+  let paperWarm = null;
+  /**
+   * 紙の質感：向きのない細かな粒と、いろいろな向きの短い繊維、ところどころの淡いしみ。
+   * 作るのに少し時間がかかるので、行ごとに進められるようにしてある（地図を開いた直後は、こまに分けて作る）
+   */
   function paperTexture() {
     if (paperCanvas) return paperCanvas;
+    paperRows(paperJob(), Infinity);
+    return paperCanvas;
+  }
+  function paperJob() {
+    if (paperWarm) return paperWarm;
     const N = 384;
     const c = document.createElement('canvas');
     c.width = N;
     c.height = N;
     const ctx = c.getContext('2d');
-    const img = ctx.createImageData(N, N);
+    paperWarm = { c, ctx, img: ctx.createImageData(N, N), y: 0, N, running: false };
+    return paperWarm;
+  }
+  /** 紙の質感を、until（performance.now() の時刻）まで行ごとに作る。でき上がったら true */
+  function paperRows(J, until) {
+    const N = J.N;
+    const img = J.img;
     // 継ぎ目が見えないよう、端でつながるノイズ（周期 N）
     const tile = (x, y, f) => {
       const a = E.vnoise(x * f, y * f);
@@ -2982,7 +3781,8 @@
       const v = y / N;
       return (a * (1 - u) + b * u) * (1 - v) + (c2 * (1 - u) + d * u) * v;
     };
-    for (let y = 0; y < N; y++) {
+    while (J.y < N && performance.now() < until) {
+      const y = J.y;
       for (let x = 0; x < N; x++) {
         const n = tile(x, y, 0.035) * 0.55 + tile(x + 31, y + 17, 0.12) * 0.25 + E.hash2(x, y, 5) * 0.2;
         const v = 255 - Math.max(0, n - 0.38) * 70;
@@ -2992,7 +3792,10 @@
         img.data[o + 2] = v - 10;
         img.data[o + 3] = 255;
       }
+      J.y++;
     }
+    if (J.y < N) return false;
+    const ctx = J.ctx;
     ctx.putImageData(img, 0, 0);
     // 繊維
     const rnd = AS.mulberry32(77);
@@ -3009,8 +3812,30 @@
       ctx.quadraticCurveTo(x + Math.cos(a) * L * 0.5 + (rnd() - 0.5) * 2, y + Math.sin(a) * L * 0.5 + (rnd() - 0.5) * 2, x + Math.cos(a) * L, y + Math.sin(a) * L);
       ctx.stroke();
     }
-    paperCanvas = c;
-    return c;
+    paperCanvas = J.c;
+    paperWarm = null;
+    return true;
+  }
+  /**
+   * 紙の質感を、こまに分けて作っておく（ほかの こまに分けた仕事と、1こまの持ち時間を分け合う）。
+   * できたら、地形だけの絵を質感つきで描き直す
+   */
+  function warmPaper() {
+    if (paperCanvas) return;
+    const J = paperJob();
+    if (J.running) return;
+    J.running = true;
+    const step = () => {
+      if (paperCanvas) return;
+      const budget = sliceBudget(8);
+      if (budget <= 0) { requestAnimationFrame(step); return; }
+      const t0 = performance.now();
+      const done = paperRows(J, t0 + budget);
+      sliceUsed(t0);
+      if (!done) { requestAnimationFrame(step); return; }
+      if (M && M.bare) { M.bare.key = ''; draw(true); }
+    };
+    requestAnimationFrame(step);
   }
 
   /** 地図本体を描く（編集画面と書き出しで共通） */
@@ -3279,8 +4104,8 @@
 
   /** 紙の質感と、周りの暗がり（地図全体に重ねる。描かれるのは見えている所だけ） */
   const paperPats = new WeakMap();
-  function drawFinish(ctx, st) {
-    if (st.texture) {
+  function drawFinish(ctx, st, noTex) {
+    if (st.texture && !noTex) {
       ctx.save();
       ctx.globalAlpha = st.palette === 'atlas' ? 0.2 : 0.35;
       ctx.globalCompositeOperation = 'multiply';
@@ -4314,9 +5139,12 @@
     const key = journeyCache.key + ':' + (M.roadHashKey || '') + ':' + (M.terrainRev || 0) + ':' + (M.map.style.kmPerCell || 4);
     if (journeyCache.legsKey === key && journeyCache.legs) return journeyCache.legs;
     const legs = [];
-    // 同じ2か所の道すじは1回だけ探す（帰り道は往きの逆）
-    if (!journeyCache.trails || journeyCache.trailsKey !== key) { journeyCache.trails = new Map(); journeyCache.trailsKey = key; }
-    const trails = journeyCache.trails;
+    // 同じ2か所の道すじは1回だけ探す（帰り道は往きの逆）。道すじは地形と道だけで決まるので、
+    // 足どりの場所が変わっても（素材を消した・元に戻した）、変わらない区間は探し直さない
+    // （開いている間だけ覚えておく：地形の版の番号は、開き直すと0から数え直すため）
+    const tkey = (M.roadHashKey || '') + ':' + (M.terrainRev || 0) + ':' + (M.map.style.kmPerCell || 4);
+    if (!M.trailCache || M.trailCache.key !== tkey) M.trailCache = { key: tkey, map: new Map() };
+    const trails = M.trailCache.map;
     for (let i = 1; i < v.length; i++) {
       const a = [v[i - 1].x, v[i - 1].y]; const b = [v[i].x, v[i].y];
       const k1 = a.join(',') + '>' + b.join(','); const k2 = b.join(',') + '>' + a.join(',');
@@ -5021,7 +5849,8 @@
     const f = FONTS[key];
     if (!f || fontLoaded.has(key + weight) || typeof document === 'undefined' || !document.fonts) return;
     fontLoaded.add(key + weight);
-    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => draw()).catch(() => {});
+    // 字が読み込めたら描き直す（取っておいた画像は前の字の形なので、もう使わない）
+    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => { dropKept(); draw(); }).catch(() => {});
   }
 
   /** 文字を描く（字間・縦書き・回転・曲線・縁取り）。戻り値は当たり判定用の大きさ */
@@ -5676,10 +6505,8 @@
     }
     if (M.hover && !M.space && !(M.drag && M.drag.kind === 'pan')) {
       const t = PREF.tool;
-      let r = 0;
-      if (t === 'land' || t === 'water' || t === 'relief' || t === 'ground') r = PREF.brush.size * M.map.cell;
-      else if (t === 'scatter') r = PREF.scatter.size;
-      else if (t === 'erase') r = PREF.erase.size;
+      // 輪の大きさは ringRect（変わった所だけ貼り直すときの範囲）と同じ
+      const r = ringRadius();
       if (r) {
         ctx.strokeStyle = 'rgba(20,20,20,0.75)';
         ctx.lineWidth = 1.2 / z;
@@ -5814,6 +6641,7 @@
     const mctx = mask.getContext('2d');
     const mimg = mctx.createImageData(iw, ih);
     M.progress.hidden = false;
+    M.exporting = true;
     for (let y = 0; y < ih; y += 48) {
       E.renderTerrain(M.map, M.H, M.B, img, 0, y, iw, Math.min(ih, y + 48), scale, mimg);
       if (y % 240 === 0) {
@@ -5839,6 +6667,7 @@
         ctx.putImageData(im, 0, y);
       }
     }
+    M.exporting = false;
     M.progress.hidden = true;
     if (type === 'jpeg') {
       // JPEG は透明にできないので、下を紙の色で塗っておく
