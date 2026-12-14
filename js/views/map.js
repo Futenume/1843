@@ -1145,12 +1145,20 @@
     }
     const look = (st) => st.palette + st.hillshade + st.ripples;
     const before = look(m.style);
+    const v = JSON.parse(s.v);
+    // 手を離した後に、取っておいた絵に動かした物・まいた物を重ねて見せている間：元に戻して変わる物が、その重ねている物だけなら、
+    // 戻した後も同じ絵に重ねて見せ、場面の画像はこまに分けて作り直す（元に戻した瞬間に地図全体を一度に描き直して止まらないように）
+    const P = M.livePending;
+    const rev0 = M.contentRev || 0;
+    const ch = terrainChanged ? null : changedKeys(m, v);
+    const onLive = !!(ch && P && M.live && M.live.drag === P.drag && P.rev === rev0 && M.live.key === liveKey(curView())
+      && [...ch.keys].every((k) => P.only.has(k)));
     // 地形が同じなら、高さの配列はそのまま使う（新しい配列にすると、海岸からの距離などの計算を地図全体でやり直すことになる）
     if (terrainChanged) {
       M.H = s.H.slice();
       M.B = s.B.slice();
     }
-    Object.assign(m, JSON.parse(s.v));
+    Object.assign(m, v);
     // 元に戻した後も、まだあるものは選んだままにする
     M.sel = M.sel.filter((x) => findObj(x.k, x.id));
     if (M.sel.length !== 1) M.vertex = null;
@@ -1159,9 +1167,42 @@
     commit(terrainChanged);
     applyScreenGrade();
     renderInspector();
+    // 物が足されるだけ（消した物を元に戻す・まいた物をやり直す）：物を置いたときと同じく、今の絵に足した物を重ねて見せ、
+    // 場面の画像はこまに分けて作り直す
+    if (!onLive && ch && ch.keys.size && ch.adds === ch.keys.size) markAdd([...ch.keys]);
     draw();
+    if (onLive && !lookChanged && M.livePending === P) P.rev = M.contentRev;
     // 地形も見た目も変わらないとき：この中身の場面の画像を取っておいてあれば、それに差し替える（すぐ戻る）
     if (!terrainChanged && !lookChanged) useKept(s, cur);
+  }
+  /**
+   * 今の中身（m）から写しの中身（v）に戻すときに変わる物の印 keys（'stamp:id' など。足される・消される物も）と、
+   * そのうち足される物の数 adds。素材・線・領域・文字のほか（配色・表示の設定・名前など）や、重なりの順が変わるときは null
+   */
+  function changedKeys(m, v) {
+    const js = (x) => JSON.stringify(x === undefined ? null : x);
+    if (js(m.style) !== js(v.style) || js(m.layers) !== js(v.layers) || m.seed !== v.seed || m.name !== v.name) return null;
+    const keys = new Set();
+    let adds = 0;
+    for (const k of ['stamp', 'path', 'area', 'label']) {
+      const list = listOf(k);
+      const a = m[list] || [];
+      const b = v[list] || [];
+      const bm = new Map(b.map((o) => [o.id, o]));
+      const am = new Set(a.map((o) => o.id));
+      for (const o of a) {
+        const q = bm.get(o.id);
+        if (!q || js(q) !== js(o)) keys.add(k + ':' + o.id);
+      }
+      for (const o of b) if (!am.has(o.id)) { keys.add(k + ':' + o.id); adds++; }
+      // 変わらない物どうしの重なりの順が違う（前へ・後ろへ出した、など）：重ねるだけでは描けない。
+      // 変わる物（動かした物など）は、作り直すまで上に重ねて描くので、その順は問わない（素材は南北の位置で並べ直すので、動かすと順が変わる）
+      const same = (o) => bm.has(o.id) && am.has(o.id) && !keys.has(k + ':' + o.id);
+      const oa = a.filter(same).map((o) => o.id);
+      const ob = b.filter(same).map((o) => o.id);
+      if (oa.join('\n') !== ob.join('\n')) return null;
+    }
+    return { keys, adds };
   }
   function sameArr(a, b) {
     if (a.length !== b.length) return false;
@@ -1399,7 +1440,7 @@
       if (TERRAIN_TOOLS.includes(tool)) M.drag.fm = fieldsMark();
       if (tool === 'scatter') adoptLive(M.drag);
       // 消しゴム：消し始める前に、画面に出ている地図の絵の元を控える（消した所だけ描き直すため）
-      if (tool === 'erase') M.drag.base0 = eraseBase();
+      if (tool === 'erase') M.drag.base0 = grabBase();
       applyBrush(w.x, w.y);
       if (def.terrain || tool === 'ground') M.drag.changed = true;
       return;
@@ -1463,7 +1504,7 @@
         kind: hd.kind, start: w, moved: false, k: hd.tb.k, id: o.id, cx: hd.tb.cx, cy: hd.tb.cy,
         d0: Math.max(1e-3, Math.hypot(w.x - hd.tb.cx, w.y - hd.tb.cy)), a0: Math.atan2(w.y - hd.tb.cy, w.x - hd.tb.cx),
         s0: hd.tb.k === 'stamp' ? o.s : (o.size || (LABEL_STYLES[o.style] || LABEL_STYLES.region).size),
-        r0: hd.tb.deg, snap: snapshot(), orig0: hd.tb.k === 'stamp' ? Object.assign({}, o) : null, base0: flatBase(),
+        r0: hd.tb.deg, snap: snapshot(), orig0: hd.tb.k === 'stamp' ? Object.assign({}, o) : null, base0: grabBase(),
       };
       return;
     }
@@ -1478,7 +1519,7 @@
       }
       M.vertex = hit.vertex != null ? hit.vertex : null;
       // スマホでは、詳細のパネルは指を離したときに開く（つかんで動かす間に、地図の下半分を覆わないように）
-      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: flatBase(), sheet: window.innerWidth < 900 };
+      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: window.innerWidth < 900 };
     } else if (e.pointerType === 'touch') {
       M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, clearSel: !e.shiftKey };
     } else {
@@ -2833,25 +2874,29 @@
    */
   function buildLiveFlat(view, spec, P, B) {
     const S = view.scale;
-    // 地形を仕上げている間は使わない（層に分けていない絵は、地形が変わった所を重ね直せない）
-    if (!B || B.key !== liveKey(view) || M.tpart) return null;
-    if (M.viewJob && M.viewJob.live) cancelViewJob();
+    // 地形を仕上げている途中（M.tpart）でも使える：仕上げの仕事は押している間は休むので、動かしている間に地形は変わらない
+    // （手を離して地形が変われば、この絵は使わずに描き直す）
+    if (!B || B.key !== liveKey(view)) return null;
     let ox = view.tx;
     let oy = view.ty;
-    if (B.kind === 'scene') {
+    const buf = M.liveBuf || (M.liveBuf = { mid: document.createElement('canvas'), top: document.createElement('canvas'), comp: document.createElement('canvas') });
+    const c = buf.comp;
+    if (B.kind === 'live') {
+      // 取っておいたでき上がりの絵に、そのまま描き直す（写さない。層とは合わなくなるので、層は使わない）
+      if (!M.live || M.live.comp !== B.canvas || c !== B.canvas || M.live.key !== B.key) return null;
+    } else if (B.kind === 'scene') {
       if (!M.scene || M.scene.canvas !== B.canvas || Math.abs(M.scene.scale - S) > 1e-6) return null;
       ox = Math.round(view.tx);
       oy = Math.round(view.ty);
     } else if (!M.vcache || M.vcache.canvas !== B.canvas || M.vcache.key !== B.vkey) return null;
     const R = stampsRect(P.orig, view, ox, oy);
     if (!R) return null;
-    const buf = M.liveBuf || (M.liveBuf = { mid: document.createElement('canvas'), top: document.createElement('canvas'), comp: document.createElement('canvas') });
-    const c = buf.comp;
-    if (c.width !== view.w || c.height !== view.h) { c.width = view.w; c.height = view.h; }
+    if (M.viewJob && M.viewJob.live) cancelViewJob();
+    if (c.width !== view.w || c.height !== view.h) { if (B.kind === 'live') return null; c.width = view.w; c.height = view.h; }
     const g = c.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, view.w, view.h);
-    if (B.kind === 'scene') {
+    if (B.kind !== 'live') g.clearRect(0, 0, view.w, view.h);
+    if (B.kind === 'live') { /* もう画面と同じ絵がある */ } else if (B.kind === 'scene') {
       // 画面に出していたのと同じ：紙の影 → 場面の画像（画素の境目にそろえて等倍で）
       g.save();
       g.shadowColor = 'rgba(0,0,0,0.25)';
@@ -2861,24 +2906,30 @@
       g.restore();
       g.drawImage(B.canvas, ox, oy);
     } else g.drawImage(B.canvas, 0, 0);
-    if (R[2] > R[0] && R[3] > R[1]) patchRect(g, R, S, ox, oy, { part: 'all', except: new Set(spec.only), detail: B.kind === 'view' ? B.detail : null });
+    if (R[2] > R[0] && R[3] > R[1]) patchRect(g, R, S, ox, oy, { part: 'all', except: new Set(spec.only), detail: B.kind === 'scene' ? null : B.detail || null });
     M.live = { key: liveKey(view), view: viewBox(view), drag: spec.drag, rev: M.contentRev, tv: M.terrainView || 0, t: performance.now(), stale: false, mid: null, top: null, comp: c, detail: liveDetail(view), flat: true };
     M.liveDirty = null;
     return M.live;
   }
   /**
-   * 消しゴムで消し始める前の、画面に出ている地図の絵の元：場面の画像・画面の絵（flatBase）か、
-   * 今の中身どおりの、取っておいたでき上がりの絵。どれもなければ null（そのときは、こまごとに見えている所を描き直す）
+   * 物をつかんで動かし始める・消しゴムで消し始める前の、画面に出ている地図の絵の元：場面の画像・画面の絵（flatBase）か、
+   * 今の中身どおりの、取っておいたでき上がりの絵（地形を仕上げている途中は、たいていこれ）。
+   * どれもなければ null（そのときは、つかんだ瞬間に画面の層を描き直す）
    */
-  function eraseBase() {
+  function grabBase() {
     const B = flatBase();
     if (B) return B;
     const view = curView();
     const L = M.live;
-    if (L && !L.drag && !L.stale && L.comp && L.key === liveKey(view) && L.rev === M.contentRev && !M.liveDirty && L.tv === (M.terrainView || 0)) {
-      return { kind: 'live', canvas: L.comp, key: L.key, detail: L.detail };
+    if (!L || L.drag || L.stale || !L.comp || L.key !== liveKey(view) || L.rev !== M.contentRev) return null;
+    if (L.flat) {
+      if (M.liveDirty || L.tv !== (M.terrainView || 0)) return null;
+    } else {
+      // 層に分けた絵：筆で変えた地形（仕上げの途中で描き直した所）を、まだ重ね直していなければ、ここで重ね直す
+      if (!L.mid || liveDetail(view) !== L.detail) return null;
+      if (M.liveDirty) { const r = M.liveDirty; M.liveDirty = null; composeRegion(L, view, r); }
     }
-    return null;
+    return { kind: 'live', canvas: L.comp, key: L.key, detail: L.detail };
   }
   /**
    * 消しゴムの「取っておく絵」：消し始める前の地図の絵を写し（取っておいたでき上がりの絵なら、そのまま使う）、
@@ -3180,9 +3231,12 @@
       ctx.drawImage(L.comp, 0, 0);
       return;
     }
-    const ok = L && L.key === liveKey(view) && L.drag === spec.drag
-      && !(L.flat && (M.liveDirty || L.tv !== (M.terrainView || 0)))
-      && (spec.drag || L.rev === M.contentRev);
+    const same = L && L.key === liveKey(view) && L.drag === spec.drag && (spec.drag || L.rev === M.contentRev);
+    // 層に分けていない絵（flat）は、地形が変わった所を重ね直せない。ただし、手を離した後に、場面の画像を作り直すまでの
+    // 間に合わせに使っているときは、地形の仕上げ（筆の後の細かな描き直し）が進んでも作り直さない（作り直すと、仕上げが
+    // 1歩進むたびに画面全体を写し直して止まる。仕上げの違いは、場面の画像ができるまでの少しの間だけ）。陸の形が変わったら作り直す
+    const terrainOld = !!(L && L.flat && (M.liveDirty || L.tv !== (M.terrainView || 0)));
+    const ok = same && (!terrainOld || (!L.erase && !L.stale && !!spec.drag && spec.drag !== M.drag));
     if (!ok) L = buildLive(view, spec);
     else if (L.flat) { /* 写して元の所だけ直した絵（層に分けていないので、重ね直さずにそのまま使う） */ }
     else if (liveDetail(view) !== L.detail) { L.detail = liveDetail(view); M.liveDirty = null; composeRegion(L, view, null); }
@@ -4482,6 +4536,60 @@
   }
   /** 帯（画素の行 y0 から）用の作業用の画像に描くための変換：T を y0 だけ上へずらす（作業用の画像は帯の高さだけ） */
   function bandShift(o, T, y0) { o.setTransform(T.a, T.b, T.c, T.d, T.e, T.f - y0); }
+  /**
+   * いくつかの点の並び（items の pts）が画像の上でかかる範囲 [x0, y0, x1, y1]（画素の整数。まわりに pad（地図の単位）と
+   * にじみの 2 画素を足し、0〜cw・0〜ch に収める）。陸地マスクで切り抜く作業を、この範囲だけで済ませる
+   * （1本の川・1つの領域だけを描き足すとき、画面全体の画像を消す・切り抜く・重ねることをしない）。回転のある変換では画像全体
+   */
+  function boxOfPts(items, ptsOf, padOf, T, cw, ch) {
+    if (T.b || T.c) return [0, 0, cw, ch];
+    const kx = Math.abs(T.a) || 1;
+    const ky = Math.abs(T.d) || 1;
+    let X0 = Infinity; let Y0 = Infinity; let X1 = -Infinity; let Y1 = -Infinity;
+    for (const it of items) {
+      const pts = ptsOf(it);
+      if (!pts || !pts.length) continue;
+      let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+      for (const q of pts) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+      const pad = padOf(it);
+      X0 = Math.min(X0, Math.min(T.a * x0, T.a * x1) + T.e - pad * kx);
+      X1 = Math.max(X1, Math.max(T.a * x0, T.a * x1) + T.e + pad * kx);
+      Y0 = Math.min(Y0, Math.min(T.d * y0, T.d * y1) + T.f - pad * ky);
+      Y1 = Math.max(Y1, Math.max(T.d * y0, T.d * y1) + T.f + pad * ky);
+    }
+    if (!(X1 > X0)) return [0, 0, 0, 0];
+    return [Math.max(0, Math.floor(X0) - 2), Math.max(0, Math.floor(Y0) - 2), Math.min(cw, Math.ceil(X1) + 2), Math.min(ch, Math.ceil(Y1) + 2)];
+  }
+  /**
+   * 作業用の画像 o（帯の画素の行 y0〜y1 の分）に paint で描いて、陸地マスクで切り抜き、ctx の同じ所に重ねる。
+   * 範囲 box（画素。boxOfPts）の外は何もしない（切り抜き（destination-in）は画像全体にかかる重ね方なので、四角で範囲を絞る）
+   */
+  function maskedBand(ctx, o, layer, T, mask, box, y0, y1, paint) {
+    const lx = box[0];
+    const lw = box[2] - box[0];
+    const ry0 = Math.max(y0, box[1]);
+    const lh = Math.min(y1, box[3]) - ry0;
+    if (lw <= 0 || lh <= 0) return;
+    const ly = ry0 - y0;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(lx, ly, lw, lh);
+    o.save();
+    o.beginPath();
+    o.rect(lx, ly, lw, lh);
+    o.clip();
+    bandShift(o, T, y0);
+    paint(o);
+    o.globalCompositeOperation = 'destination-in';
+    o.imageSmoothingEnabled = true;
+    o.drawImage(mask, 0, 0, M.W, M.Hpx);
+    o.restore();
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer, lx, ly, lw, lh, lx, ry0, lw, lh);
+    ctx.restore();
+  }
   /** 描く範囲を、画素の行 y0〜y1 の帯に絞る（save してから切り抜く。座標の変換はそのまま。restore で戻す） */
   function clipBand(c, w, y0, y1) {
     const T = c.getTransform();
@@ -4565,21 +4673,11 @@
     if (banded) { const pad = M.map.cell + 4; shapes.forEach((sh) => { sh.span = ySpanOf(sh.pts, T, pad); }); }
     const areaLayer = maskLayerFor(cw, banded ? B[0][1] - B[0][0] : ch, banded ? slice : null);
     const o = areaLayer.getContext('2d');
+    const pad = M.map.cell + 4;
     for (const [y0, y1] of B) {
-      o.setTransform(1, 0, 0, 1, 0, 0);
-      o.globalCompositeOperation = 'source-over';
-      o.clearRect(0, 0, cw, y1 - y0);
-      bandShift(o, T, y0);
-      paint(o, y0, y1);
-      o.globalCompositeOperation = 'destination-in';
-      o.imageSmoothingEnabled = true;
-      o.drawImage(mask, 0, 0, M.W, M.Hpx);
-      o.globalCompositeOperation = 'source-over';
-      o.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(areaLayer, 0, 0, cw, y1 - y0, 0, y0, cw, y1 - y0);
-      ctx.restore();
+      // この帯にかかる領域が覆う所だけを描いて切り抜く
+      const here = banded ? shapes.filter((sh) => !(sh.span[1] < y0 || sh.span[0] > y1)) : shapes;
+      if (here.length) maskedBand(ctx, o, areaLayer, T, mask, boxOfPts(here, (sh) => sh.pts, () => pad, T, cw, ch), y0, y1, (c) => paint(c, y0, y1));
       if (banded) yield ctx.canvas;
     }
   }
@@ -4603,22 +4701,8 @@
     const o = riverLayer.getContext('2d');
     for (const [y0, y1] of B) {
       const list = banded ? rivers.filter((ln, i) => spans[i][1] >= y0 && spans[i][0] <= y1) : rivers;
-      if (list.length) {
-        o.setTransform(1, 0, 0, 1, 0, 0);
-        o.globalCompositeOperation = 'source-over';
-        o.clearRect(0, 0, cw, y1 - y0);
-        bandShift(o, T, y0);
-        both(o, list);
-        o.globalCompositeOperation = 'destination-in';
-        o.imageSmoothingEnabled = true;
-        o.drawImage(mask, 0, 0, M.W, M.Hpx);
-        o.globalCompositeOperation = 'source-over';
-        o.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(riverLayer, 0, 0, cw, y1 - y0, 0, y0, cw, y1 - y0);
-        ctx.restore();
-      }
+      // この帯にかかる川が覆う所だけを描いて切り抜く
+      if (list.length) maskedBand(ctx, o, riverLayer, T, mask, boxOfPts(list, (ln) => ln.points, (ln) => 24 + 4 * (ln.w || 1), T, cw, ch), y0, y1, (c) => both(c, list));
       if (banded) yield ctx.canvas;
     }
     o.setTransform(1, 0, 0, 1, 0, 0);

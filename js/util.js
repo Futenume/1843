@@ -436,8 +436,11 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
+  // 数の書式は1つ作って使い回す（toLocaleString('ja-JP') は呼ぶたびに書式を作り直すので、打つたびの文字数の表示などで重い。結果は同じ）
+  let numFmt = null;
   function fmtNum(n) {
-    return Math.round(n).toLocaleString('ja-JP');
+    if (!numFmt) numFmt = new Intl.NumberFormat('ja-JP');
+    return numFmt.format(Math.round(n));
   }
 
   function safeFilename(s) {

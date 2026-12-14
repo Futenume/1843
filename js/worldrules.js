@@ -606,10 +606,17 @@
       }
     });
   }
-  function settingIssues(project) {
+  /*
+   * opts（なくてよい）：{ people: true } で人物にかかわるもの（about: 'people'）だけ、
+   * { entryId } でその項目にかかわるもの（entryId が同じ）だけを返す。
+   * 人物や生物の欄を開くときに、ほかの生き物の体の大きさまで計算しないため。
+   */
+  function settingIssues(project, opts) {
     const out = [];
     const st = project && project.rules && project.rules.setting;
     if (!st) return out;
+    opts = opts || {};
+    const want = (list) => (opts.people ? list.filter((it) => it.about === 'people') : opts.entryId ? list.filter((it) => it.entryId === opts.entryId) : list);
     const entries = (project.entries || []);
     // 出自と舞台（地球が舞台なのに異世界へ転生・転移した、など）は、どの舞台でも確かめる
     const chars = entries.filter((e) => e.type === 'character');
@@ -622,7 +629,7 @@
       if (st.kind === 'japan' && o === 'time' && /未来|過去/.test((e.fields || {}).originWorld || '') === false) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${nm}は時間を移動してきた人物です。「元の世界・前世」の欄に、いつの時代から来たかを書いておきましょう` });
     });
     mapIssues(project, st, out);
-    if (!isOtherWorld(st)) return out;
+    if (!isOtherWorld(st)) return want(out);
     const Cr = NS.Creature;
     const where = st.name ? `「${st.name}」` : 'この星';
     const reasons = [st.note, project.rules.world].join('\n');
@@ -678,6 +685,7 @@
     // 3. 生き物
     let coldN = 0;
     creatures.forEach((e) => {
+      if (opts.people || (opts.entryId && e.id !== opts.entryId)) return; // 求められていない生き物は調べない（結果から除かれるので）
       const t = text(e);
       const nm = e.name || '（名前のない生物）';
       const fig = Cr ? Cr.figureOf(e) : {};
@@ -689,8 +697,8 @@
       if (aquatic && st.water === 'none') out.push({ level: 'error', entryId: e.id, message: `水のない${where}に、水の中・水辺で暮らす${nm}がいます` });
       else if (aquatic && st.water === 'ice' && !has(t, /氷の下|氷の中|地底湖|温泉|地熱/)) out.push({ level: 'warning', entryId: e.id, message: `${where}の水は凍っている設定ですが、${nm}は水の中で暮らします（氷の下の海・地底湖など、暮らせる場所を書いておきましょう）` });
       else if (aquatic && st.water === 'other' && !has(t, new RegExp(st.liquid ? st.liquid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : 'メタン'))) out.push({ level: 'info', entryId: e.id, message: `${where}の海は${st.liquid || '水ではない液体'}です。${nm}がその中で暮らせるしくみを書いておくと説得力が増します` });
-      // 体の重さと翼（重力が強い・空気が薄いと飛びにくい）
-      if (Cr) {
+      // 体の重さと翼（重力が強い・空気が薄いと飛びにくい）。どちらでもない星なら、下の2つの知らせは出ないので、体の大きさの計算もしない
+      if (Cr && (st.gravity > 1.05 || st.pressure < 0.95)) {
         let ms = null;
         try { ms = Cr.artOf && Cr.artOf(e, fig) ? null : Cr.measure(fig, e.fields || {}); } catch (err) { ms = null; }
         const weight = ms ? (ms.weightSet || ms.weight) : (Cr.parseWeight ? Cr.parseWeight((e.fields || {}).weight) : 0);
@@ -705,7 +713,7 @@
     });
     if (coldN) out.push({ level: 'info', message: `平均${st.tempC}℃の${where}で、${coldN}種の生き物の寒さへの備え（毛皮・冬眠・地熱の近くに住むなど）がまだ書かれていません` });
     const order = { error: 0, warning: 1, info: 2 };
-    return out.sort((a, b) => order[a.level] - order[b.level]);
+    return want(out).sort((a, b) => order[a.level] - order[b.level]);
   }
 
   /** 舞台の設定を文章に（AI・設定資料集・Markdown 用） */

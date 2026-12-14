@@ -115,6 +115,18 @@
     return c === ' ' || c === '　' || c === '\t' || c === '\r';
   }
 
+  // 解析で見る字の種類（開きかっこ・閉じかっこ・文末の記号）。ほかの字は表を1回引くだけで素通りする
+  const CH_OPEN = 1;
+  const CH_CLOSE = 2;
+  const CH_END = 4;
+  const CH = new Uint8Array(65536);
+  for (const c of QUOTE_OPEN) CH[c.charCodeAt(0)] |= CH_OPEN;
+  Object.keys(CLOSERS).forEach((c) => { if (QUOTE_OPEN.indexOf(CLOSERS[c]) >= 0) CH[c.charCodeAt(0)] |= CH_CLOSE; });
+  for (const c of '。！？!?') CH[c.charCodeAt(0)] |= CH_END;
+  // 最後に解析した本文とその結果。校正と設定チェックが同じ本文を続けて解析するので、2回目は解析し直さない
+  // （結果は読むだけにして、書き換えないこと）
+  let lastAnalysis = null;
+
   /**
    * 本文を解析し、段落・文・会話文の位置を返す。
    * - sentences: 地の文/会話文の「文」単位（会話を含む地の文は 1 文として扱う）
@@ -122,6 +134,13 @@
    * - inDialogue: 各文字が会話文の中にあるか (1/0)
    */
   function analyze(rawText) {
+    if (typeof rawText === 'string' && lastAnalysis && lastAnalysis.text === rawText) return lastAnalysis;
+    const res = analyzeText(rawText);
+    if (typeof rawText === 'string') lastAnalysis = res;
+    return res;
+  }
+
+  function analyzeText(rawText) {
     const text = maskRuby(rawText);
     const paragraphs = splitParagraphs(text);
     const sentences = [];
@@ -149,15 +168,17 @@
       };
 
       for (let i = p.start; i < p.end; i++) {
+        const k = CH[text.charCodeAt(i)];
+        if (!k) continue;
         const c = text[i];
-        if (QUOTE_OPEN.indexOf(c) >= 0) {
+        if (k & CH_OPEN) {
           if (stack.length === 0 && (c === '「' || c === '『')) {
             dlg = { start: i, innerStart: i + 1, para: pIndex, open: c };
           }
           stack.push(c);
           continue;
         }
-        if (CLOSERS[c] && QUOTE_OPEN.indexOf(CLOSERS[c]) >= 0) {
+        if (k & CH_CLOSE) {
           if (stack.length && PAIRS[stack[stack.length - 1]] === c) {
             stack.pop();
             if (stack.length === 0 && dlg) {
@@ -176,9 +197,9 @@
           }
           continue;
         }
-        if (stack.length === 0 && '。！？!?'.indexOf(c) >= 0) {
+        if (stack.length === 0 && (k & CH_END)) {
           let j = i + 1;
-          while (j < p.end && '。！？!?'.indexOf(text[j]) >= 0) j++;
+          while (j < p.end && (CH[text.charCodeAt(j)] & CH_END)) j++;
           pushSentence(j);
           i = j - 1;
         }
@@ -230,8 +251,8 @@
   }
 
   /** 文字数・原稿用紙換算などの統計 */
-  function stats(rawText) {
-    const plain = stripRuby(rawText || '');
+  /** ルビを除いた本文の、文字数と400字詰め原稿用紙の行数・枚数 */
+  function countsOfPlain(plain) {
     const chars = plain.replace(/\n/g, '').length;
     const charsNoSpace = plain.replace(/[\s　]/g, '').length;
     const lines = plain.replace(/\n+$/, '').split('\n');
@@ -240,6 +261,17 @@
       lines.forEach((line) => { gridLines += Math.max(1, Math.ceil(line.length / 20)); });
     }
     const pages = gridLines ? Math.ceil(gridLines / 20) : 0;
+    return { chars, charsNoSpace, pages, gridLines };
+  }
+
+  /** 文字数と原稿用紙の枚数だけ（stats より軽い。書いている間の表示用。値は stats と同じ） */
+  function counts(rawText) {
+    return countsOfPlain(stripRuby(rawText || ''));
+  }
+
+  function stats(rawText) {
+    const plain = stripRuby(rawText || '');
+    const { chars, charsNoSpace, pages, gridLines } = countsOfPlain(plain);
     const a = analyze(plain);
     let dialogueChars = 0;
     a.dialogues.forEach((d) => { dialogueChars += visibleLength(plain.slice(d.innerStart, d.innerEnd)); });
@@ -346,6 +378,7 @@
     stats,
     parseJaNumber,
     countChars,
+    counts,
     toKanjiNumber,
     diffRange,
     shiftRanges,

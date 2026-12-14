@@ -202,7 +202,7 @@
     const article = h('article', { class: 'pv-article', html: chapterHtml(c, { vertical: false, blank: PREF.blank }) });
     const nav = h('div', { class: 'pv-chapter-nav' },
       V.idx > 0 ? btn('前の話', { icon: 'left', onClick: () => goChapter(V.idx - 1, 0) }) : h('span'),
-      h('span', { class: 'muted small' }, `${T.stats(c.body).charsNoSpace.toLocaleString('ja-JP')}字`),
+      h('span', { class: 'muted small' }, `${T.countChars(c.body).toLocaleString('ja-JP')}字`),
       V.idx < p.chapters.length - 1 ? btn('次の話', { icon: 'right', onClick: () => goChapter(V.idx + 1, 0) }) : h('span'));
     const scroll = h('div', { class: 'pv-scroll' }, article, nav);
     V.main.appendChild(scroll);

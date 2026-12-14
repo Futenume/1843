@@ -245,6 +245,31 @@
     return out;
   }
 
+  /**
+   * 位置で並んだ言及の並び（findMentions の結果とその一部。左から順に探すので、位置の順に並び、重ならない）の中で、
+   * start が s0 以上の最初の番号（二分探索。台詞ごと・文ごとに全部の言及を見ない：長い話で遅くならないように）
+   */
+  function firstFrom(list, s0) {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].start < s0) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+  /** start が s0 以上で、end が e1 以下の言及（並びは元のまま） */
+  function mentionsIn(list, s0, e1) {
+    const out = [];
+    for (let i = firstFrom(list, s0); i < list.length && list[i].start < e1; i++) if (list[i].end <= e1) out.push(list[i]);
+    return out;
+  }
+  /** start がちょうど pos の言及（なければ undefined） */
+  function mentionAt(list, pos) {
+    const i = firstFrom(list, pos);
+    return i < list.length && list[i].start === pos ? list[i] : undefined;
+  }
+
   /** 名前の後ろの敬称を含めた終端と、その直後の文字 */
   function afterName(masked, end) {
     const rest = masked.slice(end, end + 8);
@@ -261,6 +286,10 @@
     const m = a.masked;
     const out = [];
     const narrMentions = mentions.filter((x) => !a.inDialogue[x.start] && x.entryId);
+    // 台詞のある行・行ごとの文（台詞ごとに全部の台詞・文を見ない）
+    const dlgParas = new Set(a.dialogues.map((x) => x.para));
+    const sentsByPara = new Map();
+    a.sentences.forEach((x) => { if (!sentsByPara.has(x.para)) sentsByPara.set(x.para, []); sentsByPara.get(x.para).push(x); });
     a.dialogues.forEach((d, di) => {
       const para = a.paragraphs[d.para];
       let prevEnd = para.start;
@@ -273,7 +302,7 @@
       let method = null;
       // (a) 台本形式：太郎「……」
       const beforeTrim = m.slice(prevEnd, d.start).replace(/[\s　:：]/g, '');
-      const pre = narrMentions.filter((x) => x.start >= prevEnd && x.end <= d.start);
+      const pre = mentionsIn(narrMentions, prevEnd, d.start);
       if (beforeTrim && pre.length === 1 && beforeTrim === pre[0].form) {
         speaker = pre[0].entryId;
         method = 'prefix';
@@ -287,7 +316,8 @@
         if (nextP >= 0) stop = Math.min(stop, d.end + nextP + 1);
         const after = m.slice(d.end, stop);
         if (/^(?:と|って|、と|とだけ|という)/.test(after)) {
-          const cands = narrMentions.filter((x) => x.start >= d.end && x.start < d.end + 24 && x.end <= stop);
+          const cands = [];
+          for (let i = firstFrom(narrMentions, d.end); i < narrMentions.length && narrMentions[i].start < d.end + 24; i++) if (narrMentions[i].end <= stop) cands.push(narrMentions[i]);
           for (const c of cands) {
             // 「……」と彼女が言うと、太郎は頷いた → 話者は太郎ではない
             if (RE_OTHER_SUBJECT.test(m.slice(d.end, c.start))) break;
@@ -298,7 +328,7 @@
       }
       // (c) 台詞の前の地の文：太郎は振り返った。「……」
       if (!speaker) {
-        const cands = narrMentions.filter((x) => x.start >= Math.max(prevEnd, d.start - 60) && x.end <= d.start);
+        const cands = mentionsIn(narrMentions, Math.max(prevEnd, d.start - 60), d.start);
         for (let k = cands.length - 1; k >= 0; k--) {
           const an = afterName(m, cands[k].end);
           if (/[はがも]/.test(an.next)) {
@@ -312,7 +342,7 @@
       if (!speaker && d.closed && !m.slice(d.end, para.end).replace(/[\s　]/g, '') && d.para + 1 < a.paragraphs.length) {
         const np = a.paragraphs[d.para + 1];
         const lead = m.slice(np.start, np.end).match(/^[\s　]*/)[0].length;
-        const c = narrMentions.find((x) => x.start === np.start + lead);
+        const c = mentionAt(narrMentions, np.start + lead);
         if (c) {
           const an = afterName(m, c.end);
           const rest = m.slice(an.end + 1, Math.min(np.end, an.end + 24));
@@ -326,19 +356,19 @@
       // (e) 台詞で始まる行の前の行（地の文だけ）の最後の文の主語：太郎は窓の外を見た。↵「……」
       if (!speaker && !m.slice(para.start, d.start).replace(/[\s　]/g, '') && d.para > 0) {
         const pp = a.paragraphs[d.para - 1];
-        const hasDialogue = a.dialogues.some((x) => x.para === d.para - 1);
+        const hasDialogue = dlgParas.has(d.para - 1);
         if (!hasDialogue && pp.end > pp.start) {
           // 行の中で最後に「名前は／名前が」で始まる文を探し、その後に別の主語が出てこなければ、その人物を話者とみなす
-          const sents = a.sentences.filter((x) => x.para === d.para - 1);
+          const sents = sentsByPara.get(d.para - 1) || [];
           for (let k = sents.length - 1; k >= 0; k--) {
             const st = sents[k];
             const lead = m.slice(st.start, st.end).match(/^[\s　]*/)[0].length;
-            const c = narrMentions.find((x) => x.start === st.start + lead);
+            const c = mentionAt(narrMentions, st.start + lead);
             if (!c) continue;
             const an = afterName(m, c.end);
             if (!/[はが]/.test(an.next)) break;
             const rest = m.slice(an.end + 1, pp.end);
-            const otherName = narrMentions.some((x) => x.start > an.end && x.end <= pp.end && x.entryId !== c.entryId && /[はがも]/.test(afterName(m, x.end).next));
+            const otherName = mentionsIn(narrMentions, an.end + 1, pp.end).some((x) => x.entryId !== c.entryId && /[はがも]/.test(afterName(m, x.end).next));
             if (!RE_OTHER_SUBJECT.test(rest) && !otherName) { speaker = c.entryId; method = 'context'; }
             break;
           }
@@ -582,8 +612,7 @@
           if (!rel || !rel.targetId || !rel.calls) return;
           const calls = splitList(rel.calls);
           if (!calls.length) return;
-          mentions.forEach((mt) => {
-            if (mt.start < sp.innerStart || mt.end > sp.innerEnd) return;
+          mentionsIn(mentions, sp.innerStart, sp.innerEnd).forEach((mt) => {
             if (mt.entryId !== rel.targetId) return;
             const an = afterName(m, mt.end);
             const said = m.slice(mt.start, an.end);
@@ -641,8 +670,8 @@
 
   function nearestCharacter(mentions, index, from, to, pos) {
     let best = null;
-    mentions.forEach((mt) => {
-      if (!mt.entryId || mt.start < from || mt.end > to) return;
+    mentionsIn(mentions, from, to).forEach((mt) => {
+      if (!mt.entryId) return;
       const e = index.byId[mt.entryId];
       if (!e || e.type !== 'character') return;
       if (mt.end <= pos) {

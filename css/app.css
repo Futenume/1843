@@ -375,6 +375,7 @@ select.input { padding-right: 28px; }
 .creature-fig { display: flex; flex-direction: column; gap: 10px; }
 .cf-stage { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #efe6d2; line-height: 0; }
 .cf-stage svg { width: 100%; height: auto; display: block; }
+.cf-stage.cf-pending { aspect-ratio: 5 / 3; }
 .cf-note { margin: 0; line-height: 1.7; }
 .cf-tools { display: flex; flex-direction: column; gap: 10px; }
 .cf-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }

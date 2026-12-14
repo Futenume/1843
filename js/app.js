@@ -169,8 +169,10 @@
     App.saveState = s;
     const el = document.getElementById('save-state');
     if (!el) return;
-    el.dataset.state = s;
-    el.textContent = { saved: '保存済み', saving: '保存中…', dirty: '編集中', error: '保存エラー', conflict: '保存を停止中' }[s] || '';
+    // 打つたびに呼ばれるので、変わったときだけ書き換える（同じ文字でも書き換えると、画面の上の段を組み直す）
+    const label = { saved: '保存済み', saving: '保存中…', dirty: '編集中', error: '保存エラー', conflict: '保存を停止中' }[s] || '';
+    if (el.dataset.state !== s) el.dataset.state = s;
+    if (el.textContent !== label) el.textContent = label;
   };
 
   function updateLog(p) {

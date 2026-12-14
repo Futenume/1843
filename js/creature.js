@@ -2082,9 +2082,29 @@
     }
   }
 
-  /** 図の設定から、体の形（モデルの座標）を作る */
+  /**
+   * 図の設定から、体の形（モデルの座標）を作る。
+   * 形は resolve した設定だけで決まるので、同じ設定なら前に作った形をそのまま返す
+   * （人物や生物を開くたび・大きさくらべのたびに、全部の生物の形を作り直さないように）。
+   * 返す形は読むだけにすること（書き換えると、同じ設定の図すべてに効いてしまう）。
+   */
+  const BUILT = new Map();
+  const BUILT_MAX = 48;
   function build(fig) {
     const c = resolve(fig);
+    const key = JSON.stringify(c);
+    const hit = BUILT.get(key);
+    if (hit) {
+      BUILT.delete(key); // 最近使ったものを後ろへ（古いものから捨てる）
+      BUILT.set(key, hit);
+      return hit;
+    }
+    const m = buildModel(c);
+    BUILT.set(key, m);
+    if (BUILT.size > BUILT_MAX) BUILT.delete(BUILT.keys().next().value);
+    return m;
+  }
+  function buildModel(c) {
     const m = new Model();
     m.c = c;
     if (c.plan === 'quad') buildQuad(m, c);

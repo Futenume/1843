@@ -199,11 +199,14 @@
     S.textarea.addEventListener('keyup', (e) => { if (/Arrow|Enter|Page/.test(e.key)) typewriter(); });
 
     renderChapterList();
-    renderBackdrop();
     renderStatus();
-    renderPanel();
-    setVertical(supportsVertical() && !!PREF.vertical, true);
-    fitTextarea();
+    // 隠れている添削パネル（スマホではふつう隠れている）は、開いたときに作る。話を切り替えるたびに、見えない一覧を作り直さない
+    if (panelShown()) renderPanel();
+    else { S.panelStale = true; renderBadges(); }
+    // 下線の写し（renderBackdrop）と高さ合わせ（fitTextarea）は、すぐ後の runAnalysis（applyAnalysis）で、指摘の印ごと1回だけ行う
+    // （ここでも行うと、話を開くたびに写しを2回作り、画面の組み立て（レイアウト）を余分に2回させてしまう）
+    // 縦書きで書けるかの確かめ（画面を組み立て直させる）は、縦書きにするときだけ
+    setVertical(!!PREF.vertical && supportsVertical(), true, true);
   }
 
   // ───── 縦書きで書く ─────
@@ -222,7 +225,7 @@
     } catch (e) { verticalOK = false; }
     return verticalOK;
   }
-  function setVertical(on, quiet) {
+  function setVertical(on, quiet, noFit) {
     if (on && !supportsVertical()) { toast('このブラウザでは縦書きで書けません。プレビューで縦書きを確かめてください', 'error'); on = false; }
     const caret = S.textarea.selectionStart;
     S.vertical = !!on;
@@ -232,7 +235,7 @@
     S.textarea.style.width = '';
     S.textarea.style.height = '';
     if (!quiet) { PREF.vertical = S.vertical; savePref(); }
-    fitTextarea();
+    if (!noFit) fitTextarea();
     if (!quiet) {
       S.textarea.focus({ preventScroll: true });
       try { S.textarea.setSelectionRange(caret, caret); } catch (e) { /* 無視 */ }
@@ -248,15 +251,24 @@
     let last = null;
     while ((node = walker.nextNode())) {
       const len = node.nodeValue.length;
-      if (pos <= acc + len) {
+      // 区切りちょうどの位置は、後ろの文字で測る（段落の箱は改行で終わるので、前の文字で測ると前の行になる）
+      if (pos < acc + len) {
         const r = document.createRange();
         const off = pos - acc;
-        if (off < len) { r.setStart(node, off); r.setEnd(node, off + 1); } else { r.setStart(node, Math.max(0, off - 1)); r.setEnd(node, off); }
+        r.setStart(node, off);
+        r.setEnd(node, off + 1);
         const rects = r.getClientRects();
         return rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
       }
       acc += len;
       last = node;
+    }
+    if (last && last.length) {
+      const r = document.createRange();
+      r.setStart(last, last.length - 1);
+      r.setEnd(last, last.length);
+      const rects = r.getClientRects();
+      return rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
     }
     return last ? last.parentNode.getBoundingClientRect() : null;
   }
@@ -386,12 +398,13 @@
       if (!root.classList.contains('focus-writing')) return;
       root.classList.remove('focus-writing');
       if (S && S.focusBar) S.focusBar.hidden = true;
+      if (S && S.panelStale && panelShown()) renderPanel();
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (S) requestAnimationFrame(fitTextarea);
       return;
     }
     root.classList.add('focus-writing');
-    S.focusStart = T.stats(S.textarea.value).charsNoSpace;
+    S.focusStart = T.countChars(S.textarea.value);
     renderFocusBar();
     S.focusBar.hidden = false;
     try { if (document.documentElement.requestFullscreen && window.innerWidth >= 900) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* 全画面にできなくても続ける */ }
@@ -399,7 +412,7 @@
   }
   function renderFocusBar() {
     if (!S || !S.focusBar) return;
-    const now = T.stats(S.textarea.value).charsNoSpace;
+    const now = T.countChars(S.textarea.value);
     const diff = now - (S.focusStart || 0);
     clear(S.focusBar);
     S.focusBar.append(
@@ -420,7 +433,7 @@
       if (!PREF.typewriter && force !== true) return;
       if (!PREF.typewriter) return;
       // 写し（下線用）が新しい本文に追いつくのを待たずに、カーソル位置を測る
-      if (S.backdrop.textContent.length < S.textarea.value.length) renderBackdrop();
+      if (S.bdText !== S.textarea.value) renderBackdrop();
       scrollToPos(S.textarea.selectionStart, S.vertical ? 0.5 : 0.45);
     });
   }
@@ -439,6 +452,7 @@
   function togglePanel(forceHide) {
     S.hidePanel = forceHide === true ? true : !S.hidePanel;
     S.layout.classList.toggle('hide-panel', S.hidePanel);
+    if (S.panelStale && panelShown()) renderPanel();
     if (window.innerWidth < 900) {
       if (!S.hidePanel) { S.hideChapters = true; S.layout.classList.add('hide-chapters'); }
     } else { PREF.hidePanel = S.hidePanel; savePref(); }
@@ -732,17 +746,23 @@
 
   // ───── 入力とハイライト ─────
   function onInput() {
-    if (S.speak) stopSpeak();
     const text = S.textarea.value;
+    // 本文の変わらない input は何もしない（複数行を一度に入れると、ブラウザが行の数だけ input を続けて出すことがある）
+    if (text === S.lastText) return;
+    if (S.speak) stopSpeak();
     const diff = T.diffRange(S.lastText, text);
+    const n0 = S.issues.length;
     S.issues = T.shiftRanges(S.issues, diff);
     S.aiIssues = T.shiftRanges(S.aiIssues || [], diff);
     if (S.find.open) computeFind();
+    // 指摘の印に重ならない所を打ったとき（ふだん書き進めるとき）：写し（下線用）は、打った所の文字だけを直す。
+    // 写し全体を作り直すと、長い話では1文字ごとに本文全体の組版をやり直して重くなる
+    const patched = !S.find.open && S.issues.length === n0 && patchBackdrop(diff, text);
     S.lastText = text;
     S.ch.body = text;
     S.ch.updatedAt = Date.now();
     App().touch();
-    renderBackdrop();
+    if (!patched) renderBackdrop();
     fitTextarea();
     scheduleAnalysis();
     renderStatusSoon();
@@ -752,32 +772,66 @@
 
   function scheduleAnalysis() {
     if (S.analysisTimer) clearTimeout(S.analysisTimer);
-    S.analysisTimer = setTimeout(() => runAnalysis(), 450);
+    S.analysisTimer = setTimeout(() => runAnalysisInSteps(), 450);
+  }
+
+  /** 本文 text の添削（校正） */
+  function proofOf(text) {
+    const p = P();
+    const st = App().settings;
+    try {
+      return NS.Proofread.proofread(text, {
+        rules: st.rules, maxSentenceLength: st.maxSentenceLength, maxCommas: st.maxCommas, endingRepeat: st.endingRepeat,
+        styleRules: p.rules.style, corpus: p.chapters.map((c) => (c.id === S.ch.id ? text : c.body)), ignore: new Set(S.ch.ignored),
+        readings: NS.Readings ? NS.Readings.index(NS.Readings.collect(p)) : null,
+        names: p.entries.reduce((a, e) => a.concat([e.name], e.aliases || []), []),
+      });
+    } catch (e) { console.error(e); return []; }
+  }
+  /** 本文 text の設定チェック */
+  function consOf(text) {
+    const p = P();
+    const st = App().settings;
+    try {
+      return NS.Consistency.check(text, {
+        entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
+        enabled: st.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
+      });
+    } catch (e) { console.error(e); return { issues: [], speakers: [], candidates: [] }; }
   }
 
   function runAnalysis(refreshPanel) {
     if (!S) return;
-    const p = P();
-    const st = App().settings;
+    S.anaRun = (S.anaRun || 0) + 1; // 分けて進めている確かめがあれば、そこでやめる
     const text = S.textarea.value;
-    const ignore = new Set(S.ch.ignored);
-    const corpus = p.chapters.map((c) => (c.id === S.ch.id ? text : c.body));
-    let proof = [];
-    try {
-      proof = NS.Proofread.proofread(text, {
-        rules: st.rules, maxSentenceLength: st.maxSentenceLength, maxCommas: st.maxCommas, endingRepeat: st.endingRepeat,
-        styleRules: p.rules.style, corpus, ignore,
-        readings: NS.Readings ? NS.Readings.index(NS.Readings.collect(p)) : null,
-        names: p.entries.reduce((a, e) => a.concat([e.name], e.aliases || []), []),
+    applyAnalysis(text, proofOf(text), consOf(text));
+    refreshIssuePanel(refreshPanel);
+  }
+
+  /**
+   * 打つ手を止めた後の確かめは、校正・設定チェック・表示・指摘の一覧に分けて、間に画面を描く番を入れる（長い話でも1回の仕事を
+   * 短くして、その間に打ち始めても待たせない：web.dev「Optimize long tasks」）。途中で本文が変わったら、そこでやめる
+   * （打つ手がまた止まったら、確かめ直す）
+   */
+  function runAnalysisInSteps() {
+    if (!S) return;
+    const s0 = S;
+    const run = S.anaRun = (S.anaRun || 0) + 1;
+    const text = S.textarea.value;
+    const live = () => S === s0 && S.anaRun === run && S.textarea.value === text;
+    const next = (fn) => setTimeout(() => { if (live()) fn(); }, 0);
+    const proof = proofOf(text);
+    next(() => {
+      const cons = consOf(text);
+      next(() => {
+        applyAnalysis(text, proof, cons);
+        next(() => refreshIssuePanel());
       });
-    } catch (e) { console.error(e); }
-    let cons = { issues: [], speakers: [], candidates: [] };
-    try {
-      cons = NS.Consistency.check(text, {
-        entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
-        enabled: st.consistency, ignore, narrator: S.ch.narrator || p.rules.narrator || 'auto',
-      });
-    } catch (e) { console.error(e); }
+    });
+  }
+
+  /** 確かめの結果を、指摘の一覧（S.issues）・本文の下線・数の表示に入れる（text は今の本文） */
+  function applyAnalysis(text, proof, cons) {
     S.cons = cons;
     const ai = (S.aiIssues || []).filter((x) => text.slice(x.start, x.end) === x.text);
     S.aiIssues = ai;
@@ -787,8 +841,16 @@
     renderBackdrop();
     fitTextarea();
     renderBadges();
-    if (refreshPanel !== false && (S.panelTab === 'proof' || S.panelTab === 'cons' || refreshPanel)) renderPanel();
   }
+  /** 添削・設定チェックのパネルを、新しい指摘で作り直す */
+  function refreshIssuePanel(refreshPanel) {
+    if (refreshPanel !== false && (S.panelTab === 'proof' || S.panelTab === 'cons' || refreshPanel)) {
+      // パネルが隠れているとき（スマートフォンではふだん隠れている・集中モード）は、指摘の一覧を作らずに、開いたときに作る
+      if (panelShown()) renderPanel(); else S.panelStale = true;
+    }
+  }
+  /** 添削パネルが画面に出ているか */
+  function panelShown() { return !!S && !S.hidePanel && !document.documentElement.classList.contains('focus-writing'); }
 
   V.addAiIssues = function (items, chapterId) {
     if (!S || (chapterId && chapterId !== S.ch.id)) return;
@@ -810,7 +872,13 @@
   V.focusRange = function (start, end) { focusRange(start, end); };
   V.replaceRange = function (start, end, text) { replaceRange(start, end, text); };
 
-  /** 重なりのある指摘を平坦化してハイライト用の HTML を作る */
+  /**
+   * 重なりのある指摘を平坦化して、ハイライト用の写し（本文と同じ文字を透明にして、指摘の所に印 mark を付けたもの）を作る。
+   * 写しは段落ごとの箱（div）に分ける。箱の中は「印のない文字」と「印」の並びで、段落の終わりの改行も箱に入れる（最後の箱には
+   * 改行と幅のない空白を足す）。1字直したときの組版がその段落の中だけで済む（写しが1つの長い行の流れだと、長い話では直すたびに
+   * 全体の行分けをやり直して重い）。前の写しと同じ段落はそのままにして、違う段落だけを作り直す（本文を打って変わった所は
+   * patchBackdrop が先に直している）
+   */
   function renderBackdrop() {
     const text = S.textarea.value;
     const marks = [];
@@ -826,7 +894,8 @@
     const pts = Array.from(bounds).sort((a, b) => a - b);
     // 区間ごとに優先度の高い印を選ぶ（指摘数が多くても速いよう開始位置で並べて走査）
     marks.sort((a, b) => a.s - b.s);
-    let html = '';
+    // 写しの並び：{ s, e, cls（印のない文字は null）, i, tail（最後の改行と幅のない空白を足す） }。印のない文字が続くときは1つにまとめる
+    const toks = [];
     let mi = 0;
     const activeSet = [];
     for (let k = 0; k < pts.length - 1; k++) {
@@ -834,16 +903,133 @@
       const b = pts[k + 1];
       while (mi < marks.length && marks[mi].s <= a) { activeSet.push(marks[mi]); mi++; }
       for (let j = activeSet.length - 1; j >= 0; j--) if (activeSet[j].e <= a) activeSet.splice(j, 1);
-      const seg = T.escapeHtml(text.slice(a, b));
-      if (!activeSet.length) { html += seg; continue; }
+      if (!activeSet.length) {
+        const last = toks[toks.length - 1];
+        if (last && last.cls == null) last.e = b; else toks.push({ s: a, e: b, cls: null, i: -1 });
+        continue;
+      }
       let best = activeSet[0];
       activeSet.forEach((m) => {
         if (m.pri > best.pri || (m.pri === best.pri && (m.e - m.s) < (best.e - best.s))) best = m;
       });
       const isActive = best.i >= 0 && best.i === S.active;
-      html += '<mark class="' + best.cls + (isActive ? ' active' : '') + '" data-i="' + best.i + '">' + seg + '</mark>';
+      toks.push({ s: a, e: b, cls: best.cls + (isActive ? ' active' : ''), i: best.i });
     }
-    UI.setHTML(S.backdrop, html + '\n​');
+    // 最後に改行と幅のない空白を足す（本文の最後の行が空でも、写しの高さが本文と同じになるように）
+    const last = toks[toks.length - 1];
+    if (last && last.cls == null) last.tail = true; else toks.push({ s: text.length, e: text.length, cls: null, i: -1, tail: true });
+    syncBackdrop(bdParas(toks, text), text);
+    S.bdText = text;
+  }
+  /** 並び toks を段落（改行の後ろ）で区切る。戻り値は段落ごとの並びの配列（改行はその段落の終わりに入る） */
+  function bdParas(toks, text) {
+    const nls = [];
+    for (let k = text.indexOf('\n'); k >= 0; k = text.indexOf('\n', k + 1)) nls.push(k);
+    const paras = [];
+    let cur = [];
+    let ni = 0;
+    toks.forEach((t) => {
+      let s = t.s;
+      while (ni < nls.length && nls[ni] < t.e) {
+        const e = nls[ni++] + 1;
+        cur.push({ s, e, cls: t.cls, i: t.i });
+        paras.push(cur);
+        cur = [];
+        s = e;
+      }
+      if (s < t.e || t.tail) cur.push({ s, e: t.e, cls: t.cls, i: t.i, tail: t.tail });
+    });
+    if (cur.length) paras.push(cur);
+    return paras;
+  }
+  const BD_TAIL = '\n​';
+  function bdNode(t, text) {
+    if (t.cls == null) return document.createTextNode(text.slice(t.s, t.e) + (t.tail ? BD_TAIL : ''));
+    const mk = document.createElement('mark');
+    mk.className = t.cls;
+    mk.setAttribute('data-i', String(t.i));
+    mk.textContent = text.slice(t.s, t.e);
+    return mk;
+  }
+  function bdBlock(items, text) {
+    const d = document.createElement('div');
+    items.forEach((t) => d.appendChild(bdNode(t, text)));
+    return d;
+  }
+  /** 写しの子 n が、並びの t と同じか（写しが今の本文どおりで、前後がそろっているとき、文字は長さだけ比べればよい） */
+  function bdSame(n, t) {
+    if (t.cls == null) return n.nodeType === 3 && n.data.length === t.e - t.s + (t.tail ? BD_TAIL.length : 0);
+    return n.nodeType === 1 && n.tagName === 'MARK' && n.className === t.cls && n.getAttribute('data-i') === String(t.i) && n.textContent.length === t.e - t.s;
+  }
+  /** 段落の箱 blk の中身が、段落の並び items と同じか */
+  function bdBlockSame(blk, items) {
+    if (blk.nodeType !== 1 || blk.tagName !== 'DIV') return false;
+    const ns = blk.childNodes;
+    if (ns.length !== items.length) return false;
+    for (let k = 0; k < items.length; k++) if (!bdSame(ns[k], items[k])) return false;
+    return true;
+  }
+  /** 写しを段落の並び paras どおりにする（前と後ろから同じ段落を除いて、間の段落だけを入れ替える） */
+  function syncBackdrop(paras, text) {
+    const bd = S.backdrop;
+    const frag = document.createDocumentFragment();
+    if (S.bdText !== text) {
+      paras.forEach((items) => frag.appendChild(bdBlock(items, text)));
+      bd.replaceChildren(frag);
+      return;
+    }
+    const old = Array.from(bd.childNodes);
+    let p = 0;
+    while (p < old.length && p < paras.length && bdBlockSame(old[p], paras[p])) p++;
+    let q = 0;
+    while (q < old.length - p && q < paras.length - p && bdBlockSame(old[old.length - 1 - q], paras[paras.length - 1 - q])) q++;
+    if (p === old.length && p === paras.length) return;
+    for (let k = p; k < paras.length - q; k++) frag.appendChild(bdBlock(paras[k], text));
+    const ref = q ? old[old.length - q] : null;
+    for (let k = p; k < old.length - q; k++) old[k].remove();
+    bd.insertBefore(frag, ref);
+  }
+  /**
+   * 本文の位置 pos が、写しのどの文字の何文字目か（Range で場所を測る。写しが今の本文どおりのときだけ）。
+   * after のときは、区切りちょうどの位置を後ろの文字の頭として返す（前の文字の終わりにすると、そこで行が折り返していると
+   * 前の行の端で測ってしまう）
+   */
+  function bdPoint(pos, after) {
+    const w = document.createTreeWalker(S.backdrop, NodeFilter.SHOW_TEXT);
+    let at = 0;
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const len = t.data.length;
+      if (pos < at + len || (!after && pos === at + len)) return { node: t, offset: pos - at };
+      at += len;
+    }
+    return null;
+  }
+
+  /**
+   * 写しの文字を、本文の変わった所（diff：T.diffRange の結果）だけ直す。変わった所が、1つの段落の中の、指摘の印の外の
+   * ひと続きの文字の中に収まるときだけ（印は T.shiftRanges で、編集に重なるものは消え、ほかはずれるだけなので、作り直した
+   * 写しと同じになる。改行を打った・消したときは段落の箱が変わるので直さない）。直せたら true（直せないときは何も変えない）
+   */
+  function patchBackdrop(diff, text) {
+    if (S.bdText !== S.lastText) return false;
+    if (text.slice(diff.start, diff.newEnd).indexOf('\n') >= 0 || S.lastText.slice(diff.start, diff.oldEnd).indexOf('\n') >= 0) return false;
+    // 変わった所のある段落（その前の改行の数番目の箱）と、その段落の始まり
+    let k = 0;
+    let pos = 0;
+    for (let nl = text.indexOf('\n'); nl >= 0 && nl < diff.start; nl = text.indexOf('\n', nl + 1)) { k++; pos = nl + 1; }
+    const blk = S.backdrop.childNodes[k];
+    if (!blk || blk.nodeType !== 1 || blk.tagName !== 'DIV') return false;
+    for (let n = blk.firstChild; n; n = n.nextSibling) {
+      const end = pos + (n.nodeType === 3 ? n.data.length : n.textContent.length);
+      if (n.nodeType === 3 && pos <= diff.start && diff.oldEnd <= end) {
+        n.replaceData(diff.start - pos, diff.oldEnd - diff.start, text.slice(diff.start, diff.newEnd));
+        S.bdText = text;
+        return true;
+      }
+      if (end > diff.start) return false;
+      pos = end;
+    }
+    return false;
   }
 
   function onCaret() {
@@ -858,8 +1044,13 @@
   }
 
   function setActive(i, scroll) {
+    const prev = S.active;
     S.active = i;
-    renderBackdrop();
+    // 写しは作り直さず、選んだ指摘の印の色だけを替える（カーソルを動かすたびに長い本文全体を組み直さない）
+    if (prev !== i) {
+      S.backdrop.querySelectorAll('mark.active').forEach((m) => m.classList.remove('active'));
+      if (i >= 0) S.backdrop.querySelectorAll('mark[data-i="' + i + '"]').forEach((m) => m.classList.add('active'));
+    }
     renderIssueBar();
     S.panelBody.querySelectorAll('.issue-card').forEach((c) => c.classList.toggle('active', +c.dataset.i === i));
     if (i >= 0) {
@@ -872,14 +1063,34 @@
     S.textarea.focus({ preventScroll: true });
     S.textarea.setSelectionRange(start, end);
     // ハイライトの位置を使ってスクロール
-    const probe = document.createElement('span');
     const text = S.textarea.value;
-    S.backdrop.textContent = text.slice(0, start);
-    probe.textContent = text.slice(start, end) || '​';
-    S.backdrop.appendChild(probe);
-    const pr = probe.getBoundingClientRect();
+    let pr = null;
+    // 写しが今の本文どおりなら、写しの文字の上で場所を測る（写しを作り直さない：長い話でも重くならない）
+    const p0 = S.bdText === text ? bdPoint(start, true) : null;
+    const p1 = p0 && end > start ? bdPoint(end, false) : p0;
+    if (p0 && p1) {
+      const r = document.createRange();
+      r.setStart(p0.node, p0.offset);
+      r.setEnd(p1.node, p1.offset);
+      // 文字のある最初の四角（なければ、幅か高さのある四角）
+      let any = null;
+      for (const rc of r.getClientRects()) {
+        if (rc.width > 0 && rc.height > 0) { pr = rc; break; }
+        if (!any && (rc.width > 0 || rc.height > 0)) any = rc;
+      }
+      if (!pr) pr = any || r.getBoundingClientRect();
+    }
+    // 測れなかったとき（幅も高さもない四角）は、前と同じく、写しを区切って測る
+    if (!pr || (!pr.height && !pr.width)) {
+      const probe = document.createElement('span');
+      S.backdrop.textContent = text.slice(0, start);
+      S.bdText = null;
+      probe.textContent = text.slice(start, end) || '​';
+      S.backdrop.appendChild(probe);
+      pr = probe.getBoundingClientRect();
+      renderBackdrop();
+    }
     const box = S.scroll.getBoundingClientRect();
-    renderBackdrop();
     if (S.vertical) S.scroll.scrollLeft += pr.right - (box.right - box.width / 3);
     else S.scroll.scrollTop += pr.top - (box.top + box.height / 3);
   }
@@ -1089,7 +1300,7 @@
   function pushSnapshot(c, label, auto) {
     const last = c.snapshots[0];
     if (last && last.body === c.body) return false;
-    c.snapshots.unshift({ id: UI.uid('s'), at: Date.now(), label: label || '', body: c.body, auto: !!auto, chars: T.stats(c.body).charsNoSpace });
+    c.snapshots.unshift({ id: UI.uid('s'), at: Date.now(), label: label || '', body: c.body, auto: !!auto, chars: T.countChars(c.body) });
     // 自動保存分から古い順に間引く
     while (c.snapshots.length > 30) {
       let k = -1;
@@ -1109,7 +1320,7 @@
     if (lastAuto && Date.now() - lastAuto.at < 10 * 60 * 1000 && c.snapshots[0] === lastAuto) {
       lastAuto.body = c.body;
       lastAuto.at = Date.now();
-      lastAuto.chars = T.stats(c.body).charsNoSpace;
+      lastAuto.chars = T.countChars(c.body);
       App().touch();
       return;
     }
@@ -1206,7 +1417,8 @@
 
   // ───── 状態表示 ─────
   function renderStatus() {
-    const st = T.stats(S.textarea.value);
+    // 文字数と枚数だけ（会話の割合などまで数える T.stats は、長い話では重い）
+    const st = T.counts(S.textarea.value);
     const p = P();
     const today = App().todayWritten();
     const goal = p.goal.daily || 0;
@@ -1261,6 +1473,7 @@
   // ───── パネル ─────
   function renderPanel() {
     if (!S) return;
+    S.panelStale = false;
     S.panelTabs.querySelectorAll('.tab').forEach((t) => {
       t.classList.toggle('active', t.dataset.tab === S.panelTab);
       t.setAttribute('aria-selected', t.dataset.tab === S.panelTab ? 'true' : 'false');

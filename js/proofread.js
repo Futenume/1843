@@ -561,18 +561,28 @@
     });
   }
 
+  // 括弧の字の表（1=開き括弧・2=閉じ括弧）。1字ごとに括弧の組を全部見比べないように（長い話で重い）
+  let BRACKET_CODE = null;
+  function bracketCodes() {
+    if (!BRACKET_CODE) {
+      BRACKET_CODE = new Uint8Array(65536);
+      Object.keys(T.PAIRS).forEach((k) => { BRACKET_CODE[k.charCodeAt(0)] |= 1; BRACKET_CODE[T.PAIRS[k].charCodeAt(0)] |= 2; });
+    }
+    return BRACKET_CODE;
+  }
+
   function checkBrackets(a, add) {
     const m = a.masked;
+    const code = bracketCodes();
     a.paragraphs.forEach((p) => {
       const stack = [];
       for (let i = p.start; i < p.end; i++) {
+        const k0 = code[m.charCodeAt(i)];
+        if (!k0) continue;
         const c = m[i];
-        if (T.PAIRS[c]) {
+        if (k0 & 1) {
           stack.push({ c, i });
         } else {
-          let isCloser = false;
-          for (const k in T.PAIRS) { if (T.PAIRS[k] === c) { isCloser = true; break; } }
-          if (!isCloser) continue;
           if (stack.length && T.PAIRS[stack[stack.length - 1].c] === c) {
             stack.pop();
           } else {

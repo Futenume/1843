@@ -603,7 +603,7 @@
     else if (NS.Creature) form.appendChild(entryArt(e));
     // 舞台（惑星）の設定との食い違い（生物はその生物のこと、人物は人が暮らせるか）
     if ((e.type === 'creature' || e.type === 'character') && NS.WorldRules && NS.WorldRules.settingIssues) {
-      const list = NS.WorldRules.settingIssues(p).filter((it) => (e.type === 'creature' ? it.entryId === e.id : it.about === 'people'));
+      const list = NS.WorldRules.settingIssues(p, e.type === 'creature' ? { entryId: e.id } : { people: true });
       if (list.length) {
         form.appendChild(h('div', { class: 'stage-warn' },
           h('strong', null, '舞台の設定との食い違い'),
@@ -1713,7 +1713,10 @@
     const usingArt = () => !!C.artOf(e, current());
     let pinMode = false; // 書き込みを足す（図を押した所に印）
     let movePin = -1; // 場所を直す書き込み
+    let drawn = false;
     const draw = () => {
+      drawn = true;
+      stage.classList.remove('cf-pending');
       const f = current();
       try {
         // 狭い画面では小さめの図にして、文字が読める大きさを保つ
@@ -1996,7 +1999,9 @@
     };
     box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます。自分の絵も貼れます')), stage, note, pinList, tools);
     renderTools();
-    draw();
+    // 図は、項目の欄を先に画面に出してから描く（開く操作を1つの長い処理にしないため。場所は先に取っておく）
+    stage.classList.add('cf-pending');
+    UI.afterPaint().then(() => { if (!drawn && stage.isConnected) draw(); });
     return box;
   }
 
