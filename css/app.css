@@ -1785,3 +1785,33 @@ html.touring * { scroll-margin: 64px 0 72px; }
   /* 下のメニューに重ならないよう、知らせはその上に出す */
   #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+
+/* ───── 画面のキーボードが出ている間（スマートフォン。js/keyboard.js が html に kbd-up を付ける） ─────
+   キーボードの上に残る見えている所（上から --vv-top、高さ --vv-h）にアプリを合わせ、文字を書く所を広く取る。
+   画面の上の帯と下の列はしまい、キーボードをしまうとすぐに戻す
+   （Apple HIG「Toolbars」：Consider temporarily hiding toolbars for a distraction-free experience.
+     … offer ways to reliably restore hidden interface elements.） */
+.kbd-bar { display: none; }
+@media (max-width: 759px) {
+  html.kbd-up #app { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); }
+  html.kbd-up #topbar, html.kbd-up #sidebar { display: none; }
+  html.kbd-up #main { padding-top: env(safe-area-inset-top); }
+  /* ダイアログ・知らせも、キーボードの裏に隠れないように、見えている所の中に出す */
+  html.kbd-up .modal-overlay { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100dvh); padding-bottom: 8px; }
+  html.kbd-up .modal { max-height: calc(var(--vv-h, 100dvh) - 16px - env(safe-area-inset-top)); }
+  html.kbd-up #toast { top: calc(var(--vv-top, 0px) + 8px + env(safe-area-inset-top)); bottom: auto; }
+  /* 本文を書いている間：話の題と道具の列・字数の列・指摘の列をしまい、キーボードのすぐ上に記号の列を出す */
+  .write-layout.typing-body .editor-toolbar, .write-layout.typing-body .editor-status, .write-layout.typing-body .issue-bar,
+  .write-layout.typing-body .findbar, .write-layout.typing-body .speak-bar { display: none; }
+  .write-layout.typing-body .editor-scroll { padding: 0 0 16px; }
+  .write-layout.typing-body .editor-scroll:not(.vertical) .editor-backdrop,
+  .write-layout.typing-body .editor-scroll:not(.vertical) .editor-input { padding-top: 14px; }
+  .write-layout.typing-body .kbd-bar {
+    display: flex; flex: none; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none;
+    padding: 2px max(6px, env(safe-area-inset-right)) 2px max(6px, env(safe-area-inset-left));
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+}
+.kbd-bar::-webkit-scrollbar { display: none; }
+.kbd-bar .btn { flex: none; min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 16px; }
+.kbd-bar .kbd-done { margin-left: auto; padding: 4px 14px; color: var(--accent); font-weight: 700; }

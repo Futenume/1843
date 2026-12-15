@@ -26,7 +26,8 @@
   const q = (sel, root) => vis((root || document).querySelector(sel));
   const qa = (sel, root) => Array.from((root || document).querySelectorAll(sel)).filter((el) => vis(el));
   const byText = (sel, t, root) => qa(sel, root).find((el) => (t instanceof RegExp ? t.test(el.textContent) : el.textContent.includes(t))) || null;
-  const byTitle = (t, root) => q(`[title^="${t}"]`, root);
+  // 見えているものの中から探す（同じボタンが、隠れている道具の列と、キーボードの上の列の両方にあるとき、見えている方）
+  const byTitle = (t, root) => qa(`[title^="${t}"]`, root)[0] || null;
   const click = (el) => { if (el) el.click(); };
   const navItem = (route) => q(`.nav-item[data-route="${route}"]`);
   /** 画面の見えている帯（上端・下端）。スマートフォンのキーボードで狭くなった分と、下の列（画面を切り替える列）を除く */
@@ -34,11 +35,13 @@
     const vv = window.visualViewport;
     const top = vv ? vv.offsetTop : 0;
     let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    const bar = vis(document.getElementById('sidebar'));
-    if (bar) {
+    // 下の列（画面を切り替える列）と、キーボードのすぐ上の記号の列
+    [document.getElementById('sidebar'), document.querySelector('.kbd-bar')].forEach((el) => {
+      const bar = vis(el);
+      if (!bar) return;
       const br = bar.getBoundingClientRect();
       if (br.width >= window.innerWidth * 0.8 && br.top > top + (bottom - top) * 0.6 && br.top < bottom) bottom = br.top;
-    }
+    });
     return { top, bottom };
   };
   /** 見出しが合うダイアログ（いちばん上に開いているもの） */
@@ -256,7 +259,7 @@
         },
         {
           screen: 'write', title: '会話を「」で書く',
-          text: '本文の上の「」のボタンを押すと「」が入り、その中に書けます。台詞を1つ書いてみましょう。\n例：「おはよう」',
+          text: '輪で囲んだ「」のボタンを押すと「」が入り、その中に書けます。台詞を1つ書いてみましょう。\n例：「おはよう」',
           at: () => byTitle('鉤括弧'),
           begin: (c) => { c.n = count(text(), LINE_RE); },
           goal: (c) => count(text(), LINE_RE) > c.n,
@@ -267,7 +270,7 @@
         },
         {
           screen: 'write', title: 'ルビ（ふりがな）を振る',
-          text: () => (touch() ? '本文の漢字を長押しして選び' : '本文の漢字をドラッグして選び') + '、上の「ルビ」を押して、読みを入れましょう。',
+          text: () => (touch() ? '本文の漢字を長押しして選び' : '本文の漢字をドラッグして選び') + '、輪で囲んだ「ルビ」を押して、読みを入れましょう。',
           at: () => byTitle('ルビを振る'),
           begin: (c) => { c.n = count(text(), RUBY_RE); },
           goal: (c) => count(text(), RUBY_RE) > c.n,
@@ -773,6 +776,7 @@
   window.addEventListener('resize', noteHeight);
   /** 画面のキーボードが出ているか（指で操作する機器だけ。拡大しているときは、その分を戻して比べる） */
   function kbdOpen() {
+    if (NS.Keyboard) return NS.Keyboard.isOpen();
     if (!touch()) return false;
     noteHeight();
     const vv = window.visualViewport;
@@ -1013,6 +1017,14 @@
     if (c.L.mode === 'practice' && !inPractice()) return { key: 'practice', msg: '練習は「練習帳」の中で行います（あなたの作品は変わりません）。', label: '練習帳に戻る', go: () => openPractice() };
     const scr = pick(st.screen, c.ctx);
     if (scr && A().route !== scr) return { key: 'screen:' + scr, msg: `この手順は「${ROUTE_LABEL[scr]}」の画面で行います。`, label: `「${ROUTE_LABEL[scr]}」に戻る`, go: () => A().navigate(scr) };
+    // スマートフォンでキーボードが出ている間は、上の帯・下の列・本文の上の道具の列をしまっている（js/keyboard.js・css の kbd-up）。
+    // 押す所がそこにあって見えないときは、キーボードをしまうように知らせる（しまえば、しまった物はすぐに戻る）
+    if (st.at && navBottom() && NS.Keyboard && NS.Keyboard.isUp() && !findTarget()) {
+      return {
+        key: 'kbd', msg: 'キーボードが出ている間は、画面の上の帯や道具の列をしまっています。キーボードをしまうと、押す所が出ます。', label: 'キーボードをしまう',
+        go: () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); },
+      };
+    }
     return null;
   }
 

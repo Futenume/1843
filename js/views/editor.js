@@ -89,6 +89,7 @@
     setFocusMode(false);
     if (S.analysisTimer) clearTimeout(S.analysisTimer);
     if (S.onKey) document.removeEventListener('keydown', S.onKey);
+    if (S.onKbd) window.removeEventListener('tsuzuri:keyboard', S.onKbd);
     if (S.ro) S.ro.disconnect();
     S = null;
   };
@@ -158,7 +159,22 @@
 
     S.speakBar = h('div', { class: 'speak-bar', hidden: true, role: 'region', 'aria-label': '読み上げ' });
     S.focusBar = h('div', { class: 'focus-bar', hidden: true });
-    const main = h('section', { class: 'editor-main' }, toolbar, S.findBar, S.scroll, S.speakBar, S.issueBar, S.status, S.focusBar);
+    // キーボードのすぐ上の列（スマートフォンで本文を書いている間だけ出る。css の typing-body）。
+    // 本文の上の道具の列はしまうので、書くときによく使う記号と「完了」（キーボードをしまう）だけを置く
+    // （Apple HIG「Virtual keyboards」：Some apps position an input accessory view containing custom controls above the keyboard）
+    S.kbdBar = h('div', { class: 'kbd-bar', role: 'toolbar', 'aria-label': '記号を入れる' },
+      tbtn('「」', '鉤括弧', () => wrapOrInsert('「', '」')),
+      tbtn('『』', '二重鉤括弧', () => wrapOrInsert('『', '』')),
+      tbtn('……', '三点リーダー', () => insertText('……')),
+      tbtn('――', 'ダッシュ', () => insertText('――')),
+      tbtn('ルビ', 'ルビを振る（|漢字《かんじ》）', insertRuby),
+      tbtn('傍点', '傍点（《《強調》》）', () => wrapOrInsert('《《', '》》')),
+      h('button', { type: 'button', class: 'btn btn-ghost kbd-done', title: 'キーボードをしまう（上の道具の列が戻ります）', onclick: () => S.textarea.blur() }, '完了'));
+    // 押しても本文から離れない（離れるとキーボードが閉じて、また開く）
+    const keepFocus = (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); };
+    S.kbdBar.addEventListener('pointerdown', keepFocus);
+    S.kbdBar.addEventListener('mousedown', keepFocus);
+    const main = h('section', { class: 'editor-main' }, toolbar, S.findBar, S.scroll, S.speakBar, S.issueBar, S.status, S.kbdBar, S.focusBar);
 
     // パネル
     S.panelTabs = h('div', { class: 'tabs panel-tabs', role: 'tablist' });
@@ -197,6 +213,11 @@
 
     S.textarea.addEventListener('input', typewriter);
     S.textarea.addEventListener('keyup', (e) => { if (/Arrow|Enter|Page/.test(e.key)) typewriter(); });
+    // 画面のキーボード（js/keyboard.js）：本文を書いている間は道具の列をしまう
+    S.onKbd = () => syncTyping();
+    window.addEventListener('tsuzuri:keyboard', S.onKbd);
+    S.textarea.addEventListener('focus', S.onKbd);
+    S.textarea.addEventListener('blur', S.onKbd);
 
     renderChapterList();
     renderStatus();
@@ -438,6 +459,30 @@
       if (S.bdText !== S.textarea.value) renderBackdrop();
       scrollToPos(S.textarea.selectionStart, S.vertical ? 0.5 : 0.45);
     });
+  }
+
+  // ───── 画面のキーボード（スマートフォン） ─────
+  /** 本文を書いている間（キーボードが出ていて、本文にいる）は、道具の列などをしまい、キーボードのすぐ上に記号の列を出す */
+  function syncTyping() {
+    if (!S) return;
+    const on = !!(NS.Keyboard && NS.Keyboard.isUp()) && document.activeElement === S.textarea;
+    if (on === S.layout.classList.contains('typing-body')) return;
+    S.layout.classList.toggle('typing-body', on);
+    // 並びが変わって本文の見える所が動いたので、カーソルのある行を見える所へ
+    if (on) requestAnimationFrame(() => requestAnimationFrame(keepCaret));
+  }
+  /** カーソルのある行が、本文の見える所（キーボードの上）から外れていたら、見える所へ動かす */
+  function keepCaret() {
+    if (!S || document.activeElement !== S.textarea) return;
+    if (S.bdText !== S.textarea.value) renderBackdrop();
+    const r = caretRect(S.textarea.selectionEnd);
+    if (!r) return;
+    const box = S.scroll.getBoundingClientRect();
+    if (S.vertical) {
+      if (r.left < box.left + 8 || r.right > box.right - 8) scrollToPos(S.textarea.selectionEnd, 0.5);
+    } else if (r.top < box.top + 8 || r.bottom > box.bottom - 8) {
+      scrollToPos(S.textarea.selectionEnd, 0.6);
+    }
   }
 
   function tbtn(label, title, fn) {
