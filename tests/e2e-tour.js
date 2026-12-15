@@ -635,6 +635,67 @@ async function fullRun(browser, label, ctxOpts, opts) {
 }
 
 /** スマートフォンで、画面のキーボードが出ている間の吹き出し（書いている所を隠さない）。キーボードは tests/fake-keyboard.js でまねる */
+// スマートフォンの地図：選んでいない物（素材・道など）の上から指でなぞると、物は動かさずに地図が動く。タップで選び、選んだ物はなぞると動く
+async function mapSwipe(browser) {
+  console.log('スマートフォン：地図を指でなぞる');
+  const { ctx, page, errors } = await open(browser, Object.assign({}, devices['iPhone 13']));
+  await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); } catch (e) { /* なし */ } });
+  await page.goto(BASE);
+  await page.getByRole('button', { name: 'サンプル作品を開く' }).tap();
+  await page.waitForSelector('.editor-input');
+  await page.locator('.nav-item[data-route="map"]').first().tap();
+  const selTool = page.locator('.map-tool[data-tool="select"]');
+  await selTool.waitFor({ timeout: 15000 });
+  await page.waitForTimeout(800);
+  await selTool.tap();
+  await page.waitForTimeout(300);
+  // 地図の真ん中に近い、見えている素材を1つ
+  const pick = await page.evaluate(() => {
+    const V = Tsuzuri.Views.map; const m = V.current(); const cr = document.querySelector('.map-stage canvas').getBoundingClientRect();
+    let best = null;
+    for (const s of m.stamps) {
+      const r = V.stampRect(s.id);
+      if (!r || r.width < 22) continue; // 小さな丘などは、指では隣の物と取り違えやすいので、町・城など大きめの物で確かめる
+      const cx = (r.left + r.right) / 2; const cy = (r.top + r.bottom) / 2;
+      const d = Math.hypot(cx - (cr.left + cr.width / 2), cy - (cr.top + cr.height / 2));
+      if (!best || d < best.d) best = { id: s.id, x: s.x, y: s.y, cx, cy, d };
+    }
+    return best;
+  });
+  const cdp = await ctx.newCDPSession(page);
+  const swipe = async (x, y, dx, dy) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 8, y: y + dy * i / 8 }] }); await page.waitForTimeout(16); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(350);
+  };
+  const st = () => page.evaluate((id) => {
+    const V = Tsuzuri.Views.map; const s = V.current().stamps.find((t) => t.id === id); const r = V.stampRect(id);
+    return { x: s.x, y: s.y, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, sel: V.selection().some((q) => q.k === 'stamp' && q.id === id) };
+  }, pick.id);
+  await swipe(pick.cx, pick.cy, 60, 30);
+  const a = await st();
+  assert(a.x === pick.x && a.y === pick.y && !a.sel && Math.abs(a.cx - pick.cx - 60) < 6 && Math.abs(a.cy - pick.cy - 30) < 6,
+    `選んでいない素材の上から指でなぞると、素材は動かず、地図が動く（画面の上で ${Math.round(a.cx - pick.cx)}, ${Math.round(a.cy - pick.cy)}px）`);
+  await page.touchscreen.tap(a.cx, a.cy);
+  await page.waitForTimeout(500);
+  // 押した所の物を選ぶ（重なっていれば、上に描かれている物）。選んだ物を、なぞって動かす
+  const picked = await page.evaluate(() => Tsuzuri.Views.map.selection());
+  assert(picked.length === 1 && picked[0].k === 'stamp', `なぞらずに押すと（タップ）、そこの素材を選ぶ（${JSON.stringify(picked)}）`);
+  if (picked.length === 1 && picked[0].k === 'stamp') {
+    const stOf = (id) => page.evaluate((i) => {
+      const V = Tsuzuri.Views.map; const s = V.current().stamps.find((t) => t.id === i); const r = V.stampRect(i);
+      return { x: s.x, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, sel: V.selection().some((q) => q.id === i) };
+    }, id);
+    const b = await stOf(picked[0].id);
+    await swipe(b.cx, b.cy, 40, 0);
+    const c = await stOf(picked[0].id);
+    assert(c.x !== b.x && c.sel, '選んだ素材は、指でなぞると動かせる');
+  }
+  assert(errors.length === 0, 'エラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
+  await ctx.close();
+}
+
 // 地図で地名を打つとき（キーボードが出ている間）：上の道具の帯と下の道具の列をしまい、打っている欄と、選んだ所の地図が見える
 async function mapTyping(browser) {
   console.log('スマートフォン（画面のキーボードあり）：地図で地名を打つとき');
@@ -890,6 +951,7 @@ async function later(browser) {
   try {
     if (run('desktop')) await fullRun(browser, 'パソコン：全レッスンを操作して行う', { viewport: { width: 1366, height: 860 } });
     if (run('phone')) await fullRun(browser, 'スマートフォン：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']));
+    if (run('phone')) await mapSwipe(browser);
     if (run('kbd')) await keyboardWriting(browser);
     if (run('kbd')) await mapTyping(browser);
     if (run('kbd')) await fullRun(browser, 'スマートフォン（画面のキーボードあり）：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']), { kbd: true });

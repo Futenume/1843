@@ -558,7 +558,7 @@
 
   // 指で操作する端末向けの説明（キー操作の話をしない）
   const TOUCH_HINTS = {
-    select: 'タップで選択、ドラッグで移動。選んだものは角の四角で大きさ、上の丸で向きを変えられます。2本指で地図を動かす・拡大',
+    select: '指でなぞると地図が動きます（2本指で拡大）。タップで選び、選んだ物をなぞると動かせます。角の四角で大きさ、上の丸で向きを変えられます',
     pan: '指でなぞって地図を動かします。2本指で拡大・縮小',
     stamp: 'タップした所に素材を置きます。大きさ・向きは下の設定で変えられます',
     path: '指でなぞって線を描くか、タップで点を打って「確定」',
@@ -1559,6 +1559,18 @@
       return;
     }
     let hit = hitTest(w.x, w.y);
+    // 指で、選んでいる物の枠の中を押したとき：上に別の物が重なっていても、選んでいる物をつかむ
+    // （「タップで選んでから、なぞって動かす」ときに、重なった別の物に取られて地図が動いてしまわないように）
+    if (e.pointerType === 'touch' && !e.shiftKey && M.sel.length === 1 && !(hit && hit.k === M.sel[0].k && hit.id === M.sel[0].id)) {
+      const tb = transformBox();
+      if (tb) {
+        const c = tb.corners;
+        const side = (a, b) => (b[0] - a[0]) * (w.y - a[1]) - (b[1] - a[1]) * (w.x - a[0]);
+        const s0 = side(c[0], c[1]); const s1 = side(c[1], c[2]); const s2 = side(c[2], c[3]); const s3 = side(c[3], c[0]);
+        const inside = (s0 >= 0 && s1 >= 0 && s2 >= 0 && s3 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0 && s3 <= 0);
+        if (inside) hit = { k: M.sel[0].k, id: M.sel[0].id };
+      }
+    }
     // 文字（地名）の下に素材が重なっているとき：文字を選んでいて同じ所をもう一度押したら、下の素材を選ぶ（指を離したとき）。
     // 選んでいる素材が文字の下にあれば、そこを押してもその素材のまま（つかんで動かせる）
     let under = null;
@@ -1569,7 +1581,16 @@
       if (under && M.sel.length === 1 && M.sel[0].k === 'stamp' && M.sel[0].id === under.id) hit = under;
       else if (under && M.sel.length === 1 && M.sel[0].k === 'label' && M.sel[0].id === hit.id) cycle = under;
     }
-    if (hit) {
+    if (hit && e.pointerType === 'touch' && !e.shiftKey && !M.sel.some((s) => s.k === hit.k && s.id === hit.id)) {
+      // 指では、まだ選んでいない物（道・山・町など）の上から なぞっても、物は動かさずに地図を動かす（見る所を変えたいだけのときに、
+      // 物を動かしてしまわないように）。動かさずに離したら（タップ）、それを選ぶ。選んだ物は、なぞると動かせる
+      // （地図アプリで、指でなぞると地図が動き、印を動かすのは決まった操作をしたときだけなのと同じ）
+      if (under && !UI.lsGet('tsuzuri.map.underHint', false) && !document.documentElement.classList.contains('touring')) {
+        UI.lsSet('tsuzuri.map.underHint', true);
+        toast('文字の下に素材があります。同じ所をもう一度押すと、下の素材を選べます', 'info');
+      }
+      M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, start: w, tapSel: { k: hit.k, id: hit.id, vertex: hit.vertex != null ? hit.vertex : null }, sheet: window.innerWidth < 900 };
+    } else if (hit) {
       const already = M.sel.some((s) => s.k === hit.k && s.id === hit.id);
       // はじめて文字の下の素材に出会ったとき、一度だけ知らせる（使い方の案内の間は、案内の吹き出しが知らせる）
       if (under && !already && hit.k === 'label' && !UI.lsGet('tsuzuri.map.underHint', false) && !document.documentElement.classList.contains('touring')) {
@@ -1740,6 +1761,14 @@
     M.drag = null;
     if (d.kind === 'pan') {
       if (d.clearSel && !d.moved) { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
+      // 指で、選んでいない物を動かさずに押して離した（タップ）：それを選ぶ
+      if (d.tapSel && !d.moved) {
+        M.sel = [{ k: d.tapSel.k, id: d.tapSel.id }];
+        M.vertex = d.tapSel.vertex;
+        renderInspector();
+        draw(true);
+        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y); }
+      }
     } else if (d.kind === 'freehand') {
       const f = M.freehand;
       M.freehand = null;
@@ -6550,9 +6579,13 @@
     const tb = transformBox();
     if (!tb) return null;
     const tol = (touch ? 16 : 8) / M.zoom;
-    if (Math.hypot(w.x - tb.rot[0], w.y - tb.rot[1]) <= tol) return { kind: 'rotate', tb };
+    // 指では、取っ手の周りを広く取る。ただし小さな物では、取っ手の輪が物の真ん中まで届くので、
+    // 物の真ん中より取っ手に近い所を押したときだけ取っ手にする（真ん中を押してなぞれば、物を動かせるように）
+    const dc = Math.hypot(w.x - (tb.corners[0][0] + tb.corners[2][0]) / 2, w.y - (tb.corners[0][1] + tb.corners[2][1]) / 2); // 枠の真ん中から
+    const near = (p) => { const d = Math.hypot(w.x - p[0], w.y - p[1]); return d <= tol && (!touch || d < dc); };
+    if (near(tb.rot)) return { kind: 'rotate', tb };
     for (let i = 0; i < 4; i++) {
-      if (Math.hypot(w.x - tb.corners[i][0], w.y - tb.corners[i][1]) <= tol) return { kind: 'scale', tb, corner: i };
+      if (near(tb.corners[i])) return { kind: 'scale', tb, corner: i };
     }
     return null;
   }
