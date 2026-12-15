@@ -635,6 +635,53 @@ async function fullRun(browser, label, ctxOpts, opts) {
 }
 
 /** スマートフォンで、画面のキーボードが出ている間の吹き出し（書いている所を隠さない）。キーボードは tests/fake-keyboard.js でまねる */
+// 地図で地名を打つとき（キーボードが出ている間）：上の道具の帯と下の道具の列をしまい、打っている欄と、選んだ所の地図が見える
+async function mapTyping(browser) {
+  console.log('スマートフォン（画面のキーボードあり）：地図で地名を打つとき');
+  const { ctx, page, errors } = await open(browser, Object.assign({}, devices['iPhone 13']), KBD);
+  await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); } catch (e) { /* なし */ } });
+  await page.goto(BASE);
+  await page.getByRole('button', { name: 'サンプル作品を開く' }).tap();
+  await page.waitForSelector('.editor-input');
+  await page.locator('.nav-item[data-route="map"]').first().tap();
+  const tool = page.locator('.map-tool[data-tool="label"]');
+  await tool.waitFor({ timeout: 15000 });
+  await page.waitForTimeout(800);
+  await tool.scrollIntoViewIfNeeded();
+  await tool.tap();
+  const cv = await page.locator('.map-stage canvas').first().boundingBox();
+  await page.touchscreen.tap(cv.x + cv.width * 0.5, cv.y + cv.height * 0.45);
+  const field = page.locator('.map-inspector input[type="text"]:visible').first();
+  await field.waitFor({ timeout: 5000 });
+  const fb = await field.boundingBox();
+  await page.touchscreen.tap(fb.x + 20, fb.y + fb.height / 2);
+  await page.waitForFunction(() => document.documentElement.classList.contains('kbd-up'), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const st = await page.evaluate(() => {
+    const vis = (sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; };
+    const vv = window.visualViewport;
+    const band = { top: vv.offsetTop, bottom: vv.offsetTop + vv.height };
+    const a = document.activeElement;
+    const ar = a.getBoundingClientRect();
+    const ir = document.querySelector('.map-inspector').getBoundingClientRect();
+    const sr = document.querySelector('.map-stage').getBoundingClientRect();
+    return {
+      up: document.documentElement.classList.contains('kbd-up'), inInsp: !!a.closest('.map-inspector'),
+      bars: vis('.map-topbar') || vis('.map-tools'),
+      fieldSeen: ar.top >= Math.max(band.top, ir.top) - 1 && ar.bottom <= Math.min(band.bottom, ir.bottom) + 1,
+      mapRoom: Math.round(ir.top - Math.max(band.top, sr.top)), band: Math.round(band.bottom - band.top),
+    };
+  });
+  assert(st.up && st.inInsp && !st.bars, '地図で地名を打つ間は、上の道具の帯と下の道具の列をしまう');
+  assert(st.fieldSeen, '打っている欄は、キーボードにも道具の列にも隠れず、「詳細」の中に見えている');
+  assert(st.mapRoom >= st.band * 0.4, `地図も見えている（キーボードの上 ${st.band}px のうち ${st.mapRoom}px）`);
+  await page.evaluate(() => { document.activeElement.blur(); window.__kbd.close(); });
+  await page.waitForFunction(() => !document.documentElement.classList.contains('kbd-up'), null, { timeout: 5000 }).catch(() => {});
+  assert(await page.locator('.map-tools').isVisible() && await page.locator('.map-topbar').isVisible(), 'キーボードをしまうと、道具の帯と列が戻る');
+  assert(errors.length === 0, 'エラーなし' + (errors.length ? '：' + errors.join(' / ') : ''));
+  await ctx.close();
+}
+
 async function keyboardWriting(browser) {
   console.log('スマートフォン（画面のキーボードあり）：書いている間の吹き出し');
   const { ctx, page, errors } = await open(browser, Object.assign({}, devices['iPhone 13']), KBD);
@@ -844,6 +891,7 @@ async function later(browser) {
     if (run('desktop')) await fullRun(browser, 'パソコン：全レッスンを操作して行う', { viewport: { width: 1366, height: 860 } });
     if (run('phone')) await fullRun(browser, 'スマートフォン：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']));
     if (run('kbd')) await keyboardWriting(browser);
+    if (run('kbd')) await mapTyping(browser);
     if (run('kbd')) await fullRun(browser, 'スマートフォン（画面のキーボードあり）：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']), { kbd: true });
     if (run('existing')) await existingUser(browser);
     if (run('later')) await later(browser);

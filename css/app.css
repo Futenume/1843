@@ -1822,3 +1822,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .map-inspector:not(.sheet-full) { max-height: min(170px, 32%); }
   .sheet-grow { display: inline-flex; margin-left: auto; min-height: 36px; }
 }
+/* スマートフォンで地名などを打つとき（キーボードが出ている間）：地図の上の道具の帯と下の道具の列をしまい、
+   「詳細」を一番下まで下げて、打っている欄と地図の両方が見えるようにする（書く画面と同じ考え方。Apple HIG「Virtual keyboards」） */
+@media (max-width: 759px) {
+  html.kbd-up .map-topbar, html.kbd-up .map-tools { display: none; }
+  html.kbd-up .map-inspector, html.kbd-up .map-inspector:not(.sheet-full) { bottom: 0; max-height: min(210px, 50%); }
+}

@@ -169,6 +169,7 @@
     if (M.job) M.job.cancel = true;
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
+    if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
     document.querySelectorAll('.popover').forEach((x) => x.remove());
     M = null;
   };
@@ -439,6 +440,7 @@
   function build() {
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
+    if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
     clear(M.view);
     const p = P();
     const mapSel = h('select', { class: 'input map-select', 'aria-label': '地図を選ぶ', onchange: (e) => {
@@ -485,6 +487,19 @@
     bindEvents();
     M.ro = new ResizeObserver(() => resize());
     M.ro.observe(M.stage);
+    // スマートフォンで地名などを打つとき（キーボードが出た・しまった）、打っている欄と、選んだ所が見えるようにする。
+    // キーボードが出ている間は、上の道具の帯と下の道具の列をしまう（CSS の html.kbd-up）。欄は「詳細」の中で見える所へ送る
+    M.onKbd = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!M || !M.inspector) return;
+      const a = document.activeElement;
+      if (!(a && a !== M.inspector && M.inspector.contains(a))) return;
+      const ir = M.inspector.getBoundingClientRect();
+      const ar = a.getBoundingClientRect();
+      if (ar.bottom > ir.bottom - 8) M.inspector.scrollTop += ar.bottom - ir.bottom + 12;
+      else if (ar.top < ir.top + 44) M.inspector.scrollTop -= ir.top + 44 - ar.top; // 上の「詳細」の帯の下に
+      if (M.sheetY != null) keepAboveSheet(M.sheetY);
+    }));
+    window.addEventListener('tsuzuri:keyboard', M.onKbd);
     resize();
     // 狭い画面では詳細のパネルは閉じているので、中身（素材の一覧・地図の設定・物語の足どりの道のりなど）は、
     // 地図の最初の絵を出してから作る（開いた直後の待ちを短く。web.dev「Optimize long tasks」）
@@ -503,6 +518,7 @@
   }
   /** スマートフォンで下の「詳細」を開いたとき、地図の座標 y の所が「詳細」に隠れるなら、地図を上へずらして見せる（地図アプリで、選んだ所が下のパネルに隠れないのと同じ） */
   function keepAboveSheet(wy) {
+    M.sheetY = wy;
     if (window.innerWidth >= 900 || !M.inspector || !M.layout.classList.contains('sheet-open')) return;
     const cr = M.canvas.getBoundingClientRect();
     const ir = M.inspector.getBoundingClientRect();
