@@ -431,7 +431,8 @@
       NS.App.pendingMapFocus = null;
       const st = map.stamps.find((x) => x.id === (focus.stampId || focus.markerId));
       const ar = focus.areaId ? map.areas.find((x) => x.id === focus.areaId) : null;
-      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; centerOn(st.x, st.y, 2.5); setSheet(true); renderInspector(); } else if (ar) { const c = centroid(ar.points); M.sel = [{ k: 'area', id: ar.id }]; centerOn(c[0], c[1], 1.6); setSheet(true); renderInspector(); }
+      // 先に「詳細」を開いてから寄せる（スマートフォンでは、寄せた物が「詳細」の上の見える所の真ん中に来る）
+      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; setSheet(true); renderInspector(); centerOn(st.x, st.y, 2.5); } else if (ar) { const c = centroid(ar.points); M.sel = [{ k: 'area', id: ar.id }]; setSheet(true); renderInspector(); centerOn(c[0], c[1], 1.6); }
     }
   }
 
@@ -499,6 +500,19 @@
   function setSheet(open) {
     M.layout.classList.toggle('sheet-open', !!open);
     setTimeout(resize, 0);
+  }
+  /** スマートフォンで下の「詳細」を開いたとき、地図の座標 y の所が「詳細」に隠れるなら、地図を上へずらして見せる（地図アプリで、選んだ所が下のパネルに隠れないのと同じ） */
+  function keepAboveSheet(wy) {
+    if (window.innerWidth >= 900 || !M.inspector || !M.layout.classList.contains('sheet-open')) return;
+    const cr = M.canvas.getBoundingClientRect();
+    const ir = M.inspector.getBoundingClientRect();
+    if (!(ir.height > 0) || ir.top <= cr.top + 80 || ir.top >= cr.bottom) return;
+    const limit = ir.top - cr.top - 56; // 「詳細」の少し上
+    const sy = M.oy + wy * M.zoom;
+    if (sy <= limit) return;
+    M.oy -= sy - limit;
+    M.userMoved = true;
+    draw(true);
   }
 
   function setTool(id, fromUser) {
@@ -602,10 +616,21 @@
 
   function centerOn(x, y, zoom) {
     if (zoom) M.zoom = Math.max(M.zoom || 1, zoom);
-    M.ox = M.cw / 2 - x * M.zoom;
-    M.oy = M.ch / 2 - y * M.zoom;
+    const c = viewCenter();
+    M.ox = c.cx - x * M.zoom;
+    M.oy = c.cy - y * M.zoom;
     M.userMoved = true;
     draw(true);
+  }
+  /** 地図のうち、見えている所の真ん中（スマートフォンで下の「詳細」が開いているときは、その上の所。真ん中に寄せた物が「詳細」に隠れないように） */
+  function viewCenter() {
+    let hh = M.ch;
+    if (M.layout && M.layout.classList.contains('sheet-open') && window.innerWidth < 900 && M.inspector) {
+      const cr = M.canvas.getBoundingClientRect();
+      const ir = M.inspector.getBoundingClientRect();
+      if (ir.height > 0 && ir.top > cr.top + 80 && ir.top < cr.bottom) hh = ir.top - cr.top;
+    }
+    return { cx: M.cw / 2, cy: hh / 2 };
   }
 
   function zoomBy(f, sx, sy) {
@@ -1508,9 +1533,24 @@
       };
       return;
     }
-    const hit = hitTest(w.x, w.y);
+    let hit = hitTest(w.x, w.y);
+    // 文字（地名）の下に素材が重なっているとき：文字を選んでいて同じ所をもう一度押したら、下の素材を選ぶ（指を離したとき）。
+    // 選んでいる素材が文字の下にあれば、そこを押してもその素材のまま（つかんで動かせる）
+    let under = null;
+    let cycle = null;
+    if (hit && hit.k === 'label' && !e.shiftKey) {
+      under = hitTest(w.x, w.y, true);
+      if (under && under.k !== 'stamp') under = null;
+      if (under && M.sel.length === 1 && M.sel[0].k === 'stamp' && M.sel[0].id === under.id) hit = under;
+      else if (under && M.sel.length === 1 && M.sel[0].k === 'label' && M.sel[0].id === hit.id) cycle = under;
+    }
     if (hit) {
       const already = M.sel.some((s) => s.k === hit.k && s.id === hit.id);
+      // はじめて文字の下の素材に出会ったとき、一度だけ知らせる（使い方の案内の間は、案内の吹き出しが知らせる）
+      if (under && !already && hit.k === 'label' && !UI.lsGet('tsuzuri.map.underHint', false) && !document.documentElement.classList.contains('touring')) {
+        UI.lsSet('tsuzuri.map.underHint', true);
+        toast(`文字の下に素材があります。同じ所をもう一度${e.pointerType === 'touch' ? '押す' : 'クリックする'}と、下の素材を選べます`, 'info');
+      }
       if (e.shiftKey) {
         if (already) M.sel = M.sel.filter((s) => !(s.k === hit.k && s.id === hit.id));
         else M.sel.push({ k: hit.k, id: hit.id });
@@ -1519,7 +1559,7 @@
       }
       M.vertex = hit.vertex != null ? hit.vertex : null;
       // スマホでは、詳細のパネルは指を離したときに開く（つかんで動かす間に、地図の下半分を覆わないように）
-      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: window.innerWidth < 900 };
+      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: window.innerWidth < 900, cycle };
     } else if (e.pointerType === 'touch') {
       M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, clearSel: !e.shiftKey };
     } else {
@@ -1714,7 +1754,7 @@
       renderInspector();
       draw(true);
     } else if (d.kind === 'scale' || d.kind === 'rotate') {
-      if (d.moved) { commit(); renderInspector(); }
+      if (d.moved) { commit(); renderInspector(); } else tapUnderHandle(d.start);
       draw(!d.moved);
       if (d.moved) keepLive(d);
     } else if (d.kind === 'move') {
@@ -1725,7 +1765,11 @@
         // 動かしている間は、動かした物を上に重ねていた。正しい重なりの絵は、手が止まってから作り直す
         draw();
         keepLive(d);
-      } else if (d.sheet) setSheet(true); // タップで選んだとき
+      } else {
+        // 選んでいた文字を、動かさずにもう一度押した：文字の下の素材を選ぶ
+        if (d.cycle) { M.sel = [{ k: 'stamp', id: d.cycle.id }]; M.vertex = null; renderInspector(); draw(true); }
+        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y); } // タップで選んだとき。押した所が「詳細」に隠れないように
+      }
     } else if (d.kind === 'box') {
       const x0 = Math.min(d.start.x, d.end.x);
       const x1 = Math.max(d.start.x, d.end.x);
@@ -2213,10 +2257,11 @@
     return false;
   }
 
-  function hitTest(x, y) {
+  /** (x, y) にある物（文字・素材・道・領域の順。skipLabels：文字は飛ばして、その下を探す） */
+  function hitTest(x, y, skipLabels) {
     const m = viewMap();
     const tol = 6 / M.zoom;
-    if (!layerLocked('labels')) {
+    if (!skipLabels && !layerLocked('labels')) {
       for (let i = m.labels.length - 1; i >= 0; i--) {
         const lb = m.labels[i];
         const box = M.labelBoxes.get(lb.id);
@@ -6463,6 +6508,18 @@
     };
   }
 
+  /** 取っ手（大きさ・向き）を、動かさずに押しただけのとき：そこに素材があれば、その素材を選ぶ。
+   *  指で押す取っ手は大きく取ってあるので、選んだ文字の取っ手が、文字の下の素材に重なることがある（同じ所をもう一度押すと下の素材を選べる、のとそろえる） */
+  function tapUnderHandle(w) {
+    const st = hitTest(w.x, w.y, true);
+    if (!st || st.k !== 'stamp') return;
+    if (M.sel.length === 1 && M.sel[0].k === 'stamp' && M.sel[0].id === st.id) return;
+    M.sel = [{ k: 'stamp', id: st.id }];
+    M.vertex = null;
+    renderInspector();
+    if (window.innerWidth < 900) { setSheet(true); keepAboveSheet(w.y); }
+  }
+
   /** 取っ手の上か（touch は少し広め） */
   function handleAt(w, touch) {
     const tb = transformBox();
@@ -8092,7 +8149,8 @@
         h('li', null, 'ホイール／ピンチで拡大縮小、スペース＋ドラッグ・2本指で移動'),
         h('li', null, '道具のキー：V 選択・H 移動・B 陸・N 海・R 起伏・G 地面・S 素材・F 散布・X 消す・L 道川・A 領域・T 文字・M 距離'),
         h('li', null, 'Q / E で回転、[ ] で大きさ、Ctrl+D で複製、Ctrl+Z で元に戻す'),
-        h('li', null, '何もない所をドラッグで範囲選択、Shift+クリックで追加選択'))));
+        h('li', null, '何もない所をドラッグで範囲選択、Shift+クリックで追加選択'),
+        h('li', null, '地名の文字の下にある素材は、文字を選んだあと、同じ所をもう一度押す（クリック）と選べます'))));
   }
 
   V.TOOLS = TOOLS;
@@ -8108,5 +8166,42 @@
   /** 使い方の案内用：開いている地図と、選んでいるもの（読むだけ） */
   V.current = () => (M && M.map) || null;
   V.selection = () => (M && M.sel ? M.sel.slice() : []);
+  /** 使い方の案内用：素材が画面（ブラウザの窓）のどこに描かれているか（向きは考えない、おおよその枠） */
+  V.stampRect = function (id) {
+    if (!M || !M.map || !M.canvas) return null;
+    const st = M.map.stamps.find((s) => s.id === id);
+    if (!st) return null;
+    const sp = AS.sprite(st.a, st.v, palKey(), 1, st.tint);
+    const k = st.s || 1;
+    let xa = sp.x0 * k;
+    let xb = (sp.x0 + sp.w) * k;
+    if (st.f) { const t = xa; xa = -xb; xb = -t; }
+    const cr = M.canvas.getBoundingClientRect();
+    const left = cr.left + M.ox + (st.x + xa) * M.zoom;
+    const right = cr.left + M.ox + (st.x + xb) * M.zoom;
+    const top = cr.top + M.oy + (st.y + sp.y0 * k) * M.zoom;
+    const bottom = cr.top + M.oy + (st.y + (sp.y0 + sp.h) * k) * M.zoom;
+    return { left, top, right, bottom, width: right - left, height: bottom - top, cx: cr.left + M.ox + st.x * M.zoom, cy: cr.top + M.oy + st.y * M.zoom };
+  };
+  /** 使い方の案内用：素材が見えていなければ（画面の外や、スマートフォンの「詳細」の下）、見える所の真ん中へ動かす */
+  V.revealStamp = function (id, opts) {
+    if (!M || !M.map) return;
+    const st = M.map.stamps.find((s) => s.id === id);
+    const r = st && V.stampRect(id);
+    if (!r) return;
+    // 指で押しにくいほど小さく描かれているときは、押しやすい大きさ（minPx）まで拡大して、真ん中に寄せる
+    const minPx = (opts && opts.minPx) || 0;
+    const size = Math.max(r.width, r.height);
+    if (minPx && size > 0 && size < minPx && M.zoom < 16) {
+      const wx = st.x + ((r.left + r.right) / 2 - r.cx) / M.zoom;
+      const wy = st.y + ((r.top + r.bottom) / 2 - r.cy) / M.zoom;
+      centerOn(wx, wy, Math.min(16, M.zoom * minPx / size));
+      return;
+    }
+    const cr = M.canvas.getBoundingClientRect();
+    const vc = viewCenter();
+    const bottom = cr.top + vc.cy * 2;
+    if (r.cx < cr.left + 24 || r.cx > cr.right - 24 || r.cy < cr.top + 24 || r.cy > bottom - 24) centerOn(st.x, st.y);
+  };
   NS.Views.map = V;
 })(window.Tsuzuri = window.Tsuzuri || {});

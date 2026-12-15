@@ -457,6 +457,35 @@ function assert(cond, msg) {
   await page.locator('.map-tool[data-tool="label"]').click();
   await page.mouse.click(cx + 150, cy + 120);
   assert((await page.locator('.map-inspector h3').first().textContent()).includes('文字'), '文字を置ける');
+  // 地名の文字の下に素材があるとき：同じ所をもう一度クリックすると、下の素材を選べる（はじめての時は知らせる）
+  {
+    await page.evaluate(() => localStorage.removeItem('tsuzuri.map.underHint'));
+    const q = { x: cx - 60, y: cy + 120 };
+    await page.locator('.map-tool[data-tool="stamp"]').click();
+    await page.locator('.chip', { hasText: '町・建物' }).click();
+    await page.locator('.asset-btn', { hasText: '都市' }).first().click(); // 「最近使った素材」にも出る
+    await page.mouse.click(q.x, q.y + 6);
+    await page.locator('.map-tool[data-tool="label"]').click();
+    await page.mouse.click(q.x, q.y);
+    const sel = () => page.evaluate(() => Tsuzuri.Views.map.selection().map((s) => s.k + ':' + s.id).join());
+    const s1 = await sel();
+    await page.waitForTimeout(400); // ダブルクリックにならないよう、間をあける
+    await page.mouse.click(q.x, q.y);
+    const s2 = await sel();
+    await page.waitForTimeout(400);
+    await page.mouse.click(q.x, q.y);
+    const s3 = await sel();
+    await page.evaluate(() => Tsuzuri.Views.map.selectStamps([]));
+    await page.waitForTimeout(400);
+    await page.mouse.click(q.x, q.y);
+    const s4 = await sel();
+    const tip = await page.locator('#toast').textContent();
+    await page.waitForTimeout(400);
+    await page.mouse.click(q.x, q.y);
+    const s5 = await sel();
+    assert(/^label:[^,]+$/.test(s1) && /^stamp:[^,]+$/.test(s2) && s3 === s2 && s4 === s1 && s5 === s2 && /文字の下に素材があります/.test(tip),
+      '地名の文字の下に素材があるとき、同じ所をもう一度クリックすると下の素材を選べ、選んだ素材はそのままつかめる（はじめての時は知らせる）' + (s5 === s2 ? '' : JSON.stringify([s1, s2, s3, s4, s5, tip])));
+  }
   await page.getByRole('button', { name: '書き出し', exact: true }).click();
   await page.locator('.modal').getByLabel('大きさ', { exact: true }).selectOption('1');
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '書き出す' }).click()]);

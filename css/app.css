@@ -1500,6 +1500,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop.docked .tour-close, .tour-pop.docked .tour-min-btn { min-height: 44px; min-width: 44px; }
 .tour-pop.docked .tour-arrow { width: 18px; height: 18px; }
 .tour-pop.docked .tour-arrow.below { top: -10px; }
+/* 上の線が太い（3px）吹き出しでは、矢印の真ん中を吹き出しの外の縁にそろえる */
+.tour-pop.docked.tour-do .tour-arrow.below, .tour-pop.docked.tour-success .tour-arrow.below { top: -12px; }
 .tour-pop.docked .tour-arrow.above { bottom: -10px; }
 /* 文字を打っている間（キーボードが出ている間）：小さめにして、上の端に出す */
 .tour-pop.compact { padding-top: 6px; padding-bottom: 8px; }

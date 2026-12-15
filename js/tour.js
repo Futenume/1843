@@ -29,6 +29,18 @@
   const byTitle = (t, root) => q(`[title^="${t}"]`, root);
   const click = (el) => { if (el) el.click(); };
   const navItem = (route) => q(`.nav-item[data-route="${route}"]`);
+  /** 画面の見えている帯（上端・下端）。スマートフォンのキーボードで狭くなった分と、下の列（画面を切り替える列）を除く */
+  const usable = () => {
+    const vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0;
+    let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const bar = vis(document.getElementById('sidebar'));
+    if (bar) {
+      const br = bar.getBoundingClientRect();
+      if (br.width >= window.innerWidth * 0.8 && br.top > top + (bottom - top) * 0.6 && br.top < bottom) bottom = br.top;
+    }
+    return { top, bottom };
+  };
   /** 見出しが合うダイアログ（いちばん上に開いているもの） */
   const modalTitled = (re) => Array.from(document.querySelectorAll('.modal-overlay')).reverse()
     .find((o) => { const t = o.querySelector('.modal-header h2'); return !!t && re.test(t.textContent.trim()); }) || null;
@@ -97,6 +109,16 @@
     const ir = ins.getBoundingClientRect();
     if (ir.top <= r.top + 40 || ir.top >= r.bottom) return r;
     return { left: r.left, right: r.right, top: r.top, bottom: ir.top, width: r.width, height: ir.top - r.top };
+  };
+  const placedRect = (stage, id) => {
+    const V = MAPV();
+    const r = V && V.stampRect && id ? V.stampRect(id) : null;
+    if (!r) return null;
+    const vr = mapVisible(stage);
+    const mx = (r.left + r.right) / 2; const my = (r.top + r.bottom) / 2; // 絵の真ん中
+    if (mx < vr.left || mx > vr.right || my < vr.top || my > vr.bottom) return null;
+    const half = Math.max(18, r.width / 2, r.height / 2);
+    return { left: mx - half, right: mx + half, top: my - half, bottom: my + half, width: half * 2, height: half * 2 };
   };
   const titledCards = () => (((P() && P().plot) || {}).cards || []).filter((c) => (c.title || '').trim()).length;
   const emphCount = () => ((P() && P().chapters) || []).reduce((n, ch) => n + count(ch.body, EMPH_RE), 0);
@@ -194,6 +216,9 @@
    *  settle        … 文字を打つ手順：打ち終えてから、この時間（ミリ秒）待ってから「できた」にする
    *  demo(c)       … 「お手本」：代わりにやって見せる（練習帳の中だけ）
    *  hint          … しばらくできないときに出す助言
+   *  nudge(c)      … 操作が少しずれたとき（ちがう物を選んだ など）に、待たずに出す助言。ずれていなければ null
+   *  rect(el, c)   … 輪で囲む範囲（指し示す所の一部だけを囲むとき）
+   *  keep(c)       … スマートフォンで、吹き出しで隠さないでほしい所（指し示す所とは別に。このあと押す物など）。なければ null
    *  done          … できたときに添える一言
    *  screen        … この手順を行う画面（ちがう画面にいるときは、戻るボタンを出す）
    *  skipIf(c)     … とばす手順（前の手順をとばした・もうできている など）
@@ -542,11 +567,18 @@
         },
         {
           screen: 'map', title: '置いた素材を選ぶ',
-          text: () => '「選択」の道具（矢印）に替えて、いま置いた素材を' + (touch() ? '押し' : 'クリックし') + 'ましょう。',
+          text: () => '「選択」の道具（矢印）に替えて、輪で囲んだ、いま置いた素材を' + (touch() ? '押し' : 'クリックし') + 'ましょう。',
           skipIf: (c) => !c.s.stampId,
+          // 置いた素材が「詳細」の下や画面の外に隠れていたら、見える所へ動かす。指で押しにくいほど小さければ、押しやすい大きさまで拡大する
+          begin: (c) => { const V = MAPV(); if (V && V.revealStamp) V.revealStamp(c.s.stampId, { minPx: touch() ? 36 : 0 }); },
           at: () => (q('.map-tool.active[data-tool="select"]') ? q('.map-stage') : q('.map-tool[data-tool="select"]')),
-          rect: (el) => (el.classList.contains('map-stage') ? mapVisible(el) : el.getBoundingClientRect()),
+          rect: (el, c) => (el.classList.contains('map-stage') ? (placedRect(el, c && c.s.stampId) || mapVisible(el)) : el.getBoundingClientRect()),
+          // 「選択」の道具を指している間も、このあと押す素材は吹き出しで隠さない
+          keep: (c) => (q('.map-tool.active[data-tool="select"]') ? null : placedRect(q('.map-stage'), c.s.stampId)),
           goal: () => mapSel().some((x) => x.k === 'stamp'),
+          nudge: () => (mapSel().some((x) => x.k === 'label')
+            ? '地名の文字が選ばれました。素材が文字の下にあるときは、同じ所をもう一度' + (touch() ? '押す' : 'クリックする') + 'と、下の素材を選べます。'
+            : null),
           after: (c) => { const x = mapSel().find((y) => y.k === 'stamp'); c.s.selId = x ? x.id : null; },
           demo: async (c) => { click(q('.map-tool[data-tool="select"]')); await wait(150); if (MAPV() && MAPV().selectStamps) MAPV().selectStamps([c.s.stampId]); },
           hint: '素材の真ん中あたりを押すと選べます。',
@@ -829,7 +861,7 @@
     const token = ++c.token;
     const st = L.steps[i];
     clearTimeout(c.advance);
-    Object.assign(c, { i, step: st, ctx: { s: c.shared }, el: null, hinted: false, userMin: null, userOpen: false, t0: Date.now(), state: 'loading', away: null, scrolledFor: null, checks: null, back: !!back });
+    Object.assign(c, { i, step: st, ctx: { s: c.shared }, el: null, hinted: false, nudged: null, userMin: null, userOpen: false, t0: Date.now(), state: 'loading', away: null, scrolledFor: null, checks: null, back: !!back });
     c.ring.classList.remove('ok');
     c.pop.classList.add('loading');
     let skip = false;
@@ -914,6 +946,10 @@
       try { ok = !!st.goal(c.ctx); } catch (e) { ok = false; }
       if (ok && (!st.settle || Date.now() - c.lastInput >= st.settle)) { succeed(); return; }
       if (!c.hinted && Date.now() - c.t0 > HINT_MS) { c.hinted = true; renderHint(); }
+      // 操作が少しずれたとき（ちがう物を選んだなど）は、待たずにその場で知らせる
+      let nudge = null;
+      if (st.nudge) { try { nudge = pick(st.nudge, c.ctx) || null; } catch (e) { nudge = null; } }
+      if (nudge !== (c.nudged || null)) { c.nudged = nudge; renderHint(); }
     } else if (c.state === 'check') {
       tickChecks();
     }
@@ -925,12 +961,18 @@
     const c = cur;
     if (!c || c.scrolledFor === el) return;
     c.scrolledFor = el;
-    if (touch() && textEntry(document.activeElement)) return;
+    // その欄で文字を打っている間は動かさない（打っている所が動かないように）。
+    // 前の手順の欄に文字を打ったまま次の手順になったときは、次に書く欄が画面の外なら、見える所へ動かす
+    const a = document.activeElement;
+    const sheetOf = (x) => (x && x.closest ? x.closest('.editor-sheet') : null);
+    if (touch() && textEntry(a) && (a === el || el.contains(a) || (sheetOf(a) && sheetOf(a) === sheetOf(el)))) return;
     const r = el.getBoundingClientRect();
-    const vh = window.innerHeight; const vw = window.innerWidth;
-    const out = r.bottom < 56 || r.top > vh - 60 || r.right < 0 || r.left > vw;
+    const band = usable();
+    const vw = window.innerWidth;
+    const vh = band.bottom - band.top;
+    const out = r.bottom < band.top + 56 || r.top > band.bottom - 60 || r.right < 0 || r.left > vw;
     const tall = r.height > vh * 0.6;
-    if (out || (!tall && (r.top < 48 || r.bottom > vh - 8))) {
+    if (out || (!tall && (r.top < band.top + 48 || r.bottom > band.bottom - 8))) {
       try { el.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' }); } catch (e) { el.scrollIntoView(); }
     }
   }
@@ -1041,18 +1083,21 @@
     c.awayBox.append(h('p', null, a.msg), btn(a.label, { small: true, primary: true, class: 'tour-away-btn', onClick: async () => { try { await a.go(); } catch (e) { console.error(e); } schedule(); } }));
     if (c.pop.classList.contains('min')) setMin(false);
   }
+  /** 助言：その場の助言（nudge）か、しばらくできないときの助言（hint）と「お手本」のすすめ */
   function renderHint() {
     const c = cur;
     if (!c || !c.hintBox) return;
     const st = c.step;
-    const hint = pick(st.hint, c.ctx);
-    const demo = st.demo && c.L.mode === 'practice';
-    if (!hint && !demo) return;
+    const hint = c.nudged || (c.hinted ? pick(st.hint, c.ctx) : null);
+    const demo = c.hinted && st.demo && c.L.mode === 'practice';
     UI.clear(c.hintBox);
-    c.hintBox.hidden = false;
-    c.hintBox.append(icon('bulb', 15), h('span', null, (hint || '') + (demo ? (hint ? ' ' : '') + '「お手本」を押すと、代わりにやって見せます。' : '')));
+    c.hintBox.hidden = !hint && !demo;
+    if (!c.hintBox.hidden) {
+      c.hintBox.append(icon('bulb', 15), h('span', null, (hint || '') + (demo ? (hint ? ' ' : '') + '「お手本」を押すと、代わりにやって見せます。' : '')));
+      if (c.nudged) announce(c.nudged);
+    }
     const d = c.pop.querySelector('.tour-demo');
-    if (d) d.classList.add('suggest');
+    if (d) d.classList.toggle('suggest', !!demo);
     place();
   }
   async function runDemo() {
@@ -1202,7 +1247,7 @@
     ring.hidden = !showRing;
     if (!showRing) ring.classList.remove('ok');
     // 指し示す所の範囲（手順によっては、見えている所だけ）
-    const rectOf = (x) => { try { return (c.step && c.step.rect && c.step.rect(x)) || x.getBoundingClientRect(); } catch (e) { return x.getBoundingClientRect(); } };
+    const rectOf = (x) => { try { return (c.step && c.step.rect && c.step.rect(x, c.ctx)) || x.getBoundingClientRect(); } catch (e) { return x.getBoundingClientRect(); } };
     if (showRing) {
       const r = rectOf(el);
       const pad = 4;
@@ -1226,7 +1271,9 @@
       if (mb.title !== t) { mb.title = t; mb.setAttribute('aria-label', t); mb.setAttribute('aria-expanded', String(!min)); UI.clear(mb); mb.appendChild(icon(min ? 'expand' : 'minus')); }
     }
     const pw = pop.offsetWidth; const ph = pop.offsetHeight;
-    const topY = vy + EDGE; const botY = vy + vh - EDGE - ph;
+    // スマートフォンの下の列（画面を切り替える列）は覆わない。案内のない課題やレッスンの終わりでも、列から画面を切り替えられるように
+    const floorY = usable().bottom;
+    const topY = vy + EDGE; const botY = floorY - EDGE - ph;
     let left; let top; let side = '';
     const r = el && !hidden ? rectOf(el) : null;
     if (c.state === 'end') {
@@ -1244,10 +1291,22 @@
         const hitBot = avoid.bottom > botY - GAP && avoid.top < botY + ph;
         if (!hitBot) top = botY; else if (!hitTop) top = topY;
         else top = (avoid.top + avoid.bottom) / 2 > vy + vh / 2 ? topY : botY;
+        // 手順が「隠さないで」という所（このあと押す物など）を覆うなら、指す所のすぐ上か、すぐ下に置く
+        let keep = null;
+        try { keep = (c.step && c.step.keep && c.step.keep(c.ctx)) || null; } catch (e) { keep = null; }
+        const covers = (t) => !!keep && keep.bottom > t - 4 && keep.top < t + ph + 4;
+        if (covers(top)) {
+          const above = avoid.top - GAP - ph;
+          const below = avoid.bottom + GAP;
+          if (above >= topY && !covers(above)) top = above;
+          else if (below <= botY && !covers(below)) top = below;
+        }
         // 指し示す所が吹き出しの外にあれば、矢印で指す
         if (avoid === r) {
           if (top === botY && r.bottom <= botY - 4) side = 'below';
           else if (top === topY && r.top >= topY + ph + 4) side = 'above';
+          else if (top === botY && r.top >= botY + ph) side = 'above'; // 下の列のボタン：すぐ上から指す
+          else if (top !== topY && top !== botY) side = r.top >= top + ph ? 'above' : 'below'; // 指す所のすぐ上・すぐ下に置いたとき
         }
       }
     } else if (min || !r) {

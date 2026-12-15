@@ -231,15 +231,31 @@ const ACTIONS = {
       const pt = await mapSpot(page);
       if (!pt) throw new Error('地図の見えている所がない');
       await ringHas(page, env, pt.x, pt.y, '地図');
-      env.mapPoint = pt;
+      const before = await page.evaluate(() => Tsuzuri.Views.map.current().stamps.map((s) => s.id));
       await pressAt(page, env, pt.x, pt.y);
+      await page.waitForFunction((n) => Tsuzuri.Views.map.current().stamps.length > n, before.length, { timeout: 5000 }).catch(() => {});
+      env.placedId = await page.evaluate((ids) => { const set = new Set(ids); const s = Tsuzuri.Views.map.current().stamps.find((x) => !set.has(x.id)); return s ? s.id : null; }, before);
     },
     '置いた素材を選ぶ': async (page, env) => {
       if (!(await page.locator('.map-tool.active[data-tool="select"]').count())) await pressRinged(page, env, page.locator('.map-tool[data-tool="select"]'), '選択');
-      await page.waitForTimeout(300);
-      const pt = env.mapPoint;
-      await ringHas(page, env, pt.x, pt.y, '置いた素材');
-      await pressAt(page, env, pt.x, pt.y);
+      await page.waitForTimeout(400); // 輪が、置いた素材へ動き終わるまで
+      // 人がするように、輪で囲んだ素材の絵の真ん中を押す
+      const center = (id) => page.evaluate((x) => { const r = Tsuzuri.Views.map.stampRect(x); return r && { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }, id);
+      const at = await center(env.placedId);
+      if (!at) throw new Error('置いた素材が見つからない');
+      await ringHas(page, env, at.x, at.y, '置いた素材');
+      await pressAt(page, env, at.x, at.y);
+      await page.waitForTimeout(500);
+      const sel = await page.evaluate(() => Tsuzuri.Views.map.selection().map((x) => x.k));
+      env.firstPress = sel;
+      if (sel.includes('label')) {
+        // 地名の文字が上に重なっていた：案内が、もう一度押すと下の素材を選べると知らせる
+        const nudge = await page.evaluate(() => { const hh = document.querySelector('.tour-hint'); return hh && !hh.hidden ? hh.textContent : ''; });
+        env.labelOver = (env.labelOver || 0) + 1;
+        if (!/もう一度/.test(nudge)) env.layout.push(`${env.where}：文字が選ばれたのに、もう一度押すよう知らせない`);
+        const again = (await center(env.placedId)) || at; // 「詳細」が開いて地図がずれたときは、ずれた先
+        await pressAt(page, env, again.x, again.y);
+      }
     },
     '名前を付ける': async (page, env) => {
       const inp = page.locator('.map-inspector input[data-focus="1"]');
@@ -367,10 +383,33 @@ async function runLesson(page, env, id) {
       await page.waitForFunction((i) => { const t = Tsuzuri.Tour.state(); return t && t.i === i && t.kind === 'success'; }, s.i, { timeout: 20000 });
       done.push(s.title);
     } catch (e) {
-      throw new Error(`${env.where}：操作しても「できました」にならない`);
+      const why = await page.evaluate(() => {
+        const V = Tsuzuri.Views.map;
+        const a = document.activeElement;
+        return JSON.stringify({ route: Tsuzuri.App.route, state: Tsuzuri.Tour.state(), sel: Tsuzuri.App.route === 'map' && V && V.selection ? V.selection() : null, tool: (document.querySelector('.map-tool.active') || {}).dataset, focus: a && (a.className || a.tagName) });
+      }).catch(() => '');
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/fail-${id}-${s.i}${env.phone ? '-phone' : ''}.png` }).catch(() => {});
+      throw new Error(`${env.where}：操作しても「できました」にならない ${why}`);
     }
   }
   throw new Error(`「${id}」が終わらない`);
+}
+
+/** 地図のレッスン：置いた素材の上に、地名の文字を重ねて置く（文字が上にあるときの案内と、文字の下の素材を選べることを確かめる）。
+ *  スマートフォンでは、選んだ文字の取っ手（指で押しやすいよう大きく取ってある）が素材に重なっても、押すと素材を選べることも確かめる */
+async function overlapLabel(pg, e) {
+  const c = await pg.evaluate((id) => { const r = Tsuzuri.Views.map.stampRect(id); return r && { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: Math.max(r.width, r.height) }; }, e.placedId);
+  e.stampPx = c && Math.round(c.w);
+  // 「選択」の道具を指している間も、このあと押す素材を吹き出しで隠していない
+  e.stampSeen = await pg.evaluate(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && !!t.closest('.map-stage') && !t.closest('.tour-pop'); }, [c.x, c.y]);
+  await press(e, pg.locator('.map-tool[data-tool="label"]'));
+  await pressAt(pg, e, c.x, c.y);
+  await pg.waitForTimeout(500);
+  if (e.phone) await pg.evaluate(() => document.activeElement && document.activeElement.blur()); // 文字の欄から指を離した（キーボードを閉じた）
+  await pg.waitForTimeout(300);
+  const nudge = await pg.evaluate(() => { const hh = document.querySelector('.tour-hint'); return hh && !hh.hidden ? hh.textContent : ''; });
+  const k = await pg.evaluate(() => Tsuzuri.Views.map.selection().map((x) => x.k).join());
+  e.nudgeOk = k === 'label' && /もう一度/.test(nudge);
 }
 
 /** 練習帳で、全部のレッスンを最初から最後まで行う */
@@ -415,7 +454,9 @@ async function fullRun(browser, label, ctxOpts) {
       await pg.waitForFunction(() => Tsuzuri.App.route === 'write' && document.querySelector('.tour-away').hidden, null, { timeout: 5000 });
       e.awayOk = /「執筆」に戻る/.test(away.text) && !away.ring;
       await pg.waitForTimeout(300);
-    } };
+    }, '置いた素材を選ぶ': overlapLabel };
+  } else {
+    env.beforeStep = { '置いた素材を選ぶ': overlapLabel };
   }
 
   const order = await page.evaluate(() => Tsuzuri.Tour.ORDER);
@@ -441,6 +482,9 @@ async function fullRun(browser, label, ctxOpts) {
     assert(env.slimWhileTyping, 'スマートフォンで本文を打っている間は、吹き出しが見出しだけの細い帯になる');
   }
   assert(env.minDuringDialog, '読みを聞くダイアログの間は、吹き出しを小さくたたむ');
+  assert(env.nudgeOk && env.firstPress && env.firstPress.join() === 'stamp', '地図で、素材の上に重なった地名の文字を選ぶと、案内が「もう一度押すと下の素材を選べる」とその場で知らせ、もう一度押すと素材を選べる' + (env.phone ? '（文字の取っ手が素材に重なっていても）' : ''));
+  assert(env.stampSeen, '地図で「選択」の道具を指している間も、このあと押す素材を吹き出しで隠さない');
+  if (env.phone) assert(env.stampPx >= 34,`スマートフォンでは、置いた素材を指で押しやすい大きさ（36px）まで拡大して見せる（${env.stampPx}px）`);
   assert(!env.ringMiss.length, 'どの手順でも、輪で囲んだ所が、次に押す所（書く所）' + list(env.ringMiss));
   assert(!env.noRing.length, 'どの手順でも、操作する所を輪で囲む' + list(env.noRing));
   assert(!env.layout.length, '吹き出しは画面の中にあり、囲んだ所を隠さず、矢印は囲んだ所を指す' + (env.phone ? '。ボタンは44px以上' : '') + list(env.layout));
@@ -610,13 +654,15 @@ async function later(browser) {
 
 (async () => {
   const browser = await chromium.launch();
+  const only = (process.env.E2E_ONLY || '').split(',').filter(Boolean);
+  const run = (k) => !only.length || only.includes(k);
   try {
-    await fullRun(browser, 'パソコン：全レッスンを操作して行う', { viewport: { width: 1366, height: 860 } });
-    await fullRun(browser, 'スマートフォン：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']));
-    await existingUser(browser);
-    await later(browser);
-    await sampleTours(browser, '見学ツアー（パソコン）', { viewport: { width: 1280, height: 820 } });
-    await sampleTours(browser, '見学ツアー（スマートフォン）', Object.assign({}, devices['Pixel 7']));
+    if (run('desktop')) await fullRun(browser, 'パソコン：全レッスンを操作して行う', { viewport: { width: 1366, height: 860 } });
+    if (run('phone')) await fullRun(browser, 'スマートフォン：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']));
+    if (run('existing')) await existingUser(browser);
+    if (run('later')) await later(browser);
+    if (run('samples')) await sampleTours(browser, '見学ツアー（パソコン）', { viewport: { width: 1280, height: 820 } });
+    if (run('samples')) await sampleTours(browser, '見学ツアー（スマートフォン）', Object.assign({}, devices['Pixel 7']));
     console.log('すべて成功');
   } catch (e) {
     console.error(e.message);
