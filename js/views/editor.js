@@ -871,6 +871,12 @@
     return a !== b ? { start: a, end: b, text: S.textarea.value.slice(a, b) } : null;
   };
   V.chapter = function () { return S ? S.ch : null; };
+  /** カーソルのある所（画面の上での四角。縦書きでも測れる）。下線用の写しが本文に追いついていないときは null（写しは作り直さない） */
+  V.caretRect = function () {
+    if (!S || !S.textarea || !S.backdrop || S.bdText !== S.textarea.value) return null;
+    const r = caretRect(S.textarea.selectionEnd);
+    return r && (r.width || r.height) ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+  };
   V.focusRange = function (start, end) { focusRange(start, end); };
   V.replaceRange = function (start, end, text) { replaceRange(start, end, text); };
 

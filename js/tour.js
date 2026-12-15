@@ -245,7 +245,7 @@
       steps: [
         {
           screen: 'write', title: '本文を書いてみよう',
-          text: () => '下の白い紙のところを' + (touch() ? '押して' : 'クリックして') + '、文を1つ書いてみましょう。\n例：空は高く、風は冷たかった。',
+          text: () => '輪で囲んだ白い紙のところを' + (touch() ? '押して' : 'クリックして') + '、文を1つ書いてみましょう。\n例：空は高く、風は冷たかった。',
           at: () => q('.editor-sheet'),
           begin: (c) => { c.n = nonSpace(text()); },
           goal: (c) => nonSpace(text()) >= c.n + 5,
@@ -752,7 +752,95 @@
   const EDGE = 8; // 画面の端との余白
   const GAP = 12; // 指し示す所と吹き出しのあいだ（矢印が入る）
   const OVERLAYS = '.modal-overlay, .pv-overlay, .popmenu, .popover';
+  // 操作のたびに様子を見る（欄に入った・出た＝キーボードが出る・しまう、も）
+  const TOUCHED = ['input', 'keydown', 'click', 'pointerup', 'change', 'focusin', 'focusout'];
   const textEntry = (el) => !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && /^(text|search|email|url|tel|number|password|)$/.test(el.type || '')));
+  /** 書く所か（文字の欄そのもの、または本文の紙のように、中に書く欄があるもの） */
+  const writable = (el) => !!el && (textEntry(el) || !!(el.querySelector && el.querySelector('textarea, [contenteditable="true"]')));
+
+  // ───── 画面のキーボード（スマートフォン） ─────
+  // 画面のキーボードは、見えている所（visual viewport）を縮める。ページの並び（layout viewport）は縮めないブラウザが多い
+  // （MDN「VisualViewport」：the on-screen keyboard (OSK) can shrink the visual viewport without affecting the layout viewport）。
+  // そこで、見えている所の高さを、キーボードの出ていないときの高さ（この幅でいちばん高かったとき）と比べる。
+  // ページの並びごと縮めるブラウザでも、比べ方は同じでよい
+  let tallest = { w: 0, h: 0 };
+  function noteHeight() {
+    const w = window.innerWidth;
+    if (tallest.w !== w) tallest = { w, h: 0 }; // 向きを変えた・窓の幅を変えた：測り直す
+    tallest.h = Math.max(tallest.h, window.innerHeight, document.documentElement.clientHeight || 0);
+  }
+  noteHeight();
+  window.addEventListener('resize', noteHeight);
+  /** 画面のキーボードが出ているか（指で操作する機器だけ。拡大しているときは、その分を戻して比べる） */
+  function kbdOpen() {
+    if (!touch()) return false;
+    noteHeight();
+    const vv = window.visualViewport;
+    const seen = vv ? vv.height * (vv.scale || 1) : window.innerHeight;
+    return seen < tallest.h * 0.82;
+  }
+
+  // 書いている欄の、カーソルのある行を測る（欄と同じ書式の、見えない写しの中で測る）
+  const MIRROR_CSS = ['boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontFeatureSettings', 'fontKerning', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textIndent', 'textTransform',
+    'whiteSpace', 'wordBreak', 'overflowWrap', 'lineBreak', 'tabSize', 'textAlign'];
+  let mirror = null;
+  let mirrorMemo = null;
+  /** カーソルのある行の、画面の上での四角（測れないときは null）。本文は、本文の画面の写しで測る（縦書きも） */
+  function caretRect(el) {
+    if (!el || !el.isConnected) return null;
+    if (el.isContentEditable) {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || !sel.rangeCount) return null;
+      const rr = sel.getRangeAt(0).getClientRects();
+      const r = rr.length ? rr[rr.length - 1] : null;
+      return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+    }
+    if (el.tagName !== 'TEXTAREA') return null;
+    const s = ed();
+    if (s && s.textarea === el && W().caretRect) { const r = W().caretRect(); if (r) return r; }
+    const cs = getComputedStyle(el);
+    if (!/^horizontal/.test(cs.writingMode)) return null; // 縦書きは、写しが追いつくのを待つ
+    const v = el.value || '';
+    if (v.length > 60000) return null;
+    const pos = typeof el.selectionEnd === 'number' ? el.selectionEnd : v.length;
+    const width = el.clientWidth + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const key = cs.font + '|' + width;
+    let m = mirrorMemo;
+    if (!m || m.el !== el || m.v !== v || m.pos !== pos || m.key !== key) {
+      if (!mirror) {
+        mirror = h('div', { 'aria-hidden': 'true' });
+        Object.assign(mirror.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', left: '-10000px', top: '0', overflow: 'hidden', height: 'auto', borderStyle: 'solid', borderColor: 'transparent' });
+      }
+      MIRROR_CSS.forEach((p) => { mirror.style[p] = cs[p]; });
+      mirror.style.boxSizing = 'border-box';
+      mirror.style.width = width + 'px';
+      if (!/^pre/.test(cs.whiteSpace)) mirror.style.whiteSpace = 'pre-wrap';
+      mirror.textContent = v.slice(0, pos);
+      const mark = h('span', null, '​');
+      mirror.appendChild(mark);
+      document.body.appendChild(mirror);
+      // 文字の箱は行の高さより低いので、行の真ん中から、行の高さの分を取る
+      const lh = lineH(cs);
+      m = mirrorMemo = { el, v, pos, key, y: mark.offsetTop + mark.offsetHeight / 2 - lh / 2, lh, bt: parseFloat(cs.borderTopWidth) || 0 };
+      mirror.remove();
+      mirror.textContent = '';
+    }
+    const r = el.getBoundingClientRect();
+    const top = r.top + m.bt + m.y - el.scrollTop;
+    return { left: r.left, right: r.right, top, bottom: top + m.lh };
+  }
+  const lineH = (cs) => { const v = parseFloat(cs.lineHeight); return v > 0 ? v : (parseFloat(cs.fontSize) || 16) * 1.5; };
+  /** いま書いている所：小さな欄なら欄そのもの。本文のような大きな欄なら、カーソルのある行と、その1つ前の行（書いたばかりの所） */
+  function writingZone(fe, band) {
+    const fr = fe.getBoundingClientRect();
+    if (fr.height < (band.bottom - band.top) * 0.4) return fr;
+    const cr = caretRect(fe);
+    if (!cr) return null;
+    const lh = Math.max(lineH(getComputedStyle(fe)), cr.bottom - cr.top);
+    const mid = (cr.top + cr.bottom) / 2;
+    return { left: fr.left, right: fr.right, top: mid - lh * 1.5, bottom: mid + lh / 2 };
+  }
 
   /** 読み上げ用（画面には出さない）。手順が替わった・できたことを、画面の読み上げに知らせる */
   function announce(msg) {
@@ -808,10 +896,12 @@
     c.onAny = (e) => {
       if (cur !== c) return;
       if ((e.type === 'input' || e.type === 'keydown') && !c.layer.contains(e.target)) c.lastInput = Date.now();
+      // 吹き出しを押して広げたあと、また書き始めたら（欄に入り直したら）、小さく戻す（書いている所を隠したままにしない）
+      if ((e.type === 'input' || (e.type === 'focusin' && textEntry(e.target))) && touch() && !c.layer.contains(e.target)) c.userOpen = false;
       schedule();
     };
     c.onMove = () => schedule();
-    ['input', 'keydown', 'click', 'pointerup', 'change'].forEach((t) => document.addEventListener(t, c.onAny, true));
+    TOUCHED.forEach((t) => document.addEventListener(t, c.onAny, true));
     window.addEventListener('resize', c.onMove);
     window.addEventListener('scroll', c.onMove, true);
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', c.onMove); window.visualViewport.addEventListener('scroll', c.onMove); }
@@ -826,7 +916,7 @@
     clearTimeout(c.timer);
     clearTimeout(c.advance);
     if (c.raf) cancelAnimationFrame(c.raf);
-    ['input', 'keydown', 'click', 'pointerup', 'change'].forEach((t) => document.removeEventListener(t, c.onAny, true));
+    TOUCHED.forEach((t) => document.removeEventListener(t, c.onAny, true));
     window.removeEventListener('resize', c.onMove);
     window.removeEventListener('scroll', c.onMove, true);
     if (window.visualViewport) { window.visualViewport.removeEventListener('resize', c.onMove); window.visualViewport.removeEventListener('scroll', c.onMove); }
@@ -861,7 +951,7 @@
     const token = ++c.token;
     const st = L.steps[i];
     clearTimeout(c.advance);
-    Object.assign(c, { i, step: st, ctx: { s: c.shared }, el: null, hinted: false, nudged: null, userMin: null, userOpen: false, t0: Date.now(), state: 'loading', away: null, scrolledFor: null, checks: null, back: !!back });
+    Object.assign(c, { i, step: st, ctx: { s: c.shared }, el: null, hinted: false, nudged: null, userMin: null, userOpen: false, typeAt: null, t0: Date.now(), state: 'loading', away: null, scrolledFor: null, checks: null, back: !!back });
     c.ring.classList.remove('ok');
     c.pop.classList.add('loading');
     let skip = false;
@@ -979,8 +1069,13 @@
 
   /** 指し示す所が、ダイアログなどの下に隠れているか（吹き出しは数えない） */
   function covered(el, host) {
-    const r = el.getBoundingClientRect();
     const vw = window.innerWidth; const vh = window.innerHeight;
+    let r = el.getBoundingClientRect();
+    // 見えている帯（スマートフォンの下の列・キーボードを除く）に入っている所だけで調べる（帯の外にはみ出た所を、隠れているとしない）。
+    // 帯の外にしかない物（下の列のボタンなど）は、そのまま調べる
+    const band = usable();
+    const t = Math.max(r.top, band.top); const b = Math.min(r.bottom, band.bottom);
+    if (b - t >= 8) r = { left: r.left, right: r.right, width: r.width, top: t, height: b - t };
     const box = host || el;
     let seen = 0;
     for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
@@ -1021,7 +1116,9 @@
     c.pop.classList.toggle('tour-do', c.state === 'doing');
     c.pop.classList.toggle('tour-checklist', c.state === 'check');
     const kind = c.state === 'doing' ? h('span', { class: 'tour-kind' }, icon('hand', 13), 'やってみよう') : null;
-    const title = h('h3', { class: 'tour-title', id: 'tour-title' }, kind, h('span', null, pick(st.title, c.ctx)));
+    // 腕だめし：できた数（帯にたたんでいても見えるように、見出しに添える）
+    c.checkSum = c.state === 'check' ? h('span', { class: 'tour-check-sum' }) : null;
+    const title = h('h3', { class: 'tour-title', id: 'tour-title' }, kind, h('span', { class: 'tour-title-text' }, pick(st.title, c.ctx)), c.checkSum);
     c.awayBox = h('div', { class: 'tour-away', hidden: true });
     c.hintBox = h('div', { class: 'tour-hint', hidden: true });
     const body = [title, h('div', { class: 'tour-text' }, paras(stepText(st, c)))];
@@ -1042,11 +1139,11 @@
       actions.append(back, btn(pick(st.next, c.ctx) || (last ? 'おわる' : '次へ'), { primary: true, small: true, class: 'tour-next', onClick: () => show(c.i + 1) }));
     }
     c.pop.append(c.arrow, head(c), h('div', { class: 'tour-body' }, body, c.awayBox, c.hintBox), dots(c), actions);
-    // 小さくした吹き出しは、押すと元に戻る。
+    // 小さくした吹き出しは、押すと元に戻る（ボタンを押したときは、そのボタンの働きだけ。「次へ」などで次の手順を広げて出さない）。
     // 「小さくする」の絵は押したとたんに入れ替わる（押した所が文書から外れる）ので、押した所の並びは composedPath() で調べる
     c.pop.onclick = (e) => {
-      if (!c.pop.classList.contains('min') && !c.pop.classList.contains('slim')) return;
-      const onBtn = e.composedPath().some((n) => n.classList && (n.classList.contains('tour-close') || n.classList.contains('tour-min-btn')));
+      if (!['min', 'slim', 'kbd'].some((k) => c.pop.classList.contains(k))) return;
+      const onBtn = e.composedPath().some((n) => n.tagName === 'BUTTON' || (n.classList && n.classList.contains('btn')));
       if (!onBtn) setMin(false);
     };
     if (c.state === 'check') { c.checks = null; tickChecks(true); }
@@ -1131,7 +1228,7 @@
     UI.clear(c.pop);
     c.pop.className = 'tour-pop tour-success';
     c.pop.append(c.arrow, head(c), h('div', { class: 'tour-body' },
-      h('h3', { class: 'tour-title tour-ok', id: 'tour-title' }, icon('check', 18), h('span', null, 'できました！')),
+      h('h3', { class: 'tour-title tour-ok', id: 'tour-title' }, icon('check', 18), h('span', { class: 'tour-title-text' }, 'できました！')),
       note ? h('div', { class: 'tour-text' }, paras(note)) : null), dots(c),
     h('div', { class: 'tour-actions' }, h('span'), btn(c.i >= c.L.steps.length - 1 ? 'おわる' : '次へ', { primary: true, small: true, class: 'tour-next', onClick: () => show(c.i + 1) })));
     c.ring.classList.add('ok');
@@ -1158,6 +1255,7 @@
       h('span', null, h('span', { class: 'tour-check-label' }, it.label, h('span', { class: 'visually-hidden' }, res[k] ? '（できました）' : '（まだ）')),
         h('span', { class: 'tour-check-hint small muted' }, it.hint)))));
     const n = res.filter(Boolean).length;
+    if (c.checkSum) c.checkSum.textContent = `${n} / ${res.length}`;
     if (n > before && !force) announce(`できました。${n} / ${res.length}`);
     if (n === res.length) {
       c.state = 'success';
@@ -1224,7 +1322,10 @@
   /**
    * 吹き出しは、指し示す所のすぐ隣に置き、矢印でその所を指す（Apple HIG「説明は、それが指す所の近くに」）。
    * スマートフォンでは画面の上か下の端に寄せ、指し示す所を隠さない方に置く。
-   * 文字を打っている間（キーボードが出ている間）は、上の端に小さく出す。
+   * 文字を打っている間（キーボードが出ている間）は、小さな帯にして、キーボードのすぐ上に出す。
+   * そこだと書いている行に重なるときは、重ならない所（上の端など）に出す。
+   * （Apple HIG「Virtual keyboards」：キーボードが出ている間も、大事な所が見えるようにする。
+   *   WCAG 2.2「2.4.11 フォーカスが隠されない」：重ねて出す物で、操作している所を隠さない）
    * ダイアログなどで指し示す所が隠れているときは、吹き出しを小さくたたむ（押すと開く）。
    */
   function place() {
@@ -1240,8 +1341,12 @@
     const host = el && c.step && c.step.host ? (c.step.host(c.ctx) || null) : null;
     const hidden = !!el && covered(el, host);
     const overlay = document.querySelector(OVERLAYS);
-    const typing = touch() && textEntry(document.activeElement) && c.state !== 'end';
-    const typingHere = typing && el && (el === document.activeElement || el.contains(document.activeElement));
+    // 文字を打っている：指で操作する機器で、文字の欄にいて、画面のキーボードが出ているか、この手順で打ち始めたとき。
+    // （本文の画面は、開くと本文の欄に入るが、指で押すまでキーボードは出ない。そのときは、ふつうの吹き出しのまま）
+    const fe = touch() && c.state !== 'end' && textEntry(document.activeElement) ? document.activeElement : null;
+    const kb = !!fe && kbdOpen();
+    const typing = !!fe && (kb || c.lastInput >= c.t0);
+    const typingHere = typing && el && (el === fe || el.contains(fe));
     // 輪：指し示す所が見えているときだけ（そこで文字を打っている間は出さない）
     const showRing = !!el && !hidden && !typingHere && c.state !== 'end' && !c.away;
     ring.hidden = !showRing;
@@ -1260,11 +1365,16 @@
     const min = c.userMin === true || (!c.userOpen && autoMin && c.state !== 'success');
     // 打っている最中（この手順で打ち始めてから、手を止めて6秒たつまで）は、見出しだけの細い帯にして、書いている所を隠さない。
     // 手を止めると、説明（と助言）をまた出す
-    const slim = !min && typing && !c.userOpen && c.state === 'doing' && !c.away && c.lastInput >= c.t0 && Date.now() - c.lastInput < 6000;
+    const working = c.state === 'doing' || c.state === 'check';
+    const slim = !min && typing && !c.userOpen && working && !c.away && c.lastInput >= c.t0 && Date.now() - c.lastInput < 6000;
+    // スマートフォンでキーボードが出ている間は、手を止めても大きく広げない。見出しと説明2行だけの帯にする（押すと全部を読める）
+    const bar = !min && !slim && kb && narrow && !c.userOpen && !c.away && (working || c.state === 'success');
     pop.classList.toggle('min', min);
     pop.classList.toggle('slim', slim);
-    pop.classList.toggle('compact', !min && !slim && typing && !c.userOpen);
+    pop.classList.toggle('kbd', bar);
+    pop.classList.toggle('compact', !min && !slim && !bar && typing && (!c.userOpen || kb));
     pop.classList.toggle('docked', narrow);
+    pop.classList.toggle('has-hint', !!c.hintBox && !c.hintBox.hidden && pop.contains(c.hintBox));
     const mb = pop.querySelector('.tour-min-btn');
     if (mb) {
       const t = min ? '広げる' : '小さくする';
@@ -1276,24 +1386,44 @@
     const topY = vy + EDGE; const botY = floorY - EDGE - ph;
     let left; let top; let side = '';
     const r = el && !hidden ? rectOf(el) : null;
+    let keep = null;
+    try { keep = (c.step && c.step.keep && c.step.keep(c.ctx)) || null; } catch (e) { keep = null; }
     if (c.state === 'end') {
       left = narrow ? EDGE : (vw - pw) / 2;
       top = narrow ? botY : Math.max(topY, vy + (vh - ph) / 2);
+    } else if (narrow && typing) {
+      // 文字を打っている間：書いている所（カーソルのある行と、その前の行。小さな欄なら欄そのもの）・押す所・このあと押す物を隠さない所に置く。
+      // ふだんはキーボードのすぐ上（見えている所の下の端）。そこが書いている所に重なるときは、上の端など、重ならない所へ。
+      // 一度置いた所は、そこが何かに重なるまで動かさない（1文字打つたびに、上へ下へと動かないように）
+      left = EDGE;
+      const zone = writingZone(fe, { top: vy, bottom: floorY });
+      const tgt = r && !typingHere ? r : null;
+      const hits = (a, t) => !!a && a.bottom > t - 4 && a.top < t + ph + 4;
+      const cands = [['bottom', botY], ['top', topY]];
+      if (zone) cands.push(['over', zone.top - GAP - ph], ['under', zone.bottom + GAP]);
+      if (tgt) cands.push(['below', tgt.bottom + GAP], ['above', tgt.top - GAP - ph]);
+      let best = null;
+      cands.forEach(([k, t], n) => {
+        const y = Math.max(topY, Math.min(t, botY));
+        const cost = (hits(zone, y) ? 100 : 0) + (hits(tgt, y) ? 30 : 0) + (hits(keep, y) ? 10 : 0) + n - (k === c.typeAt ? 5 : 0);
+        if (!best || cost < best.cost) best = { k, y, cost };
+      });
+      c.typeAt = best.k;
+      top = best.y;
+      // 押す所が吹き出しの外にあれば、矢印でその向きを指す（帯のときは、輪だけで示す）
+      if (tgt && !slim && !bar) side = tgt.bottom <= top - 2 ? 'below' : tgt.top >= top + ph + 2 ? 'above' : '';
     } else if (narrow) {
       left = EDGE;
-      // 隠さない所：押す所（ボタンなど）。押す所で文字を打っているときは、その欄（本文のように大きな欄なら、上の端に出す）
-      const fe = typing ? document.activeElement : null;
-      let avoid = r && !typingHere ? r : null;
-      if (!avoid && fe) { const fr = fe.getBoundingClientRect(); if (fr.height < vh * 0.4) avoid = fr; }
-      if (!avoid) top = typing || overlay ? topY : botY; // ダイアログは下から出るので、吹き出しは上に
+      // 隠さない所：押す所（ボタンなど）
+      const avoid = r;
+      if (!avoid) top = overlay ? topY : botY; // ダイアログは下から出るので、吹き出しは上に
       else {
         const hitTop = avoid.top < topY + ph + GAP && avoid.bottom > topY;
         const hitBot = avoid.bottom > botY - GAP && avoid.top < botY + ph;
         if (!hitBot) top = botY; else if (!hitTop) top = topY;
+        else if (writable(el)) top = botY; // 書く所（本文の紙など）：書き始める上の方を見せる
         else top = (avoid.top + avoid.bottom) / 2 > vy + vh / 2 ? topY : botY;
         // 手順が「隠さないで」という所（このあと押す物など）を覆うなら、指す所のすぐ上か、すぐ下に置く
-        let keep = null;
-        try { keep = (c.step && c.step.keep && c.step.keep(c.ctx)) || null; } catch (e) { keep = null; }
         const covers = (t) => !!keep && keep.bottom > t - 4 && keep.top < t + ph + 4;
         if (covers(top)) {
           const above = avoid.top - GAP - ph;
@@ -1302,12 +1432,10 @@
           else if (below <= botY && !covers(below)) top = below;
         }
         // 指し示す所が吹き出しの外にあれば、矢印で指す
-        if (avoid === r) {
-          if (top === botY && r.bottom <= botY - 4) side = 'below';
-          else if (top === topY && r.top >= topY + ph + 4) side = 'above';
-          else if (top === botY && r.top >= botY + ph) side = 'above'; // 下の列のボタン：すぐ上から指す
-          else if (top !== topY && top !== botY) side = r.top >= top + ph ? 'above' : 'below'; // 指す所のすぐ上・すぐ下に置いたとき
-        }
+        if (top === botY && r.bottom <= botY - 4) side = 'below';
+        else if (top === topY && r.top >= topY + ph + 4) side = 'above';
+        else if (top === botY && r.top >= botY + ph) side = 'above'; // 下の列のボタン：すぐ上から指す
+        else if (top !== topY && top !== botY) side = r.top >= top + ph ? 'above' : 'below'; // 指す所のすぐ上・すぐ下に置いたとき
       }
     } else if (min || !r) {
       // 指し示す所がない・隠れている：右下に

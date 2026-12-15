@@ -1452,6 +1452,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 /* 「やってみよう」の印：読むだけの手順と見分ける */
 .tour-kind { display: inline-flex; align-items: center; gap: 3px; padding: 1px 9px 1px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
 .tour-ok { color: var(--tour-ok); }
+.tour-check-sum { flex: none; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tour-check-sum:empty { display: none; }
 .tour-ok svg { flex: none; }
 .tour-text p { margin: 0 0 6px; line-height: 1.75; font-size: 13.5px; white-space: pre-line; }
 /* しばらくできないときの助言・ちがう画面にいるときの案内 */
@@ -1517,8 +1519,23 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop.slim { display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; cursor: pointer; }
 .tour-pop.slim .tour-body { flex: 1; min-width: 0; }
 .tour-pop.slim .tour-title { flex-wrap: nowrap; margin: 0; font-size: 14.5px; }
-.tour-pop.slim .tour-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tour-pop.slim .tour-text, .tour-pop.slim .tour-hint, .tour-pop.slim .tour-dots, .tour-pop.slim .tour-actions, .tour-pop.slim .tour-arrow, .tour-pop.slim .tour-count { display: none; }
+.tour-pop.slim .tour-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-pop.slim .tour-text, .tour-pop.slim .tour-hint, .tour-pop.slim .tour-dots, .tour-pop.slim .tour-actions, .tour-pop.slim .tour-arrow, .tour-pop.slim .tour-count, .tour-pop.slim .tour-checks { display: none; }
+/* キーボードが出ている間（スマートフォン）：見出しと説明2行だけの帯。押すと全部を読める。
+   キーボードのすぐ上に出し、書いている行を隠さない（Apple HIG「Virtual keyboards」） */
+.tour-pop.kbd { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: start; padding: 6px 4px 8px 12px; cursor: pointer; }
+.tour-pop.kbd .tour-head { grid-column: 2; grid-row: 1 / span 2; }
+.tour-pop.kbd .tour-body { display: contents; }
+.tour-pop.kbd .tour-title { grid-column: 1; grid-row: 1; flex-wrap: nowrap; min-width: 0; margin: 2px 0 1px; font-size: 15px; }
+.tour-pop.kbd .tour-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-pop.kbd .tour-text, .tour-pop.kbd .tour-hint { grid-column: 1; grid-row: 2; }
+.tour-pop.kbd .tour-text { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.tour-pop.kbd .tour-text p { display: inline; margin: 0; font-size: 14px; line-height: 1.5; }
+.tour-pop.kbd .tour-text p + p::before { content: '　'; }
+.tour-pop.kbd.has-hint .tour-text { display: none; }
+.tour-pop.kbd .tour-hint { margin: 2px 0 0; padding: 4px 8px; font-size: 13px; line-height: 1.5; }
+.tour-pop.kbd .tour-hint > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tour-pop.kbd .tour-count, .tour-pop.kbd .tour-close, .tour-pop.kbd .tour-dots, .tour-pop.kbd .tour-actions, .tour-pop.kbd .tour-arrow, .tour-pop.kbd .tour-checks, .tour-pop.kbd .tour-away { display: none; }
 .tour-pop:focus { outline: none; }
 .tour-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tour-welcome-pop { width: min(440px, calc(100vw - 16px)); }

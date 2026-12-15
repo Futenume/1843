@@ -8,7 +8,12 @@
 //  - 言い方が機器に合っている（スマートフォンで「クリック」「ドラッグ」と書かない など）
 //  - 練習は「練習帳」の中で行い、自分の作品は変わらない。案内のやり直し（リセット）で作品と設定は消えない
 //  - 練習帳を消すときは、確かめてからごみ箱へ移す（30日間は戻せる）
+//  - スマートフォンで画面のキーボードが出ている間も、吹き出しは見えている所の中の小さな帯になり、書いている行と押す所を隠さない
+//    （キーボードは tests/fake-keyboard.js でまねる。E2E_ONLY=kbd でこれだけ）
 const { chromium, devices } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const KBD = fs.readFileSync(path.join(__dirname, 'fake-keyboard.js'), 'utf8');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 function assert(cond, msg) {
@@ -63,7 +68,35 @@ async function pressRinged(page, env, loc, label) {
     return x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1 ? 'ok' : `輪の外 (${Math.round(x)},${Math.round(y)}) 輪[${Math.round(r.left)},${Math.round(r.top)}-${Math.round(r.right)},${Math.round(r.bottom)}]`;
   });
   if (res !== 'ok') env.ringMiss.push(`${env.where}「${label}」${res}`);
-  await press(env, loc.first());
+  await pressSeen(page, env, loc.first());
+}
+/** 人と同じく、見えている所を押す。真ん中が吹き出しなどに隠れていれば、見えている所を押す。
+ *  押す所が画面のキーボードの下に隠れていれば、先にキーボードをしまう（人がキーボードを閉じてから押すのと同じ） */
+async function pressSeen(page, env, loc) {
+  const where = () => loc.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0; const bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+    const hit = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === el || el.contains(t)); };
+    const inBand = (y) => y > top + 2 && y < bottom - 2;
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    if (inBand(cy) && hit(cx, cy)) return { center: true };
+    for (const fy of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) {
+      for (const fx of [0.5, 0.3, 0.7]) {
+        const x = r.left + r.width * fx; const y = r.top + r.height * fy;
+        if (inBand(y) && x > 0 && x < innerWidth && hit(x, y)) return { x, y };
+      }
+    }
+    return { under: r.top >= bottom - 2 };
+  });
+  let pt = await where();
+  if (pt.under && env.kbd) {
+    await page.evaluate(() => window.__kbd && window.__kbd.close());
+    await page.waitForTimeout(250);
+    pt = await where();
+  }
+  if (pt.x != null) await pressAt(page, env, pt.x, pt.y);
+  else await press(env, loc);
 }
 /** 輪で囲んだ所に (x, y) が入っているか */
 async function ringHas(page, env, x, y, label) {
@@ -100,12 +133,56 @@ const selectInBody = (page, word) => page.evaluate((w) => {
 }, word);
 const caretToEnd = (page) => page.evaluate(() => { const ta = document.querySelector('.editor-input'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
 
+/** 画面のキーボードが出ている間の、吹き出しの様子（見えている所・打っている所・輪で囲んだ所との重なり） */
+const kbdState = (page) => page.evaluate(() => {
+  const pop = document.querySelector('.tour-pop');
+  const p = pop.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const band = { top: vv.offsetTop, bottom: vv.offsetTop + vv.height };
+  const a = document.activeElement;
+  const fr = a && a !== document.body ? a.getBoundingClientRect() : null;
+  // 打っている所：大きな欄（本文など）ならカーソルのある行、小さな欄なら欄そのもの
+  const zone = fr && fr.height < (band.bottom - band.top) * 0.4 ? { top: fr.top, bottom: fr.bottom } : window.__kbd.caret();
+  const ringEl = document.querySelector('.tour-ring');
+  const ring = ringEl && !ringEl.hidden ? ringEl.getBoundingClientRect() : null;
+  const ov = (r) => !!r && Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top) > 1 && Math.min(r.right, p.right) - Math.max(r.left, p.left) > 1;
+  const ringIn = ring && ring.bottom > band.top && ring.top < band.bottom;
+  const st = Tsuzuri.Tour.state();
+  return {
+    open: window.__kbd.isOpen(), cls: pop.className, h: Math.round(p.height), top: Math.round(p.top), bottom: Math.round(p.bottom),
+    band: { top: Math.round(band.top), bottom: Math.round(band.bottom) }, pan: window.__kbd.pan(),
+    inBand: p.top >= band.top - 1 && p.bottom <= band.bottom + 1,
+    nearKbd: p.bottom >= band.bottom - 24,
+    zone: zone && { top: Math.round(zone.top), bottom: Math.round(zone.bottom) },
+    coversCaret: !!zone && Math.min(zone.bottom, p.bottom) - Math.max(zone.top, p.top) > 1,
+    coversRing: !!ringIn && ring.width * ring.height < innerWidth * (band.bottom - band.top) * 0.25 && ov(ring),
+    kind: st && st.kind,
+  };
+});
+/** 打っている間に確かめる：吹き出しは見えている所の中の小さな帯で、打っている所と、輪で囲んだ所（押す所）を隠さない */
+async function kbdCheck(page, env, what) {
+  await page.waitForTimeout(260);
+  const m = await kbdState(page);
+  const tag = `${env.where}${what}`;
+  if (!m.open) { env.kbdIssues.push(`${tag}：キーボードが出ていない`); return; }
+  if (!m.inBand) env.kbdIssues.push(`${tag}：吹き出しが、見えている所の外（${m.top}〜${m.bottom}、見えている所 ${m.band.top}〜${m.band.bottom}）`);
+  if (m.coversCaret) env.kbdIssues.push(`${tag}：打っている所を隠す（吹き出し ${m.top}〜${m.bottom}、打っている所 ${m.zone.top}〜${m.zone.bottom}）`);
+  if (m.coversRing) env.kbdIssues.push(`${tag}：輪で囲んだ所（押す所）を隠す`);
+  if (m.h > 100) env.kbdIssues.push(`${tag}：吹き出しが大きい（${m.h}px）`);
+  env.kbdChecks = (env.kbdChecks || 0) + 1;
+}
+/** 文字を打つ（画面のキーボードのまねがあるときは、打った直後の吹き出しを確かめる） */
+async function typeIn(page, env, text) {
+  await page.keyboard.type(text);
+  if (env.kbd) await kbdCheck(page, env, `「${text}」を打っている間`);
+}
+
 // ───── 手順ごとの操作（人がすること） ─────
 const ACTIONS = {
   basics: {
     '本文を書いてみよう': async (page, env) => {
       await pressRinged(page, env, page.locator('.editor-input'), '本文');
-      await page.keyboard.type('空は高く、風は冷たかった。');
+      await typeIn(page, env, '空は高く、風は冷たかった。');
       if (env.phone) {
         // 打っている間は、見出しだけの細い帯になって、書いている所を隠さない
         await page.waitForTimeout(300);
@@ -114,7 +191,7 @@ const ACTIONS = {
     },
     '会話を「」で書く': async (page, env) => {
       await pressRinged(page, env, page.locator('[title="鉤括弧"]'), '「」');
-      await page.keyboard.type('おはよう');
+      await typeIn(page, env, 'おはよう');
     },
     'ルビ（ふりがな）を振る': async (page, env) => {
       await selectInBody(page, '空');
@@ -125,7 +202,7 @@ const ACTIONS = {
       // 読みを聞くダイアログの間は、吹き出しを小さくたたむ（ダイアログに重ねない）
       env.minDuringDialog = await page.evaluate(() => document.querySelector('.tour-pop').classList.contains('min'));
       await press(env, dlg.locator('input'));
-      await page.keyboard.type('そら');
+      await typeIn(page, env, 'そら');
       await press(env, dlg.locator('.modal-footer .btn-primary'));
     },
     '新しい話を足す': async (page, env) => {
@@ -136,7 +213,7 @@ const ACTIONS = {
       const inp = page.locator('.chapter-title-input');
       await pressRinged(page, env, inp, '話のタイトル');
       await inp.selectText();
-      await page.keyboard.type('旅立ち');
+      await typeIn(page, env, '旅立ち');
     },
     '話を切り替える': async (page, env) => {
       if (!(await page.locator('.chapter-list .chapter-item').first().isVisible())) await pressRinged(page, env, page.locator('[title="話の一覧を表示/隠す"]'), '話の一覧');
@@ -185,12 +262,12 @@ const ACTIONS = {
       const inp = page.locator('.lore-detail .entry-name-input');
       await pressRinged(page, env, inp, '名前');
       await inp.selectText();
-      await page.keyboard.type('ミナ');
+      await typeIn(page, env, 'ミナ');
     },
     '年齢を書く': async (page, env) => {
       const inp = page.locator('.lore-detail .field').filter({ has: page.locator('.field-label', { hasText: /^年齢/ }) }).locator('input');
       await pressRinged(page, env, inp, '年齢');
-      await page.keyboard.type('16');
+      await typeIn(page, env, '16');
     },
     '執筆の画面に戻る': nav('write', '執筆'),
     'わざと食い違いを書く': async (page, env) => {
@@ -199,7 +276,7 @@ const ACTIONS = {
       await pressRinged(page, env, page.locator('.editor-input'), '本文');
       await caretToEnd(page);
       await page.keyboard.press('Enter');
-      await page.keyboard.type(want);
+      await typeIn(page, env, want);
     },
     '設定チェックを見る': async (page, env) => {
       if (!(await page.locator('.side-panel').isVisible())) await pressRinged(page, env, page.locator('[title="添削パネルを表示/隠す"]'), 'パネル');
@@ -210,7 +287,7 @@ const ACTIONS = {
     '「アイデア」を開く': nav('ideas', 'アイデア'),
     'アイデアをメモする': async (page, env) => {
       await pressRinged(page, env, page.locator('.quick-add textarea'), 'アイデアの欄');
-      await page.keyboard.type('主人公の剣は、亡き師匠の形見');
+      await typeIn(page, env, '主人公の剣は、亡き師匠の形見');
       await pressRinged(page, env, page.locator('.quick-add .btn', { hasText: 'メモする' }), 'メモする');
     },
     '「プロット」を開く': nav('plot', 'プロット'),
@@ -218,7 +295,7 @@ const ACTIONS = {
     '見出しを書いて保存する': async (page, env) => {
       const dlg = modalOf(page, 'カードを追加');
       await pressRinged(page, env, dlg.locator('.modal-body input.input'), '見出し');
-      await page.keyboard.type('二人が出会う');
+      await typeIn(page, env, '二人が出会う');
       await pressRinged(page, env, dlg.locator('.modal-footer .btn', { hasText: '保存' }), '保存');
     },
   },
@@ -262,7 +339,7 @@ const ACTIONS = {
       if (!(await inp.first().isVisible())) await pressRinged(page, env, page.locator('[title="パネルを表示/隠す"]'), '詳細を開く');
       await pressRinged(page, env, inp, '名前');
       await inp.selectText();
-      await page.keyboard.type('ルーネの町');
+      await typeIn(page, env, 'ルーネの町');
     },
   },
   finish: {
@@ -283,9 +360,9 @@ const ACTIONS = {
       await page.waitForTimeout(300);
       await press(env, page.locator('.chapter-title-input'));
       await page.locator('.chapter-title-input').selectText();
-      await page.keyboard.type('帰り道');
+      await typeIn(page, env, '帰り道');
       await press(env, page.locator('.editor-input'));
-      await page.keyboard.type('星がよく見えた。');
+      await typeIn(page, env, '星がよく見えた。');
       await selectInBody(page, '星');
       await press(env, page.locator('[title^="傍点"]'));
       await press(env, page.locator('.nav-item[data-route="lore"]'));
@@ -294,7 +371,7 @@ const ACTIONS = {
       await page.waitForTimeout(300);
       await press(env, page.locator('.nav-item[data-route="ideas"]'));
       await press(env, page.locator('.quick-add textarea'));
-      await page.keyboard.type('帰り道に流れ星');
+      await typeIn(page, env, '帰り道に流れ星');
       await press(env, page.locator('.quick-add .btn', { hasText: 'メモする' }));
     },
   },
@@ -413,11 +490,12 @@ async function overlapLabel(pg, e) {
 }
 
 /** 練習帳で、全部のレッスンを最初から最後まで行う */
-async function fullRun(browser, label, ctxOpts) {
+async function fullRun(browser, label, ctxOpts, opts) {
   console.log(label);
   const t0 = Date.now();
-  const { ctx, page, errors } = await open(browser, ctxOpts);
-  const env = { phone: !!ctxOpts.hasTouch, ringMiss: [], layout: [], noRing: [], words: [], where: '' };
+  const kbd = !!(opts && opts.kbd);
+  const { ctx, page, errors } = await open(browser, ctxOpts, kbd ? KBD : undefined);
+  const env = { phone: !!ctxOpts.hasTouch, kbd, kbdIssues: [], ringMiss: [], layout: [], noRing: [], words: [], where: '' };
   await page.goto(BASE);
   // はじめて開くと「ようこそ」。練習帳は、始めるまで作らない
   await page.waitForSelector('.tour-welcome-pop .tour-title', { timeout: 15000 });
@@ -489,6 +567,7 @@ async function fullRun(browser, label, ctxOpts) {
   assert(!env.noRing.length, 'どの手順でも、操作する所を輪で囲む' + list(env.noRing));
   assert(!env.layout.length, '吹き出しは画面の中にあり、囲んだ所を隠さず、矢印は囲んだ所を指す' + (env.phone ? '。ボタンは44px以上' : '') + list(env.layout));
   assert(!env.words.length, (env.phone ? 'スマートフォンの案内に、パソコンだけの言い方（クリック・ドラッグ・左の列など）がない' : 'パソコンの案内に、スマートフォンだけの言い方がない') + list(env.words));
+  if (env.kbd) assert(env.kbdChecks >= 10 && !env.kbdIssues.length, `画面のキーボードが出ている間（文字を打った${env.kbdChecks}回とも）、吹き出しは見えている所の中の小さな帯で、打っている所と、輪で囲んだ所を隠さない` + list(env.kbdIssues));
 
   // 全部終えたとき
   const endText = await page.locator('.tour-pop.tour-end').textContent();
@@ -530,6 +609,83 @@ async function fullRun(browser, label, ctxOpts) {
   assert(!trashed.list && trashed.trash, '確かめたあと、練習帳はごみ箱へ移る（消えずに、30日間は戻せる）');
   assert(errors.length === 0, 'エラーなし ' + errors.join(' / '));
   console.log(`  （${((Date.now() - t0) / 1000).toFixed(0)}秒）`);
+  await ctx.close();
+}
+
+/** スマートフォンで、画面のキーボードが出ている間の吹き出し（書いている所を隠さない）。キーボードは tests/fake-keyboard.js でまねる */
+async function keyboardWriting(browser) {
+  console.log('スマートフォン（画面のキーボードあり）：書いている間の吹き出し');
+  const { ctx, page, errors } = await open(browser, Object.assign({}, devices['iPhone 13']), KBD);
+  const env = { phone: true, kbd: true };
+  await page.goto(BASE);
+  await page.waitForSelector('.tour-welcome-pop .tour-title', { timeout: 15000 });
+  await press(env, page.locator('.tour-welcome-pop .tour-next'));
+  await page.waitForFunction(() => { const s = Tsuzuri.Tour.state(); return s && s.id === 'basics' && s.kind === 'doing' && s.i === 0; }, null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  // 本文の画面を開いただけ（本文の欄に入っていても、指で押すまでキーボードは出ない）：説明を全部見せ、吹き出しを下に出して、紙の上の方を見せる
+  const first = await page.evaluate(() => {
+    const p = document.querySelector('.tour-pop'); const r = p.getBoundingClientRect(); const sh = document.querySelector('.editor-sheet').getBoundingClientRect();
+    return { open: window.__kbd.isOpen(), focused: document.activeElement === document.querySelector('.editor-input'), cls: p.className, top: r.top, sheetTop: sh.top, text: p.querySelector('.tour-text').textContent };
+  });
+  assert(!first.open && !/\b(kbd|compact|slim)\b/.test(first.cls) && first.top > first.sheetTop + 120 && /輪で囲んだ白い紙/.test(first.text),
+    `本文の画面を開いただけ（キーボードは出ていない${first.focused ? '。本文の欄には入っている' : ''}）のときは、説明を全部見せ、吹き出しを下に出して、紙の上の方（書き始める所）を見せる`);
+  // 紙を押すと、キーボードが出る：吹き出しは見出しと説明2行の帯になり、キーボードのすぐ上に出る
+  await pressSeen(page, env, page.locator('.editor-input'));
+  await page.waitForTimeout(450);
+  let m = await kbdState(page);
+  assert(m.open && /\bkbd\b/.test(m.cls) && m.h <= 100 && m.inBand && m.nearKbd && !m.coversCaret, `キーボードが出ると、吹き出しは見出しと説明2行の帯（${m.h}px）になり、キーボードのすぐ上に出て、書く行を隠さない`);
+  const clamp = await page.evaluate(() => { const t = document.querySelector('.tour-pop .tour-text'); return t.scrollHeight > t.clientHeight + 2 && getComputedStyle(t).webkitLineClamp === '2'; });
+  assert(clamp, '帯の説明は2行までにして、続きは省く（押すと全部を読める）');
+  // 打っている間は、見出しだけの細い帯
+  await page.keyboard.type('空は高');
+  await page.waitForTimeout(300);
+  m = await kbdState(page);
+  assert(/\bslim\b/.test(m.cls) && m.h <= 60 && m.inBand && !m.coversCaret, `打っている間は、見出しだけの細い帯（${m.h}px）`);
+  // 手を止めても（6秒）、キーボードが出ている間は大きく広げない
+  await page.waitForTimeout(6400);
+  m = await kbdState(page);
+  assert(/\bkbd\b/.test(m.cls) && !/\bcompact\b/.test(m.cls) && m.h <= 100 && !m.coversCaret, `手を止めても、キーボードが出ている間は帯のまま（${m.h}px）`);
+  // 帯を押すと、全部を読める。紙を押して書き始めると、また帯に戻る
+  await page.locator('.tour-pop .tour-title').tap();
+  await page.waitForTimeout(450);
+  const opened = await page.evaluate(() => { const p = document.querySelector('.tour-pop'); const t = p.querySelector('.tour-text'); return { cls: p.className, full: t.scrollHeight <= t.clientHeight + 2, skip: !!p.querySelector('.tour-skip') && p.querySelector('.tour-skip').getClientRects().length > 0 }; });
+  await pressSeen(page, env, page.locator('.editor-input'));
+  await page.waitForTimeout(450);
+  m = await kbdState(page);
+  assert(!/\b(kbd|slim)\b/.test(opened.cls) && opened.full && opened.skip && m.open && /\bkbd\b/.test(m.cls), '帯を押すと説明を全部読め（「とばす」なども出る）、紙を押して書き始めると、また帯に戻る');
+  await page.evaluate(() => { const ta = document.querySelector('.editor-input'); ta.setSelectionRange(ta.value.length, ta.value.length); });
+  await page.keyboard.type('く、風は冷たかった。');
+  await page.waitForFunction(() => { const s = Tsuzuri.Tour.state(); return s && s.kind === 'success'; }, null, { timeout: 8000 });
+  await page.waitForTimeout(250);
+  m = await kbdState(page);
+  assert(/\bkbd\b/.test(m.cls) && m.h <= 100 && !m.coversCaret && /できました/.test(await page.locator('.tour-pop').textContent()), '「できました」も、キーボードの上の帯で知らせる（書いた行を隠さない）');
+  // 次の手順（「」のボタン）：押す所（上）と書いている行を、どちらも隠さない
+  await page.waitForFunction(() => { const s = Tsuzuri.Tour.state(); return s && s.kind === 'doing' && s.i === 1; }, null, { timeout: 8000 });
+  await page.waitForTimeout(450);
+  m = await kbdState(page);
+  assert(m.open && !m.coversRing && !m.coversCaret && m.inBand && m.h <= 100, '次の手順でも、押す所（輪で囲んだ「」のボタン）と、書いている行を隠さない');
+  // 長い文を書いて、書いている行が下の方へ行くと、吹き出しは重ならない所へ動く（見えている所がずれても、その中に出す）
+  const lines = ['　駅の前に、古い時計台が立っている。針はいつも十時を指したまま、だれも直そうとしない。', '　僕は毎朝その下を通り、止まった針を見上げてから、坂をのぼる。', '　その日も同じように見上げると、針が一つ進んでいた。', '　だれかが直したのだろうか。それとも、時計がひとりでに動いたのだろうか。'];
+  const seen = { moved: false, panned: false, bad: [] };
+  for (const ln of lines) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(ln, { delay: 4 });
+    await page.waitForTimeout(300);
+    m = await kbdState(page);
+    if (m.pan > 0) seen.panned = true;
+    if (!m.nearKbd) seen.moved = true;
+    if (m.coversCaret || !m.inBand || m.coversRing) seen.bad.push(`${m.top}〜${m.bottom}（打っている所 ${m.zone && m.zone.top}〜${m.zone && m.zone.bottom}、見えている所 ${m.band.top}〜${m.band.bottom}）`);
+  }
+  await page.waitForTimeout(6400);
+  m = await kbdState(page);
+  if (m.coversCaret || !m.inBand) seen.bad.push(`手を止めたとき ${m.top}〜${m.bottom}`);
+  assert(seen.moved && seen.panned && !seen.bad.length, '書いている行が下の方へ行くと、吹き出しは重ならない所へ動き、打っている所を隠さない（打っている所に合わせて見えている所がずれても、その中に出す）' + list(seen.bad));
+  // キーボードをしまうと、ふつうの吹き出しに戻る
+  await page.evaluate(() => window.__kbd.close());
+  await page.waitForTimeout(450);
+  const closed = await page.evaluate(() => document.querySelector('.tour-pop').className);
+  assert(!/\b(kbd|slim)\b/.test(closed), 'キーボードをしまうと、ふつうの吹き出し（説明とボタン）に戻る');
+  assert(errors.length === 0, 'エラーなし ' + errors.join(' / '));
   await ctx.close();
 }
 
@@ -659,6 +815,8 @@ async function later(browser) {
   try {
     if (run('desktop')) await fullRun(browser, 'パソコン：全レッスンを操作して行う', { viewport: { width: 1366, height: 860 } });
     if (run('phone')) await fullRun(browser, 'スマートフォン：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']));
+    if (run('kbd')) await keyboardWriting(browser);
+    if (run('kbd')) await fullRun(browser, 'スマートフォン（画面のキーボードあり）：全レッスンを指で操作して行う', Object.assign({}, devices['iPhone 13']), { kbd: true });
     if (run('existing')) await existingUser(browser);
     if (run('later')) await later(browser);
     if (run('samples')) await sampleTours(browser, '見学ツアー（パソコン）', { viewport: { width: 1280, height: 820 } });
