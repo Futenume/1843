@@ -1815,3 +1815,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .kbd-bar::-webkit-scrollbar { display: none; }
 .kbd-bar .btn { flex: none; min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 16px; }
 .kbd-bar .kbd-done { margin-left: auto; padding: 4px 14px; color: var(--accent); font-weight: 700; }
+
+/* スマートフォン・タブレット：地図の下の「詳細」は、ふだん低く出して地図を広く見せる（「広げる」で高く。Apple HIG「Sheets」の detent） */
+.sheet-grow { display: none; }
+@media (max-width: 899px) {
+  .map-inspector:not(.sheet-full) { max-height: min(170px, 32%); }
+  .sheet-grow { display: inline-flex; margin-left: auto; min-height: 36px; }
+}

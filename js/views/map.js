@@ -6838,7 +6838,15 @@
     if (!M || !M.inspector) return;
     const box = M.inspector;
     clear(box);
-    box.appendChild(h('div', { class: 'sheet-handle' }, h('span', { class: 'small muted' }, '詳細'), btn('', { icon: 'x', ghost: true, small: true, title: 'パネルを閉じる', onClick: () => setSheet(false) })));
+    // スマートフォン：下の「詳細」は、ふだんは低く出して地図を広く見せ、「広げる」で高くする
+    // （Apple HIG「Sheets」：In an iPhone app, consider supporting the medium detent to allow progressive disclosure of the sheet's content.）
+    box.classList.toggle('sheet-full', !!M.sheetFull);
+    const grow = btn(M.sheetFull ? '小さくする' : '広げる', {
+      ghost: true, small: true, class: 'sheet-grow', title: '「詳細」の高さを変える（地図を広く見る／設定を全部見る）',
+      onClick: () => { M.sheetFull = !M.sheetFull; box.classList.toggle('sheet-full', M.sheetFull); grow.querySelector('span').textContent = M.sheetFull ? '小さくする' : '広げる'; grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false'); },
+    });
+    grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false');
+    box.appendChild(h('div', { class: 'sheet-handle' }, h('span', { class: 'small muted' }, '詳細'), grow, btn('', { icon: 'x', ghost: true, small: true, title: 'パネルを閉じる', onClick: () => setSheet(false) })));
     const items = selObjs();
     if (items.length) box.appendChild(selectionPane(items));
     else {

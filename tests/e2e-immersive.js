@@ -40,6 +40,8 @@ const closeModal = (page) => page.locator('.modal-header button[title="閉じる
     await page.touchscreen.tap(30, 200);
     await waitFs(page, true);
     ok(await isFs(page), '画面に触れると全画面になる');
+    // 印は fullscreenchange の知らせで付く（全画面になった直後の描画のときに届く。重いときは少し遅れる）
+    await page.waitForFunction(() => document.documentElement.classList.contains('is-immersive'), null, { timeout: 3000 }).catch(() => {});
     ok(await page.evaluate(() => document.documentElement.classList.contains('is-immersive')), '全画面の印（is-immersive）が付く');
     ok(await page.evaluate(() => matchMedia('(display-mode: fullscreen)').matches), 'CSS の display-mode も fullscreen になる');
     await page.evaluate(() => document.exitFullscreen());
