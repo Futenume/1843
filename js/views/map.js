@@ -8105,5 +8105,8 @@
     renderInspector();
     draw();
   };
+  /** 使い方の案内用：開いている地図と、選んでいるもの（読むだけ） */
+  V.current = () => (M && M.map) || null;
+  V.selection = () => (M && M.sel ? M.sel.slice() : []);
   NS.Views.map = V;
 })(window.Tsuzuri = window.Tsuzuri || {});

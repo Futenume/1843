@@ -263,6 +263,20 @@
     await App.openProject(p.id, 'write');
   };
 
+  /** 作品をごみ箱へ移す（確かめるのは呼ぶ側）。開いている作品なら、保存してから閉じる。30日間は戻せる */
+  App.trashProject = async function (id) {
+    const meta = (await Store.listProjects()).find((m) => m.id === id);
+    const title = (meta && meta.title) || (App.project && App.project.id === id ? App.project.title : '');
+    if (App.project && App.project.id === id) {
+      if (App.saveState !== 'saved') await App.saveNow();
+      App.project = null;
+      renderChrome();
+    }
+    await Store.deleteProject(id);
+    if (App.route === 'home') render('home', {}); else if (!App.project) App.navigate('home');
+    toast(`「${title}」をごみ箱に移しました`, null, { label: '元に戻す', onClick: async () => { await Store.restoreProject(id); if (App.route === 'home') render('home', {}); toast('元に戻しました'); } });
+  };
+
   // ───── ルーティング ─────
   App.navigate = function (route, params) {
     const hash = '#/' + route + (params && params.id ? '/' + encodeURIComponent(params.id) : '');
@@ -321,7 +335,7 @@
     });
     nav.appendChild(h('div', { class: 'nav-spacer' }));
     nav.appendChild(h('a', {
-      href: '#', class: 'nav-item nav-help', title: '使い方（画面を照らして案内するツアーと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
+      href: '#', class: 'nav-item nav-help', title: '使い方（実際に操作しながら覚える体験レッスンと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
     }, icon('info', 20), h('span', null, '使い方')));
     // アプリのロックをかけているときは、すぐにロックできるように（スマートフォンでは、作品の一覧と設定から）
     if (Store.vault && Store.vault.on && NS.Lock) {
@@ -491,7 +505,7 @@
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row settings-help' }, btn('使い方（ツアー・よくある質問・キー操作）', { icon: 'info', small: true, ghost: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } })) : null;
+    const help = NS.Tour ? h('div', { class: 'row settings-help' }, btn('使い方（体験レッスン・よくある質問・キー操作）', { icon: 'info', small: true, ghost: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
@@ -760,7 +774,7 @@
               if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
             }
           } }),
-          btn('使い方を見る', { icon: 'info', ghost: true, title: 'サンプル作品の上で、画面を照らしながら使い方を案内します', onClick: () => NS.Tour && NS.Tour.menu() }),
+          btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
           Store.vault && Store.vault.on && NS.Lock ? btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') }) : null,
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
@@ -771,12 +785,12 @@
       wrap.appendChild(h('h2', { class: 'section-title' }, '作品'));
       wrap.appendChild(listEl);
       const list = await Store.listProjects();
-      // はじめて開いた人へ：ツアーのおすすめ（「あとで」を押すか、一度ツアーを見たら出さない）
+      // はじめて開いた人へ：体験レッスンのおすすめ（「あとで」を押すか、一度レッスンを終えたら出さない）
       if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
         const card = h('div', { class: 'tour-welcome' },
-          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, 'サンプル作品の上で、書く・調べる・地図を描くまでを、画面を照らしながら1分ほどで案内します。')),
+          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, '練習用の作品「練習帳」で、本文を書く・添削・設定資料・地図などを、実際に操作しながら覚えます（1つ2〜3分）。あなたの作品は変わりません。')),
           h('div', { class: 'row wrap' },
-            btn('ツアーを始める', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start('intro'); } }),
+            btn('練習を始める', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start('basics'); } }),
             btn('あとで', { ghost: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); card.remove(); } })));
         notice.appendChild(card);
       }
@@ -825,14 +839,7 @@
             null,
             { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
               if (!(await UI.confirm(`「${m.title}」をごみ箱に移します。${Store.TRASH_DAYS}日間は、ホームの「ごみ箱」から元に戻せます。`, { danger: true, okLabel: 'ごみ箱へ' }))) return;
-              if (App.project && App.project.id === m.id) {
-                if (App.saveState !== 'saved') await App.saveNow();
-                App.project = null;
-                renderChrome();
-              }
-              await Store.deleteProject(m.id);
-              render('home', {});
-              toast(`「${m.title}」をごみ箱に移しました`, null, { label: '元に戻す', onClick: async () => { await Store.restoreProject(m.id); render('home', {}); toast('元に戻しました'); } });
+              await App.trashProject(m.id);
             } },
           ]);
         });
@@ -843,6 +850,7 @@
         },
         h('div', { class: 'project-card-head' }, h('h3', null, m.title), more),
         h('div', { class: 'project-card-meta' },
+          NS.Tour && NS.Tour.practiceId && m.id === NS.Tour.practiceId() ? h('span', { class: 'project-badge', title: '使い方のレッスンで使う、練習用の作品です' }, '練習用') : null,
           h('span', null, UI.fmtNum(m.chars || 0) + '字'),
           h('span', null, (m.chapters || 0) + '話'),
           h('span', null, '更新 ' + UI.relTime(m.updatedAt))),
@@ -964,7 +972,7 @@
     if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
     if (NS.Update) NS.Update.afterLaunch();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
-    if (firstRun) setTimeout(() => NS.Tour.start('intro', { auto: true }), 150);
+    if (firstRun) setTimeout(() => NS.Tour.start('basics', { auto: true }), 150);
   }
 
   /** 作品を読む前の用意（色・全画面・保存の場所） */
@@ -1006,8 +1014,15 @@
       if (p) App.project = p;
     }
     renderChrome();
-    // はじめて開いたときは、使い方ツアーを自動で始める（この端末で一度だけ。途中で閉じても、次からは始まらない）
-    // （読み込み画面が消えてから始める）
+    // 使い方の案内を、読むだけのツアーから体験レッスンに作り直した（版 2）。前の版を使っていた端末では、
+    // 案内の記録（終えたツアー・おすすめを出したか）だけを一度消して、新しいレッスンをもう一度おすすめする。
+    // 作品（IndexedDB）・設定（tsuzuri.settings）・ロック・バックアップの記録には触れない
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
+      ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });
+      UI.lsSet('tsuzuri.tutorialVer', 2);
+    }
+    // はじめて開いたときは、使い方の練習をすすめる（この端末で一度だけ。「あとで」を選んでも、次からは出さない）
+    // （読み込み画面が消えてから出す）
     const firstRun = !!NS.Tour && !UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length;
     if (firstRun) { UI.lsSet('tsuzuri.tourAutoStarted', true); UI.lsSet('tsuzuri.tourOffered', true); }
     const r = parseHash();

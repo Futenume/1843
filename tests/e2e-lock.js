@@ -53,7 +53,7 @@ async function waitLock(page) { await page.waitForSelector('.lock-screen input[a
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block', acceptDownloads: true });
   await ctx.addInitScript(() => {
-    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tourOffered', 'true'); } catch (e) { /* なし */ }
+    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); localStorage.setItem('tsuzuri.tourOffered', 'true'); } catch (e) { /* なし */ }
     // 開き直しても数えられるように、違反はコンソールへ出して、こちらで集める
     document.addEventListener('securitypolicyviolation', (e) => console.warn('[csp] ' + e.violatedDirective + ' ' + (e.blockedURI || '')));
   });
