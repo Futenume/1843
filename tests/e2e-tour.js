@@ -431,7 +431,7 @@ async function fullRun(browser, label, ctxOpts) {
     const t1 = Date.now();
     const did = await runLesson(page, env, id);
     const recap = await page.locator('.tour-pop.tour-end .tour-recap li').count();
-    assert(recap > 0 && (await page.evaluate((x) => Tsuzuri.Tour.done().includes(x), id)), `「${titles[id]}」：${did.length}つの操作をして、すべて「できました」になった（${((Date.now() - t1) / 1000).toFixed(1)}秒）`);
+    assert(recap > 0 && (await page.evaluate((x) => Tsuzuri.Tour.done().includes(x), id)), `「${titles[id]}」：` + (did.length ? `${did.length}つの操作をして、すべて「できました」になった` : '案内なしで、課題をすべてやり終えた') + `（${((Date.now() - t1) / 1000).toFixed(1)}秒）`);
   }
   if (!env.phone) {
     assert(env.autoAdvanced, '「できました」のあと、少し待つと自動で次の手順へ進む');

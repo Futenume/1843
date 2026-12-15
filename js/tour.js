@@ -900,8 +900,10 @@
     if (!c || c.state === 'loading') return;
     // ロックの画面が出ている間は隠す（ロックの画面の上に出さない）
     const locked = !!document.querySelector('.lock-screen, .lock-cover');
-    c.layer.hidden = locked;
-    if (locked) return;
+    // レッスンを終えたカードは、ダイアログやメニューを開いている間は隠す（「練習帳をごみ箱へ」の確かめなどのボタンに重ねない）。閉じるとまた出す
+    const covering = c.state === 'end' && !!document.querySelector(OVERLAYS);
+    c.layer.hidden = locked || covering;
+    if (locked || covering) return;
     const el = findTarget();
     if (el !== c.el) { c.el = el; if (el) reveal(el); }
     const away = awayOf(c);
@@ -1165,6 +1167,8 @@
     const list = await NS.Store.listProjects();
     const meta = list.find((m) => m.id === id);
     if (!meta) { UI.lsSet(PKEY, null); return true; }
+    // 終えたカードから押したときは、確かめのダイアログに重ならないよう、すぐ隠す（やめたら、また出る）
+    if (cur && cur.state === 'end') cur.layer.hidden = true;
     if (!(await UI.confirm(`「${meta.title}」をごみ箱に移します。${NS.Store.TRASH_DAYS || 30}日間は、作品の一覧の「ごみ箱」から元に戻せます。`, { danger: true, okLabel: 'ごみ箱へ' }))) return false;
     await A().trashProject(id);
     UI.lsSet(PKEY, null);
