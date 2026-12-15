@@ -909,6 +909,8 @@
     window.addEventListener('resize', c.onMove);
     window.addEventListener('scroll', c.onMove, true);
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', c.onMove); window.visualViewport.addEventListener('scroll', c.onMove); }
+    // キーボードが出入りして、アプリを見えている所に合わせ直したとき（スクロールの知らせは来ない）
+    window.addEventListener('tsuzuri:viewport', c.onMove);
     loop();
   }
 
@@ -923,6 +925,7 @@
     TOUCHED.forEach((t) => document.removeEventListener(t, c.onAny, true));
     window.removeEventListener('resize', c.onMove);
     window.removeEventListener('scroll', c.onMove, true);
+    window.removeEventListener('tsuzuri:viewport', c.onMove);
     if (window.visualViewport) { window.visualViewport.removeEventListener('resize', c.onMove); window.visualViewport.removeEventListener('scroll', c.onMove); }
     if (c.revealed) { try { REVEAL[c.revealed].close(); } catch (e) { /* なし */ } }
     c.layer.remove();

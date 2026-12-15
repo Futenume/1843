@@ -1820,6 +1820,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sheet-grow { display: none; }
 @media (max-width: 899px) {
   .map-inspector:not(.sheet-full) { max-height: min(170px, 32%); }
+  /* 低いときは、道具の説明（地図の下の案内と同じ文）を省いて、素材の一覧や大きさなど、すぐ使う物を先に見せる。「広げる」と出る */
+  .map-inspector:not(.sheet-full) .tool-hint { display: none; }
   .sheet-grow { display: inline-flex; margin-left: auto; min-height: 36px; }
 }
 /* スマートフォンで地名などを打つとき（キーボードが出ている間）：地図の上の道具の帯と下の道具の列をしまい、
@@ -1828,3 +1830,5 @@ html.touring * { scroll-margin: 64px 0 72px; }
   html.kbd-up .map-topbar, html.kbd-up .map-tools { display: none; }
   html.kbd-up .map-inspector, html.kbd-up .map-inspector:not(.sheet-full) { bottom: 0; max-height: min(210px, 50%); }
 }
+/* 文字を打っている間の吹き出し（細い帯など）は、置き場所を替えるとき滑らせずにすぐ移す（滑る途中で、打っている欄の上を横切らないように） */
+.tour-pop.slim, .tour-pop.kbd, .tour-pop.compact { transition: opacity .15s; }

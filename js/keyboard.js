@@ -37,19 +37,31 @@
 
   let up = false;
   let raf = 0;
+  let vvTop = ''; // いま合わせている、見えている所の位置と高さ（変わったときだけ知らせる）
+  let vvH = '';
   function update() {
     raf = 0;
     const vv = window.visualViewport;
     // 見えている所の位置と高さ（指で拡大しているときは、アプリを合わせ直さない。拡大をやめたときに合わせる）
+    let moved = false;
     if (vv && (vv.scale || 1) < 1.02) {
-      root.style.setProperty('--vv-top', Math.max(0, Math.round(vv.offsetTop)) + 'px');
-      root.style.setProperty('--vv-h', Math.round(vv.height) + 'px');
+      const t = Math.max(0, Math.round(vv.offsetTop)) + 'px';
+      const hh = Math.round(vv.height) + 'px';
+      if (t !== vvTop || hh !== vvH) {
+        vvTop = t; vvH = hh; moved = true;
+        root.style.setProperty('--vv-top', t);
+        root.style.setProperty('--vv-h', hh);
+      }
     }
     const now = isOpen() && textEntry(document.activeElement);
-    if (now === up) return;
-    up = now;
-    root.classList.toggle('kbd-up', up);
-    try { window.dispatchEvent(new CustomEvent('tsuzuri:keyboard', { detail: { up } })); } catch (e) { /* 古いブラウザ */ }
+    if (now !== up) {
+      up = now; moved = true;
+      root.classList.toggle('kbd-up', up);
+      try { window.dispatchEvent(new CustomEvent('tsuzuri:keyboard', { detail: { up } })); } catch (e) { /* 古いブラウザ */ }
+    }
+    // 画面の置き場所が変わった（アプリを見えている所に合わせ直した）。CSS の値が変わっても、スクロールなどの知らせは来ないので、
+    // 画面の上に浮かぶ物（使い方の吹き出しなど）が置き直せるように知らせる
+    if (moved) { try { window.dispatchEvent(new CustomEvent('tsuzuri:viewport')); } catch (e) { /* 古いブラウザ */ } }
   }
   const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
 

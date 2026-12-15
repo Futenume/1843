@@ -514,7 +514,13 @@
 
   function setSheet(open) {
     M.layout.classList.toggle('sheet-open', !!open);
-    setTimeout(resize, 0);
+    setTimeout(refitForSheet, 0);
+  }
+  /** 「詳細」の開け閉め・高さの切り替えのあと。地図の大きさが変わらなくても、自分で動かしていなければ、見えている所に収め直す */
+  function refitForSheet() {
+    if (!M) return;
+    resize();
+    if (window.innerWidth < 900 && !M.userMoved && M.zoom != null) fit(true);
   }
   /** スマートフォンで下の「詳細」を開いたとき、地図の座標 y の所が「詳細」に隠れるなら、地図を上へずらして見せる（地図アプリで、選んだ所が下のパネルに隠れないのと同じ） */
   function keepAboveSheet(wy) {
@@ -623,9 +629,12 @@
   function fit(auto) {
     if (!M.cw) return;
     const pad = M.cw < 500 ? 8 : 24;
-    M.zoom = Math.min((M.cw - pad * 2) / M.W, (M.ch - pad * 2) / M.Hpx);
+    // スマートフォンで下の「詳細」が開いているときは、その上の見えている所に収める
+    // （地図アプリが、地図に重ねたパネルの分だけ地図の余白を取って、地図をパネルの上に収めるのと同じ）
+    const vh = viewCenter().cy * 2;
+    M.zoom = Math.min((M.cw - pad * 2) / M.W, (vh - pad * 2) / M.Hpx);
     M.ox = (M.cw - M.W * M.zoom) / 2;
-    M.oy = (M.ch - M.Hpx * M.zoom) / 2;
+    M.oy = (vh - M.Hpx * M.zoom) / 2;
     if (auto !== true) M.userMoved = false;
     draw(true);
   }
@@ -6859,7 +6868,7 @@
     box.classList.toggle('sheet-full', !!M.sheetFull);
     const grow = btn(M.sheetFull ? '小さくする' : '広げる', {
       ghost: true, small: true, class: 'sheet-grow', title: '「詳細」の高さを変える（地図を広く見る／設定を全部見る）',
-      onClick: () => { M.sheetFull = !M.sheetFull; box.classList.toggle('sheet-full', M.sheetFull); grow.querySelector('span').textContent = M.sheetFull ? '小さくする' : '広げる'; grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false'); },
+      onClick: () => { M.sheetFull = !M.sheetFull; box.classList.toggle('sheet-full', M.sheetFull); grow.querySelector('span').textContent = M.sheetFull ? '小さくする' : '広げる'; grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false'); setTimeout(refitForSheet, 0); },
     });
     grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false');
     box.appendChild(h('div', { class: 'sheet-handle' }, h('span', { class: 'small muted' }, '詳細'), grow, btn('', { icon: 'x', ghost: true, small: true, title: 'パネルを閉じる', onClick: () => setSheet(false) })));
@@ -6980,7 +6989,7 @@
   function toolPane() {
     const t = TOOLS.find((x) => x.id === PREF.tool) || TOOLS[0];
     const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    const parts = [h('p', { class: 'muted small' }, (coarse && TOUCH_HINTS[t.id]) || t.hint)];
+    const parts = [h('p', { class: 'muted small tool-hint' }, (coarse && TOUCH_HINTS[t.id]) || t.hint)];
     const brushSize = () => UI.field('ブラシの大きさ（[ ]）', range(PREF.brush.size, 1, 40, 1, (v) => { PREF.brush.size = v; savePref(); draw(); }));
     const strength = () => UI.field('強さ', range(PREF.brush.strength, 0.1, 1, 0.05, (v) => { PREF.brush.strength = v; savePref(); }, (v) => Math.round(v * 100) + '%'));
     if (t.id === 'land' || t.id === 'water') parts.push(brushSize(), strength());
