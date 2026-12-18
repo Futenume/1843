@@ -219,11 +219,15 @@ const ACTIONS = {
       await selectInBody(page, '空');
       await pressRinged(page, env, page.locator('[title^="ルビを振る"]:visible'), 'ルビ');
       const dlg = page.locator('.modal-overlay').last();
-      await dlg.locator('input').waitFor();
+      await dlg.locator('input[aria-label="読み（ルビ）"]').waitFor();
       await page.waitForTimeout(400);
+      // 選んだ字が親文字の欄に入っている
+      env.rubyBase = await dlg.locator('input[aria-label^="親文字"]').inputValue();
+      // スマートフォンでは、字を打つダイアログは画面の上の方に出る（キーボードの裏に隠れない）
+      env.rubyDlgTop = await dlg.locator('.modal').evaluate((m) => (innerWidth < 760 ? m.getBoundingClientRect().top / innerHeight : 0));
       // 読みを聞くダイアログの間は、吹き出しを小さくたたむ（ダイアログに重ねない）
       env.minDuringDialog = await page.evaluate(() => document.querySelector('.tour-pop').classList.contains('min'));
-      await press(env, dlg.locator('input'));
+      await press(env, dlg.locator('input[aria-label="読み（ルビ）"]'));
       await typeIn(page, env, 'そら');
       await press(env, dlg.locator('.modal-footer .btn-primary'));
     },
@@ -582,6 +586,8 @@ async function fullRun(browser, label, ctxOpts, opts) {
     assert(env.slimWhileTyping, 'スマートフォンで本文を打っている間は、吹き出しが見出しだけの細い帯になる');
   }
   assert(env.minDuringDialog, '読みを聞くダイアログの間は、吹き出しを小さくたたむ');
+  assert(env.rubyBase === '空', '選んだ字が、ルビの画面の「ルビを振る字」の欄に入っている（' + env.rubyBase + '）');
+  assert(env.rubyDlgTop < 0.35, 'スマートフォンでは、ルビの画面が上の方に出る（' + env.rubyDlgTop + '）');
   assert(env.nudgeOk && env.firstPress && env.firstPress.join() === 'stamp', '地図で、素材の上に重なった地名の文字を選ぶと、案内が「もう一度押すと下の素材を選べる」とその場で知らせ、もう一度押すと素材を選べる' + (env.phone ? '（文字の取っ手が素材に重なっていても）' : ''));
   assert(env.stampSeen, '地図で「選択」の道具を指している間も、このあと押す素材を吹き出しで隠さない');
   if (env.phone) assert(env.stampPx >= 34,`スマートフォンでは、置いた素材を指で押しやすい大きさ（36px）まで拡大して見せる（${env.stampPx}px）`);

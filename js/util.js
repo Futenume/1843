@@ -235,7 +235,9 @@
   /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
   function modal(opts) {
     const prevFocus = document.activeElement;
-    const overlay = h('div', { class: 'modal-overlay' });
+    // typing：字を打つ小さなダイアログ。スマホでは画面の上に出す（css の modal-type。全画面ではキーボードが出ても
+    // 画面が縮まないことがあり、下に出すとキーボードの裏に隠れるため）
+    const overlay = h('div', { class: 'modal-overlay' + (opts.typing ? ' modal-type' : '') });
     const close = () => {
       overlay.remove();
       document.removeEventListener('keydown', onKey, true);
@@ -295,6 +297,7 @@
       });
       const closeFn = modal({
         title,
+        typing: true,
         body,
         onClose: () => { if (!done) resolve(null); },
         actions: [

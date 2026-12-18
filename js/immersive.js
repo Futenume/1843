@@ -73,9 +73,19 @@
     if (!t || !t.closest) return false;
     return !!t.closest('input[type="file"], select, a[target], [data-no-immersive]');
   }
+  /** 字を打っている途中か（入力欄にカーソルがある＝キーボードが出ている、またはダイアログの中を触った）。
+   *  そのときに全画面へ切り替えると、画面の大きさが変わってキーボードが閉じたり、欄が動いたりするので、切り替えない
+   *  （打ち終えて、ほかの所に触れたときに全画面に戻す） */
+  function typingNow(t) {
+    const a = doc().activeElement;
+    const tag = a && a.tagName;
+    const textInput = tag === 'TEXTAREA' || (a && a.isContentEditable)
+      || (tag === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i.test(a.type || ''));
+    return !!textInput || !!(t && t.closest && t.closest('.modal-overlay'));
+  }
   function onGesture(e) {
     if (pending || active() || !wanted()) return;
-    if (skipTarget(e.target)) return;
+    if (skipTarget(e.target) || typingNow(e.target)) return;
     pending = true;
     enter().finally(() => { pending = false; });
   }

@@ -33,6 +33,7 @@
 - プレビュー（下の「プレビュー」を参照）
 - 本文で語を選ぶと、下の欄の「調べる」からすぐ辞書を引けます
 - ルビ `|漢字《かんじ》`、傍点 `《《強調》》`、「」『』……―― の入力ボタン
+  - **ルビ**は、押すと小さな画面が出て、「ルビを振る字」と「読み」を別々の欄に入れられます（字を選んでから押すと、その字が入っています。選ばずに押しても同じです）。スマホで「|」と「《》」の間へカーソルを動かさなくても入れられます。スマホではこの画面を上の方に出すので、全画面でキーボードが出ても隠れません
 - 検索・置換（この話だけ／全話）
 - 版の保存と履歴（大きく直す前に保存しておけば、いつでも戻せます。話の切り替え時にも自動保存）
 - テキスト（.txt）での書き出し、**投稿サイト用の書き出し**（下を参照）
@@ -552,6 +553,8 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 
 - **切り替え**：設定 → 表示・入力 →「全画面」で切れます（切るとすぐに全画面を解き、次に開いたときも全画面にしません。Android に入れたアプリは、開いたときの全画面だけはそのままです）
 - **カメラの切り欠き・丸い角**：全画面では画面の隅まで使うので、上のバーや下のメニューが切り欠きやホームバーに隠れないよう、端末が教える「安全な余白」の分だけ内側に寄せています（切り欠きのない画面では見た目は変わりません）
+- **打っている途中は切り替えない**：入力欄にカーソルがあるとき（キーボードが出ているとき）や、ダイアログの中を触ったときは、全画面に切り替えません。切り替えると画面の大きさが変わり、キーボードが閉じたり欄が動いたりするためです（打ち終えて、ほかの所に触れたときに全画面に戻ります）
+- **下のボタン・上のバーを出したときの色**：画面の端からスワイプして一時的に出したときの色を、青からアプリの紙の色（`#f4f1ea`）に替えました（manifest の `theme_color`）。アプリの画面に溶け込むので、上に重なっても目立ちません。Web のアプリから、この帯を本当に透明にする方法はありません。ホーム画面に入れたアプリは、Chrome が新しい manifest を取り込んだ後（下の「前に入れたアプリ」）から、この色になります
 - **押したボタンはそのまま動く**：全画面にするのは「指を離したとき」なので、最初に押したボタン（作品を開く・ファイルを選ぶなど）も、そのまま働きます
 - **前に入れたアプリ**：Android の Chrome は、入れたアプリの設定ファイル（manifest）の変更を、アプリを開いたときに確かめて取り込みます（1日に1回まで）。取り込まれるまでは、上の「最初に画面に触れたとき」の全画面になります
 - 参考にした資料：[web.dev「Add a web app manifest」](https://web.dev/articles/add-manifest)・[MDN「display」](https://developer.mozilla.org/en-US/docs/Web/Manifest/display)（`fullscreen` は全画面、使えない端末では `standalone`（ふつうのアプリの窓）に下がる）、[Android Developers「Hide system bars for immersive mode」](https://developer.android.com/develop/ui/views/layout/immersive)（隠したバーは端からのスワイプで一時的に出る）、[WHATWG「Fullscreen API Standard」](https://fullscreen.spec.whatwg.org/)・[MDN「Element.requestFullscreen()」](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)（`navigationUI: "hide"`・操作の中でしか頼めない）、[HTML Standard「User activation」](https://html.spec.whatwg.org/multipage/interaction.html#tracking-user-activation)（どの操作で「操作の中」になるか）、[MDN「env()」](https://developer.mozilla.org/en-US/docs/Web/CSS/env)（`safe-area-inset-*`）、[web.dev「How Chrome handles updates to the web app manifest」](https://web.dev/articles/manifest-updates)（入れたアプリの manifest の更新）、[WebKit Bugzilla 280181](https://bugs.webkit.org/show_bug.cgi?id=280181)（iPhone の Safari は `fullscreen` に対応していない）

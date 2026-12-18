@@ -1231,20 +1231,57 @@
     ta.setSelectionRange(caret, caret);
   }
 
+  // ルビ：親文字（ルビを振る字）と読みを、別々の欄に打って入れる。
+  // スマホでは「|」と「《》」の間へカーソルを動かすのが難しく、全画面ではキーボードが文字に重なりやすいため、
+  // 選ばずに押しても、選んで押しても、同じ小さな画面で入れられるようにする（選んだ字は親文字の欄に入れておく）。
   async function insertRuby() {
     const ta = S.textarea;
-    const a = ta.selectionStart;
+    let a = ta.selectionStart;
     const b = ta.selectionEnd;
-    const sel = ta.value.slice(a, b);
-    if (!sel) {
-      replaceRange(a, b, '|《》');
-      ta.setSelectionRange(a + 1, a + 1);
-      toast('「|」と「《」の間に親文字、《》の中に読みを入力します');
-      return;
-    }
-    const r = await UI.prompt(`「${trunc(sel, 12)}」の読み（ルビ）`, '', { placeholder: 'よみがな' });
+    let sel = ta.value.slice(a, b);
+    // 行をまたいで選んだときは、選んだ文を消さないよう、選んだ所の後ろに入れる
+    if (sel.indexOf('\n') >= 0) { a = b; sel = ''; }
+    const r = await rubyDialog(sel);
     if (!r) return;
-    replaceRange(a, b, '|' + sel + '《' + r + '》');
+    replaceRange(a, b, '|' + r.base + '《' + r.reading + '》');
+  }
+
+  function rubyDialog(base) {
+    return new Promise((resolve) => {
+      let done = false;
+      const field = (label, input) => h('label', { class: 'ruby-field' }, h('span', { class: 'small muted' }, label), input);
+      const baseIn = h('input', { class: 'input', type: 'text', value: base || '', placeholder: '例：夜空', autocomplete: 'off', enterkeyhint: 'next', 'aria-label': '親文字（ルビを振る字）' });
+      const readIn = h('input', { class: 'input', type: 'text', value: '', placeholder: '例：よぞら', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': '読み（ルビ）' });
+      const preview = h('p', { class: 'small muted ruby-preview', 'aria-live': 'polite' });
+      const show = () => { preview.textContent = '入る字：|' + (baseIn.value.trim() || '親文字') + '《' + (readIn.value.trim() || 'よみ') + '》'; };
+      const ok = () => {
+        const bv = baseIn.value.trim();
+        const rv = readIn.value.trim();
+        if (!bv) { baseIn.focus(); toast('ルビを振る字（親文字）を入れてください'); return false; }
+        if (!rv) { readIn.focus(); toast('読み（ルビ）を入れてください'); return false; }
+        done = true;
+        resolve({ base: bv, reading: rv });
+        return true;
+      };
+      baseIn.addEventListener('input', show);
+      readIn.addEventListener('input', show);
+      // Enter：親文字の欄なら読みの欄へ、読みの欄なら入れる（変換を決める Enter では動かない）
+      baseIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); readIn.focus(); } });
+      readIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (ok()) closeFn(); } });
+      show();
+      const closeFn = UI.modal({
+        title: 'ルビを振る',
+        typing: true,
+        body: h('div', { class: 'stack' }, field('ルビを振る字（親文字）', baseIn), field('読み', readIn), preview),
+        onClose: () => { if (!done) resolve(null); },
+        actions: [
+          { label: 'キャンセル', ghost: true },
+          { label: '入れる', primary: true, onClick: () => ok() },
+        ],
+      });
+      // 字を選んであれば読みの欄から、なければ親文字の欄から
+      setTimeout(() => { (base ? readIn : baseIn).focus(); }, 40);
+    });
   }
 
   // ───── 検索・置換 ─────

@@ -1832,3 +1832,12 @@ html.touring * { scroll-margin: 64px 0 72px; }
 }
 /* 文字を打っている間の吹き出し（細い帯など）は、置き場所を替えるとき滑らせずにすぐ移す（滑る途中で、打っている欄の上を横切らないように） */
 .tour-pop.slim, .tour-pop.kbd, .tour-pop.compact { transition: opacity .15s; }
+
+/* 字を打つ小さなダイアログ（ルビ・名前を付けるなど。js/util.js の typing）は、スマートフォンでは画面の上の方に出す。
+   全画面のときはキーボードが出ても画面が縮まないことがあり、下に出すとキーボードの裏に隠れるため
+   （キーボードが出ていると分かるときは、キーボードの上に見えている所の、上の方に出る） */
+@media (max-width: 759px) {
+  .modal-overlay.modal-type { align-items: flex-start; }
+}
+.ruby-field { display: grid; gap: 4px; }
+.ruby-preview { margin: 0; word-break: break-all; }
