@@ -35,8 +35,8 @@
     return !!((d.fullscreenEnabled || d.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
   }
   /** スマホ・タブレット（指で触る端末）か。
-   *  Samsung などの一部の Android は、端末の中の部品やペンを「マウス」として届けるため、Chrome が (hover: hover)・
-   *  (pointer: fine) と答えることがある（Chromium の TouchDevice.java の説明・crbug.com/41445959）。
+   *  一部の Android は、端末に組み込まれた部品を「マウス」として届けたり、ペンが使えると届けたりするため、Chrome が
+   *  (hover: hover)・(pointer: fine) と答えることがある（Chromium の TouchDevice.java の説明・crbug.com/41445959）。
    *  指で触れる Android は、それでもスマホ・タブレットとみなす */
   function touchDevice() {
     if (mm('(pointer: coarse)') && !mm('(hover: hover)')) return true;

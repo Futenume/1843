@@ -29,7 +29,7 @@ async function settingsView(page) {
   await page.locator('.immersive-settings').waitFor();
 }
 const closeModal = (page) => page.locator('.modal-header button[title="閉じる"]').last().click();
-// matchMedia の答えを差し替える（Samsung などで Chrome が (hover: hover)・(pointer: fine) と答える端末や、
+// matchMedia の答えを差し替える（一部の Android で Chrome が (hover: hover)・(pointer: fine) と答える端末や、
 // 前に入れたアプリ（display-mode: fullscreen）をまねる。DevTools の Emulation.setEmulatedMedia は hover・pointer を変えられない）
 function fakeMedia(ctx, answers) {
   return ctx.addInitScript((a) => {
@@ -141,7 +141,7 @@ function fakeMedia(ctx, answers) {
     await ctx.close();
   }
 
-  console.log('Samsung など、Chrome が (hover: hover)・(pointer: fine) と答える Android');
+  console.log('Chrome が (hover: hover)・(pointer: fine) と答える Android（組み込みの部品を「マウス」として届ける端末など）');
   {
     const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true });
     ok(await page.evaluate(() => matchMedia('(hover: hover)').matches && !matchMedia('(pointer: coarse)').matches), '（まね：マウスがあるように答える）');
