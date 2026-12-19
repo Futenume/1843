@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'bb4423b2c98e';
+const VERSION = '37818ebf5746';
 const DATE = '2026-12-19';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "da9eac6844e089f8",
   "manifest.webmanifest": "6a4335b96c0cb00f",
-  "css/app.css": "e51e01f850c7e847",
-  "js/version.js": "e0b0092f7b7e31a4",
+  "css/app.css": "f4d9302bd03623cc",
+  "js/version.js": "efc68672d2fca75c",
   "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -39,7 +39,7 @@ const FILES = {
   "js/scoring.js": "3662fe4c862454cc",
   "js/mapengine.js": "21a98ca02c3d999c",
   "js/mapassets.js": "bd413225218f891c",
-  "js/util.js": "86107c8ec9398dda",
+  "js/util.js": "03341085199d5583",
   "js/keyboard.js": "60be03b59583ec33",
   "js/secure.js": "10287e449cd60e93",
   "js/immersive.js": "9091d793fd973b09",

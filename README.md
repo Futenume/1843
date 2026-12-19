@@ -567,6 +567,11 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
   - **すぐ試したいとき**：Chrome（ブラウザ）で `https://futenume.github.io/1843/` を開くと、新しい全画面をすぐに試せます（データはホーム画面のアプリと同じ Chrome の中にあるので、同じ作品が出ます）
 - 参考にした資料：[web.dev「Add a web app manifest」](https://web.dev/articles/add-manifest)・[MDN「display」](https://developer.mozilla.org/en-US/docs/Web/Manifest/display)（`fullscreen` は全画面、使えない端末では `standalone`（ふつうのアプリの窓）に下がる）、[Android Developers「Hide system bars for immersive mode」](https://developer.android.com/develop/ui/views/layout/immersive)（隠したバーは端からのスワイプで一時的に出る）、[WHATWG「Fullscreen API Standard」](https://fullscreen.spec.whatwg.org/)・[MDN「Element.requestFullscreen()」](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)（`navigationUI: "hide"`・操作の中でしか頼めない）、[HTML Standard「User activation」](https://html.spec.whatwg.org/multipage/interaction.html#tracking-user-activation)（どの操作で「操作の中」になるか）、[MDN「env()」](https://developer.mozilla.org/en-US/docs/Web/CSS/env)（`safe-area-inset-*`）、[web.dev「How Chrome handles updates to the web app manifest」](https://web.dev/articles/manifest-updates)（入れたアプリの manifest の更新）、[WebKit Bugzilla 280181](https://bugs.webkit.org/show_bug.cgi?id=280181)（iPhone の Safari は `fullscreen` に対応していない）
 
+### 戻るボタンとダイアログ（閉じ方）
+- **戻るボタンで、出ているダイアログ・メニューを閉じる**：Android の戻るボタン（スワイプで戻る操作も同じ）を押すと、いちばん上に出ているダイアログやメニューから 1 つずつ閉じます。裏の画面が替わったり、アプリが閉じたりしません。何も出ていないときは、今までどおり前の画面に戻ります。ブラウザの CloseWatcher を使っていて、Chrome は戻るボタンを「ページの CloseWatcher → 履歴を戻る → アプリを閉じる」の順に渡します（Chromium の [ChromeActivity.java](https://github.com/chromium/chromium/blob/main/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java) が `CloseListenerManager` を `BackPressHandler.Type.CLOSE_WATCHER` として登録。ホーム画面に入れたアプリも同じ）。全画面のときは、1 回目の戻るボタンで Chrome が全画面を解き、2 回目でダイアログが閉じます
+- **Esc は、いちばん上のダイアログだけを閉じる**：ダイアログが重なっているとき（設定の上の確認など）、前は Esc で下のダイアログまで一緒に閉じていました。今は上から 1 つずつ閉じます。日本語の変換中に Esc で変換を取り消したときは、ダイアログを閉じません
+- **字を打ったダイアログは、外側に触れただけでは閉じない**：名前やルビなどを打ったあとにダイアログの外側に触れても、閉じずに小さく揺れて知らせます（打った字が消えないように）。閉じるときは ×・キャンセル・戻るボタン・Esc を使います。何も打っていないダイアログや、チェック・選ぶ欄だけを変えたダイアログは、今までどおり外側に触れると閉じます
+
 ### App Store・Google Play で配るには
 今の作りのまま「アプリの包み」をかぶせれば、ストア向けのアプリにもできます（このリポジトリでは、まだ用意していません）。
 
@@ -658,5 +663,6 @@ node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・�
 node tests/e2e-update.js    # 読み込み画面と、新しい版への自動更新（開いたとき・戻ってきたとき・書いている途中・取り込みが遅い／失敗したとき・オフライン・複数の窓）。サイトを一時フォルダに写して版を作り変えるので、serve は不要（先に npm run build）
 node tests/e2e-tour.js      # 体験レッスンを、人と同じ操作（押す・書く）で全部行う（パソコン・スマートフォン・画面のキーボードあり）。案内のリセットで作品と設定が消えないか
 node tests/e2e-immersive.js # 全画面（スマホで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
+node tests/e2e-dialogs.js   # ダイアログの閉じ方（戻るボタンで上から 1 つずつ閉じる・Esc は上だけ・変換中の Esc では閉じない・字を打ったら外側で閉じない）
 node tests/e2e-lock.js      # アプリのロック（保存領域の暗号化・ロックの画面・打ち間違いの待ち時間・自動でロック・ほかのタブ・パスワードを変える／やめる／忘れたとき・APIキー）
 ```

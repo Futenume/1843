@@ -232,20 +232,62 @@
     if (el) el.className = '';
   }
 
+  // ───── 戻るボタン（Android）で、出ているダイアログ・メニューを閉じる ─────
+  // ブラウザの CloseWatcher を使う。Chrome は戻るボタンを、ページの CloseWatcher → 履歴を戻る → アプリを閉じる、の順に渡す
+  // （Chromium の ChromeActivity.java が CloseListenerManager を BackPressHandler.Type.CLOSE_WATCHER として登録。
+  //  ホーム画面に入れたアプリも ChromeActivity なので同じ）。いちばん上に出ているものから 1 つずつ閉じる。
+  // 履歴は増やさないので、閉じたあとの戻るボタンは今までどおり前の画面に戻る。CloseWatcher の無いブラウザでは何もしない
+  const watching = new Set();
+  let watchObserver = null;
+  function closeOnBack(el, onClose) {
+    if (typeof window.CloseWatcher !== 'function' || !document.body) return;
+    let w;
+    try { w = new window.CloseWatcher(); } catch (e) { return; }
+    w.onclose = () => { watching.delete(el); if (el.isConnected) onClose(); };
+    el._closeWatcher = w;
+    watching.add(el);
+    if (!watchObserver) {
+      // ×・外側・コードから外す、のどの閉じ方でも、外れたものの見張りをやめる（やめないと、次の戻るボタンが空振りする）
+      watchObserver = new MutationObserver(() => {
+        watching.forEach((x) => {
+          if (x.isConnected) return;
+          watching.delete(x);
+          try { x._closeWatcher.destroy(); } catch (e) { /* 済み */ }
+        });
+      });
+      watchObserver.observe(document.body, { childList: true });
+    }
+  }
+  // 字を打つ欄（ここに打った字があるダイアログは、外側に触れただけでは閉じない）
+  const TEXT_FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], ' +
+    'input[type="url"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"]';
+
   /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
   function modal(opts) {
     const prevFocus = document.activeElement;
     // typing：字を打つ小さなダイアログ。スマホでは画面の上に出す（css の modal-type。全画面ではキーボードが出ても
     // 画面が縮まないことがあり、下に出すとキーボードの裏に隠れるため）
     const overlay = h('div', { class: 'modal-overlay' + (opts.typing ? ' modal-type' : '') });
+    let closed = false;
     const close = () => {
+      if (closed) return; // ×・Esc・戻るボタンが重なっても、閉じる処理は 1 度だけ
+      closed = true;
       overlay.remove();
       document.removeEventListener('keydown', onKey, true);
       if (opts.onClose) opts.onClose();
       if (prevFocus && prevFocus.focus) prevFocus.focus();
     };
+    const isTop = () => {
+      const all = document.querySelectorAll('.modal-overlay');
+      return all[all.length - 1] === overlay;
+    };
+    // Esc は、いちばん上のダイアログだけを閉じる（重なっているとき、下のダイアログまで一緒に閉じない）。
+    // 日本語の変換中の Esc（変換の取り消し）では閉じない。preventDefault で、ブラウザの「閉じる要求」が続けて下を閉じるのも止める
     const onKey = (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || !isTop()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
     };
     const footer = h('div', { class: 'modal-footer' });
     (opts.actions || []).forEach((a) => {
@@ -264,9 +306,17 @@
       h('div', { class: 'modal-body' }, opts.body),
       opts.actions && opts.actions.length ? footer : null);
     overlay.appendChild(box);
-    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+    // 字を打ったダイアログは、外側に触れただけでは閉じない（打った字が消えないように）。閉じるときは ×・キャンセル・戻るボタン
+    let typed = false;
+    box.addEventListener('input', (e) => { if (e.target && e.target.matches && e.target.matches(TEXT_FIELD)) typed = true; }, true);
+    overlay.addEventListener('mousedown', (e) => {
+      if (e.target !== overlay) return;
+      if (typed) { nudge(box); return; }
+      close();
+    });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(overlay);
+    closeOnBack(overlay, close);
     // 最初の入力欄へ。パスワード管理ソフト向けの隠れた欄（tabindex="-1"・aria-hidden）には行かない
     // （もう中の欄で打ち始めているときは動かさない。重い端末ではこの待ちが遅れ、打った字が前の欄に入ってしまうため）
     setTimeout(() => {
@@ -277,6 +327,14 @@
       if (f) f.focus();
     }, 30);
     return close;
+  }
+  /** 書きかけのダイアログの外側に触れたとき：閉じずに、小さく揺らして知らせる */
+  function nudge(box) {
+    box.classList.remove('modal-nudge');
+    void box.offsetWidth; // 続けて触れたときも、もう一度揺らす
+    box.classList.add('modal-nudge');
+    setTimeout(() => box.classList.remove('modal-nudge'), 500);
+    toast('書きかけの内容があるので、閉じませんでした。閉じるときは「×」を押してください');
   }
 
   function prompt(title, value, opts) {
@@ -337,6 +395,7 @@
       }, it.icon ? icon(it.icon, 16) : h('span', { class: 'icon-spacer' }), it.label));
     });
     document.body.appendChild(m);
+    closeOnBack(m, () => m.remove());
     const r = anchor.getBoundingClientRect();
     const mw = m.offsetWidth;
     const mh = m.offsetHeight;
@@ -352,7 +411,7 @@
     setTimeout(() => document.addEventListener('mousedown', off, true), 0);
     const first = m.querySelector('button');
     if (first) first.focus();
-    m.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); });
+    m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); m.remove(); } });
     return m;
   }
 
@@ -373,8 +432,9 @@
     m.style.top = top + 'px';
     const close = () => { m.remove(); document.removeEventListener('mousedown', off, true); document.removeEventListener('keydown', onKey, true); };
     const off = (e) => { if (!m.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close(); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     setTimeout(() => { document.addEventListener('mousedown', off, true); document.addEventListener('keydown', onKey, true); }, 0);
+    closeOnBack(m, close);
     return close;
   }
 
