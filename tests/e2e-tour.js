@@ -627,6 +627,12 @@ async function fullRun(browser, label, ctxOpts, opts) {
     const m = await menu.evaluate((el) => ({ progress: el.querySelector('.tour-progress').textContent, lessons: el.querySelectorAll('.tour-item').length, doneN: el.querySelectorAll('.tour-item.done').length, faq: el.querySelectorAll('.tour-faq details').length }));
     await page.waitForSelector('.tour-practice-row .tour-trash');
     assert(/7 \/ 7/.test(m.progress) && m.lessons === 10 && m.doneN === 7 && m.faq >= 9, `「使い方」に、体験レッスン7つ（全部に終えた印）・見学ツアー3つ・よくある質問が並ぶ（${m.progress}）`);
+    const scoreFaq = await menu.evaluate((el) => {
+      const d = [...el.querySelectorAll('.tour-faq details')].find((x) => x.querySelector('summary').textContent.includes('採点'));
+      const W = Tsuzuri.Scoring.WORKS;
+      return { text: d ? d.querySelector('p').textContent : '', n: W.length, light: W.filter((w) => w.kind === 'light').length };
+    });
+    assert(scoreFaq.n >= 120 && scoreFaq.text.includes(`${scoreFaq.n}作（ライトノベル・Web 発は${scoreFaq.light}作）`) && !/27作を使/.test(scoreFaq.text), `よくある質問の採点の説明に、いまの人気作の数が出る（${scoreFaq.n}作・ライトノベル・Web 発${scoreFaq.light}作）`);
     await press(env, menu.locator('.tour-practice-row .tour-trash'));
     const confirmDlg = modalOf(page, '確認');
     await confirmDlg.waitFor();

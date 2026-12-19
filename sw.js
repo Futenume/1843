@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'aa67d46b6432';
+const VERSION = '1bb379aea184';
 const DATE = '2026-12-19';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "d645b724c1dbdeb8",
   "manifest.webmanifest": "6a4335b96c0cb00f",
-  "css/app.css": "4cf340c72048763f",
-  "js/version.js": "f996304f1168b09e",
+  "css/app.css": "dfbf94d61db6a1a9",
+  "js/version.js": "cb375d21a94fc12a",
   "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -36,7 +36,7 @@ const FILES = {
   "js/creature.js": "6c20d4aaf1e1fa57",
   "js/proofread.js": "6a9c0eb0080cb44d",
   "js/consistency.js": "582eb92c29ef50bf",
-  "js/scoring-works.js": "b255bfdeb4012bcb",
+  "js/scoring-works.js": "829bebbfb7cc53f3",
   "js/scoring.js": "86b23464a0bee758",
   "js/mapengine.js": "21a98ca02c3d999c",
   "js/mapassets.js": "bd413225218f891c",
@@ -60,10 +60,10 @@ const FILES = {
   "js/views/publish-dialog.js": "d85af2c320fc01ab",
   "js/views/import-dialog.js": "19ad5a97b207a59f",
   "js/views/manuscript.js": "16a4085da17693f1",
-  "js/views/score.js": "681974f5353de078",
+  "js/views/score.js": "71196f46bbe180de",
   "js/ai.js": "dee67c049f77469e",
   "js/sample.js": "d743c4b0463ff3f9",
-  "js/tour.js": "038c461e0456945b",
+  "js/tour.js": "897c8f81a96df5b3",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "icons/icon-192.png": "a73f8fac7a947821",
   "icons/icon-288.png": "fd87b4d2ae570ae9",

@@ -26,7 +26,7 @@
   const FANTASY = { t: '新潮社「日本ファンタジーノベル大賞 過去の受賞作品」', u: 'https://www.shinchosha.co.jp/prizes/fantasy/archive.html' };
 
   const WORKS = [
-    // ───── 物差しにする27作（anchor） ─────
+    // ───── 物差しにする作品（anchor） ─────
     { id: 'hakase', anchor: true, good: ['world', 'sweet'], title: '博士の愛した数式', author: '小川洋子', year: 2003, label: '新潮社', kind: 'general', tags: ['work', 'family', 'daily'],
       hook: '記憶が80分しかもたない元数学者と、家政婦とその幼い息子の、数字でつながる日々。',
       why: '「80分しか覚えていられない」という一行で伝わる決まりが、毎日が出会い直しになる切なさを生む。数学という硬い題材を、やさしい人間関係で読ませる。',
@@ -588,14 +588,19 @@
       facts: '第12回日本ホラー小説大賞。直木賞の候補にもなった',
       src: [{ t: 'KADOKAWA「夜市」', u: 'https://www.kadokawa.co.jp/product/200507000110/' }] },
 
-    // ───── 児童文学 ─────
+    // ───── 児童文学・青春小説 ─────
     { id: 'moribito', good: ['world', 'chara'], title: '精霊の守り人', author: '上橋菜穂子', year: 1996, label: '偕成社', kind: 'general', tags: ['fantasy', 'coming'],
       hook: '体に精霊の卵を宿したために、父である帝に命を狙われる皇子。彼を守ることになった30歳の女用心棒・バルサの、命がけの旅。',
       why: '30歳の女性の用心棒という珍しい主人公と、暮らしや文化まで作り込んだ架空の世界。子どもから大人まで読める。',
       facts: '第34回野間児童文芸新人賞・第44回産経児童出版文化賞ニッポン放送賞',
       src: [{ t: '講談社「野間児童文芸賞 歴代受賞作」', u: 'https://www.kodansha.co.jp/awards/archives/noma/jn/histories' }] },
+    { id: 'euphonium', good: ['vivid', 'world'], title: '響け！ユーフォニアム 北宇治高校吹奏楽部へようこそ', author: '武田綾乃', year: 2013, label: '宝島社文庫', kind: 'general', tags: ['music', 'school', 'coming'],
+      hook: '高校の吹奏楽部でユーフォニアムを担当することになった少女。新しい顧問のもと、弱小だった部が全国大会を目指し始める。',
+      why: '吹奏楽部の練習やオーディションの厳しさを、部員どうしの人間関係とともにリアルに描く。',
+      facts: 'シリーズ累計200万部を突破',
+      src: [{ t: '財経新聞（響け！ユーフォニアム 新刊）', u: 'https://zaikei.co.jp/releases/2512775/' }] },
 
-    // ───── ライトノベル（「このライトノベルがすごい！」の上位・新人賞・累計部数） ─────
+    // ───── ライトノベル：「このライトノベルがすごい！」の上位・新人賞・累計部数 ─────
     { id: 'oregairu', good: ['chara', 'expr'], title: 'やはり俺の青春ラブコメはまちがっている。', author: '渡航', year: 2011, label: 'ガガガ文庫', kind: 'light', tags: ['school', 'romance', 'coming'],
       hook: '青春を全否定するひねくれ者の高校生が、生活指導の教師に「奉仕部」へ入れられ、学校一の美少女と、生徒たちの悩みを解決することになる。',
       why: 'ひねくれた主人公の皮肉の効いた語りと、ラブコメのお約束を外す姿勢が題名で伝わる。人間関係の痛みをていねいに描く。',
@@ -706,11 +711,6 @@
       why: '主人公の「ごっこ遊び」と現実がずれていく勘違いの笑い。異世界転生の定番を、本人だけが知らない形で楽しませる。',
       facts: 'シリーズ累計400万部を突破（2023年の第6巻の時点）',
       src: [{ t: 'KADOKAWA「陰の実力者になりたくて！ 06」', u: 'https://www.kadokawa.co.jp/product/322306001278/' }] },
-    { id: 'euphonium', good: ['vivid', 'world'], title: '響け！ユーフォニアム 北宇治高校吹奏楽部へようこそ', author: '武田綾乃', year: 2013, label: '宝島社文庫', kind: 'general', tags: ['music', 'school', 'coming'],
-      hook: '高校の吹奏楽部でユーフォニアムを担当することになった少女。新しい顧問のもと、弱小だった部が全国大会を目指し始める。',
-      why: '吹奏楽部の練習やオーディションの厳しさを、部員どうしの人間関係とともにリアルに描く。',
-      facts: 'シリーズ累計200万部を突破',
-      src: [{ t: '財経新聞（響け！ユーフォニアム 新刊）', u: 'https://zaikei.co.jp/releases/2512775/' }] },
   ];
 
   NS.ScoringWorks = { WORKS };

@@ -609,8 +609,20 @@ function assert(cond, msg) {
   const sc = await page.evaluate(() => ({ nums: [...document.querySelectorAll('.sc-quick .sc-big')].map((e) => e.textContent), verdict: document.querySelector('.sc-quick .sc-verdict').textContent, works: document.querySelectorAll('.sc-ref .sc-work').length, links: [...document.querySelectorAll('.sc-ref .sc-src a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href)), log: Tsuzuri.App.project.scoreLog.length }));
   assert(sc.nums.length === 3 && sc.nums.every((t) => /^\d{1,2}\.\d$/.test(t)), '採点：面白さ・奇抜さ・売れるかを10点満点・小数1けたで出す（' + sc.nums.join('／') + '）');
   assert(/売れる可能性あり/.test(sc.verdict) && /5\.0点以上/.test(sc.verdict), '採点：5.0点の線と判定を出す');
-  assert(sc.works >= 20 && sc.links, '採点：基準にした人気作（' + sc.works + '作）を出典つきで見られる');
+  assert(sc.works >= 120 && sc.links, '採点：基準にした人気作（' + sc.works + '作）を出典つきで見られる');
   assert(sc.log >= 1, '採点：記録が作品に残る');
+  // 細かい項目の内訳（配点のうち取れた点・減点）と、伸ばすとよい所のいまの値
+  const subs = await page.evaluate(() => ({ rows: document.querySelectorAll('.sc-parts .sc-subrow').length, neg: document.querySelectorAll('.sc-parts .sc-subrow.neg').length, summary: document.querySelector('.sc-parts > summary').textContent, pts: [...document.querySelectorAll('.sc-parts .sc-subrow:not(.neg):not(.alt):not(.base) .sc-sub-pts')].every((e) => /^\d+／\d+$/.test(e.textContent)), now: [...document.querySelectorAll('.sc-quick .sc-list li')].some((li) => li.textContent.includes('いま：')) }));
+  assert(subs.rows >= 40 && subs.neg >= 4 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');
+  // 基準の人気作を、種類と題材でしぼる
+  await page.locator('.sc-ref details').first().evaluate((d) => { d.open = true; });
+  await page.locator('.sc-ref-kind .chip', { hasText: 'ライトノベル・Web' }).click();
+  const nLight = await page.locator('.sc-ref .sc-work').count();
+  await page.locator('.sc-ref-kind .chip', { hasText: 'すべて' }).click();
+  await page.locator('.sc-ref-tag').selectOption('sports');
+  const nSports = await page.locator('.sc-ref .sc-work').count();
+  const want = await page.evaluate(() => ({ light: Tsuzuri.Scoring.WORKS.filter((w) => w.kind === 'light').length, sports: Tsuzuri.Scoring.WORKS.filter((w) => w.tags.includes('sports')).length, line: document.querySelector('.sc-ref-count').textContent }));
+  assert(nLight === want.light && nLight >= 30 && nSports === want.sports && nSports >= 3 && want.line.includes(nSports + '作を表示'), '採点：基準の人気作を種類と題材でしぼれる（ライトノベル・Web ' + nLight + '作、スポーツ ' + nSports + '作）');
   await page.locator('.sc-scope .chip', { hasText: '表示中の話' }).click();
   await page.waitForSelector('.sc-quick .sc-cards');
   assert((await page.locator('.sc-quick .sc-meta').textContent()).includes('1話'), '採点：表示中の話だけでも採点できる');
@@ -668,7 +680,10 @@ function assert(cond, msg) {
   assert(await mp.locator('.entry-item').count() === 3, 'スマートフォンの設定資料：「戻る」で一覧へ');
   await mp.locator('.score-btn').click();
   await mp.waitForSelector('.sc-quick .sc-cards');
-  assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth), 'スマートフォンの採点：画面からはみ出さない');
+  // 内訳（細かい項目）と人気作の一覧も開いて、はみ出さないか確かめる
+  await mp.evaluate(() => document.querySelectorAll('.score details').forEach((d) => { d.open = true; }));
+  await mp.waitForTimeout(150);
+  assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth && [...document.querySelectorAll('.sc-subrow, .sc-work, .sc-ref-filter')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)), 'スマートフォンの採点：細かい項目と人気作の一覧を開いても、画面からはみ出さない');
   await mp.screenshot({ path: path.join(OUT, 'mobile-score.png') });
   await mp.keyboard.press('Escape');
   await mp.locator('.nav-item[data-route="map"]').click();

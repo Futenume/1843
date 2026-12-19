@@ -1718,8 +1718,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-sub-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
 .sc-sub-head > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .sc-sub-pts { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
-.sc-subrow.neg .sc-sub-pts { color: var(--danger); }
-.sc-subrow.alt .sc-sub-pts, .sc-subrow.base .sc-sub-pts { color: var(--muted); }
+.sc-subrow.neg.hit .sc-sub-pts { color: var(--danger); }
+.sc-subrow.neg:not(.hit) .sc-sub-pts, .sc-subrow.alt .sc-sub-pts, .sc-subrow.base .sc-sub-pts { color: var(--muted); }
 .sc-minibar { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .sc-minibar > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); opacity: .75; }
 .sc-subrow.neg .sc-minibar > span { background: var(--danger); }
@@ -1728,7 +1728,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-part-note { margin-top: 2px; }
 /* 基準にした人気作のしぼり込み */
 .sc-ref-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-.sc-ref-tag { max-width: 100%; min-width: 0; }
+.sc-ref-tag { width: auto; max-width: 100%; min-width: 0; }
 .sc-ref-count { margin: 2px 0 8px; }
 .sc-work-tags { gap: 4px; }
 .sc-work-tags .chip { font-size: 11px; padding: 1px 7px; }

@@ -58,7 +58,7 @@
   function subRow(s) {
     const got = pts(s.w * s.v);
     const score = s.alt ? `${pts(s.v)}%（別の数え方）` : s.neg ? (got ? `−${got}（減点・最大${pts(s.w)}）` : `減点なし（最大${pts(s.w)}）`) : `${got}／${pts(s.w)}`;
-    return h('li', { class: 'sc-subrow' + (s.neg ? ' neg' : '') + (s.alt ? ' alt' : '') },
+    return h('li', { class: 'sc-subrow' + (s.neg ? ' neg' + (got ? ' hit' : '') : '') + (s.alt ? ' alt' : '') },
       h('div', { class: 'sc-sub-head' }, h('span', null, s.label), h('span', { class: 'sc-sub-pts' }, score)),
       h('span', { class: 'sc-minibar', 'aria-hidden': 'true' }, h('span', { style: { width: pts(s.v) + '%' } })),
       s.detail ? h('div', { class: 'sc-sub-detail' }, s.detail) : null);
@@ -249,7 +249,7 @@
       let kind = 'all';
       let tag = '';
       const kindRow = h('div', { class: 'chips sc-ref-kind', role: 'radiogroup', 'aria-label': '種類でしぼる' });
-      const tagSel = h('select', { class: 'sc-ref-tag', 'aria-label': '題材でしぼる' });
+      const tagSel = h('select', { class: 'input sc-ref-tag', 'aria-label': '題材でしぼる' });
       const countLine = h('p', { class: 'small muted sc-ref-count', 'aria-live': 'polite' });
       const grid = h('div', { class: 'sc-works' });
       const tagIds = Object.keys(S.TAGS).filter((id) => W.some((w) => w.tags.includes(id)));
