@@ -2648,6 +2648,7 @@ test('AIのAPIキーの形（管理用・ログイン用は断る、見えない
 });
 
 // ───── 作品の採点（面白さ・奇抜さ・売れるか） ─────
+require('../js/scoring-works.js');
 require('../js/scoring.js');
 const SC = globalThis.Tsuzuri.Scoring;
 const TROPE_TEXT = [
@@ -2676,20 +2677,31 @@ const scoreProject = (body, extra, n = 1) => {
   return SC.score(Object.assign({ title: '逆さ時計の工房', synopsis: '', chapters, entries: [], rules: {} }, extra || {}));
 };
 
-test('採点：基準にした人気作は20作以上で、出典がそろっている', () => {
-  assert.ok(SC.WORKS.length >= 20);
+test('採点：基準にした人気作は120作以上（ライトノベルと様々な題材）で、出典がそろっている', () => {
+  const W = SC.WORKS;
+  assert.ok(W.length >= 120, String(W.length));
   const ids = new Set();
-  SC.WORKS.forEach((w) => {
+  const titles = new Set();
+  const GOOD = new Set(['opening', 'tempo', 'read', 'vivid', 'hooks', 'chara', 'concept', 'world', 'trope', 'expr', 'struct', 'hook', 'demand', 'sweet']);
+  W.forEach((w) => {
     assert.ok(w.id && !ids.has(w.id), w.id);
     ids.add(w.id);
-    assert.ok(w.title && w.author && w.year >= 1990 && w.label, w.id);
+    assert.ok(!titles.has(w.title), w.title);
+    titles.add(w.title);
+    assert.ok(w.title && w.author && w.year >= 1990 && w.year <= 2026 && w.label, w.id);
     assert.ok(w.kind === 'general' || w.kind === 'light', w.id);
     assert.ok(w.hook && w.why && w.facts, w.id);
     assert.ok(w.tags.length >= 1 && w.tags.every((t) => SC.TAGS[t]), w.id);
-    assert.ok(w.src.length >= 1 && w.src.every((s) => s.t && /^https:\/\/[^\s]+$/.test(s.u)), w.id);
+    assert.ok(w.src.length >= 1 && w.src.every((x) => x.t && /^https:\/\/[^\s]+$/.test(x.u)), w.id);
+    assert.ok(Array.isArray(w.good) && w.good.length >= 1 && w.good.every((g) => GOOD.has(g)), w.id + ' good');
   });
-  assert.ok(SC.WORKS.filter((w) => w.kind === 'light').length >= 8);
-  assert.ok(SC.WORKS.filter((w) => w.kind === 'general').length >= 8);
+  assert.equal(W.filter((w) => w.anchor).length, 27, '物差しの作品（はじめの27作）');
+  assert.ok(W.filter((w) => w.kind === 'light').length >= 30, 'ライトノベル・Web 発');
+  assert.ok(W.filter((w) => w.kind === 'general').length >= 60, '一般文芸');
+  // 様々な題材：どの題材にも作品がある（スポーツ・医療・犯罪・ホラー・SF・歴史なども）
+  ['sports', 'medical', 'crime', 'horror', 'sf', 'history', 'mystery', 'romance', 'fantasy', 'isekai', 'music', 'war', 'school', 'family', 'society', 'work'].forEach((t) => {
+    assert.ok(W.filter((w) => w.tags.includes(t)).length >= 3, t);
+  });
 });
 
 test('採点：10点満点・小数1けた、売れるかが5.0点以上で「売れる可能性あり」', () => {
@@ -2714,7 +2726,7 @@ test('採点：定番の型ばかりで読みにくい文章は、どの点も�
   assert.equal(good.tropes.length, 0);
   assert.ok(bad.tags.some((t) => t.id === 'isekai'));
   assert.ok(bad.similar.length && bad.similar.every((s) => s.shared.length), '似ている人気作は題材が重なる');
-  assert.ok(bad.similar.some((s) => ['tensura', 'mushoku', 'rezero', 'overlord', 'honzuki'].includes(s.id)));
+  assert.ok(bad.similar.some((s) => s.shared.includes('異世界転生・転移')), '異世界の作品が近い作品に出る');
   assert.ok(bad.tips.length >= 1 && bad.tips.every((t) => t.text));
 });
 
@@ -2761,4 +2773,85 @@ test('採点：設定資料の人物（一人称・口調・目的）は「人�
   const withLore = scoreProject(CRAFT_TEXT, { entries: people }, 20);
   assert.ok(ch(withLore) > ch(without));
   assert.ok(withLore.metrics.heroGoal);
+});
+
+test('採点：項目は細かい項目に分かれ、項目の値は「はじめの点」と細かい項目の足し引きに合う', () => {
+  [scoreProject(TROPE_TEXT, { title: '異世界に転生したら最強チートで無双' }, 12), scoreProject(CRAFT_TEXT, {}, 12)].forEach((r) => {
+    assert.equal(r.version, 2);
+    let n = 0;
+    let withSubs = 0;
+    ['fun', 'novelty', 'market'].forEach((ax) => r.parts[ax].forEach((p) => {
+      n += p.subs.length || 1;
+      if (!p.subs.length) return;
+      withSubs++;
+      p.subs.forEach((x) => {
+        assert.ok(x.key && x.label && x.w > 0 && x.v >= 0 && x.v <= 1, p.key + '.' + x.key);
+        assert.ok(!(x.neg && x.alt), p.key + '.' + x.key);
+      });
+      const sum = Math.max(0, Math.min(1, p.subs.reduce((t, x) => (x.alt ? t : t + (x.neg ? -1 : 1) * x.w * x.v), p.base)));
+      if (p.key === 'world') {
+        // 世界の決まり：設定の作り込みと、専門の題材の濃さ（別の数え方）の高いほう
+        const special = p.subs.find((x) => x.alt);
+        assert.ok(special && Math.abs(p.raw - Math.max(sum, 0.9 * special.v, 0.2)) < 1e-9, `world ${p.raw}`);
+      } else {
+        assert.ok(Math.abs(sum - p.raw) < 1e-9, `${ax}.${p.key}: ${sum} = ${p.raw}`);
+      }
+    }));
+    assert.equal(r.items, n, '細かい項目の数');
+    assert.ok(n >= 45 && withSubs >= 10, `${n}項目・${withSubs}`);
+  });
+  // 減点の項目：定番の型が多いほど「定番の型の少なさ」が下がる
+  const bad = scoreProject(TROPE_TEXT, {}, 12);
+  const trope = bad.parts.novelty.find((p) => p.key === 'trope');
+  assert.ok(trope.subs.find((x) => x.key === 'found').neg && trope.raw < 0.3);
+});
+
+test('採点：伸ばすとよい所は細かい項目で示し、参考の作品はその項目が良い作品から選ぶ', () => {
+  const r = scoreProject(TROPE_TEXT, { title: '異世界に転生したら最強チートで無双' }, 12);
+  assert.ok(r.tips.length >= 3 && r.tips.length <= 5);
+  const keys = new Set();
+  r.tips.forEach((t) => {
+    assert.ok(t.label && t.text && !keys.has(t.key), t.label);
+    keys.add(t.key);
+    assert.ok(!/（/.test(t.label.split('：')[0]) || !t.sub, '項目名のかっこ書きは省く：' + t.label);
+    const [head, tail] = t.label.split('：');
+    assert.ok(head !== tail, '同じ名前を重ねない：' + t.label);
+    if (t.ref) {
+      const w = SC.WORKS.find((x) => x.id === t.ref.id);
+      const part = [].concat(r.parts.fun, r.parts.novelty, r.parts.market).find((p) => p.key === t.key);
+      assert.ok(w && (w.good.includes(t.key) || part.ref === w.id), t.key + ' → ' + t.ref.id);
+    }
+  });
+  // 題材の近い参考作：異世界の原稿の「定番の型の少なさ」には、ライトノベルの作品を挙げる
+  const tr = r.tips.find((t) => t.key === 'trope');
+  assert.ok(tr && tr.ref && SC.WORKS.find((x) => x.id === tr.ref.id).kind === 'light');
+  assert.ok(r.strengths.length <= 4 && new Set(r.strengths.map((x) => x.label)).size === r.strengths.length);
+});
+
+test('採点：AI に送る人気作は、物差しの27作と、題材の近い作品（最大25作）', () => {
+  const r = scoreProject(TROPE_TEXT, { title: '異世界に転生したら最強チートで無双' }, 12);
+  const anchors = SC.WORKS.filter((w) => w.anchor);
+  const list = SC.aiWorks(r, 25);
+  assert.equal(list.length, anchors.length + 25);
+  anchors.forEach((w) => assert.ok(list.includes(w), w.id));
+  assert.equal(new Set(list.map((w) => w.id)).size, list.length);
+  const rest = list.filter((w) => !w.anchor);
+  assert.ok(rest.slice(0, 3).every((w) => w.tags.includes('isekai') || w.tags.includes('fantasy')), rest.slice(0, 3).map((w) => w.id).join(','));
+  assert.equal(SC.aiWorks(null, 3).length, anchors.length + 3, '採点の結果がなくても止まらない');
+  assert.equal(SC.aiWorks(r, 0).length, anchors.length);
+});
+
+test('採点：文末の偏り・長すぎる地の文の続き・新しい題材（スポーツ・医療・犯罪）を数える', () => {
+  const m = scoreProject(CRAFT_TEXT, {}, 3).metrics;
+  assert.ok(m.endSentences > 20 && m.endTopKey && m.endTopShare > 0 && m.endTopShare <= 1);
+  assert.ok(Array.isArray(m.narrRunLens) && Array.isArray(m.dlgRunLens));
+  const wall = ('　' + '長い地の文がどこまでも続いていく。'.repeat(25) + '\n').repeat(12) + '「ねえ」\n「なに」\n';
+  const w = scoreProject(wall, {}, 2);
+  const tempo = w.parts.fun.find((p) => p.key === 'tempo');
+  assert.ok(w.metrics.narrRunLens.length >= 2 && tempo.subs.find((x) => x.key === 'runs').v > 0.3, '地の文が長く続く所を減点する');
+  assert.equal(scoreProject(CRAFT_TEXT, {}, 12).parts.fun.find((p) => p.key === 'tempo').subs.find((x) => x.key === 'runs').v, 0);
+  const tagOf = (text) => scoreProject(text, {}, 2).tags.map((t) => t.id);
+  assert.ok(tagOf(('　駅伝の大会まで、あと三日。陸上部の部員たちは、監督の声を聞きながらグラウンドを走った。\n').repeat(20)).includes('sports'));
+  assert.ok(tagOf(('　救急の患者が運ばれてきた。研修医の私は、カルテを手に外科の医師を呼んだ。\n').repeat(20)).includes('medical'));
+  assert.ok(tagOf(('　組長の命令で、売人は麻薬の密売を続けた。暴力団どうしの抗争が始まった。\n').repeat(20)).includes('crime'));
 });

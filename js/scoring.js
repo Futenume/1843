@@ -15,152 +15,16 @@
  *     宮原（広島大学）・筑波大学の論文の引用で確かめた
  *   編集者・下読みの見る点：公募ガイド「新人賞の選考現場と編集者が見るポイント」「予選委員が語る新人賞のリアル」
  *     「予選を突破できるか」など（新しさ・設定の面白さ・人物が立っているか・展開、冒頭の誤字や読みにくさで読むのをやめられる、既視感は不利）
- *   人気作（WORKS）：本屋大賞・直木賞などの受賞作と、累計部数の大きいライトノベル・Web 発の作品、27作。
+ *   人気作（WORKS。js/scoring-works.js）：本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作、
+ *     「このライトノベルがすごい！」の上位作、累計部数の大きいライトノベル・Web 発の作品。
  *     受賞歴・部数は、それぞれの出典（src）が発表した時点のもの。あらすじと「売れた理由」は、この採点のために自分の言葉でまとめた分析。
  */
 (function (NS) {
   'use strict';
   const T = NS.Text;
 
-  // ───── 基準にした人気作（27作） ─────
-  // kind: general＝一般文芸、light＝ライトノベル／Web 発。tags は下の TAGS の名前。multi＝語り手（視点）が章などで替わる
-  const WORKS = [
-    { id: 'hakase', title: '博士の愛した数式', author: '小川洋子', year: 2003, label: '新潮社', kind: 'general', tags: ['work', 'family', 'daily'],
-      hook: '記憶が80分しかもたない元数学者と、家政婦とその幼い息子の、数字でつながる日々。',
-      why: '「80分しか覚えていられない」という一行で伝わる決まりが、毎日が出会い直しになる切なさを生む。数学という硬い題材を、やさしい人間関係で読ませる。',
-      facts: '第1回本屋大賞（2004年）・第55回読売文学賞',
-      src: [{ t: '新潮社「博士の愛した数式」', u: 'https://www.shinchosha.co.jp/book/121523/' }] },
-    { id: 'yougisha', title: '容疑者Xの献身', author: '東野圭吾', year: 2005, label: '文藝春秋', kind: 'general', tags: ['mystery', 'romance'],
-      hook: '隣に住む母娘が犯した殺人を、天才数学者が論理の力で隠そうとする。',
-      why: '犯人が初めから分かっていても、「どうやって隠したのか」の仕掛けと「なぜそこまでするのか」という動機で、最後まで引っぱる。',
-      facts: '第134回直木賞・第6回本格ミステリ大賞。主なミステリーのランキングでも1位',
-      src: [{ t: '文藝春秋「容疑者Xの献身」（文春文庫）', u: 'https://books.bunshun.jp/ud/book/num/9784167110123' }] },
-    { id: 'kokuhaku', title: '告白', author: '湊かなえ', year: 2008, label: '双葉社', kind: 'general', tags: ['mystery', 'school', 'family'], multi: true,
-      hook: '娘を亡くした中学校の教師が、終業式の日に教室で語り始める——犯人はこのクラスの中にいる。',
-      why: '第一章の語りだけで物語の土台をひっくり返す。章ごとに語り手が替わり、同じ出来事の見え方が変わっていく。',
-      facts: '第1章「聖職者」で第29回小説推理新人賞（2007年）。「週刊文春ミステリーベスト10」2008年の1位・2009年本屋大賞',
-      src: [{ t: '紀伊國屋書店「告白」（双葉文庫）', u: 'https://www.kinokuniya.co.jp/f/dsg-01-9784575513448' }] },
-    { id: 'fune', title: '舟を編む', author: '三浦しをん', year: 2011, label: '光文社', kind: 'general', tags: ['work', 'romance'],
-      hook: '出版社の辞書編集部で、言葉に不器用な青年が十数年をかけて新しい辞書を作る。',
-      why: '地味に見える仕事の内側を、言葉へのこだわりと人の熱で描く「お仕事小説」。知らなかった世界をのぞく楽しさがある。',
-      facts: '2012年本屋大賞',
-      src: [{ t: 'ダ・ヴィンチWeb「本屋大賞」歴代第1位 受賞作品 一覧', u: 'https://ddnavi.com/article/1297545/a/' }] },
-    { id: 'hitsuji', title: '羊と鋼の森', author: '宮下奈都', year: 2015, label: '文藝春秋', kind: 'general', tags: ['work', 'music', 'coming'],
-      hook: '高校生のときにピアノの調律師と出会った青年が、調律の道を歩み、少しずつ一人前になっていく。',
-      why: '調律という専門の仕事を、静かな言葉と音のたとえで描く。大きな事件がなくても、成長と仕事の奥深さで読ませる。',
-      facts: '2016年本屋大賞。初版6,500部から100万部を超えた',
-      src: [{ t: '現代ビジネス「6500部→100万部超」大ヒット作の軌跡', u: 'https://gendai.media/articles/-/55195' }] },
-    { id: 'mitsubachi', title: '蜜蜂と遠雷', author: '恩田陸', year: 2016, label: '幻冬舎', kind: 'general', tags: ['music', 'coming'], multi: true,
-      hook: '国際ピアノコンクールに挑む4人の若いピアニストの、予選から本選まで。',
-      why: 'コンクールという勝ち抜きの形が緊張を生み、演奏を言葉で「聴かせる」。4人の視点で描く群像劇。',
-      facts: '第156回直木賞と2017年本屋大賞をダブル受賞（本屋大賞で初めて）',
-      src: [{ t: 'ORICON NEWS（2017年本屋大賞）', u: 'https://www.oricon.co.jp/news/2088997/full/' }] },
-    { id: 'kagami', title: 'かがみの孤城', author: '辻村深月', year: 2017, label: 'ポプラ社', kind: 'general', tags: ['school', 'coming', 'mystery'],
-      hook: '学校に行けなくなった中学生が、光る鏡の向こうの城で、同じような7人と出会う。',
-      why: '現実の痛み（学校に行けないこと）と「鏡の城」という不思議を組み合わせ、最後にすべての謎が一つにつながる。',
-      facts: '2018年本屋大賞。国内累計200万部（海外版を含め230万部）',
-      src: [{ t: '公募ガイド「かがみの孤城」が国内累計200万部を突破', u: 'https://koubo.jp/article/83887' }] },
-    { id: 'kimisui', title: '君の膵臓をたべたい', author: '住野よる', year: 2015, label: '双葉社', kind: 'general', web: true, tags: ['romance', 'school', 'illness', 'coming'],
-      hook: '病で余命わずかなクラスメイトの秘密を、偶然知ってしまった「僕」。',
-      why: '一度見たら忘れない題名と、初めから別れが決まっている切なさ。Web への投稿から本になった。',
-      facts: '「小説家になろう」への投稿から書籍化。2016年本屋大賞2位',
-      src: [{ t: 'ORICON NEWS（住野よる）', u: 'https://www.oricon.co.jp/news/2067390/full/' }] },
-    { id: 'rurou', title: '流浪の月', author: '凪良ゆう', year: 2019, label: '東京創元社', kind: 'general', tags: ['society', 'romance'],
-      hook: '幼い日の「誘拐事件」の被害者と加害者とされた二人が、15年後に再会する。',
-      why: '世間の「正しさ」と本人たちの真実とのずれを描き、読む人の思い込みを揺さぶる。',
-      facts: '2020年本屋大賞。100万部を突破',
-      src: [{ t: '公募ガイド「流浪の月」が100万部突破', u: 'https://koubo.jp/article/30594' }] },
-    { id: 'nanji', title: '汝、星のごとく', author: '凪良ゆう', year: 2022, label: '講談社', kind: 'general', tags: ['romance', 'family', 'society'], multi: true,
-      hook: '瀬戸内の島で出会った二人の、十五年にわたる恋と人生。',
-      why: '二人の視点を交互に、長い年月で描く。恋愛だけでなく、家族や暮らしの重さまで書き切る。',
-      facts: '2023年本屋大賞。シリーズ累計200万部',
-      src: [{ t: 'ORICON NEWS プレスリリース（シリーズ累計200万部）', u: 'https://www.oricon.co.jp/pressrelease/3024727/' }] },
-    { id: 'doushi', title: '同志少女よ、敵を撃て', author: '逢坂冬馬', year: 2021, label: '早川書房', kind: 'general', tags: ['war', 'history', 'coming'],
-      hook: '独ソ戦で村を焼かれた少女が、女性の狙撃兵として戦場に立つ。',
-      why: '実際の歴史（独ソ戦の女性狙撃兵）という、日本の小説では珍しい題材。戦う理由が変わっていく少女の成長を描く。',
-      facts: '第11回アガサ・クリスティー賞大賞（選考委員全員が満点）でデビュー。2022年本屋大賞',
-      src: [{ t: 'ダ・ヴィンチWeb（選考委員全員が満点）', u: 'https://ddnavi.com/article/d880647/' }, { t: '「本屋大賞」歴代第1位 一覧', u: 'https://ddnavi.com/article/1297545/a/' }] },
-    { id: 'naruse', title: '成瀬は天下を取りにいく', author: '宮島未奈', year: 2023, label: '新潮社', kind: 'general', tags: ['coming', 'daily', 'school'], multi: true,
-      hook: '周りの目を気にせず我が道を行く少女・成瀬あかりを、友だちや町の人の目から描く連作。',
-      why: '一度読んだら忘れない主人公（人物の立ち方）と、地元（滋賀県大津市）の手ざわり。',
-      facts: '2024年本屋大賞。シリーズ累計250万部（2026年6月）',
-      src: [{ t: '公募ガイド「成瀬」シリーズ累計250万部突破', u: 'https://koubo.jp/article/90774' }] },
-    { id: 'cafune', title: 'カフネ', author: '阿部暁子', year: 2024, label: '講談社', kind: 'general', tags: ['food', 'family', 'work'],
-      hook: '弟を亡くした女性が、弟の元恋人と出会い、家事代行の仕事と料理を通して少しずつ立ち直っていく。',
-      why: '料理や家事という身近な題材と、大切な人を失った後の再生。',
-      facts: '2025年本屋大賞',
-      src: [{ t: '講談社（2025年本屋大賞 受賞のお知らせ）', u: 'https://www.kodansha.co.jp/notices/640' }] },
-    { id: 'megachurch', title: 'イン・ザ・メガチャーチ', author: '朝井リョウ', year: 2025, label: '日経BP 日本経済新聞出版', kind: 'general', tags: ['society', 'work'], multi: true,
-      hook: 'アイドルの運営に加わる男、心の疲れを癒やしたい大学生、ファンダムの変化に直面する女——3つの視点で「推し」を描く。',
-      why: '「推し活」「ファンダム」という今の題材を、立場の違う3つの視点から描く。',
-      facts: '2026年本屋大賞',
-      src: [{ t: '公募ガイド「2026年本屋大賞は『イン・ザ・メガチャーチ』」', u: 'https://koubo.jp/article/70327' }] },
-    { id: 'haruhi', title: '涼宮ハルヒの憂鬱', author: '谷川流', year: 2003, label: '角川スニーカー文庫', kind: 'light', tags: ['school', 'sf'],
-      hook: '宇宙人・未来人・超能力者を探す破天荒な少女と、巻き込まれる普通の男子高校生。',
-      why: '強烈なヒロインと、冷めた語り手の突っ込み。ありふれた学園の日常に、とんでもない秘密が隠れている。',
-      facts: '第8回スニーカー大賞〈大賞〉。シリーズ累計2,000万部超（2020年のKADOKAWAの発表）',
-      src: [{ t: 'KADOKAWA「涼宮ハルヒの憂鬱」', u: 'https://www.kadokawa.co.jp/product/200303000354/' }] },
-    { id: 'index', title: 'とある魔術の禁書目録', author: '鎌池和馬', year: 2004, label: '電撃文庫', kind: 'light', tags: ['ability', 'sf', 'fantasy', 'school'],
-      hook: '超能力を科学で開発する学園都市で、異能を打ち消す右手を持つ少年が、魔術の世界から来た少女と出会う。',
-      why: '「科学（超能力）」と「魔術」という二つの決まりを一つの世界に入れ、その対立で物語を広げる。',
-      facts: '「とある」シリーズ累計3,100万部',
-      src: [{ t: '現代ビジネス「とある魔術の禁書目録」3100万部の理由', u: 'https://gendai.media/articles/-/150872' }] },
-    { id: 'sao', title: 'ソードアート・オンライン', author: '川原礫', year: 2009, label: '電撃文庫', kind: 'light', tags: ['game', 'deathgame', 'romance'],
-      hook: 'ログアウトできない仮想現実のゲームに1万人が閉じ込められる。ゲームの中で死ねば、現実でも死ぬ。',
-      why: '「ゲームで死ぬと本当に死ぬ」という一つの決まりが、すべての戦いに重さを与える。',
-      facts: '小説の累計が全世界で3,000万部超（2025年12月）',
-      src: [{ t: '電撃オンライン（全世界3000万部）', u: 'https://dengekionline.com/article/202512/59876' }] },
-    { id: 'tensura', title: '転生したらスライムだった件', author: '伏瀬', year: 2014, label: 'GCノベルズ', kind: 'light', web: true, tags: ['isekai', 'fantasy', 'nation'],
-      hook: '通り魔に刺されて死んだ会社員が、異世界でスライムに生まれ変わり、魔物たちの国を作っていく。',
-      why: '「弱いはずのスライム」という意外な出だしから、仲間と国が大きくなっていく楽しさ。',
-      facts: '「小説家になろう」発。シリーズ累計5,600万部（マンガなどを含む）。原作小説は2025年11月に完結',
-      src: [{ t: 'リアルサウンド「転スラ」完結でラノベランキング1位に', u: 'https://realsound.jp/book/2025/10/post-2189191.html' }] },
-    { id: 'mushoku', title: '無職転生 ～異世界行ったら本気だす～', author: '理不尽な孫の手', year: 2014, label: 'MFブックス', kind: 'light', web: true, tags: ['isekai', 'fantasy', 'family', 'coming'],
-      hook: '後悔ばかりの人生を終えた男が異世界に生まれ変わり、今度こそ本気で生きようとする。',
-      why: '転生ものの形で、「人生のやり直し」と一人の長い成長を、子どものころから丁寧に描く。',
-      facts: '「小説家になろう」発。シリーズ累計1,800万部（2026年11月）',
-      src: [{ t: '電撃オンライン（シリーズ累計1,800万部）', u: 'https://dengekionline.com/article/202611/95353' }] },
-    { id: 'rezero', title: 'Re:ゼロから始める異世界生活', author: '長月達平', year: 2014, label: 'MF文庫J', kind: 'light', web: true, tags: ['isekai', 'fantasy', 'loop', 'romance'],
-      hook: '異世界に呼ばれた少年が、死ぬと時間が巻き戻る「死に戻り」の力で、悲劇を変えようともがく。',
-      why: '「死に戻り」は強い力だが、死ぬ苦しみを毎回味わうという代償がある。失敗そのものが物語を進める。',
-      facts: '「小説家になろう」の連載から書籍化。全世界で1,600万部（電子を含む）',
-      src: [{ t: 'Outlook Respawn（16 million copies）', u: 'https://respawn.outlookindia.com/pop-culture/pop-culture-news/rezero-light-novel-16-million-copies-circulation-worldwide-kadokawa' }] },
-    { id: 'overlord', title: 'オーバーロード', author: '丸山くがね', year: 2012, label: 'KADOKAWA（エンターブレイン）', kind: 'light', web: true, tags: ['isekai', 'game', 'fantasy', 'nation'],
-      hook: '終わるはずのゲームの中で、使っていた骸骨の魔法使い（アンデッド）の姿のまま、異世界に来てしまった男。',
-      why: '主人公が初めから最強で、しかも「悪の組織の支配者」の側という、立場のずらし。',
-      facts: 'Web 小説から書籍化。シリーズ累計800万部（2020年）',
-      src: [{ t: 'KADOKAWA「オーバーロード14」（シリーズ累計800万部）', u: 'https://www.kadokawa.co.jp/product/321910000097/' }] },
-    { id: 'honzuki', title: '本好きの下剋上', author: '香月美夜', year: 2015, label: 'TOブックス', kind: 'light', web: true, tags: ['isekai', 'fantasy', 'work', 'coming'],
-      hook: '本が大好きな女性が、本がほとんどない世界の貧しい少女に生まれ変わり、本を作ろうとする。',
-      why: '「本がない世界で本を作る」という分かりやすい目標と、紙作り・印刷など、物作りを一歩ずつ進める楽しさ。',
-      facts: '「小説家になろう」発。シリーズ累計1,300万部（電子を含む）',
-      src: [{ t: '公募ガイド（PR TIMES）「本好きの下剋上」累計1300万部突破', u: 'https://koubo.jp/press-release/prtimes/c174060_r53' }] },
-    { id: 'kusuriya', title: '薬屋のひとりごと', author: '日向夏', year: 2014, label: 'ヒーロー文庫（イマジカインフォス）', kind: 'light', web: true, tags: ['court', 'mystery', 'work'],
-      hook: '後宮に下働きとして売られた薬師の娘が、薬と毒の知識で宮中の事件を解いていく。',
-      why: '「後宮」という華やかな舞台に、「薬と毒」という専門知識の謎解きを組み合わせた。',
-      facts: '全世界シリーズ累計5,700万部（マンガ2作と翻訳版を含む、2026年8月）',
-      src: [{ t: 'Game*Spark（PR TIMES）「薬屋のひとりごと」5,700万部突破', u: 'https://www.gamespark.jp/release/prtimes/20260815/307445.html' }] },
-    { id: 'youjitsu', title: 'ようこそ実力至上主義の教室へ', author: '衣笠彰梧', year: 2015, label: 'MF文庫J', kind: 'light', tags: ['school', 'deathgame'],
-      hook: '実力だけで評価される学校で、目立たない少年が裏で策をめぐらせる。',
-      why: 'クラス同士の競争という分かりやすい勝負と、主人公の本当の実力が隠されている面白さ。',
-      facts: 'シリーズ累計1,030万部（電子を含む、2025年）',
-      src: [{ t: 'KADOKAWA（シリーズ累計1030万部）', u: 'https://www.kadokawa.co.jp/topics/13586/' }] },
-    { id: 'eightysix', title: '86―エイティシックス―', author: '安里アサト', year: 2017, label: '電撃文庫', kind: 'light', tags: ['war', 'sf'],
-      hook: '「無人機」で戦っていると国が言い張る戦場で、人として扱われない少年少女の部隊と、遠くから彼らを指揮する少女。',
-      why: '戦争ものの形で、差別と人の尊厳という重い主題を描く。',
-      facts: '第23回電撃小説大賞〈大賞〉。全世界累計386万部（紙と電子、2025年9月）',
-      src: [{ t: 'KADOKAWA（8.6周年・全世界累計386万部）', u: 'https://www.kadokawa.co.jp/topics/14563/' }] },
-    { id: 'alya', title: '時々ボソッとロシア語でデレる隣のアーリャさん', author: '燦々SUN', year: 2021, label: '角川スニーカー文庫', kind: 'light', tags: ['romance', 'school'],
-      hook: '隣の席の銀髪の美少女が、ときどきロシア語で本音をつぶやく——実は主人公には全部わかっている。',
-      why: '題名だけで二人の関係と笑いどころが伝わる。読者だけが知っている「すれ違い」の甘さ。',
-      facts: '第2巻の初版が「ハルヒ並み」と話題に。第3巻の時点でシリーズ累計35万部（2021年）',
-      src: [{ t: 'ダ・ヴィンチWeb（ハルヒ並みの初版部数）', u: 'https://ddnavi.com/review/841770/a/' }, { t: 'ダ・ヴィンチWeb（第3巻）', u: 'https://ddnavi.com/review/893378/a' }] },
-    { id: 'watashiawa', title: 'わたしの幸せな結婚', author: '顎木あくみ', year: 2019, label: '富士見L文庫', kind: 'light', tags: ['romance', 'wa', 'ability'],
-      hook: '異能の家に生まれながら力のない娘が、冷たいと噂の軍人のもとへ嫁ぎ、少しずつ心を通わせる。',
-      why: '虐げられた娘が大切にされていく、願いをかなえる流れと、明治・大正を思わせる和風の世界と異能。',
-      facts: 'シリーズ累計120万部（2020年9月）',
-      src: [{ t: 'リアルサウンド（ラノベ週間ランキング・120万部）', u: 'https://realsound.jp/book/2020/09/post-624490_2.html' }] },
-  ];
+  // ───── 基準にした人気作（js/scoring-works.js。読み込まれていなければ空） ─────
+  const WORKS = (NS.ScoringWorks && Array.isArray(NS.ScoringWorks.WORKS)) ? NS.ScoringWorks.WORKS : [];
 
   // ───── 題材の見分け方 ─────
   // words：その題材にはっきり結びつく言葉（1回1点）、weak：ほかの話にも出やすい言葉（1回0.3点）
@@ -182,7 +46,7 @@
     sf: { label: 'SF', common: 0.45, demand: 0.6,
       words: ['宇宙', '惑星', '人工知能', 'アンドロイド', 'ロボット', '量子', '光年', '宇宙船', '星系', 'ワープ', 'サイボーグ', 'クローン', 'タイムマシン', '未来人', '宇宙人', '超能力者'], weak: ['機械', '研究所'] },
     war: { label: '戦争・戦記', common: 0.4, demand: 0.55,
-      words: ['戦場', '部隊', '兵士', '戦車', '司令', '作戦', '前線', '狙撃', '戦線', '小隊', '進軍', '軍人', '銃弾'], weak: ['軍', '兵', '戦争'] },
+      words: ['戦場', '部隊', '兵士', '戦車', '司令', '作戦', '前線', '狙撃', '戦線', '小隊', '進軍', '軍人', '銃弾', 'スパイ', '諜報'], weak: ['軍', '兵', '戦争'] },
     horror: { label: 'ホラー・怪異', common: 0.45, demand: 0.6,
       words: ['幽霊', '怪異', '呪い', '祟り', '怨念', '心霊', '化け物', '亡霊', '悪霊', '怪談'], weak: ['霊', '不気味'] },
     work: { label: 'お仕事・専門の題材', common: 0.4, demand: 0.65,
@@ -200,7 +64,7 @@
     history: { label: '歴史', common: 0.35, demand: 0.55,
       words: ['藩', '幕府', '侍', '武士', '戦国', '江戸', '城下', '大名', '奉行', '独ソ戦', '大戦'], weak: ['将軍', '殿'] },
     music: { label: '音楽・芸術', common: 0.3, demand: 0.55,
-      words: ['ピアノ', '演奏', '楽譜', '旋律', 'コンクール', 'オーケストラ', 'バイオリン', 'ギター', 'バンド', '画家', 'キャンバス', '舞台', '役者'], weak: ['歌', '絵', '音楽'] },
+      words: ['ピアノ', '演奏', '楽譜', '旋律', 'コンクール', 'オーケストラ', 'バイオリン', 'ギター', 'バンド', '画家', 'キャンバス', '舞台', '役者', '水墨', 'ダンス', '吹奏楽'], weak: ['歌', '絵', '音楽'] },
     food: { label: '料理・食', common: 0.4, demand: 0.6,
       words: ['料理', '味噌汁', '台所', '包丁', '食卓', '献立', 'レシピ', '弁当', '煮込', '出汁'], weak: ['美味し', 'おいし', '鍋'] },
     ability: { label: '異能・能力バトル', common: 0.65, demand: 0.7,
@@ -213,6 +77,13 @@
       words: ['領地', '領主', '開拓', '村づくり', '国づくり', '建国', '内政', '交易'], weak: ['税', '街道', '村'] },
     illness: { label: '病・余命', common: 0.45, demand: 0.65,
       words: ['余命', '病室', '入院', '手術', '発作', '治療', '余命宣告', '難病'], weak: ['病気', '病院'] },
+    sports: { label: 'スポーツ・競技', common: 0.45, demand: 0.6,
+      words: ['陸上部', '陸上競技', '駅伝', '野球', '甲子園', 'サッカー', 'バスケ', 'バレーボール', 'テニス', '試合', '大会', '監督', 'コーチ', '部員', 'ロードレース', '自転車競技', 'リレー', '短距離', '将棋', '対局', '棋士', '早押し', 'グラウンド', 'ユニフォーム'],
+      weak: ['チーム', '記録', '勝負', 'ゴール', 'クイズ', 'レース'] },
+    medical: { label: '医療', common: 0.45, demand: 0.65,
+      words: ['医師', '医者', '看護師', '患者', '診察', '救急', 'カルテ', '病棟', '外科', '内科', '研修医', '手術室', '執刀', 'ホスピス', '診療', '処方'], weak: ['病院', '白衣', '看護'] },
+    crime: { label: '犯罪・ノワール', common: 0.45, demand: 0.6,
+      words: ['麻薬', '密売', '暴力団', 'ヤクザ', '組長', '抗争', '殺し屋', '売人', '詐欺', '横領', '借金', '闇金', '密輸', 'マフィア', 'カルテル'], weak: ['組織', '取引', '大金'] },
     society: { label: '社会・いまの問題', common: 0.35, demand: 0.6,
       words: ['SNS', '炎上', 'ネットニュース', '世間', '差別', '貧困', '虐待', '格差', '推し', 'ファンダム', '配信者', 'カルト', '誘拐事件'], weak: ['ニュース', 'ネット', 'ファン'] },
   };
@@ -375,6 +246,7 @@
     const mean = narr.length ? narr.reduce((x, y) => x + y, 0) / narr.length : 0;
     const sd = narr.length > 1 ? Math.sqrt(narr.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (narr.length - 1)) : 0;
     m.avgSentence = mean;
+    m.narrSentences = narr.length;
     m.sentenceCV = mean ? sd / mean : 0;
     m.longShare = narr.length ? narr.filter((n) => n > 80).length / narr.length : 0;
     const kanji = (plain.match(/[一-鿿㐀-䶿々]/g) || []).length;
@@ -382,6 +254,44 @@
     m.kanjiShare = letters ? kanji / letters : 0;
     const paras = a.paragraphs.map((p) => p.text).filter((t) => t.trim() && !/^[\s　]*[「『]/.test(t)).map(visLen);
     m.avgParagraph = paras.length ? paras.reduce((x, y) => x + y, 0) / paras.length : 0;
+    // 同じ形の続きすぎ：会話を挟まず地の文だけが続く長さ（字）と、地の文を挟まず会話だけが続く段落の数。長いものだけを残す
+    // （会話で始まる段落＝会話、「」『』を含まない段落＝地の文、地の文の中に会話がある段落は、どちらの続きも切る）
+    m.narrRunLens = [];
+    m.dlgRunLens = [];
+    {
+      let nRun = 0;
+      let dRun = 0;
+      const flushN = () => { if (nRun >= 1000) m.narrRunLens.push(nRun); nRun = 0; };
+      const flushD = () => { if (dRun >= 8) m.dlgRunLens.push(dRun); dRun = 0; };
+      a.paragraphs.forEach((pp) => {
+        const tx = pp.text;
+        if (!tx || !tx.trim()) return;
+        if (/^[\s　]*[「『]/.test(tx)) { flushN(); dRun++; } else if (/[「『]/.test(tx)) { flushN(); flushD(); } else { flushD(); nRun += visLen(tx); }
+      });
+      flushN();
+      flushD();
+    }
+    // 文末の変化：地の文の「。」で終わる文の、終わりの字（〜た。〜る。など）。いちばん多い字の割合と、3回以上続いた所の数
+    {
+      const ends = a.sentences.filter((s) => s.kind === 'narration' && /。$/.test(s.text)).map((s) => {
+        const tx = s.text.replace(/[。！？!?\s　]+$/g, '');
+        return tx[tx.length - 1] || '';
+      }).filter(Boolean);
+      const cnt = new Map();
+      ends.forEach((k) => cnt.set(k, (cnt.get(k) || 0) + 1));
+      const top = [...cnt.entries()].sort((x, y) => y[1] - x[1])[0];
+      m.endSentences = ends.length;
+      m.endTopKey = top ? top[0] : '';
+      m.endTopShare = top && ends.length ? top[1] / ends.length : 0;
+      let runs = 0;
+      let run = 1;
+      for (let i = 1; i <= ends.length; i++) {
+        if (i < ends.length && ends[i] === ends[i - 1]) { run++; continue; }
+        if (run >= 3) runs++;
+        run = 1;
+      }
+      m.endRuns = runs;
+    }
 
     // 表記の誤り（添削の「誤り」と「注意」）。長い作品は先頭の6万字まで
     m.proof = { errors: 0, warnings: 0, chars: 0, openErrors: 0, openWarnings: 0, checked: false };
@@ -480,6 +390,11 @@
     const peak = segs.length ? segs.indexOf(Math.max(...segs)) : -1;
     m.peakAt = segs.length > 2 ? peak / (segs.length - 1) : null;
     m.intensityRange = segs.length > 2 ? (Math.max(...segs) - Math.min(...segs)) / (m.intensityMean + 1) : null;
+    // 気持ち・対立・五感の言葉を、それぞれ1000字あたりで（どれかに偏っていないかを見る）
+    const per1000 = chars ? 1000 / chars : 0;
+    m.emotionDensity = countWords(plain, EMOTION) * per1000;
+    m.conflictDensity = countWords(plain, CONFLICT) * per1000;
+    m.senseDensity = countWords(plain, SENSE) * per1000;
 
     // 話の終わりの引き（300字以上の話）
     m.chapterEnds = chs.filter((c) => visLen(c.plain) >= 300).map((c) => {
@@ -597,9 +512,25 @@
   const KIND_LABEL = { light: 'ライトノベル・Web 小説寄り', general: '一般文芸寄り' };
   const pct = (v) => Math.round(v * 100) + '%';
 
-  /** 採点の項目。sure：短い文章でも割り引かない項目（冒頭・読みやすさなど、短くても確かめられるもの） */
-  function part(key, label, weight, value, detail, tip, ref, sure) {
-    return { key, label, weight, value: clamp01(value), raw: clamp01(value), detail, tip, ref: ref || null, sure: !!sure, shrunk: false };
+  /**
+   * 細かい項目。w：配点（項目の中の割合。0〜1）、v：できている割合（0〜1）、detail：数えた中身、tip：その所の直し方。
+   * neg：減点の項目（w×v を引く）。alt：足さずに、項目の値と「高いほう」をくらべる別の数え方
+   */
+  function sub(key, label, w, v, detail, tip, flags) {
+    return Object.assign({ key, label, w, v: clamp01(v), detail: detail || '', tip: tip || '' }, flags || {});
+  }
+  /** はじめの点（base）に、細かい項目の点を足し引きして、項目の値（0〜1）にする */
+  function fromSubs(base, subs) {
+    return clamp01(subs.reduce((x, s) => (s.alt ? x : x + (s.neg ? -1 : 1) * s.w * s.v), base));
+  }
+
+  /** 採点の項目。sure：短い文章でも割り引かない項目（冒頭・読みやすさなど、短くても確かめられるもの）。more：{ subs, base, note } */
+  function part(key, label, weight, value, detail, tip, ref, sure, more) {
+    const mo = more || {};
+    return {
+      key, label, weight, value: clamp01(value), raw: clamp01(value), detail, tip, ref: ref || null, sure: !!sure, shrunk: false,
+      subs: Array.isArray(mo.subs) ? mo.subs : [], base: Number.isFinite(mo.base) ? mo.base : 0, note: mo.note || '',
+    };
   }
 
   /** 短い文章では、「ふつう」より上の分を割り引く */
@@ -621,144 +552,298 @@
 
   function scoreFun(m) {
     const o = m.opening;
-    let op = 0.2;
-    if (o.firstLen && o.firstLen <= 30) op += 0.05;
-    if (o.firstHook) op += 0.15;
-    op += [0, 0.15, 0.25, 0.3][Math.min(3, o.hooks)];
-    if (o.question) op += 0.1;
-    if (o.senses >= 2) op += 0.1;
-    if (o.dialogueStart) op += 0.05;
-    if (o.named) op += 0.05;
-    if (o.cliche) op -= 0.2;
-    op -= Math.min(0.4, o.errors * 0.12 + o.warnings * 0.05);
+    const light = m.kind === 'light';
+
+    // 冒頭の引き（はじめの400字）：はじめの点20%に、5つの良い所を足し、2つの悪い所を引く
+    const opSubs = [
+      sub('first', '最初の一文', 0.2, (o.firstLen && o.firstLen <= 30 ? 0.25 : 0) + (o.firstHook ? 0.75 : 0),
+        o.firstLen ? `${o.firstLen}字（30字以内が目安）${o.firstHook ? '・引きあり' : '・引きの言葉なし'}` : '本文がありません',
+        '最初の一文は短めに（30字以内が目安）。事件・謎・違和感・強い感情のどれかを入れて、次の文を読ませましょう。'),
+      sub('head', 'はじめの400字の引き', 0.3, [0, 0.5, 0.833, 1][Math.min(3, o.hooks)],
+        `引きの言葉（死・秘密・突然・あと二日 など）${o.hooks}個（3個で満点）`,
+        '文庫本の1ページ（400字）ほどの中に、事件・秘密・残り時間など「先が気になる」言葉を2〜3個置きましょう。'),
+      sub('question', '謎・問いかけ', 0.1, o.question ? 1 : 0, o.question ? 'あり' : 'なし',
+        '冒頭に「なぜ？」「誰が？」と思わせる謎や問いかけを一つ置きましょう。'),
+      sub('senses', '五感の描写', 0.1, o.senses >= 2 ? 1 : o.senses ? 0.5 : 0, `音・匂い・光・手ざわりなどの言葉 ${o.senses}個（2個で満点）`,
+        '冒頭に、音・匂い・光・手ざわりなどを一つ二つ入れると、場面がすぐ立ち上がります。'),
+      sub('people', '人物・会話の登場', 0.1, (o.dialogueStart ? 0.5 : 0) + (o.named ? 0.5 : 0),
+        [o.dialogueStart ? '会話で始まる' : '', o.named ? '名前のある人物が出る' : ''].filter(Boolean).join('・') || 'なし',
+        '冒頭で名前のある人物を出すか、会話を入れて、誰の話なのかを早めに見せましょう。'),
+      sub('cliche', 'よく見る書き出し', 0.2, o.cliche ? 1 : 0, o.cliche ? '目覚め・自己紹介から始まる' : 'なし',
+        '目覚めや自己紹介から始める冒頭は、新人賞の下読みでよく見る形です。事件の途中から始めるなど、入り方を変えてみましょう。', { neg: true }),
+      sub('errors', '冒頭の誤り・注意', 0.4, Math.min(0.4, o.errors * 0.12 + o.warnings * 0.05) / 0.4,
+        `誤り ${o.errors}件・注意 ${o.warnings}件（はじめの2,000字）`,
+        '冒頭の誤字や読みにくさで、読むのをやめられることがあります。「添削」で冒頭を直しましょう。', { neg: true }),
+    ];
+    const op = fromSubs(0.2, opSubs);
     const opDetail = [`最初の一文 ${o.firstLen}字${o.firstHook ? '（引きあり）' : ''}`, `はじめの400字の引きの言葉 ${o.hooks}個`, o.question ? '謎・問いかけあり' : '', o.senses >= 2 ? '五感の描写あり' : '',
       o.cliche ? '目覚め・自己紹介から始まる' : '', o.errors + o.warnings ? `冒頭の誤り・注意 ${o.errors + o.warnings}件` : ''].filter(Boolean).join('・');
 
-    const light = m.kind === 'light';
+    // 会話と地の文の釣り合い：会話の割合に、段落の長さと「同じ形の続きすぎ」の減点
     const lo = light ? 0.3 : 0.15;
     const hi = light ? 0.55 : 0.4;
-    let tempo = m.dialogueRatio < lo ? ramp(m.dialogueRatio, lo - 0.25, lo, 0.2, 1) : m.dialogueRatio > hi ? ramp(m.dialogueRatio, hi, hi + 0.3, 1, 0.3) : 1;
-    if (m.avgParagraph > (light ? 120 : 200)) tempo -= 0.2;
+    const ratioV = m.dialogueRatio < lo ? ramp(m.dialogueRatio, lo - 0.25, lo, 0.2, 1) : m.dialogueRatio > hi ? ramp(m.dialogueRatio, hi, hi + 0.3, 1, 0.3) : 1;
+    const paraLimit = light ? 120 : 200;
+    const narrLimit = light ? 1500 : 3000;
+    const dlgLimit = light ? 20 : 12;
+    const longN = m.narrRunLens.filter((n) => n > narrLimit).length;
+    const longD = m.dlgRunLens.filter((n) => n > dlgLimit).length;
+    const runsPer10k = ((longN + longD) * 10000) / Math.max(m.chars, 10000);
+    const tempoSubs = [
+      sub('ratio', '会話の割合', 1, ratioV, `会話 ${pct(m.dialogueRatio)}（${light ? 'ライトノベル' : '一般文芸'}の目安 ${pct(lo)}〜${pct(hi)}）`,
+        m.dialogueRatio < lo ? '会話が少なめです。説明の一部を台詞に置きかえたり、人物どうしのやりとりを増やしたりしましょう。' : '会話が多めです。地の文で、場面・表情・気持ちを書き足しましょう。'),
+      sub('para', '地の文の段落の長さ', 0.2, ramp(m.avgParagraph, paraLimit, paraLimit * 1.6, 0, 1),
+        `地の文の段落 平均${Math.round(m.avgParagraph)}字（${paraLimit}字を超えると減点）`,
+        '地の文の段落を短めに区切ると、ページが詰まって見えず、テンポよく読めます。', { neg: true }),
+      sub('runs', '同じ形の続きすぎ', 0.15, ramp(runsPer10k, 0.5, 3, 0, 1),
+        `会話を挟まず地の文が${narrLimit.toLocaleString()}字を超えて続く所 ${longN}か所・地の文を挟まず会話が${dlgLimit}段落を超えて続く所 ${longD}か所`,
+        '地の文だけが長く続く所には会話を、会話だけが続く所には動きや表情の地の文を挟みましょう。', { neg: true }),
+    ];
+    const tempo = fromSubs(0, tempoSubs);
     const tempoDetail = `会話 ${pct(m.dialogueRatio)}（${light ? 'ライトノベル' : '一般文芸'}の目安 ${pct(lo)}〜${pct(hi)}）・地の文の段落 平均${Math.round(m.avgParagraph)}字`;
 
+    // 読みやすさ・表記
     const sl = m.avgSentence;
     const sScore = sl <= 0 ? 0.5 : sl < 12 ? 0.6 : sl <= 40 ? 1 : sl <= 60 ? ramp(sl, 40, 60, 1, 0.4) : 0.2;
     const k = m.kanjiShare;
     const kScore = k < 0.15 ? 0.6 : k <= 0.35 ? 1 : k <= 0.45 ? ramp(k, 0.35, 0.45, 1, 0.3) : 0.2;
     const corr = m.proof.checked ? ramp(m.proof.per1000, 0.3, 3, 1, 0.2) : 0.7;
-    const read = 0.35 * sScore + 0.25 * kScore + 0.15 * clamp01(1 - m.longShare * 5) + 0.25 * corr;
+    const cv = m.sentenceCV;
+    const fewSent = m.narrSentences < 10;
+    const rhythm = fewSent ? 0.7 : cv < 0.4 ? ramp(cv, 0.2, 0.4, 0.3, 1) : cv <= 1 ? 1 : ramp(cv, 1, 1.6, 1, 0.6);
+    const readSubs = [
+      sub('sentence', '一文の長さ', 0.3, sScore, `地の文の一文の平均 ${Math.round(sl)}字（35字前後が目安。60字を超えると読みにくい）`,
+        sl > 40 ? '長い文は二つに分けましょう。一文の平均は35字前後が目安です（森岡 1952）。' : '短い文ばかりが続くと、幼く見えることがあります。ときどき文をつないで、長さに変化をつけましょう。'),
+      sub('kanji', '漢字の割合', 0.2, kScore, `漢字 ${pct(k)}（20〜35%が目安）`,
+        k > 0.35 ? '漢字を開く（ひらがなにする）所を増やしましょう（「事」→「こと」、「出来る」→「できる」など）。漢字は20〜35%が目安です。' : 'ひらがなが多すぎると、言葉の切れ目が分かりにくくなります。漢字にする所を見直しましょう。'),
+      sub('long', '長すぎる文', 0.15, clamp01(1 - m.longShare * 5), `80字を超える文 ${pct(m.longShare)}（20%で0点）`,
+        '80字を超える文は、読点（、）でつなぐより、文を二つに分けましょう。'),
+      sub('proof', '表記の誤り', 0.25, corr, m.proof.checked ? `誤り ${m.proof.errors}件／注意 ${m.proof.warnings}件（1000字あたり${m.proof.per1000.toFixed(1)}）` : '数えられませんでした（ふつうとして数えます）',
+        '表記の誤りは「添削」で一覧にして直せます。'),
+      sub('rhythm', '文のリズム', 0.1, rhythm, fewSent ? '文が少ないので測れません（ふつうとして数えます）' : `文の長さのばらつき ${cv.toFixed(2)}（0.4〜1.0が目安。小さいと単調）`,
+        cv < 0.4 ? '同じくらいの長さの文が続いています。短い文と長い文を混ぜると、リズムが生まれます。' : '文の長さの差が大きすぎます。極端に長い文を分けましょう。'),
+    ];
+    const read = fromSubs(0, readSubs);
     const readDetail = `一文の平均 ${Math.round(sl)}字・漢字 ${pct(k)}・80字を超える文 ${pct(m.longShare)}` +
       (m.proof.checked ? `・表記の誤り ${m.proof.errors}件／注意 ${m.proof.warnings}件` : '') + '（目安：一文35字前後、漢字20〜35%）';
 
-    const meanS = ramp(m.intensityMean, 4, 18, 0.1, 1);
-    const rangeS = m.intensityRange == null ? PRIOR : ramp(m.intensityRange, 0.2, 1.0, 0.3, 1);
-    const climax = m.peakAt == null ? PRIOR : m.peakAt >= 0.55 ? 1 : 0.5;
-    const vivid = 0.55 * meanS + 0.3 * rangeS + 0.15 * climax;
+    // 感情・対立の起伏：気持ち・対立・五感の言葉の濃さと、山と谷・山場の位置
+    const vividSubs = [
+      sub('emotion', '気持ちの言葉', 0.2, ramp(m.emotionDensity, 0.8, 5, 0.15, 1), `1000字に${m.emotionDensity.toFixed(1)}個（涙・怒り・不安・安堵 など。5個で満点）`,
+        '人物の気持ちの揺れ（驚き・不安・喜び・後悔）を、表情や体の反応と一緒に書き込みましょう。'),
+      sub('conflict', '対立・危機の言葉', 0.2, ramp(m.conflictDensity, 0.5, 4, 0.15, 1), `1000字に${m.conflictDensity.toFixed(1)}個（敵・嘘・秘密・失敗・期限 など。4個で満点）`,
+        '人物どうしのぶつかり合い、隠しごと、迫る期限など、「思いどおりにいかないこと」を置きましょう。'),
+      sub('sense', '五感の言葉', 0.15, ramp(m.senseDensity, 1.5, 7, 0.15, 1), `1000字に${m.senseDensity.toFixed(1)}個（音・匂い・光・手ざわり など。7個で満点）`,
+        '見たものだけでなく、音・匂い・温度・手ざわりを書くと、場面が立ち上がります。'),
+      sub('range', '山と谷', 0.3, m.intensityRange == null ? PRIOR : ramp(m.intensityRange, 0.2, 1.0, 0.3, 1),
+        m.intensityRange == null ? '短いので測れません（ふつうとして数えます）' : `いちばん濃い所と薄い所の差 ${m.intensityRange.toFixed(2)}（1.0以上で満点）`,
+        '静かな場面と激しい場面の差をつけましょう。ずっと同じ調子だと、山場が山場に見えません。'),
+      sub('climax', '山場の位置', 0.15, m.peakAt == null ? PRIOR : m.peakAt >= 0.55 ? 1 : 0.5,
+        m.peakAt == null ? '短いので測れません（ふつうとして数えます）' : `いちばんの山は ${Math.round(m.peakAt * 100)}% のあたり（55%より後が目安）`,
+        'いちばん大きな山場は、後半（全体の半分より後）に置くと、読む勢いが最後まで続きます。'),
+    ];
+    const vivid = fromSubs(0, vividSubs);
     const vividDetail = `気持ち・対立・五感の言葉 1000字に${m.intensityMean.toFixed(1)}個` + (m.intensityRange != null ? `・山と谷の差 ${m.intensityRange.toFixed(2)}` : '') + (m.peakAt != null ? `・いちばんの山は ${Math.round(m.peakAt * 100)}% のあたり` : '');
 
-    const hooks = m.chapterEnds.length ? m.chapterEnds.reduce((x, y) => x + y, 0) / m.chapterEnds.length : PRIOR;
-    const hooksDetail = m.chapterEnds.length ? `${m.chapterEnds.length}話のうち、終わりに引きがある話 ${m.chapterEnds.filter((v) => v >= 0.8).length}` : '300字以上の話がないので測れません（ふつうとして数えます）';
+    // 話の終わりの引き
+    const ends = m.chapterEnds;
+    const hooks = ends.length ? ends.reduce((x, y) => x + y, 0) / ends.length : PRIOR;
+    const hooksDetail = ends.length ? `${ends.length}話のうち、謎・危機・気づきで終わる話 ${ends.filter((v) => v >= 0.8).length}・台詞で終わる話 ${ends.filter((v) => v === 0.5).length}` : '300字以上の話がないので測れません（ふつうとして数えます）';
 
     const ch = characterScore(m);
 
     const parts = discount([
       part('opening', '冒頭の引き', 0.2, op, opDetail,
-        '書き出しの数行（文庫本の1ページほど）で、事件・謎・違和感のどれかを見せましょう。新人賞の下読みでは、冒頭の誤字や読みにくさで読むのをやめられることがあります。目覚めや自己紹介から始める冒頭は、よく見る形です。', 'kokuhaku', true),
+        '書き出しの数行（文庫本の1ページほど）で、事件・謎・違和感のどれかを見せましょう。新人賞の下読みでは、冒頭の誤字や読みにくさで読むのをやめられることがあります。目覚めや自己紹介から始める冒頭は、よく見る形です。', 'kokuhaku', true,
+        { subs: opSubs, base: 0.2 }),
       part('tempo', '会話と地の文の釣り合い', 0.1, tempo, tempoDetail,
-        light ? '会話を増やし、地の文の段落を短めに区切ると、テンポよく読めます。' : '会話と地の文の割合を見直しましょう（会話だけが続く所、地の文だけが長く続く所を減らす）。', light ? 'haruhi' : null, true),
+        light ? '会話を増やし、地の文の段落を短めに区切ると、テンポよく読めます。' : '会話と地の文の割合を見直しましょう（会話だけが続く所、地の文だけが長く続く所を減らす）。', light ? 'haruhi' : null, true,
+        { subs: tempoSubs }),
       part('read', '読みやすさ・表記', 0.1, read, readDetail,
-        '長い文は二つに分け、漢字を開く（ひらがなにする）所を増やしましょう。一文の平均は35字前後、漢字は20〜35%が目安です（森岡 1952）。表記の誤りは「添削」で直せます。', null, true),
+        '長い文は二つに分け、漢字を開く（ひらがなにする）所を増やしましょう。一文の平均は35字前後、漢字は20〜35%が目安です（森岡 1952）。表記の誤りは「添削」で直せます。', null, true,
+        { subs: readSubs }),
       part('vivid', '感情・対立の起伏', 0.25, vivid, vividDetail,
-        '人物の気持ちの揺れや、ぶつかり合い・危機を書き込みましょう。山場は後半に置くと、読む勢いが続きます。', 'mitsubachi'),
+        '人物の気持ちの揺れや、ぶつかり合い・危機を書き込みましょう。山場は後半に置くと、読む勢いが続きます。', 'mitsubachi', false,
+        { subs: vividSubs }),
       part('hooks', '話の終わりの引き', 0.1, hooks, hooksDetail,
         '話の終わりに「次が気になる」一文（謎・危機・意外な一言・残り時間）を置きましょう。Web の連載では特に効きます。', 'rezero'),
       part('chara', '人物の立ち方', 0.25, ch.value, ch.detail,
-        '人物ごとに、一人称・口調・口ぐせ・目的を決め、台詞だけで誰か分かるようにしましょう（設定資料の人物に書いておくと、採点にも使います）。', 'naruse'),
+        '人物ごとに、一人称・口調・口ぐせ・目的を決め、台詞だけで誰か分かるようにしましょう（設定資料の人物に書いておくと、採点にも使います）。', 'naruse', false,
+        { subs: ch.subs }),
     ], m.reliability);
     return { score: total(parts), parts, read, chara: parts[5].value, opening: op };
   }
 
   function characterScore(m) {
-    const c1 = Math.max(clamp01(m.wellDefined / 3), 0.7 * clamp01(Math.max(m.namesInText, m.honorificNames) / 4));
+    const names = Math.max(m.namesInText, m.honorificNames);
     const pr = m.voicePronouns.length;
     const en = m.voiceEndings.length;
-    const c2 = m.dialogues < 5 ? 0.3 : 0.55 * [0, 0.35, 0.7, 1][Math.min(3, pr)] + 0.45 * [0.2, 0.4, 0.6, 0.8, 1][Math.min(4, en)];
-    const c3 = m.heroGoal ? 1 : m.anyGoal ? 0.7 : m.desireEarly ? 0.55 : 0.25;
-    const value = 0.4 * c2 + 0.35 * c1 + 0.25 * c3;
+    const few = m.dialogues < 5;
+    const subs = [
+      sub('lore', '人物の作り込み', 0.2, m.people ? clamp01(m.wellDefined / 3) : 0.7 * clamp01(names / 4),
+        m.people ? `設定資料の人物 ${m.people}人（4項目以上くわしく書いた人 ${m.wellDefined}人。3人で満点）` : '設定資料に人物がないので、本文の名前から見積もりました',
+        '主な人物を設定資料に登録し、役割・一人称・口調・性格・目的などを4項目以上書いておきましょう。'),
+      sub('names', '名前で呼ばれる人物', 0.15, clamp01(names / 4), `本文で名前がくり返し出る人物 ${names}人（4人で満点）`,
+        '主な人物には名前を付け、本文で名前を呼ばせましょう（「彼」「少女」だけだと、人物が立ちにくくなります）。'),
+      sub('pronoun', '台詞の一人称の描き分け', 0.22, few ? 0.3 : [0, 0.35, 0.7, 1][Math.min(3, pr)],
+        few ? '台詞が少ないので測れません' : `台詞の一人称 ${pr ? m.voicePronouns.join('・') : 'なし'}（3種類で満点）`,
+        '人物ごとに一人称（私・僕・俺・あたし など）を決めて、台詞だけで誰か分かるようにしましょう。'),
+      sub('ending', '台詞の語尾の描き分け', 0.18, few ? 0.3 : [0.2, 0.4, 0.6, 0.8, 1][Math.min(4, en)],
+        few ? '台詞が少ないので測れません' : `台詞の語尾 ${en ? m.voiceEndings.slice(0, 6).join('・') : 'なし'}（4種類で満点）`,
+        '人物ごとに口調や語尾（〜です・〜だよ・〜じゃ など）や口ぐせを決めましょう。'),
+      sub('goal', '目的・願い', 0.25, m.heroGoal ? 1 : m.anyGoal ? 0.7 : m.desireEarly ? 0.55 : 0.25,
+        m.heroGoal ? '主人公の目的あり（設定資料）' : m.anyGoal ? '目的のある人物あり（設定資料）' : m.desireEarly ? '序盤に願い・決意の言葉あり' : 'まだ見えません',
+        '主人公が「何をしたいのか」を序盤ではっきりさせましょう（設定資料の人物の「目的」に書くと、採点にも使います）。'),
+    ];
+    const value = fromSubs(0, subs);
     const detail = [`設定資料の人物 ${m.people}人（くわしく書いた人 ${m.wellDefined}人）`, `台詞の一人称 ${pr ? m.voicePronouns.join('・') : 'なし'}`,
       `台詞の語尾 ${en ? m.voiceEndings.slice(0, 6).join('・') : 'なし'}`, m.heroGoal ? '主人公の目的あり' : m.anyGoal ? '目的のある人物あり' : m.desireEarly ? '序盤に願い・決意あり' : '目的はまだ'].join('・');
-    return { value, detail };
+    return { value, detail, subs };
   }
 
+  // 「専門の厚み」として数える題材（現代ものの、仕事・芸術・競技・歴史など）
+  const SPECIALTY = ['work', 'music', 'food', 'history', 'society', 'court', 'sports', 'medical'];
+
   function scoreNovelty(m) {
+    // 題材の珍しさ
     const top = m.tags.filter((t) => t.strength >= 0.35).slice(0, 4);
-    let concept;
-    let conceptDetail;
-    if (!top.length) {
-      concept = PRIOR;
-      conceptDetail = 'はっきりした題材を読み取れませんでした（ふつうとして数えます）';
-    } else {
+    let common = null;
+    let combo = 0;
+    const rare = [];
+    if (top.length) {
       const wsum = top.reduce((x, t) => x + t.strength, 0);
-      const common = top.reduce((x, t) => x + t.strength * TAGS[t.id].common, 0) / wsum;
-      let combo = 0;
+      common = top.reduce((x, t) => x + t.strength * TAGS[t.id].common, 0) / wsum;
       const strong = top.filter((t) => t.strength >= 0.5);
       for (let i = 0; i < strong.length; i++) {
         for (let j = i + 1; j < strong.length; j++) {
           const key = [strong[i].id, strong[j].id].sort().join('+');
           const seen = WORKS.some((w) => w.tags.includes(strong[i].id) && w.tags.includes(strong[j].id));
-          if (!seen && !COMMON_PAIRS.includes(key)) combo += 0.12;
+          if (!seen && !COMMON_PAIRS.includes(key)) { combo += 0.12; rare.push(`${TAGS[strong[i].id].label}×${TAGS[strong[j].id].label}`); }
         }
       }
-      // 定番の型が多い時は、組み合わせの珍しさを数えない
-      if (m.tropes.length >= 3) combo = 0;
-      concept = clamp01((1 - common) * 0.85 + Math.min(0.3, combo) + 0.1);
-      conceptDetail = `題材：${top.map((t) => t.label).join('・')}` + (combo ? '（人気作に少ない組み合わせあり）' : '');
     }
+    // 定番の型が多い時は、組み合わせの珍しさを数えない
+    const manyTropes = m.tropes.length >= 3 && combo > 0;
+    if (manyTropes) combo = 0;
+    const conceptSubs = [
+      sub('rarity', '定番から離れているか', 0.85, common == null ? (PRIOR - 0.1) / 0.85 : 1 - common,
+        common == null ? 'はっきりした題材を読み取れませんでした（ふつうとして数えます）' : `題材：${top.map((t) => t.label).join('・')}（よく見る題材ほど低い）`,
+        '定番の題材に、ひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。'),
+      sub('combo', '珍しい組み合わせ', 0.3, Math.min(0.3, combo) / 0.3,
+        manyTropes ? 'よく見る型が多いので数えません' : rare.length ? `基準の人気作にない組み合わせ：${rare.join('、')}` : 'なし（基準の人気作にもある組み合わせ）',
+        '基準の人気作にない題材の組み合わせを探してみましょう（例：後宮×薬の知識、辞書作り×恋愛）。'),
+    ];
+    const concept = fromSubs(0.1, conceptSubs);
+    const conceptDetail = common == null ? 'はっきりした題材を読み取れませんでした（ふつうとして数えます）' : `題材：${top.map((t) => t.label).join('・')}` + (combo ? '（人気作に少ない組み合わせあり）' : '');
 
-    const build = 0.35 * clamp01(m.loreEntries / 8) + 0.35 * clamp01(m.costRules / 2) + 0.2 * clamp01(m.rubyDistinct / 10) + 0.1 * clamp01(m.worldFilled / 2);
-    const specialty = Math.max(...['work', 'music', 'food', 'history', 'society', 'court'].map((k) => m.tagStrength[k] || 0)) * 0.9;
-    const world = Math.max(build, specialty, 0.2);
-    const worldDetail = `設定資料の用語・場所など ${m.loreEntries}件・代償や制約のある決まり ${m.costRules}件・作中のルビ ${m.rubyDistinct}種` + (specialty >= 0.3 && specialty > build ? '・専門の題材が濃い' : '');
+    // 世界の決まり・専門の厚み：設定の作り込みと、専門の題材の濃さの、高いほう
+    const spTag = SPECIALTY.slice().sort((x, y) => (m.tagStrength[y] || 0) - (m.tagStrength[x] || 0))[0];
+    const specialty = m.tagStrength[spTag] || 0;
+    const worldSubs = [
+      sub('lore', '用語・場所などの設定', 0.35, clamp01(m.loreEntries / 8), `設定資料の用語・組織・生き物・場所 ${m.loreEntries}件（8件で満点）`,
+        '作品の中だけの用語・組織・場所を、設定資料に登録しながら作り込みましょう。'),
+      sub('cost', '代償・制約のある決まり', 0.35, clamp01(m.costRules / 2), `代償や制約（できないこと・引き換え）のある決まり ${m.costRules}件（2件で満点）`,
+        '能力や世界の決まりに「代償」や「できないこと」を決めると、独自の緊張が生まれます（設定資料の用語の「決まり」や、世界観ルールに書く）。'),
+      sub('ruby', '作中の言葉（ルビ）', 0.2, clamp01(m.rubyDistinct / 10), `作中のルビ ${m.rubyDistinct}種（10種で満点）`,
+        '作品ならではの言葉にルビを振ると、世界の手ざわりが出ます（振りすぎには注意）。'),
+      sub('rules', '世界の決まりの記入', 0.1, clamp01(m.worldFilled / 2), `通貨・暦・単位・舞台などの記入 ${m.worldFilled}項目（2項目で満点）`,
+        '設定資料の「世界観ルール」に、通貨・暦・単位・舞台を書いておくと、矛盾のチェックにも使えます。'),
+      sub('special', '専門の題材の濃さ', 0.9, specialty, specialty >= 0.25 ? `${TAGS[spTag].label}の言葉が濃い（${pct(specialty)}）` : '仕事・芸術・競技などの専門の言葉は少なめ',
+        '現代ものなら、仕事・競技・芸術などの専門の題材を深く調べて書き込みましょう。', { alt: true }),
+    ];
+    const build = fromSubs(0, worldSubs);
+    const world = Math.max(build, 0.9 * specialty, 0.2);
+    const worldDetail = `設定資料の用語・場所など ${m.loreEntries}件・代償や制約のある決まり ${m.costRules}件・作中のルビ ${m.rubyDistinct}種` + (0.9 * specialty >= 0.3 && 0.9 * specialty > build ? '・専門の題材が濃い' : '');
 
+    // 定番の型の少なさ：はじめの点80%から、型1つにつき15%（4つまで）を引く
     const nt = m.tropes.length;
-    const trope = [0.8, 0.65, 0.5, 0.35, 0.2][Math.min(4, nt)] - (nt >= 6 ? 0.1 : 0);
+    const tropeSubs = [
+      sub('found', 'よく見る型', 0.6, Math.min(4, nt) / 4, nt ? `${nt}個：${m.tropes.join('・')}（1個につき15%、4個まで）` : '見つかりませんでした',
+        'よく見る展開や言い回しは、Web では読者が探しやすい反面、新人賞では既視感と受け取られがちです。使うなら一ひねりを。', { neg: true }),
+      sub('many', '型がとても多い', 0.1, nt >= 6 ? 1 : 0, nt >= 6 ? '6個以上' : '5個以下', '型を減らすか、型そのものをずらしましょう。', { neg: true }),
+    ];
+    const trope = fromSubs(0.8, tropeSubs);
     const tropeDetail = nt ? `よく見る型：${m.tropes.join('・')}` : 'よく見る型は見つかりませんでした（見つからない＝独自、とは限りません）';
 
+    // 言葉の幅・たとえ・文末の変化
     const vocabS = m.vocab == null ? PRIOR : m.vocabUnit === 'word' ? ramp(m.vocab, 0.62, 0.8, 0.3, 1) : ramp(m.vocab, 0.75, 0.92, 0.3, 1);
     const simS = m.simile <= 0.05 ? 0.4 : m.simile <= 3 ? 1 : ramp(m.simile, 3, 6, 1, 0.6);
-    const expr = 0.6 * vocabS + 0.4 * simS;
+    const fewEnds = m.endSentences < 20;
+    const endS = fewEnds ? PRIOR : ramp(m.endTopShare, 0.6, 0.9, 1, 0.3);
+    const exprSubs = [
+      sub('vocab', '語彙の幅', 0.5, vocabS, m.vocab == null ? '短いので測れません（ふつうとして数えます）' : `100語の中の違う語の割合 ${pct(m.vocab)}`,
+        '同じ言葉のくり返しを減らし、言いかえを増やしましょう。'),
+      sub('simile', 'たとえ', 0.3, simS, `「〜のような」などのたとえ 1000字に${m.simile.toFixed(1)}回（3回までが目安）`,
+        m.simile > 3 ? 'たとえが多すぎます。ここぞという所に絞りましょう。' : 'その作品ならではの、たとえや言い回しを増やしましょう。'),
+      sub('endings', '文末の変化', 0.2, endS,
+        fewEnds ? '文が少ないので測れません（ふつうとして数えます）' : `地の文でいちばん多い文末「〜${m.endTopKey}。」が ${pct(m.endTopShare)}（60%までが目安）・同じ文末が3回以上続く所 ${m.endRuns}か所`,
+        '「〜た。〜た。〜た。」のように同じ文末が続くと単調になります。「〜る。」・体言止め・「〜のだ。」などを混ぜましょう。'),
+    ];
+    const expr = fromSubs(0, exprSubs);
     const exprDetail = (m.vocab == null ? '語彙：短いので測れません' : `語彙の幅（100語の中の違う語の割合）${pct(m.vocab)}`) + `・たとえ 1000字に${m.simile.toFixed(1)}回`;
 
-    let struct = 0.25;
-    if (m.multiNarrator) struct += 0.45;
-    if (m.timeShifts >= 3) struct += 0.15;
-    if (m.unusualForm) struct += 0.3;
+    // 語り方の工夫
+    const structSubs = [
+      sub('narrators', '語り手の交代', 0.45, m.multiNarrator ? 1 : 0, m.multiNarrator ? `語り手が替わる（${m.narrators}人）` : '語り手は一人',
+        '章ごとに語り手（視点）を替えると、同じ出来事の見え方が変わる驚きを作れます。'),
+      sub('time', '時間の行き来', 0.15, m.timeShifts >= 3 ? 1 : 0, `「〜年前」「あの頃」「回想」などの言葉 ${m.timeShifts}回（3回以上で数える）`,
+        '過去と現在を行き来させると、謎や因縁を少しずつ明かせます。'),
+      sub('form', '手紙・日記・二人称などの形', 0.3, m.unusualForm ? 1 : 0, m.unusualForm ? 'あり' : 'なし',
+        '手紙・日記・記録・二人称（あなたは〜）などの形を一部に入れると、語り方で驚きを作れます。'),
+    ];
+    const struct = fromSubs(0.25, structSubs);
     const structDetail = [m.multiNarrator ? `語り手が替わる（${m.narrators}人）` : '語り手は一人', m.timeShifts >= 3 ? '時間の行き来あり' : '', m.unusualForm ? '手紙・日記・二人称などの形あり' : ''].filter(Boolean).join('・');
 
     const parts = discount([
       part('concept', '題材の珍しさ', 0.3, concept, conceptDetail,
-        '定番の題材に、ひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。', 'tensura'),
+        '定番の題材に、ひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。', 'tensura', false,
+        { subs: conceptSubs, base: 0.1 }),
       part('world', '世界の決まり・専門の厚み', 0.25, world, worldDetail,
-        '能力や世界の決まりに「代償」や「できないこと」を決めると、独自の緊張が生まれます。現代ものなら、仕事や専門の題材を深く調べて書き込みましょう。', 'sao', true),
+        '能力や世界の決まりに「代償」や「できないこと」を決めると、独自の緊張が生まれます。現代ものなら、仕事や専門の題材を深く調べて書き込みましょう。', 'sao', true,
+        { subs: worldSubs, note: '設定の作り込み（上の4つの合計）と、専門の題材の濃さ×0.9の、高いほうで数えます（いちばん低くて20%）。' }),
       part('trope', '定番の型の少なさ', 0.15, trope, tropeDetail,
-        'よく見る展開や言い回しは、Web では読者が探しやすい反面、新人賞では既視感と受け取られがちです。使うなら一ひねりを。', 'overlord'),
+        'よく見る展開や言い回しは、Web では読者が探しやすい反面、新人賞では既視感と受け取られがちです。使うなら一ひねりを。', 'overlord', false,
+        { subs: tropeSubs, base: 0.8, note: '型が見つからなくても独自とは限らないので、はじめの点は80%です。' }),
       part('expr', '言葉の幅・たとえ', 0.15, expr, exprDetail,
-        '同じ言葉のくり返しを減らし、その作品ならではのたとえや言い回しを増やしましょう。', 'hitsuji'),
+        '同じ言葉のくり返しを減らし、その作品ならではのたとえや言い回しを増やしましょう。', 'hitsuji', false,
+        { subs: exprSubs }),
       part('struct', '語り方の工夫', 0.15, struct, structDetail,
-        '章ごとに語り手を替える、時間を行き来する、手紙や記録の形を入れるなど、語り方で驚きを作れます。', 'kokuhaku'),
+        '章ごとに語り手を替える、時間を行き来する、手紙や記録の形を入れるなど、語り方で驚きを作れます。', 'kokuhaku', false,
+        { subs: structSubs, base: 0.25 }),
     ], m.reliability);
     return { score: total(parts), parts };
   }
 
   function scoreMarket(m, fun, novelty) {
-    const titleS = m.titleDefault ? 0 : 0.5 + (m.titleTells ? 0.25 : 0) + ((m.kind === 'light' ? m.title.length >= 6 : m.title.length >= 2 && m.title.length <= 20) ? 0.25 : 0);
+    const light = m.kind === 'light';
+    // つかみ：冒頭・題名・あらすじ
+    const titleS = m.titleDefault ? 0 : 0.5 + (m.titleTells ? 0.25 : 0) + ((light ? m.title.length >= 6 : m.title.length >= 2 && m.title.length <= 20) ? 0.25 : 0);
     const synS = m.synopsis >= 80 ? 1 : m.synopsis > 0 ? 0.5 : 0.2;
-    const hook = 0.6 * clamp01(fun.opening) + 0.4 * (0.5 * titleS + 0.5 * synS);
+    const hookSubs = [
+      sub('opening', '冒頭の引き', 0.6, clamp01(fun.opening), `面白さの「冒頭の引き」${pct(clamp01(fun.opening))}`,
+        '書き出しの数行で、事件・謎・違和感のどれかを見せましょう。'),
+      sub('title', '題名', 0.2, titleS, m.titleDefault ? 'なし（無題）' : `「${m.title}」${m.titleTells ? '・内容が伝わる言葉あり' : '・内容が伝わる言葉なし'}`,
+        light ? '題名で「どんな話か」が伝わるようにしましょう（ライトノベル・Web 小説では、長めの説明的な題名もよく使われます）。' : '題名に、作品の中心（人物・場所・題材）を表す言葉を入れましょう。'),
+      sub('synopsis', 'あらすじ', 0.2, synS, m.synopsis ? `${m.synopsis}字（80字以上で満点）` : 'なし',
+        '作品の「あらすじ」に、主人公・目的・障害が分かる文を80字以上書きましょう（投稿サイトや新人賞の応募でも必要になります）。'),
+    ];
+    const hook = fromSubs(0, hookSubs);
     const hookDetail = `冒頭の引き ${pct(clamp01(fun.opening))}・題名${m.titleDefault ? 'なし' : `「${m.title}」${m.titleTells ? '（内容が伝わる）' : ''}`}・あらすじ ${m.synopsis ? m.synopsis + '字' : 'なし'}`;
 
+    // 題材の需要：題材ごとの読者の多さの目安と、同じ傾向・同じ題材の人気作の数
     const top = m.tags.filter((t) => t.strength >= 0.35).slice(0, 2);
-    const demand = top.length ? top.reduce((x, t) => x + t.strength * TAGS[t.id].demand, 0) / top.reduce((x, t) => x + t.strength, 0) : 0.55;
-    const demandDetail = top.length ? `${top.map((t) => t.label).join('・')}（人気作に多い題材ほど高い）` : '題材を読み取れないので、ふつうとして数えます';
+    const ws = top.reduce((x, t) => x + t.strength, 0);
+    const same = (id) => WORKS.filter((w) => w.kind === m.kind && w.tags.includes(id)).length;
+    const readers = top.length ? top.reduce((x, t) => x + t.strength * TAGS[t.id].demand, 0) / ws : 0.55;
+    const proven = top.length ? top.reduce((x, t) => x + t.strength * clamp01(same(t.id) / 4), 0) / ws : 0.55;
+    const demandSubs = [
+      sub('readers', '読者の多さの目安', 0.6, readers, top.length ? `${top.map((t) => `${t.label} ${pct(TAGS[t.id].demand)}`).join('・')}（題材ごとの目安）` : '題材を読み取れないので、ふつうとして数えます',
+        '読者の多い題材（恋愛・ミステリー・異世界・後宮など）と、自分の強みを組み合わせる手もあります。'),
+      sub('proven', '同じ題材の人気作', 0.4, proven, top.length ? `基準の人気作のうち${light ? 'ライトノベル・Web 発' : '一般文芸'}で同じ題材：${top.map((t) => `${t.label} ${same(t.id)}作`).join('・')}（4作で満点）` : '題材を読み取れないので、ふつうとして数えます',
+        '同じ傾向・同じ題材で売れた作品を読み、読者が何を楽しみにしているかを確かめましょう（下の「基準にした人気作」で題材ごとに見られます）。'),
+    ];
+    const demand = fromSubs(0, demandSubs);
+    const demandDetail = top.length ? `${top.map((t) => t.label).join('・')}（読者の多い題材・人気作に多い題材ほど高い）` : '題材を読み取れないので、ふつうとして数えます';
 
     const n = novelty.score;
     const sweet = n <= 2 ? 0.3 : n < 6 ? ramp(n, 2, 6, 0.3, 1) : n <= 8 ? 1 : ramp(n, 8, 10, 1, 0.8);
@@ -770,9 +855,9 @@
     const parts = [
       part('fun', '面白さ', 0.3, fun.score / 10, `面白さ ${fun.score.toFixed(1)}点`, '「面白さ」の項目を伸ばすのが、いちばんの近道です。', null, true),
       part('hook', 'つかみ（冒頭・題名・あらすじ）', 0.15, hook, hookDetail,
-        '題名とあらすじで「どんな話か」が一目で伝わるようにしましょう（作品名と、作品の「あらすじ」）。', 'alya', true),
+        '題名とあらすじで「どんな話か」が一目で伝わるようにしましょう（作品名と、作品の「あらすじ」）。', 'alya', true, { subs: hookSubs }),
       part('demand', '題材の需要', 0.1, demand, demandDetail,
-        '読者の多い題材（恋愛・ミステリー・異世界・後宮など）と、自分の強みを組み合わせる手もあります。', 'kusuriya', true),
+        '読者の多い題材（恋愛・ミステリー・異世界・後宮など）と、自分の強みを組み合わせる手もあります。', 'kusuriya', true, { subs: demandSubs }),
       part('sweet', '新しさの程よさ', 0.1, sweet, sweetDetail,
         n < 6 ? '「よくある話」と思われないよう、ひとつ新しい要素を足しましょう。' : '新しすぎる所は、分かりやすい入口（なじみのある舞台や感情）で包みましょう。', n < 6 ? 'honzuki' : 'kagami', true),
       part('chara', '人物', 0.1, fun.chara, '面白さの「人物の立ち方」と同じ', '印象に残る主人公は、続きを読ませる一番の力です。', 'haruhi', true),
@@ -796,6 +881,28 @@
 
   const WORK_BY_ID = new Map(WORKS.map((w) => [w.id, w]));
 
+  /** 伸ばすとよい所の参考作：その項目が良い（good）人気作のうち、題材と傾向が近いもの。なければ項目ごとの決まった作品 */
+  function refWork(key, m, fallback) {
+    const top = new Set(m.tags.filter((t) => t.strength >= 0.35).map((t) => t.id));
+    let best = null;
+    let bestS = -1;
+    WORKS.forEach((w) => {
+      if (!Array.isArray(w.good) || !w.good.includes(key)) return;
+      const s = (w.tags.some((t) => top.has(t)) ? 2 : 0) + (w.kind === m.kind ? 1 : 0) + (w.anchor ? 0.5 : 0);
+      if (s > bestS) { best = w; bestS = s; }
+    });
+    return best || (fallback ? WORK_BY_ID.get(fallback) : null) || null;
+  }
+
+  /** 「項目：細かい項目」の名前（項目名のかっこ書きは省く。同じ名前なら一つだけ） */
+  function subLabel(p, s) {
+    const head = p.label.replace(/（[^（）]*）$/, '');
+    return !s || s.label === head || s.label === p.label ? head : `${head}：${s.label}`;
+  }
+
+  /** 細かい項目の「伸びしろ」：良い所は配点のうち取れていない分、減点の所は引かれた分 */
+  const gapOf = (s) => (s.neg ? s.w * s.v : s.w * (1 - s.v));
+
   /** 作品を採点する。opts.chapterId で1話だけ */
   function score(project, opts) {
     opts = opts || {};
@@ -803,20 +910,48 @@
     const fun = scoreFun(m);
     const novelty = scoreNovelty(m);
     const market = scoreMarket(m, fun, novelty);
+    // 「売れるか」の面白さ・人物・読みやすさは、面白さの項目と同じなので、伸ばす所・良い所には出さない
     const all = [].concat(fun.parts.map((p) => ({ axis: 'fun', p })), novelty.parts.map((p) => ({ axis: 'novelty', p })), market.parts.filter((p) => !['fun', 'chara', 'read'].includes(p.key)).map((p) => ({ axis: 'market', p })));
-    // 伸ばすとよい所：重みが大きく、点の低い項目から（割り引く前の値で選ぶ）
-    const tips = all.filter((x) => x.p.raw < 0.6 && x.p.tip).sort((a, b) => b.p.weight * (1 - b.p.raw) - a.p.weight * (1 - a.p.raw)).slice(0, 5)
-      .map((x) => {
-        const w = x.p.ref && WORK_BY_ID.get(x.p.ref);
-        return { axis: x.axis, key: x.p.key, label: x.p.label, text: x.p.tip, ref: w ? { id: w.id, title: w.title, why: w.why } : null };
+
+    // 伸ばすとよい所：項目ごとに、いちばん伸びしろの大きい細かい項目を選び、伸びしろ×重みの大きい順に5つ（割り引く前の値で選ぶ）
+    const cands = [];
+    all.forEach(({ axis, p }) => {
+      if (!p.tip || p.raw >= 0.75) return;
+      let best = null;
+      p.subs.forEach((s) => {
+        if (s.alt || !s.tip) return;
+        const g = gapOf(s);
+        if (g > 0.001 && (!best || g > best.g)) best = { s, g };
       });
-    const strengths = all.filter((x) => x.p.raw >= 0.75).sort((a, b) => b.p.raw * b.p.weight - a.p.raw * a.p.weight).slice(0, 4).map((x) => ({ axis: x.axis, label: x.p.label, detail: x.p.detail }));
+      const gain = p.weight * (best ? Math.min(best.g, 1 - p.raw) : 1 - p.raw);
+      if (p.raw < 0.6 || gain >= 0.04) cands.push({ axis, p, s: best ? best.s : null, gain });
+    });
+    const tips = cands.sort((a, b) => b.gain - a.gain).slice(0, 5).map((x) => {
+      const w = refWork(x.p.key, m, x.p.ref);
+      return {
+        axis: x.axis, key: x.p.key, sub: x.s ? x.s.key : '', label: subLabel(x.p, x.s),
+        text: x.s && x.s.tip ? x.s.tip : x.p.tip, detail: x.s ? x.s.detail : x.p.detail,
+        ref: w ? { id: w.id, title: w.title, why: w.why } : null,
+      };
+    });
+
+    // 良いところ：よくできている細かい項目（配点の大きいものから4つ）
+    const strong = [];
+    all.forEach(({ axis, p }) => {
+      if (p.subs.length) {
+        p.subs.forEach((s) => { if (!s.neg && !s.alt && s.w >= 0.15 && s.v >= 0.85) strong.push({ axis, label: subLabel(p, s), detail: s.detail, s: p.weight * s.w * s.v }); });
+      } else if (p.raw >= 0.75) strong.push({ axis, label: p.label, detail: p.detail, s: p.weight * p.raw });
+    });
+    const strengths = strong.sort((a, b) => b.s - a.s).slice(0, 4).map((x) => ({ axis: x.axis, label: x.label, detail: x.detail }));
+
     const confidence = m.chars < 5000 ? 'low' : m.chars < FULL_CHARS ? 'medium' : 'high';
     const notes = [];
     if (m.reliability < 1) notes.push(`短い文章は良さを確かめきれないため、${FULL_CHARS.toLocaleString()}字に届くまで、良い点を割り引いて数えています（今は${Math.round(m.reliability * 100)}%）。`);
     if (!m.chars) notes.push('本文がまだありません。');
+    const parts = { fun: fun.parts, novelty: novelty.parts, market: market.parts };
+    const items = [].concat(fun.parts, novelty.parts, market.parts).reduce((x, p) => x + (p.subs.length || 1), 0);
     return {
-      version: 1,
+      version: 2,
       at: Date.now(),
       scope: opts.chapterId ? 'chapter' : 'all',
       chars: m.chars,
@@ -826,7 +961,8 @@
       confidence,
       scores: { fun: fun.score, novelty: novelty.score, market: market.score },
       verdict: verdict(market.score),
-      parts: { fun: fun.parts, novelty: novelty.parts, market: market.parts },
+      parts,
+      items,
       tags: m.tags,
       tropes: m.tropes,
       similar: similarWorks(m).map((x) => ({ id: x.work.id, title: x.work.title, author: x.work.author, year: x.work.year, label: x.work.label, shared: x.shared, why: x.work.why, facts: x.work.facts, src: x.work.src })),
@@ -835,6 +971,20 @@
       notes,
       metrics: m,
     };
+  }
+
+  /**
+   * AI の採点に一緒に送る人気作：物差しにする作品（anchor）と、端末の採点で読み取った題材が近い作品（limit 作まで）。
+   * 全部を送ると長くなりすぎる（料金がかさむ）ので、しぼって送る
+   */
+  function aiWorks(result, limit) {
+    const lim = Number.isFinite(limit) ? Math.max(0, limit) : 25;
+    const st = (result && result.metrics && result.metrics.tagStrength) || {};
+    const kind = result && result.kind;
+    const rest = WORKS.map((w, i) => ({ w, i })).filter((x) => !x.w.anchor).map((x) => ({
+      w: x.w, i: x.i, s: x.w.tags.reduce((a, t) => a + (st[t] || 0), 0) / Math.sqrt(x.w.tags.length) + (x.w.kind === kind ? 0.1 : 0),
+    })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, lim).map((x) => x.w);
+    return WORKS.filter((w) => w.anchor).concat(rest);
   }
 
   const THRESHOLD = 5;
@@ -874,5 +1024,5 @@
     });
   }
 
-  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, score, measure, verdict, round1, sanitizeAi, KIND_LABEL };
+  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, score, measure, verdict, round1, sanitizeAi, aiWorks, KIND_LABEL };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -556,7 +556,9 @@
       if (t.length > per) t = t.slice(0, Math.floor(per * 0.6)) + '\n（……中略……）\n' + t.slice(-Math.floor(per * 0.4));
       return `### 第${all.indexOf(c) + 1}話「${c.title || ''}」\n${t}`;
     }).join('\n\n');
-    const works = S.WORKS.map((w) => `- 『${w.title}』${w.author}（${w.label}・${w.year}年／${w.kind === 'light' ? 'ライトノベル・Web発' : '一般文芸'}）：${w.hook} ／売れた理由の分析：${w.why} ／${w.facts}`).join('\n');
+    // 送る人気作：物差しにする作品（anchor）と、端末の採点で読み取った題材が近い作品（最大25作）。全部だと長くなりすぎる
+    const picked = S.aiWorks ? S.aiWorks(opts.quick, 25) : S.WORKS;
+    const works = picked.map((w) => `- 『${w.title}』${w.author}（${w.label}・${w.year}年／${w.kind === 'light' ? 'ライトノベル・Web発' : '一般文芸'}）：${w.hook} ／売れた理由の分析：${w.why} ／${w.facts}`).join('\n');
     const system = [
       'あなたは日本の出版社で長く小説とライトノベルを担当してきた編集者で、新人賞の下読みもしています。作者から預かった原稿を読み、「面白さ」「奇抜さ」「売れるか」の3つを、それぞれ10点満点・小数点1けたで採点してください。',
       '',
@@ -577,7 +579,7 @@
       '- similar は一覧の中から近い作品を1〜3作、どこが近いかを添えて。',
       '- target は、想定する読者と、合う発表のしかた（「一般文芸の新人賞」「ライトノベルの新人賞」「Web 小説サイトでの連載」など。賞の名前は挙げない）。',
       '',
-      '## 基準にする人気作（受賞歴・部数は各出典の発表時点）',
+      '## 基準にする人気作（物差しにする作品と、題材の近い作品。受賞歴・部数は各出典の発表時点）',
       works,
     ].join('\n');
     const q = opts.quick;
@@ -598,7 +600,7 @@
       properties: {
         fun: axis, novelty: axis, market: axis,
         logline: { type: 'string' }, strengths: strs, weaknesses: strs, advice: strs,
-        similar: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'why'], properties: { title: { type: 'string', enum: S.WORKS.map((w) => w.title) }, why: { type: 'string' } } } },
+        similar: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'why'], properties: { title: { type: 'string', enum: picked.map((w) => w.title) }, why: { type: 'string' } } } },
         target: { type: 'string' },
         confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
         note: { type: 'string' },

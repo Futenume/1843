@@ -9,12 +9,13 @@
   const { h, icon, btn, clear, toast } = UI;
 
   const AXES = [
-    { id: 'fun', label: '面白さ', desc: '冒頭の引き・感情の起伏・人物・読みやすさ' },
-    { id: 'novelty', label: '奇抜さ', desc: '題材・世界の決まり・語り方の新しさ' },
-    { id: 'market', label: '売れるか', desc: '面白さ・つかみ・題材の需要・分量' },
+    { id: 'fun', label: '面白さ', desc: '冒頭の引き・会話の釣り合い・読みやすさ・起伏・話の終わり・人物' },
+    { id: 'novelty', label: '奇抜さ', desc: '題材・世界の決まり・定番の型・言葉・語り方' },
+    { id: 'market', label: '売れるか', desc: '面白さ・つかみ・題材の需要・新しさの程よさ・分量' },
   ];
   const CONF = { low: '低い（短い・途中まで）', medium: 'ふつう', high: '高い' };
   const fmt = (v) => (Number.isFinite(v) ? v.toFixed(1) : '—');
+  const pts = (x) => Math.round(x * 100);
 
   /** 0〜10 の棒。tick：5.0点（売れる可能性ありの線）の目盛りを付ける */
   function bar(value, tick, label) {
@@ -51,6 +52,30 @@
       w.why ? h('p', { class: 'small' }, h('span', { class: 'muted' }, '売れた理由：'), w.why) : null,
       w.facts ? h('p', { class: 'small muted' }, w.facts) : null,
       workLinks(w));
+  }
+
+  /** 細かい項目の1行：配点のうち取れた点（減点の項目は引かれた点）と、短い棒・説明 */
+  function subRow(s) {
+    const got = pts(s.w * s.v);
+    const score = s.alt ? `${pts(s.v)}%（別の数え方）` : s.neg ? (got ? `−${got}（減点・最大${pts(s.w)}）` : `減点なし（最大${pts(s.w)}）`) : `${got}／${pts(s.w)}`;
+    return h('li', { class: 'sc-subrow' + (s.neg ? ' neg' : '') + (s.alt ? ' alt' : '') },
+      h('div', { class: 'sc-sub-head' }, h('span', null, s.label), h('span', { class: 'sc-sub-pts' }, score)),
+      h('span', { class: 'sc-minibar', 'aria-hidden': 'true' }, h('span', { style: { width: pts(s.v) + '%' } })),
+      s.detail ? h('div', { class: 'sc-sub-detail' }, s.detail) : null);
+  }
+
+  /** 項目の箱：値・重み・棒と、細かい項目の内訳（はじめの点＋足し引き） */
+  function partBox(pt) {
+    const subs = Array.isArray(pt.subs) ? pt.subs : [];
+    return h('div', { class: 'sc-part' },
+      h('div', { class: 'sc-part-head' }, h('span', null, pt.label), h('span', { class: 'sc-part-w muted' }, `${pts(pt.value)}%・重み${pts(pt.weight)}`)),
+      bar(pt.value * 10, false, `${pt.label}：${pts(pt.value)}%`),
+      h('div', { class: 'small muted' }, pt.detail),
+      subs.length ? h('ul', { class: 'sc-subs', 'aria-label': `${pt.label}の細かい項目` },
+        pt.base ? h('li', { class: 'sc-subrow base' }, h('div', { class: 'sc-sub-head' }, h('span', null, 'はじめの点'), h('span', { class: 'sc-sub-pts' }, String(pts(pt.base))))) : null,
+        subs.map(subRow)) : null,
+      pt.note ? h('div', { class: 'small muted sc-part-note' }, pt.note) : null,
+      pt.shrunk ? h('div', { class: 'small muted' }, `短いので割り引き（${pts(pt.raw)}% → ${pts(pt.value)}%）`) : null);
   }
 
   function list(items, cls) {
@@ -130,18 +155,16 @@
         r.notes.length ? h('div', { class: 'sc-notes small' }, r.notes.map((n) => h('p', null, icon('info', 14), ' ', n))) : null,
         r.tips.length ? h('div', { class: 'sc-block' }, h('h4', null, '伸ばすとよい所'), list(r.tips.map((t) => [
           h('strong', null, t.label), h('span', { class: 'sc-axis' }, NS.Scoring.AXES[t.axis]), h('div', null, t.text),
+          t.detail ? h('div', { class: 'small muted' }, `いま：${t.detail}`) : null,
           t.ref ? h('div', { class: 'small muted' }, `参考：『${t.ref.title}』— ${t.ref.why}`) : null,
         ]))) : null,
         r.strengths.length ? h('div', { class: 'sc-block' }, h('h4', null, '良いところ'), list(r.strengths.map((s) => [h('strong', null, s.label), h('span', { class: 'small muted' }, `（${s.detail}）`)]))) : null,
         r.similar.length ? h('div', { class: 'sc-block' }, h('h4', null, '題材が近い人気作'), h('div', { class: 'sc-works' }, r.similar.map((w) => workCard(w, h('div', { class: 'chips' }, w.shared.map((t) => h('span', { class: 'chip static' }, t))))))) : null,
-        h('details', { class: 'sc-block sc-parts' }, h('summary', null, '項目ごとの内訳'),
+        h('details', { class: 'sc-block sc-parts' }, h('summary', null, `項目ごとの内訳（細かい項目 ${r.items || 0}）`),
+          h('p', { class: 'small muted' }, '項目の値（0〜100%）は、「はじめの点」に細かい項目の点を足し引きしたもの（「15／30」は配点30のうち15点）。項目の値に重みを掛けて平均し、厳しめの曲線で10点満点にしています（平均6割で約4.9点、8割で約7.3点、9割で約8.6点）。'),
           h('div', { class: 'sc-parts-grid' }, AXES.map((a) => h('div', { class: 'sc-part-col' },
             h('h5', null, `${a.label} ${fmt(r.scores[a.id])}`),
-            r.parts[a.id].map((pt) => h('div', { class: 'sc-part' },
-              h('div', { class: 'sc-part-head' }, h('span', null, pt.label), h('span', { class: 'sc-part-w muted' }, `重み${Math.round(pt.weight * 100)}`)),
-              bar(pt.value * 10, false, `${pt.label}：${Math.round(pt.value * 100)}%`),
-              h('div', { class: 'small muted' }, pt.detail + (pt.shrunk ? '（短いので割り引き）' : ''))))))),
-          h('p', { class: 'small muted' }, '項目の値（0〜100%）に重みを掛けて平均し、厳しめの曲線で10点満点にしています（平均6割で約4.9点、8割で約7.3点、9割で約8.6点）。')));
+            r.parts[a.id].map(partBox))))));
     }
 
     function drawAi() {
@@ -182,7 +205,7 @@
             if (go.isConnected) { go.disabled = false; stop.hidden = true; }
           }
         });
-        aiBox.append(h('p', { class: 'small muted' }, `本文と設定資料が Anthropic の API に送信されます（長い作品は話ごとに途中を省きます）。料金は API キーの持ち主にかかります。基準にした人気作${NS.Scoring.WORKS.length}作の一覧も一緒に送り、物差しにしてもらいます。`),
+        aiBox.append(h('p', { class: 'small muted' }, `本文と設定資料が Anthropic の API に送信されます（長い作品は話ごとに途中を省きます）。料金は API キーの持ち主にかかります。基準にした人気作のうち、物差しにする${NS.Scoring.WORKS.filter((w) => w.anchor).length}作と、題材の近い作品（最大25作）の一覧も一緒に送り、物差しにしてもらいます。`),
           h('div', { class: 'row sc-ai-actions' }, go, stop), status);
       }
       if (last) aiBox.append(aiResult(p.scoreAi));
@@ -221,18 +244,51 @@
 
     function drawRef() {
       clear(refBox);
-      const W = NS.Scoring.WORKS;
+      const S = NS.Scoring;
+      const W = S.WORKS;
+      let kind = 'all';
+      let tag = '';
+      const kindRow = h('div', { class: 'chips sc-ref-kind', role: 'radiogroup', 'aria-label': '種類でしぼる' });
+      const tagSel = h('select', { class: 'sc-ref-tag', 'aria-label': '題材でしぼる' });
+      const countLine = h('p', { class: 'small muted sc-ref-count', 'aria-live': 'polite' });
+      const grid = h('div', { class: 'sc-works' });
+      const tagIds = Object.keys(S.TAGS).filter((id) => W.some((w) => w.tags.includes(id)));
+      const shown = () => W.filter((w) => (kind === 'all' || w.kind === kind) && (!tag || w.tags.includes(tag)));
+      function drawList() {
+        const list = shown();
+        clear(grid);
+        grid.append(...list.map((w) => workCard(w, [h('p', { class: 'small' }, w.hook),
+          h('div', { class: 'chips sc-work-tags' }, w.tags.map((t) => h('span', { class: 'chip static' }, S.TAGS[t] ? S.TAGS[t].label : t)))])));
+        countLine.textContent = `${list.length}作を表示（全${W.length}作）`;
+      }
+      function drawKinds() {
+        clear(kindRow);
+        [['all', 'すべて'], ['general', '一般文芸'], ['light', 'ライトノベル・Web']].forEach(([id, label]) => {
+          const n = id === 'all' ? W.length : W.filter((w) => w.kind === id).length;
+          kindRow.append(h('button', {
+            type: 'button', class: 'chip' + (kind === id ? ' active' : ''), role: 'radio', 'aria-checked': String(kind === id),
+            onclick: () => { if (kind === id) return; kind = id; drawKinds(); drawList(); },
+          }, `${label}（${n}）`));
+        });
+      }
+      tagSel.append(h('option', { value: '' }, '題材：すべて'),
+        ...tagIds.map((id) => h('option', { value: id }, `${S.TAGS[id].label}（${W.filter((w) => w.tags.includes(id)).length}）`)));
+      tagSel.addEventListener('change', () => { tag = tagSel.value; drawList(); });
+      drawKinds();
+      drawList();
       refBox.append(
         h('details', { class: 'sc-block' }, h('summary', null, `基準にした人気作（${W.length}作）`),
-          h('p', { class: 'small muted' }, '本屋大賞・直木賞などの受賞作と、累計部数の大きいライトノベル・Web 発の作品です。受賞歴・部数は、それぞれの出典が発表した時点のもの。「売れた理由」は、この採点のためにまとめた分析です。'),
-          h('div', { class: 'sc-works' }, W.map((w) => workCard(w, h('p', { class: 'small' }, w.hook))))),
+          h('p', { class: 'small muted' }, '本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作・上位作、「このライトノベルがすごい！」の上位作、ライトノベルの新人賞の受賞作、累計部数の大きいライトノベル・Web 発の作品です。受賞歴・部数は、それぞれの出典が発表した時点のもの。「売れた理由」は、この採点のためにまとめた分析です。'),
+          h('div', { class: 'sc-ref-filter' }, kindRow, tagSel), countLine, grid),
         h('details', { class: 'sc-block' }, h('summary', null, '採点のしかた'),
           list([
             '「面白さ」は、冒頭の引き（はじめの400字）・会話と地の文の釣り合い・読みやすさと表記・感情や対立の起伏・話の終わりの引き・人物の立ち方を数えます。',
             '「奇抜さ」は、題材の珍しさ（よく見る題材ほど低い）・世界の決まりと代償、または専門の題材の厚み・よく見る型（転生のきっかけ、ステータス画面など）の少なさ・言葉の幅とたとえ・語り方の工夫を数えます。',
             '「売れるか」は、面白さ・つかみ（冒頭・題名・あらすじ）・題材の需要・新しさの程よさ（奇抜さ6〜8点がいちばん売りやすい目安）・人物・読みやすさ・分量を合わせます。5.0点以上で「売れる可能性あり」です。',
+            '項目の多くは、さらに細かい項目に分けて数えます（たとえば冒頭の引きは、書き出しの一文・はじめの400字の引きの言葉・問いかけ・五感・人物の登場と、決まり文句や誤りの減点）。どこで点が取れて、どこで引かれたかは「項目ごとの内訳」で見られます。',
+            '「伸ばすとよい所」は、細かい項目のうち、伸ばすと点がいちばん上がりそうな所です。参考の作品は、基準にした人気作のうち、その項目が良く、題材と種類が近いものを選びます。',
             '読みやすさの目安は、一文の平均35字前後・漢字20〜35%（森岡健二の目安）。編集者や新人賞の下読みが見る点（冒頭の誤字や読みにくさで読むのをやめられる、既視感は不利、人物が立っているか）を参考にしました。',
-            `短い文章は良さを確かめきれないので、${UI.fmtNum(NS.Scoring.FULL_CHARS)}字に届くまで良い点を割り引きます。人気作の水準を8点台とするため、点は厳しめです。`,
+            `短い文章は良さを確かめきれないので、${UI.fmtNum(S.FULL_CHARS)}字に届くまで良い点を割り引きます。人気作の水準を8点台とするため、点は厳しめです。`,
             '端末での採点は、文章の形から数えた目安です。筋の面白さそのものは読めません。くわしくは「AI でくわしく採点」を使ってください。',
           ])));
     }
