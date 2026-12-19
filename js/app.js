@@ -554,6 +554,7 @@
             h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
               h('span', { class: 'muted small' }, '画面に触れると全画面になります。隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、画面の上に重なってしばらく出ます（ホーム画面に入れたアプリも同じです）。'))),
           h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
+          App.oldInstall() ? h('div', { class: 'row' }, btn('下の帯の色を直す方法', { small: true, onClick: () => App.showBarHelp() })) : null,
           canToggle && !I.touchDevice() ? h('div', { class: 'row' },
             btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
       };
@@ -563,7 +564,9 @@
     };
     const SETTINGS_PANES = {
       view: () => h('div', { class: 'stack' },
-        UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); })),
+        UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); }),
+          // ホーム画面に入れたアプリの下の帯は、ページから色を変えられない（Chrome の決まった色で、端末のライト・ダークに合わせて変わる）
+          App.androidApp() ? 'ホーム画面のアプリでは、下の帯（ホーム・戻るなどのボタン）の色は、端末のライト・ダークの設定に合わせて変わります（ライトは白、ダークは黒に近い色。アプリの側からは変えられません）。帯と画面の色をそろえたいときは「端末に合わせる」を選んでください。' : null),
         UI.field('本文の書体', select(s.font, [['serif', '明朝体'], ['sans', 'ゴシック体']], (v) => { s.font = v; changed(); })),
         UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
         UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
@@ -904,6 +907,54 @@
     return !!(r && r.outcome === 'accepted');
   };
   App.isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // 前に入れたアプリ（manifest が fullscreen・theme_color が青だったころに入れたもの）の案内。
+  // スマホの下の帯（ナビゲーションバー）の色と出方は、入れたときの manifest がアプリの中に残っていて、ページからは変えられない
+  // （Chromium の WebappIntentDataProvider.java：入れたアプリの下の帯は manifest の theme_color、無ければ Chrome の決まった色（端末のライト・ダークに合わせる）。
+  //  ImmersiveModeController.java：fullscreen で入れたアプリは、スワイプで出した帯を出したままにする）。
+  // Chrome がアプリを作り直す（chrome://webapks の Update、または自動の更新）か、入れ直すと、今の manifest になる
+  // （パソコンのブラウザの全画面（F11）も display-mode が fullscreen になるので、Android に限る）
+  App.oldInstall = () => !!(NS.Immersive && NS.Immersive.appFullscreen()) && /Android/i.test(navigator.userAgent || '');
+  /** Android のホーム画面に入れた、今の入れ方のアプリ（下の帯は Chrome の決まった色で、端末のライト・ダークに合わせて変わる） */
+  App.androidApp = () => App.standalone() && !App.oldInstall() && /Android/i.test(navigator.userAgent || '');
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast('コピーしました：' + text); } catch (e) { toast('コピーできませんでした。手で入れてください：' + text, 'error'); }
+  };
+  App.showBarHelp = function () {
+    const site = new URL('./', location.href).href;
+    const code = (t) => h('code', { class: 'bar-help-code' }, t);
+    modal({
+      title: '下の帯の色を直す（アプリの更新）',
+      body: h('div', { class: 'stack-sm bar-help' },
+        h('p', null, '下の青い帯は、このアプリをホーム画面に入れたときの色が、アプリの中に残っているものです。綴りの側からは変えられないため、Chrome にアプリを作り直してもらいます。'),
+        h('p', null, '作り直すと、帯は端末のライト・ダークの設定に合わせて、ライトのときは白、ダークのときは黒に近い色になります。画面に触れるとゲームのように隠れ、下の端からスワイプしたときは、画面の上に重なって出るようになります。'),
+        h('h3', { class: 'form-section' }, '方法1：Chrome で更新する（作品はそのまま・おすすめ）'),
+        h('ol', null,
+          h('li', null, 'Chrome を開き、アドレスバーに ', code('chrome://webapks'), ' と入れて開きます。 ',
+            btn('コピー', { small: true, ghost: true, onClick: () => copyText('chrome://webapks') })),
+          h('li', null, '「綴り — 小説執筆スタジオ」の欄の、いちばん下の「Update 綴り…」ボタンを押します。'),
+          h('li', null, '綴りを閉じます（最近使ったアプリの一覧からも消します）。ホーム画面からもう一度開き、10 秒ほど待ちます。'),
+          h('li', null, 'もう一度、綴りを閉じます。数分すると、新しいアプリに入れ替わります（同じ画面の「Display Mode」が standalone になります）。')),
+        h('h3', { class: 'form-section' }, '方法2：入れ直す（chrome://webapks に綴りが無いとき）'),
+        h('ol', null,
+          h('li', null, 'まず、作品をすべて書き出しておきます（念のため）。 ',
+            btn('すべての作品をバックアップ', { small: true, icon: 'save', onClick: () => App.exportAll() })),
+          h('li', null, 'ホーム画面の綴りのアイコンを長押しして、アンインストール（削除）します。'),
+          h('li', null, 'Chrome で ', code(site), ' を開き、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」）で入れ直します。 ',
+            btn('コピー', { small: true, ghost: true, onClick: () => copyText(site) })),
+          h('li', null, '作品は Chrome の中に保存されているので、ふつうはそのまま出ます。出ないときは、最初の画面（作品の一覧）の「バックアップから読み込む」で、書き出したファイルを読み込みます。')),
+        h('p', { class: 'small muted' }, '新しいアプリの帯の色は、綴りの「テーマ」ではなく、端末（Chrome）のライト・ダークの設定に合わせて変わります。綴りのテーマを「端末に合わせる」にしておくと、帯と画面の色がいつもそろいます。帯をいつも出しておきたいときは、設定 → 表示・入力 →「全画面」を切ってください。')),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  };
+  /** 前に入れたアプリなら、開いたときに一度だけ案内を出す（ほかのダイアログが出ているときは、次に開いたときに回す） */
+  function maybeShowBarHelp() {
+    if (!App.oldInstall() || UI.lsGet('tsuzuri.barHelpShown', false)) return;
+    setTimeout(() => {
+      if (document.querySelector('.modal-overlay') || document.documentElement.classList.contains('touring')) return;
+      UI.lsSet('tsuzuri.barHelpShown', true);
+      App.showBarHelp();
+    }, 700);
+  }
   function setupPWA() {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -976,6 +1027,7 @@
     if (NS.Update) NS.Update.afterLaunch();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
     if (firstRun) setTimeout(() => NS.Tour.start('basics', { auto: true }), 150);
+    else maybeShowBarHelp();
   }
 
   /** 作品を読む前の用意（色・全画面・保存の場所） */
