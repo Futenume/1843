@@ -20,6 +20,7 @@
     aiModel: 'claude-opus-5-5',
     aiEffort: 'medium',
     fullSpace: true,
+    keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
     backupLock: true,
     netDict: true,
     immersive: true,
@@ -562,6 +563,17 @@
       fill();
       return box;
     };
+    // 書く画面では、画面を暗くしない（js/keepawake.js）
+    const keepAwakeRow = () => {
+      const KA = NS.KeepAwake;
+      const can = !!(KA && KA.supported());
+      return h('label', { class: 'rule-row' },
+        h('input', { type: 'checkbox', checked: s.keepAwake !== false, disabled: !can, onchange: (e) => { s.keepAwake = e.target.checked; changed(); if (KA) KA.refresh(); } }),
+        h('span', { class: 'rule-text' }, h('strong', null, '書く画面では、画面を暗くしない'),
+          h('span', { class: 'muted small' }, can
+            ? '書く手を止めて考えている間に、画面が暗くなったり消えたりしないようにします。最後に触れて（打って）から 5 分たつと、ふだんどおり暗くなります。電池の節約中などは、端末の設定のとおりになることがあります。'
+            : 'このブラウザでは使えません（画面が暗くなるまでの時間は、端末の設定のとおりです）。')));
+    };
     const SETTINGS_PANES = {
       view: () => h('div', { class: 'stack' },
         UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); }),
@@ -575,6 +587,7 @@
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
           h('span', { class: 'rule-text' }, h('strong', null, 'スペースキーで全角の空白（　）を入れる'),
             h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。'))),
+        keepAwakeRow(),
         immersiveSection()),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },

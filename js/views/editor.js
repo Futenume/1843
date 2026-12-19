@@ -78,10 +78,13 @@
     S.onHide = (ev) => { if (document.visibilityState === 'hidden' || (ev && ev.type === 'pagehide')) rememberPos(true); };
     document.addEventListener('visibilitychange', S.onHide);
     window.addEventListener('pagehide', S.onHide);
+    // 書く手を止めて考えている間に、画面が暗くならないように（最後に触れてから 5 分まで。js/keepawake.js）
+    if (NS.KeepAwake) NS.KeepAwake.start();
   };
 
   V.unmount = function () {
     if (!S) return;
+    if (NS.KeepAwake) NS.KeepAwake.stop();
     stopSpeak(true);
     rememberPos(true);
     if (S.onHide) { document.removeEventListener('visibilitychange', S.onHide); window.removeEventListener('pagehide', S.onHide); }

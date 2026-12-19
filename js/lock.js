@@ -127,6 +127,7 @@
     locking = true;
     const App = NS.App;
     showCover(); // 保存して開き直すまでの間も、作品を見せない・触らせない
+    if (NS.KeepAwake) NS.KeepAwake.release(); // 書く画面で画面をつけたままにしていたら、やめる（ロックの画面を出しっぱなしにしない）
     if (reason !== 'other') broadcast({ type: 'lock' });
     let saved = true;
     if (App && App.project) {
