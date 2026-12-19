@@ -623,6 +623,28 @@ function assert(cond, msg) {
   const nSports = await page.locator('.sc-ref .sc-work').count();
   const want = await page.evaluate(() => ({ light: Tsuzuri.Scoring.WORKS.filter((w) => w.kind === 'light').length, sports: Tsuzuri.Scoring.WORKS.filter((w) => w.tags.includes('sports')).length, line: document.querySelector('.sc-ref-count').textContent }));
   assert(nLight === want.light && nLight >= 30 && nSports === want.sports && nSports >= 3 && want.line.includes(nSports + '作を表示'), '採点：基準の人気作を種類と題材でしぼれる（ライトノベル・Web ' + nLight + '作、スポーツ ' + nSports + '作）');
+  // 参考作品のカード：「売れた理由」（事実を種類ごとに出典つきで・分析は推測として分ける）と「読者の感想（要旨）」（ほめる声と批判的な声）。中身は開いたときに作る
+  await page.locator('.sc-ref-tag').selectOption('');
+  const before = await page.evaluate(() => ({ bodies: document.querySelectorAll('.sc-ref .sc-more-body').length, reasons: document.querySelectorAll('.sc-ref .sc-work > .sc-reasons').length, voices: document.querySelectorAll('.sc-ref .sc-work > .sc-voices').length, works: document.querySelectorAll('.sc-ref .sc-work').length, sim: [...document.querySelectorAll('.sc-quick .sc-work')].map((e) => !!e.querySelector('.sc-reasons') && !!e.querySelector('.sc-voices')) }));
+  assert(before.works >= 120 && before.bodies === 0 && before.reasons === before.works && before.voices === before.works, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」と「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
+  assert(before.sim.length >= 1 && before.sim.every(Boolean), '採点：題材の近い人気作（' + before.sim.length + '作）にも、売れた理由と読者の感想の欄がある');
+  const hakase = page.locator('.sc-ref .sc-work[data-work="hakase"]');
+  await hakase.locator('.sc-reasons > summary').click();
+  await hakase.locator('.sc-voices > summary').click();
+  const more = await hakase.evaluate((el) => {
+    const rs = el.querySelector('.sc-reasons');
+    const vs = el.querySelector('.sc-voices');
+    const safe = (a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href);
+    return {
+      rsum: rs.querySelector('summary').textContent, heads: [...rs.querySelectorAll('h6')].map((x) => x.textContent), rnote: rs.querySelector('.sc-more-note').textContent,
+      rlinks: rs.querySelectorAll('.sc-more-src a').length, rsafe: [...rs.querySelectorAll('a')].every(safe),
+      vsum: vs.querySelector('summary').textContent, praise: vs.querySelectorAll('.sc-praise li').length, critique: vs.querySelectorAll('.sc-critique li').length,
+      vlinks: [...vs.querySelectorAll('.sc-more-src a')].map((a) => a.href), vsafe: [...vs.querySelectorAll('a')].every(safe), vnote: vs.querySelector('.sc-more-note').textContent,
+    };
+  });
+  assert(/^売れた理由（事実\d+件と分析）$/.test(more.rsum) && ['受賞・ランキング', '映像化・舞台化など（確認できたもの）', '綴りの分析（推測を含む）'].every((x) => more.heads.includes(x)) && more.rlinks >= 1 && more.rsafe && more.rnote.includes('売れた原因とは限りません'), '採点：売れた理由を、事実（種類ごと・出典つき）と分析（推測）に分けて出す（' + more.heads.join('／') + '）');
+  assert(/^読者の感想（要旨）：ほめる声\d+・批判的な声\d+$/.test(more.vsum) && more.praise >= 2 && more.critique >= 1 && more.vlinks.length >= 1 && more.vlinks.every((u) => /^https:\/\/(bookmeter\.com|booklog\.jp)\//.test(u)) && more.vsafe && more.vnote.includes('引用ではありません'), '採点：読者の感想の要旨（ほめる声' + more.praise + '・批判的な声' + more.critique + '）を、感想ページへのリンクつきで出す');
+  assert(await page.locator('.sc-ref .sc-more-body').count() === 2, '採点：開いた欄だけ中身を作る');
   await page.locator('.sc-scope .chip', { hasText: '表示中の話' }).click();
   await page.waitForSelector('.sc-quick .sc-cards');
   assert((await page.locator('.sc-quick .sc-meta').textContent()).includes('1話'), '採点：表示中の話だけでも採点できる');
@@ -682,8 +704,9 @@ function assert(cond, msg) {
   await mp.waitForSelector('.sc-quick .sc-cards');
   // 内訳（細かい項目）と人気作の一覧も開いて、はみ出さないか確かめる
   await mp.evaluate(() => document.querySelectorAll('.score details').forEach((d) => { d.open = true; }));
+  await mp.waitForFunction(() => document.querySelectorAll('.sc-ref .sc-more-body').length >= 2 * Tsuzuri.Scoring.WORKS.length, null, { timeout: 15000 });
   await mp.waitForTimeout(150);
-  assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth && [...document.querySelectorAll('.sc-subrow, .sc-work, .sc-ref-filter')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)), 'スマートフォンの採点：細かい項目と人気作の一覧を開いても、画面からはみ出さない');
+  assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth && [...document.querySelectorAll('.sc-subrow, .sc-work, .sc-ref-filter, .sc-more-body li, .sc-more-src')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)), 'スマートフォンの採点：細かい項目と人気作の一覧（売れた理由・読者の感想も）を開いても、画面からはみ出さない');
   await mp.screenshot({ path: path.join(OUT, 'mobile-score.png') });
   await mp.keyboard.press('Escape');
   await mp.locator('.nav-item[data-route="map"]').click();

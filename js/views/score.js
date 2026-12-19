@@ -41,16 +41,77 @@
         h('div', { class: 'small' }, v.ok ? `「売れるか」${fmt(market)}点（5.0点以上で「売れる可能性あり」）` : `「売れるか」${fmt(market)}点。あと${fmt(v.gap)}点で「売れる可能性あり」（5.0点以上）`)));
   }
 
+  const srcLink = (s) => h('a', { href: s.u, target: '_blank', rel: 'noopener noreferrer' }, s.t);
+
   function workLinks(w) {
-    return h('span', { class: 'sc-src' }, '出典：', ...(w.src || []).map((s, i) => [i ? '／' : '', h('a', { href: s.u, target: '_blank', rel: 'noopener noreferrer' }, s.t)]).flat());
+    return h('span', { class: 'sc-src' }, '出典：', ...(w.src || []).map((s, i) => [i ? '／' : '', srcLink(s)]).flat());
   }
 
-  function workCard(w, extra) {
-    return h('div', { class: 'sc-work' },
+  /** 開いたときに中身を作る折りたたみ（134作の一覧を開いても重くならないように） */
+  function lazyDetails(cls, summary, build) {
+    const d = h('details', { class: cls }, h('summary', null, summary));
+    let built = false;
+    d.addEventListener('toggle', () => {
+      if (!d.open || built) return;
+      built = true;
+      d.append(h('div', { class: 'sc-more-body' }, build()));
+    });
+    return d;
+  }
+
+  /**
+   * 売れた理由：受賞・ランキング／部数／デビュー・書籍化／映像化・舞台化などの事実（出典つき）と、綴りの分析（推測を含む）。
+   * 事実と分析を分けて見せる（映像化は売れたあとに決まることも多いので、そう書き添える）
+   */
+  function reasonsBox(w) {
+    const groups = Array.isArray(w.reasons) ? w.reasons : [];
+    const n = groups.reduce((a, g) => a + g.items.length, 0);
+    if (!n && !w.why) return null;
+    return lazyDetails('sc-more sc-reasons', n ? `売れた理由（事実${n}件と分析）` : '売れた理由（分析）', () => [
+      groups.map((g) => h('div', { class: 'sc-more-sec', dataset: { group: g.id } },
+        h('h6', null, g.label),
+        h('ul', null, g.items.map((x) => h('li', null, x.t, x.s ? h('span', { class: 'sc-more-src' }, '（出典：', srcLink(x.s), '）') : null))))),
+      w.why ? h('div', { class: 'sc-more-sec sc-analysis' }, h('h6', null, '綴りの分析（推測を含む）'), h('p', null, w.why)) : null,
+      h('p', { class: 'sc-more-note' }, [
+        groups.some((g) => g.items.some((x) => !x.s)) ? '出典を書いていない事実は、カードの下の「出典」によるもの。' : '',
+        '数や順位は、それぞれの出典が発表した時点のものです。',
+        groups.some((g) => g.id === 'media') ? '映像化・舞台化は売れたあとに決まることも多く、売れた原因とは限りません。' : '',
+      ].join('')),
+    ]);
+  }
+
+  /** 読者の感想（要旨）：ほめる声と批判的な声、もとにした感想ページ */
+  function voicesBox(w) {
+    const v = w.voices;
+    if (!v) return null;
+    const np = v.praise.length;
+    const nc = v.critique.length;
+    return lazyDetails('sc-more sc-voices', np || nc ? `読者の感想（要旨）：ほめる声${np}・批判的な声${nc}` : '読者の感想（要旨）', () => [
+      v.note ? h('p', { class: 'sc-more-lead' }, v.note) : null,
+      np ? h('div', { class: 'sc-more-sec sc-praise' }, h('h6', null, 'ほめる声'), h('ul', null, v.praise.map((x) => h('li', null, x)))) : null,
+      nc ? h('div', { class: 'sc-more-sec sc-critique' }, h('h6', null, '批判的な声'), h('ul', null, v.critique.map((x) => h('li', null, x)))) : null,
+      v.none ? h('p', { class: 'sc-more-lead' }, v.none) : null,
+      (v.pages || []).length ? h('p', { class: 'sc-more-src' }, '感想ページ：', ...v.pages.map((s, i) => [i ? '／' : '', srcLink(s)]).flat()) : null,
+      h('p', { class: 'sc-more-note' }, (v.series ? 'シリーズの後の巻の感想も合わせて読みました。' : '') +
+        '読書メーター・ブクログの感想ページを検索で読み、多かった声の傾向を、ネタバレを避けて綴りがまとめた要旨です（感想そのものの引用ではありません）。'),
+    ]);
+  }
+
+  let worksById = null;
+  /** 題材の近い作品（採点の結果）は作品の一部の項目しか持たないので、基準の一覧の作品に置きかえる */
+  function fullWork(w) {
+    if (!worksById) worksById = new Map(NS.Scoring.WORKS.map((x) => [x.id, x]));
+    return (w && worksById.get(w.id)) || w;
+  }
+
+  function workCard(w0, extra) {
+    const w = fullWork(w0);
+    return h('div', { class: 'sc-work', dataset: { work: w.id || '' } },
       h('div', { class: 'sc-work-title' }, h('strong', null, `『${w.title}』`), h('span', { class: 'muted small' }, ` ${w.author}（${w.label}・${w.year}年）`)),
       extra || null,
-      w.why ? h('p', { class: 'small' }, h('span', { class: 'muted' }, '売れた理由：'), w.why) : null,
       w.facts ? h('p', { class: 'small muted' }, w.facts) : null,
+      reasonsBox(w),
+      voicesBox(w),
       workLinks(w));
   }
 
@@ -205,7 +266,7 @@
             if (go.isConnected) { go.disabled = false; stop.hidden = true; }
           }
         });
-        aiBox.append(h('p', { class: 'small muted' }, `本文と設定資料が Anthropic の API に送信されます（長い作品は話ごとに途中を省きます）。料金は API キーの持ち主にかかります。基準にした人気作のうち、物差しにする${NS.Scoring.WORKS.filter((w) => w.anchor).length}作と、題材の近い作品（最大25作）の一覧も一緒に送り、物差しにしてもらいます。`),
+        aiBox.append(h('p', { class: 'small muted' }, `本文と設定資料が Anthropic の API に送信されます（長い作品は話ごとに途中を省きます）。料金は API キーの持ち主にかかります。基準にした人気作のうち、物差しにする${NS.Scoring.WORKS.filter((w) => w.anchor).length}作と、題材の近い作品（最大25作）の一覧（あらすじ・受賞歴などの事実・読者の声の要旨）も一緒に送り、物差しにしてもらいます。`),
           h('div', { class: 'row sc-ai-actions' }, go, stop), status);
       }
       if (last) aiBox.append(aiResult(p.scoreAi));
@@ -278,7 +339,8 @@
       drawList();
       refBox.append(
         h('details', { class: 'sc-block' }, h('summary', null, `基準にした人気作（${W.length}作）`),
-          h('p', { class: 'small muted' }, '本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作・上位作、「このライトノベルがすごい！」の上位作、ライトノベルの新人賞の受賞作、累計部数の大きいライトノベル・Web 発の作品です。受賞歴・部数は、それぞれの出典が発表した時点のもの。「売れた理由」は、この採点のためにまとめた分析です。'),
+          h('p', { class: 'small muted' }, '本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作・上位作、「このライトノベルがすごい！」の上位作、ライトノベルの新人賞の受賞作、累計部数の大きいライトノベル・Web 発の作品です。受賞歴・部数は、それぞれの出典が発表した時点のもの。'),
+          h('p', { class: 'small muted' }, '各作品の「売れた理由」は、受賞・ランキング、部数、デビュー・書籍化のきっかけ、映像化・舞台化などの事実（出典つき）と、綴りの分析（推測を含む）を分けて載せています。「読者の感想（要旨）」は、読書メーター・ブクログの感想ページを検索で読み、ほめる声と批判的な声の傾向を、ネタバレを避けてまとめたものです（感想そのものの引用ではありません）。良い所も悪い所も知って、書く作品に生かすための参考です。'),
           h('div', { class: 'sc-ref-filter' }, kindRow, tagSel), countLine, grid),
         h('details', { class: 'sc-block' }, h('summary', null, '採点のしかた'),
           list([

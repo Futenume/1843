@@ -18,6 +18,8 @@
  *   人気作（WORKS。js/scoring-works.js）：本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作、
  *     「このライトノベルがすごい！」の上位作、累計部数の大きいライトノベル・Web 発の作品。
  *     受賞歴・部数は、それぞれの出典（src）が発表した時点のもの。あらすじと「売れた理由」は、この採点のために自分の言葉でまとめた分析。
+ *   読者の感想（要旨）と、映像化などの追加の事実（js/scoring-voices.js）：感想は、読書メーター・ブクログの感想ページを検索で読んで
+ *     多かった声の傾向をまとめた要旨（引用ではない）。追加の事実は、1つずつ読んだページを出典に付けた。
  */
 (function (NS) {
   'use strict';
@@ -25,6 +27,71 @@
 
   // ───── 基準にした人気作（js/scoring-works.js。読み込まれていなければ空） ─────
   const WORKS = (NS.ScoringWorks && Array.isArray(NS.ScoringWorks.WORKS)) ? NS.ScoringWorks.WORKS : [];
+
+  // ───── 売れた理由の内訳と、読者の感想（要旨） ─────
+  // 各作品に reasons（売れた理由を、事実の種類ごとに分けたもの）と voices（読者の感想の要旨と、もとにした感想ページ）を付ける。
+  // 追加の事実と感想は js/scoring-voices.js（読み込まれていなければ、facts を分けたものだけ）
+  const SV = NS.ScoringVoices || {};
+  const REASON_GROUPS = [
+    { id: 'award', label: '受賞・ランキング' },
+    { id: 'sales', label: '部数' },
+    { id: 'origin', label: 'デビュー・書籍化' },
+    { id: 'media', label: '映像化・舞台化など（確認できたもの）' },
+    { id: 'other', label: 'そのほか' },
+  ];
+  /** 事実の1文の種類。origin（Web 発・デビュー）、sales（部数）、award（受賞・順位）、other の順に見る */
+  function factKind(t) {
+    if (/小説家になろう|カクヨム|Web ?小説|投稿から|連載から|デビュー/.test(t)) return 'origin';
+    if (/\d[\d,，]*万?部(?!門)|初版/.test(t)) return 'sales';
+    if (/賞|位|ランキング|ベスト|すごい|三冠|連覇|候補/.test(t)) return 'award';
+    return 'other';
+  }
+  /**
+   * facts（受賞歴・部数などをまとめた文）を、1つずつの事実に分ける。「。」と、賞・順位どうしをつなぐ「・」で分け、
+   * かっこの中（「本格ミステリ・ベスト10」）や、名前の中（「アガサ・クリスティー賞」「総合・文庫・新作文庫の3部門」）の「・」では分けない
+   */
+  function splitFacts(facts) {
+    const AW = /賞|位|ベスト|本屋/;
+    const out = [];
+    let parts = [''];
+    let depth = 0;
+    const flush = () => {
+      let acc = parts[0];
+      for (let i = 1; i < parts.length; i++) {
+        if (AW.test(acc) && AW.test(parts[i])) { out.push(acc); acc = parts[i]; } else acc += '・' + parts[i];
+      }
+      out.push(acc);
+      parts = [''];
+    };
+    for (const ch of String(facts || '')) {
+      if ('「（〈『(['.includes(ch)) depth++;
+      else if ('」）〉』)]'.includes(ch)) depth = Math.max(0, depth - 1);
+      if (depth === 0 && ch === '。') flush();
+      else if (depth === 0 && ch === '・') parts.push('');
+      else parts[parts.length - 1] += ch;
+    }
+    flush();
+    return out.map((t) => t.trim()).filter(Boolean).map((t) => ({ k: factKind(t), t }));
+  }
+  /**
+   * 売れた理由の内訳：facts を分けたもの（出典は作品の src）と、追加の事実（1つずつ出典 s つき）を、種類ごとにまとめる。
+   * 追加の事実の k：award・rank → 受賞・ランキング、sales → 部数、なし → 映像化・舞台化など
+   */
+  function reasonsOf(w, extra) {
+    const items = splitFacts(w.facts).map((x) => ({ k: x.k, t: x.t, s: null }));
+    (Array.isArray(extra) ? extra : []).forEach((x) => {
+      if (!x || typeof x.t !== 'string' || !x.t) return;
+      const k = x.k === 'award' || x.k === 'rank' ? 'award' : x.k === 'sales' ? 'sales' : 'media';
+      items.push({ k, t: x.t, s: x.s && typeof x.s.u === 'string' && /^https:\/\//.test(x.s.u) ? { t: x.s.t, u: x.s.u } : null });
+    });
+    return REASON_GROUPS.map((g) => ({ id: g.id, label: g.label, items: items.filter((x) => x.k === g.id).map((x) => ({ t: x.t, s: x.s })) }))
+      .filter((g) => g.items.length);
+  }
+  WORKS.forEach((w) => {
+    const v = SV.VOICES && SV.VOICES[w.id];
+    w.voices = v && typeof v === 'object' && Array.isArray(v.praise) && Array.isArray(v.critique) ? v : null;
+    w.reasons = reasonsOf(w, SV.FACTS && SV.FACTS[w.id]);
+  });
 
   // ───── 題材の見分け方 ─────
   // words：その題材にはっきり結びつく言葉（1回1点）、weak：ほかの話にも出やすい言葉（1回0.3点）
@@ -1024,5 +1091,5 @@
     });
   }
 
-  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, score, measure, verdict, round1, sanitizeAi, aiWorks, KIND_LABEL };
+  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, REASON_GROUPS, score, measure, verdict, round1, sanitizeAi, aiWorks, splitFacts, reasonsOf, KIND_LABEL };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

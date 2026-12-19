@@ -2649,6 +2649,7 @@ test('AIのAPIキーの形（管理用・ログイン用は断る、見えない
 
 // ───── 作品の採点（面白さ・奇抜さ・売れるか） ─────
 require('../js/scoring-works.js');
+require('../js/scoring-voices.js');
 require('../js/scoring.js');
 const SC = globalThis.Tsuzuri.Scoring;
 const TROPE_TEXT = [
@@ -2702,6 +2703,84 @@ test('採点：基準にした人気作は120作以上（ライトノベルと�
   ['sports', 'medical', 'crime', 'horror', 'sf', 'history', 'mystery', 'romance', 'fantasy', 'isekai', 'music', 'war', 'school', 'family', 'society', 'work'].forEach((t) => {
     assert.ok(W.filter((w) => w.tags.includes(t)).length >= 3, t);
   });
+});
+
+test('採点：人気作の読者の感想（要旨）は全作に、ほめる声と批判的な声を、感想ページの出典つきで', () => {
+  const V = globalThis.Tsuzuri.ScoringVoices;
+  const ids = new Set(SC.WORKS.map((w) => w.id));
+  Object.keys(V.VOICES).forEach((id) => assert.ok(ids.has(id), '感想の ' + id + ' は基準の作品'));
+  Object.keys(V.FACTS).forEach((id) => assert.ok(ids.has(id), '追加の事実の ' + id + ' は基準の作品'));
+  let praise = 0;
+  let critique = 0;
+  SC.WORKS.forEach((w) => {
+    const v = w.voices;
+    assert.ok(v, w.id + ' の感想');
+    assert.ok(v.pages.length >= 1 && v.pages.every((x) => x.t && /^https:\/\/(bookmeter\.com|booklog\.jp)\/[^\s]+$/.test(x.u)), w.id + ' の感想ページ（読書メーター・ブクログ）');
+    if (v.none) assert.ok(typeof v.none === 'string' && v.none.length >= 10, w.id + ' の読み取れなかった理由');
+    else assert.ok(v.praise.length >= 2 && v.critique.length >= 1, w.id + ' は、ほめる声2つ以上・批判的な声1つ以上');
+    [...v.praise, ...v.critique].forEach((x) => {
+      assert.ok(typeof x === 'string' && x.length >= 8 && x.length <= 120, w.id + '：' + x);
+      assert.ok(!/https?:|@|＠/.test(x), w.id + '：URL や読者の名前（@）は書かない');
+    });
+    praise += v.praise.length;
+    critique += v.critique.length;
+  });
+  assert.ok(praise >= 400 && critique >= 250, `ほめる声${praise}・批判的な声${critique}`);
+  assert.ok(SC.WORKS.filter((w) => w.voices.none).length <= 2, '読み取れなかった作品は少ない');
+});
+
+test('採点：売れた理由の追加の事実は、1つずつ読んだページを出典に、種類（受賞・順位・部数・映像化など）つき', () => {
+  const F = globalThis.Tsuzuri.ScoringVoices.FACTS;
+  let n = 0;
+  Object.entries(F).forEach(([id, list]) => {
+    assert.ok(Array.isArray(list) && list.length >= 1, id);
+    list.forEach((x) => {
+      n++;
+      assert.ok(typeof x.t === 'string' && x.t.length >= 4 && x.t.length <= 120, id + '：' + x.t);
+      assert.ok(x.k === undefined || ['award', 'rank', 'sales'].includes(x.k), id + ' の種類');
+      assert.ok(x.s && x.s.t && /^https:\/\/[^\s]+$/.test(x.s.u), id + ' の出典');
+    });
+  });
+  assert.ok(Object.keys(F).length >= 90 && n >= 140, `${Object.keys(F).length}作・${n}件`);
+});
+
+test('採点：売れた理由の内訳（facts を事実ごとに分け、受賞・部数・デビュー・映像化などにまとめる）', () => {
+  const kinds = (s) => SC.splitFacts(s).map((x) => x.k + ':' + x.t);
+  // 名前やかっこの中の「・」では分けない
+  assert.deepEqual(kinds('第11回アガサ・クリスティー賞大賞（選考委員全員が満点）でデビュー。2022年本屋大賞'),
+    ['origin:第11回アガサ・クリスティー賞大賞（選考委員全員が満点）でデビュー', 'award:2022年本屋大賞']);
+  assert.deepEqual(kinds('「このライトノベルがすごい！」2026 総合・文庫・新作文庫の3部門で1位'), ['award:「このライトノベルがすごい！」2026 総合・文庫・新作文庫の3部門で1位']);
+  assert.deepEqual(kinds('第27回鮎川哲也賞。その年の「このミステリーがすごい！」「週刊文春ミステリーベスト10」「本格ミステリ・ベスト10」の3つで1位'),
+    ['award:第27回鮎川哲也賞', 'award:その年の「このミステリーがすごい！」「週刊文春ミステリーベスト10」「本格ミステリ・ベスト10」の3つで1位']);
+  // 賞・順位どうしをつなぐ「・」では分ける
+  assert.deepEqual(kinds('第1回本屋大賞（2004年）・第55回読売文学賞'), ['award:第1回本屋大賞（2004年）', 'award:第55回読売文学賞']);
+  assert.deepEqual(kinds('「週刊文春ミステリーベスト10」2008年の1位・2009年本屋大賞'), ['award:「週刊文春ミステリーベスト10」2008年の1位', 'award:2009年本屋大賞']);
+  // 部数（「部門」は部数ではない）・Web 発・そのほか
+  assert.deepEqual(kinds('「小説家になろう」発。シリーズ累計5,600万部（マンガなどを含む）。原作小説は2025年11月に完結'),
+    ['origin:「小説家になろう」発', 'sales:シリーズ累計5,600万部（マンガなどを含む）', 'other:原作小説は2025年11月に完結']);
+  assert.deepEqual(kinds('「このライトノベルがすごい！」2017 単行本・ノベルズ部門の新作3位'), ['award:「このライトノベルがすごい！」2017 単行本・ノベルズ部門の新作3位']);
+  assert.deepEqual(kinds('2016年本屋大賞。初版6,500部から100万部を超えた'), ['award:2016年本屋大賞', 'sales:初版6,500部から100万部を超えた']);
+  assert.deepEqual(SC.splitFacts(''), []);
+  // 追加の事実：award・rank → 受賞・ランキング、sales → 部数、k なし → 映像化など。https の出典だけ付ける
+  const r = SC.reasonsOf({ facts: '2018年本屋大賞。国内累計200万部' }, [
+    { t: '2022年に劇場アニメが公開', s: { t: 'a', u: 'https://example.com/a' } },
+    { k: 'rank', t: '週間ランキングで1位', s: { t: 'b', u: 'https://example.com/b' } },
+    { k: 'sales', t: '累計300万部', s: { t: 'c', u: 'http://example.com/c' } },
+    null, { t: '' },
+  ]);
+  assert.deepEqual(r.map((g) => g.id), ['award', 'sales', 'media']);
+  assert.deepEqual(r[0].items, [{ t: '2018年本屋大賞', s: null }, { t: '週間ランキングで1位', s: { t: 'b', u: 'https://example.com/b' } }]);
+  assert.equal(r[1].items[1].s, null, 'https でない出典は付けない');
+  assert.equal(r[2].label, '映像化・舞台化など（確認できたもの）');
+  // 全作に内訳が付き、facts の言葉を落とさずに分けている
+  const norm = (x) => [...x.replace(/[・。\s]/g, '')].sort().join('');
+  SC.WORKS.forEach((w) => {
+    assert.ok(Array.isArray(w.reasons) && w.reasons.length >= 1, w.id);
+    const own = w.reasons.flatMap((g) => g.items).filter((x) => !x.s).map((x) => x.t);
+    assert.ok(own.every((t) => w.facts.includes(t)), w.id);
+    assert.equal(norm(own.join('')), norm(w.facts), w.id + ' の facts を落とさずに分ける');
+  });
+  assert.ok(SC.WORKS.filter((w) => w.reasons.some((g) => g.id === 'media')).length >= 90, '映像化・舞台化などの事実');
 });
 
 test('採点：10点満点・小数1けた、売れるかが5.0点以上で「売れる可能性あり」', () => {

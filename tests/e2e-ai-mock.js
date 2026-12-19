@@ -144,12 +144,14 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   const c6 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
   assert(c6.system.includes('「売れるか」') && c6.system.includes('博士の愛した数式') && c6.system.includes('ソードアート・オンライン') && c6.messages[0].content.includes('<manuscript>') && c6.messages[0].content.includes('<settings>'), '採点：原稿・設定資料と、基準の人気作の一覧を送る');
   assert(c6.output_config.format.schema.properties.similar.items.properties.title.enum.length >= 20, '採点：近い作品は一覧の中から選ばせる');
+  assert(c6.system.includes('読者の声（要旨）：ほめる声「') && c6.system.includes('・批判的な声「') && c6.system.includes('売れた理由の分析（推測）') && c6.system.includes('映像化など：'), '採点：人気作の一覧に、事実（映像化など）・分析・読者の声の要旨（ほめる声と批判的な声）を添える');
   assert(c6.messages[0].content.includes('端末での簡易採点'), '採点：端末の採点も参考に添える');
   const aiNums = await page.locator('.sc-ai-result .sc-big').allTextContents();
   assert(aiNums.join('/') === '6.8/4.2/5.4', 'AI の点を小数1けたで出す ' + aiNums.join('/'));
   assert(await page.locator('.sc-ai-result .sc-verdict.ok').count() === 1, 'AI の「売れるか」5.4点 → 売れる可能性あり');
   const saved = await page.evaluate(() => ({ ai: Tsuzuri.App.project.scoreAi, log: Tsuzuri.App.project.scoreLog }));
   assert(saved.ai && saved.ai.market.score === 5.4 && saved.ai.similar.length === 1 && saved.ai.similar[0].title === '86―エイティシックス―', 'AI の採点を作品に残す（一覧にない作品名は捨てる）');
+  assert(await page.locator('.sc-ai-result .sc-work .sc-reasons').count() === 1 && await page.locator('.sc-ai-result .sc-work .sc-voices').count() === 1, 'AI が挙げた近い作品にも、売れた理由と読者の感想の欄がある');
   assert(saved.log.some((x) => x.kind === 'ai') && saved.log.some((x) => x.kind === 'quick'), '採点の記録に、端末と AI の両方が残る');
   assert(await page.evaluate(() => !Tsuzuri.AI.busy()), '採点が終われば、忙しい状態は解ける');
   await page.keyboard.press('Escape');
