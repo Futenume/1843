@@ -7,8 +7,9 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 const isFs = (page) => page.evaluate(() => !!document.fullscreenElement);
 const waitFs = (page, want) => page.waitForFunction((w) => !!document.fullscreenElement === w, want, { timeout: 3000 }).catch(() => {});
 
-async function open(browser, options) {
+async function open(browser, options, media) {
   const ctx = await browser.newContext(options);
+  if (media) await fakeMedia(ctx, media);
   await ctx.addInitScript(() => {
     try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); } catch (e) { /* なし */ } // 初回のツアーは出さない
     window.__csp = [];
@@ -28,6 +29,23 @@ async function settingsView(page) {
   await page.locator('.immersive-settings').waitFor();
 }
 const closeModal = (page) => page.locator('.modal-header button[title="閉じる"]').last().click();
+// matchMedia の答えを差し替える（Samsung などで Chrome が (hover: hover)・(pointer: fine) と答える端末や、
+// 前に入れたアプリ（display-mode: fullscreen）をまねる。DevTools の Emulation.setEmulatedMedia は hover・pointer を変えられない）
+function fakeMedia(ctx, answers) {
+  return ctx.addInitScript((a) => {
+    const orig = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      for (const k of Object.keys(a)) {
+        if (q.replace(/\s+/g, '').includes(k)) {
+          const m = orig(q);
+          const matches = k === '(display-mode:fullscreen)' ? a[k] && !document.fullscreenElement : a[k];
+          return { matches, media: m.media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } };
+        }
+      }
+      return orig(q);
+    };
+  }, answers);
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -59,6 +77,21 @@ const closeModal = (page) => page.locator('.modal-header button[title="閉じる
       return { nav: r('#sidebar').bottom <= innerHeight + 0.5, top: r('#topbar').top >= 0, h: innerHeight };
     });
     ok(fit.nav && fit.top, '全画面でも、上のバーと下のメニューが画面に収まる（高さ ' + fit.h + 'px）');
+    // 文字を打つ欄に触れた指では切り替えない（全画面とキーボードが同時に来ると、画面の大きさが続けて変わり、打つ所が跳ねる）
+    await page.evaluate(() => document.exitFullscreen());
+    await waitFs(page, false);
+    await page.locator('.editor-input').tap();
+    await page.waitForTimeout(600);
+    ok(!(await isFs(page)), '本文の欄に触れた指では、全画面に切り替えない');
+    // キーボードが出ている間は切り替えないが、「完了」（キーボードをしまう）では全画面に戻す
+    await page.evaluate(() => { window.__isUp = Tsuzuri.Keyboard.isUp; Tsuzuri.Keyboard.isUp = () => true; document.querySelector('.write-layout').classList.add('typing-body'); });
+    await page.locator('.editor-toolbar .toolbar-group button').first().tap();
+    await page.waitForTimeout(600);
+    ok(!(await isFs(page)), 'キーボードが出ている間は、道具のボタンに触れても切り替えない');
+    await page.locator('.kbd-close').tap();
+    await waitFs(page, true);
+    ok(await isFs(page), '「完了」でキーボードをしまうときは、全画面に戻す');
+    await page.evaluate(() => { Tsuzuri.Keyboard.isUp = window.__isUp; document.querySelector('.write-layout').classList.remove('typing-body'); });
 
     await settingsView(page);
     ok((await page.locator('.immersive-state').textContent()).includes('全画面で使っています'), '設定に、いまの状態が出る');
@@ -108,12 +141,46 @@ const closeModal = (page) => page.locator('.modal-header button[title="閉じる
     await ctx.close();
   }
 
+  console.log('Samsung など、Chrome が (hover: hover)・(pointer: fine) と答える Android');
+  {
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true });
+    ok(await page.evaluate(() => matchMedia('(hover: hover)').matches && !matchMedia('(pointer: coarse)').matches), '（まね：マウスがあるように答える）');
+    ok(await page.evaluate(() => Tsuzuri.Immersive.touchDevice() && Tsuzuri.Immersive.wanted()), '指で触れる Android は、スマホとして全画面を使う');
+    await page.touchscreen.tap(30, 200);
+    await waitFs(page, true);
+    ok(await isFs(page), '画面に触れると全画面になる');
+    ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
+    await ctx.close();
+  }
+
+  console.log('タッチパネル付きのパソコン');
+  {
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+    const { ctx, page } = await open(browser, { viewport: { width: 1280, height: 820 }, hasTouch: true, userAgent: ua }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true });
+    ok(await page.evaluate(() => navigator.maxTouchPoints > 0 && !Tsuzuri.Immersive.touchDevice()), '指で触れても、Android でないパソコンは勝手に全画面にしない');
+    await ctx.close();
+  }
+
+  console.log('前に入れたアプリ（manifest が fullscreen のまま）');
+  {
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(display-mode:fullscreen)': true });
+    ok(await page.evaluate(() => Tsuzuri.Immersive.appFullscreen() && Tsuzuri.App.standalone()), '（まね：Chrome の全画面アプリとして開いている）');
+    await page.touchscreen.tap(30, 200);
+    await page.waitForTimeout(700);
+    ok(!(await isFs(page)), '全画面 API を重ねない（Chrome の没入モードと取り合いになり、出した帯がすぐ消えることがあるため）');
+    await settingsView(page);
+    ok((await page.locator('.immersive-state').textContent()).includes('Chrome がこのアプリを新しくすると'), '設定に、Chrome がアプリを新しくすると変わることが出る');
+    await closeModal(page);
+    ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
+    await ctx.close();
+  }
+
   console.log('アプリとして入れたとき');
   {
     const { ctx, page } = await open(browser, { viewport: { width: 400, height: 800 } });
     const man = await page.evaluate(async () => (await fetch('manifest.webmanifest')).json());
-    ok(man.display === 'fullscreen', 'manifest の display は fullscreen（Android では開いたときから全画面。パソコンはふつうの窓に下がる）');
-    ok(!('display_override' in man) || !man.display_override.includes('standalone') || man.display_override[0] === 'fullscreen', 'display_override で全画面を打ち消していない');
+    ok(man.display === 'standalone', 'manifest の display は standalone（ふつうのアプリの窓で開き、触れたら全画面 API で全画面にする）');
+    ok(!('display_override' in man) || !man.display_override.includes('fullscreen'), 'display_override でも Chrome の全画面アプリ（帯が色付きで中身を押し上げて出る）にしない');
     const vp = await page.evaluate(() => document.querySelector('meta[name="viewport"]').content);
     ok(/viewport-fit=cover/.test(vp), '画面の切り欠きまで使う（viewport-fit=cover）');
     const css = await page.evaluate(() => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => r.cssText); } catch (e) { return []; } }).join('\n'));

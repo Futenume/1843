@@ -1762,7 +1762,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 @media print { .lock-cover { display: none !important; } }
 
 /* ───── 全画面と画面の切り欠き（安全な余白） ─────
-   全画面（js/immersive.js、manifest の display: fullscreen）や viewport-fit=cover のときは、カメラの切り欠き・丸い角・
+   全画面（js/immersive.js の全画面 API、前に入れたアプリの manifest の display: fullscreen）や viewport-fit=cover のときは、カメラの切り欠き・丸い角・
    iPhone のホームバーの下まで画面を使う。部品がそこに隠れないよう、ブラウザが教える安全な余白 env(safe-area-inset-*) の分だけ内側に寄せる。
    切り欠きのない画面では 0 なので、見た目は変わらない。上の規則より後ろに置いて、確実に効かせる。 */
 #app { grid-template-columns: calc(76px + env(safe-area-inset-left)) minmax(0, 1fr); }

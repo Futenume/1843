@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '2564dbf298d6';
+const VERSION = 'f6da1670a104';
 const DATE = '2026-12-19';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -18,9 +18,9 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
   "index.html": "da9eac6844e089f8",
-  "manifest.webmanifest": "d35f8cf087a36ef4",
-  "css/app.css": "d0dc98765afaba55",
-  "js/version.js": "282cfb0c9f43692a",
+  "manifest.webmanifest": "e845e47103c3aed2",
+  "css/app.css": "80ffddcc3e9554b1",
+  "js/version.js": "618d8a72f6ab2fe7",
   "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -42,10 +42,10 @@ const FILES = {
   "js/util.js": "86107c8ec9398dda",
   "js/keyboard.js": "60be03b59583ec33",
   "js/secure.js": "10287e449cd60e93",
-  "js/immersive.js": "61d4f8c1b671ad68",
+  "js/immersive.js": "9de09081183e01e2",
   "js/store.js": "b4a4616badb4fc73",
   "js/lock.js": "82a2bd4f3db3dd8f",
-  "js/app.js": "1a84346fa212fdfd",
+  "js/app.js": "6c40f615030dc384",
   "js/update.js": "b778054b5682d2b3",
   "js/autobackup.js": "32457ce0fc882d5a",
   "js/views/editor.js": "f3eb3203d8e84e4f",

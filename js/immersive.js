@@ -1,15 +1,19 @@
 /*
  * 綴り — 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）
  *
- * ・ホーム画面に入れたアプリ：manifest の display を fullscreen にしてある。Android では開いたときから、
- *   上のバー（時計など）と下のボタン（ナビゲーションバー）が隠れ、画面の端から上へスワイプしたときだけ一時的に出る
- *   （Android の「没入モード」。web.dev「Add a web app manifest」・developer.android.com「Hide system bars for immersive mode」）。
- *   パソコンの Chrome・Edge は fullscreen を受け付けず、ふつうのアプリの窓（standalone）で開く（manifest の決まりの
- *   「fullscreen → standalone → minimal-ui → browser」の順に下がる）。
- * ・ブラウザで開いているときや、前に入れたアプリ（新しい manifest が端末に届く前）：スマホ・タブレットでは、
- *   最初に画面に触れたときに全画面 API（Element.requestFullscreen({ navigationUI: 'hide' })）で全画面にする。
- *   全画面 API は、タップなどの操作の中でしか呼べない（WHATWG「Fullscreen API Standard」）。
- *   戻る操作などで全画面が解けたら、次に触れたときにまた全画面にする（ゲームと同じ）。
+ * ・スマホ・タブレットでは、最初に画面に触れたときに全画面 API（Element.requestFullscreen({ navigationUI: 'hide' })）で
+ *   全画面にする。全画面 API は、タップなどの操作の中でしか呼べない（WHATWG「Fullscreen API Standard」）。
+ *   戻る操作などで全画面が解けたら、次に触れたときにまた全画面にする。
+ *   全画面 API の全画面では、Chrome は下のボタン・上のバーを BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE で隠す
+ *   （Chromium の FullscreenHtmlApiHandlerCompat.java）。端からスワイプすると、ゲームと同じく「画面の上に重なり、
+ *   いくらか透け、少しすると自動で消える」出方になる（Android Developers「WindowInsetsController」）。
+ * ・ホーム画面に入れたアプリ：manifest の display は standalone（ふつうのアプリの窓）にしてある。fullscreen にすると、
+ *   Chrome は入れたアプリを、スワイプで出した帯を manifest の色で塗り、中身を押し上げて出したままにする没入モードで開く
+ *   （WebappIntentDataProvider.java：isSticky は機能フラグ WebAppShortEdgesCutoutMode しだいで、chrome_feature_list.cc では
+ *   既定で無効。ImmersiveModeController.java：BEHAVIOR_SHOW_BARS_BY_SWIPE）。しかも帯が出入りするたび（3 秒後）や
+ *   アプリに戻るたびに、その設定をかけ直すので、全画面 API の出し方と取り合いになる。
+ * ・前に入れたアプリ（manifest が fullscreen のまま）には、Chrome がアプリを新しくするまで全画面 API を重ねない
+ *   （取り合いで、出した帯がすぐ消えることがあるため）。Chrome の全画面のまま使う。
  * ・iPhone は、Web のアプリから下のホームバーを隠す方法がない（WebKit に要望が出ているだけ）。iPad は全画面 API で全画面にできる。
  * ・パソコンでは勝手に全画面にしない（設定の「今すぐ全画面にする」か、執筆画面の集中モードで）。
  */
@@ -30,11 +34,17 @@
     const el = d.documentElement;
     return !!((d.fullscreenEnabled || d.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
   }
-  /** スマホ・タブレット（指で触る端末）か */
+  /** スマホ・タブレット（指で触る端末）か。
+   *  Samsung などの一部の Android は、端末の中の部品やペンを「マウス」として届けるため、Chrome が (hover: hover)・
+   *  (pointer: fine) と答えることがある（Chromium の TouchDevice.java の説明・crbug.com/41445959）。
+   *  指で触れる Android は、それでもスマホ・タブレットとみなす */
   function touchDevice() {
-    return mm('(pointer: coarse)') && !mm('(hover: hover)');
+    if (mm('(pointer: coarse)') && !mm('(hover: hover)')) return true;
+    const n = window.navigator || {};
+    const android = /Android/i.test(n.userAgent || '') || !!(n.userAgentData && n.userAgentData.mobile);
+    return android && (n.maxTouchPoints || 0) > 0;
   }
-  /** ホーム画面に入れたアプリが、manifest の指定で全画面に開いているか */
+  /** ホーム画面に入れたアプリが、manifest の指定で全画面に開いているか（前に入れたアプリ。今の manifest は standalone） */
   function appFullscreen() { return mm('(display-mode: fullscreen)') && !fsElement(); }
   /** 今、全画面か（どちらのしくみでも） */
   function active() { return !!fsElement() || appFullscreen(); }
@@ -80,15 +90,21 @@
     const kb = NS.Keyboard;
     return !!(kb && kb.isUp && kb.isUp()) || !!(t && t.closest && t.closest('.modal-overlay'));
   }
-  // ホーム画面に入れたアプリ（manifest の fullscreen）でも、触れたときに全画面 API で全画面にする。
-  // Chrome は、入れたアプリの全画面では、端からスワイプして出した下のボタンを、manifest の色（theme_color）で塗って
-  // しばらく出したままにする（Chromium の WebappIntentDataProvider：機能フラグが無効なら isSticky=false。
-  // CustomTabNavigationBarController：入れたアプリの下の列は manifest の色）。全画面 API の全画面では、ゲームと同じく
-  // 「スワイプで一時的に出て、画面の上に重なり、すぐ消える」出し方になる（FullscreenHtmlApiHandlerCompat：
-  // BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）。キーボードが出たときに中身を並べ直す扱いもある（FullscreenHtmlApiHandlerBase）
+  /** 打ち終えるボタン（執筆画面の「完了」など）か。押すとキーボードがしまわれ、画面は広がるだけなので、
+   *  キーボードが出ていても、ここでは全画面に戻してよい */
+  function doneTarget(t) {
+    return !!(t && t.closest && t.closest('.kbd-close, [data-immersive-ok]'));
+  }
+  /** 文字を打つ欄に触れたか（その指でキーボードが出る）。全画面への切り替えとキーボードが同時に起きると、
+   *  画面の大きさが続けて 2 度変わり、打つ所が跳ねるので、そのときは切り替えない（次にほかの所に触れたときに全画面にする） */
+  function textTarget(t) {
+    const kb = NS.Keyboard;
+    return !!(kb && kb.textEntry && kb.textEntry(t));
+  }
+  // 前に入れたアプリ（manifest の fullscreen）では、Chrome の没入モードと取り合いになるので、全画面 API を重ねない（上の説明）
   function onGesture(e) {
-    if (pending || fsElement() || !wanted()) return;
-    if (skipTarget(e.target) || typingNow(e.target)) return;
+    if (pending || fsElement() || appFullscreen() || !wanted()) return;
+    if (skipTarget(e.target) || textTarget(e.target) || (typingNow(e.target) && !doneTarget(e.target))) return;
     pending = true;
     enter().finally(() => { pending = false; });
   }
@@ -123,7 +139,7 @@
   /** 画面に出す説明（設定の「表示」） */
   function describe() {
     const iOS = /iPhone|iPod/.test(navigator.userAgent);
-    if (appFullscreen()) return 'ホーム画面のアプリとして、全画面で開いています。隠れたボタンやバーは、画面の端から内側へスワイプすると出ます。';
+    if (appFullscreen()) return 'ホーム画面のアプリとして、全画面で開いています。いまは、スワイプで出した下のボタンが、色の付いた帯になって画面を押し上げます。Chrome がこのアプリを新しくすると（充電中・Wi-Fi のときに自動で行われます）、触れたときにゲームのような全画面になり、下のボタンは画面に重なって出るようになります。';
     if (iOS) return 'iPhone では、Web のアプリから下のホームバーを隠す方法がありません（Safari の共有ボタン →「ホーム画面に追加」で開くと、アドレスバーのない画面になります）。';
     if (!supported()) return 'このブラウザ（または開き方）では、全画面にできません。';
     if (!touchDevice()) return 'パソコンでは、勝手に全画面にはしません。下のボタンで全画面にできます（Esc キーで戻ります）。執筆画面の集中モードでも全画面になります。';

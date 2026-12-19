@@ -552,7 +552,7 @@
           h('label', { class: 'rule-row' },
             h('input', { type: 'checkbox', checked: s.immersive !== false, onchange: (e) => { s.immersive = e.target.checked; changed(); I.apply(); } }),
             h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
-              h('span', { class: 'muted small' }, '隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、しばらく出ます。ホーム画面に入れたアプリは、Android では開いたときから全画面です。'))),
+              h('span', { class: 'muted small' }, '画面に触れると全画面になります。隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、画面の上に重なってしばらく出ます（ホーム画面に入れたアプリも同じです）。'))),
           h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
           canToggle && !I.touchDevice() ? h('div', { class: 'row' },
             btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
@@ -886,11 +886,14 @@
   // ───── アプリとして入れる（PWA） ─────
   let installEvent = null;
   // ホーム画面に入れたアプリとして開いているか。manifest の指定で全画面（fullscreen）に開いたときも含める
-  // （全画面 API で全画面にしたブラウザのタブは含めない）
-  App.standalone = () => {
+  // （全画面 API で全画面にしたブラウザのタブは含めない）。全画面 API で全画面にしている間は display-mode が fullscreen に
+  // 変わるので、開いたとき（まだ全画面 API を使っていないとき）の様子も覚えておく
+  const appNow = () => {
     const mm = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
     return mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)) || window.navigator.standalone === true;
   };
+  const openedAsApp = appNow();
+  App.standalone = () => openedAsApp || appNow();
   App.canInstall = () => !!installEvent && !App.standalone();
   App.install = async function () {
     if (!installEvent) return false;
