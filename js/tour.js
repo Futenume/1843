@@ -35,8 +35,8 @@
     const vv = window.visualViewport;
     const top = vv ? vv.offsetTop : 0;
     let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    // 下の列（画面を切り替える列）と、キーボードのすぐ上の記号の列
-    [document.getElementById('sidebar'), document.querySelector('.kbd-bar')].forEach((el) => {
+    // 下の列（画面を切り替える列）
+    [document.getElementById('sidebar')].forEach((el) => {
       const bar = vis(el);
       if (!bar) return;
       const br = bar.getBoundingClientRect();
@@ -1020,11 +1020,11 @@
     if (c.L.mode === 'practice' && !inPractice()) return { key: 'practice', msg: '練習は「練習帳」の中で行います（あなたの作品は変わりません）。', label: '練習帳に戻る', go: () => openPractice() };
     const scr = pick(st.screen, c.ctx);
     if (scr && A().route !== scr) return { key: 'screen:' + scr, msg: `この手順は「${ROUTE_LABEL[scr]}」の画面で行います。`, label: `「${ROUTE_LABEL[scr]}」に戻る`, go: () => A().navigate(scr) };
-    // スマートフォンでキーボードが出ている間は、上の帯・下の列・本文の上の道具の列をしまっている（js/keyboard.js・css の kbd-up）。
+    // スマートフォンでキーボードが出ている間は、下の列（と、書く画面以外では上の帯）をしまっている（js/keyboard.js・css の kbd-up）。
     // 押す所がそこにあって見えないときは、キーボードをしまうように知らせる（しまえば、しまった物はすぐに戻る）
     if (st.at && navBottom() && NS.Keyboard && NS.Keyboard.isUp() && !findTarget()) {
       return {
-        key: 'kbd', msg: 'キーボードが出ている間は、画面の上の帯や道具の列をしまっています。キーボードをしまうと、押す所が出ます。', label: 'キーボードをしまう',
+        key: 'kbd', msg: 'キーボードが出ている間は、画面の一部（下の列など）をしまっています。キーボードをしまうと、押す所が出ます。', label: 'キーボードをしまう',
         go: () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); },
       };
     }

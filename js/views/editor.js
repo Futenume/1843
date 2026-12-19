@@ -91,6 +91,7 @@
     if (S.onKey) document.removeEventListener('keydown', S.onKey);
     if (S.onKbd) window.removeEventListener('tsuzuri:keyboard', S.onKbd);
     if (S.ro) S.ro.disconnect();
+    document.documentElement.classList.remove('on-write');
     S = null;
   };
 
@@ -134,7 +135,9 @@
         tbtn('……', '三点リーダー', () => insertText('……')),
         tbtn('――', 'ダッシュ', () => insertText('――')),
         tbtn('ルビ', 'ルビを振る（|漢字《かんじ》）', insertRuby),
-        tbtn('傍点', '傍点（《《強調》》）', () => wrapOrInsert('《《', '》》'))),
+        tbtn('傍点', '傍点（《《強調》》）', () => wrapOrInsert('《《', '》》')),
+        // スマートフォンで本文を書いている間だけ出る（css の kbd-close）。iPhone には本文のキーボードを閉じるボタンがないため
+        h('button', { type: 'button', class: 'btn btn-ghost btn-text kbd-close', title: 'キーボードをしまう', 'aria-label': 'キーボードをしまう', onclick: () => S.textarea.blur() }, '完了')),
       h('div', { class: 'toolbar-group' },
         btn('', { icon: 'search', ghost: true, title: '検索・置換（Ctrl+F）', onClick: () => openFind() }),
         btn('', { icon: 'book2', ghost: true, title: 'プレビュー（読者の見え方で表示）', onClick: () => { syncBody(); NS.Preview.open({ chapterId: S.ch.id }); } }),
@@ -159,22 +162,11 @@
 
     S.speakBar = h('div', { class: 'speak-bar', hidden: true, role: 'region', 'aria-label': '読み上げ' });
     S.focusBar = h('div', { class: 'focus-bar', hidden: true });
-    // キーボードのすぐ上の列（スマートフォンで本文を書いている間だけ出る。css の typing-body）。
-    // 本文の上の道具の列はしまうので、書くときによく使う記号と「完了」（キーボードをしまう）だけを置く
-    // （Apple HIG「Virtual keyboards」：Some apps position an input accessory view containing custom controls above the keyboard）
-    S.kbdBar = h('div', { class: 'kbd-bar', role: 'toolbar', 'aria-label': '記号を入れる' },
-      tbtn('「」', '鉤括弧', () => wrapOrInsert('「', '」')),
-      tbtn('『』', '二重鉤括弧', () => wrapOrInsert('『', '』')),
-      tbtn('……', '三点リーダー', () => insertText('……')),
-      tbtn('――', 'ダッシュ', () => insertText('――')),
-      tbtn('ルビ', 'ルビを振る（|漢字《かんじ》）', insertRuby),
-      tbtn('傍点', '傍点（《《強調》》）', () => wrapOrInsert('《《', '》》')),
-      h('button', { type: 'button', class: 'btn btn-ghost kbd-done', title: 'キーボードをしまう（上の道具の列が戻ります）', onclick: () => S.textarea.blur() }, '完了'));
-    // 押しても本文から離れない（離れるとキーボードが閉じて、また開く）
+    // 道具の列のボタンは、押しても本文から離れない（離れるとキーボードが閉じて、また開き、画面が跳ねる）
     const keepFocus = (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); };
-    S.kbdBar.addEventListener('pointerdown', keepFocus);
-    S.kbdBar.addEventListener('mousedown', keepFocus);
-    const main = h('section', { class: 'editor-main' }, toolbar, S.findBar, S.scroll, S.speakBar, S.issueBar, S.status, S.kbdBar, S.focusBar);
+    toolbar.addEventListener('pointerdown', keepFocus);
+    toolbar.addEventListener('mousedown', keepFocus);
+    const main = h('section', { class: 'editor-main' }, toolbar, S.findBar, S.scroll, S.speakBar, S.issueBar, S.status, S.focusBar);
 
     // パネル
     S.panelTabs = h('div', { class: 'tabs panel-tabs', role: 'tablist' });
@@ -195,6 +187,8 @@
 
     // イベント
     S.textarea.addEventListener('input', onInput);
+    // 書いている間は、打った行がキーボードの裏に入らないように見張る
+    S.textarea.addEventListener('input', () => { if (S && S.layout.classList.contains('typing-body')) queueKeep(); });
     S.textarea.addEventListener('scroll', () => { S.backdrop.scrollTop = S.textarea.scrollTop; });
     S.textarea.addEventListener('click', onCaret);
     S.textarea.addEventListener('keyup', (e) => { if (/Arrow|Home|End|Page|Shift/.test(e.key)) onCaret(); });
@@ -213,7 +207,8 @@
 
     S.textarea.addEventListener('input', typewriter);
     S.textarea.addEventListener('keyup', (e) => { if (/Arrow|Enter|Page/.test(e.key)) typewriter(); });
-    // 画面のキーボード（js/keyboard.js）：本文を書いている間は道具の列をしまう
+    // 画面のキーボード（js/keyboard.js）：書く画面では上の並びを変えない（on-write）。本文を書いている間は、キーボードの裏になる下の列だけをしまう
+    document.documentElement.classList.add('on-write');
     S.onKbd = () => syncTyping();
     window.addEventListener('tsuzuri:keyboard', S.onKbd);
     S.textarea.addEventListener('focus', S.onKbd);
@@ -462,15 +457,17 @@
   }
 
   // ───── 画面のキーボード（スマートフォン） ─────
-  /** 本文を書いている間（キーボードが出ていて、本文にいる）は、道具の列などをしまい、キーボードのすぐ上に記号の列を出す */
+  /** 本文を書いている間（キーボードが出ていて、本文にいる）：上の並びはそのままにして、キーボードの裏になる下の列だけをしまう */
   function syncTyping() {
     if (!S) return;
     const on = !!(NS.Keyboard && NS.Keyboard.isUp()) && document.activeElement === S.textarea;
     if (on === S.layout.classList.contains('typing-body')) return;
     S.layout.classList.toggle('typing-body', on);
-    // 並びが変わって本文の見える所が動いたので、カーソルのある行を見える所へ
+    // 本文の見える所が狭くなったので、カーソルのある行を見える所へ
     if (on) requestAnimationFrame(() => requestAnimationFrame(keepCaret));
   }
+  let keepRaf = 0;
+  function queueKeep() { if (!keepRaf) keepRaf = requestAnimationFrame(() => { keepRaf = 0; keepCaret(); }); }
   /** カーソルのある行が、本文の見える所（キーボードの上）から外れていたら、見える所へ動かす */
   function keepCaret() {
     if (!S || document.activeElement !== S.textarea) return;
@@ -478,10 +475,15 @@
     const r = caretRect(S.textarea.selectionEnd);
     if (!r) return;
     const box = S.scroll.getBoundingClientRect();
+    // 全画面では、キーボードの上の端が実際より下に伝わる端末がある（本文の下の端が少し隠れる）ので、カーソルを少し上に保つ
+    const pad = document.documentElement.classList.contains('is-immersive') ? 56 : 8;
     if (S.vertical) {
       if (r.left < box.left + 8 || r.right > box.right - 8) scrollToPos(S.textarea.selectionEnd, 0.5);
-    } else if (r.top < box.top + 8 || r.bottom > box.bottom - 8) {
-      scrollToPos(S.textarea.selectionEnd, 0.6);
+    } else if (r.top < box.top + 8) {
+      scrollToPos(S.textarea.selectionEnd, 0.3);
+    } else if (r.bottom > box.bottom - pad) {
+      // 下へはみ出したら、はみ出した分だけ送る（大きく跳ばさない）
+      S.scroll.scrollTop += r.bottom - (box.bottom - pad) + 4;
     }
   }
 

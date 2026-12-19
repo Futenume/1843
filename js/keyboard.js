@@ -5,8 +5,8 @@
 // そのままだと、アプリの上の帯や道具の列が、キーボードの上に残ったわずかな所を取ってしまい、書いている文がほとんど見えない。
 // そこで、キーボードが出ていて文字の欄にいる間は：
 //   - html に kbd-up を付け、見えている所の位置と高さを CSS の --vv-top・--vv-h に入れる
-//     （スマートフォンでは、アプリをキーボードの上の見えている所に合わせ、上の帯と下の列をしまう。css/app.css）
-//   - 'tsuzuri:keyboard' を知らせる（本文の画面は、道具の列をしまって、キーボードのすぐ上に記号の列を出す）
+//     （スマートフォンでは、アプリをキーボードの上の見えている所に合わせ、下の列をしまう。書く画面では上の帯と道具の列は残す。css/app.css）
+//   - 'tsuzuri:keyboard' を知らせる（本文の画面は、字数の列などキーボードの裏になる物をしまい、打っている行を見える所に保つ）
 // Apple HIG「Virtual keyboards」：Using the layout guide also helps you keep important parts of your interface visible
 // while the virtual keyboard is onscreen.
 (function (NS) {

@@ -73,18 +73,21 @@
     if (!t || !t.closest) return false;
     return !!t.closest('input[type="file"], select, a[target], [data-no-immersive]');
   }
-  /** 字を打っている途中か（入力欄にカーソルがある＝キーボードが出ている、またはダイアログの中を触った）。
+  /** 字を打っている途中か（画面のキーボードが出ている、またはダイアログの中を触った）。
    *  そのときに全画面へ切り替えると、画面の大きさが変わってキーボードが閉じたり、欄が動いたりするので、切り替えない
    *  （打ち終えて、ほかの所に触れたときに全画面に戻す） */
   function typingNow(t) {
-    const a = doc().activeElement;
-    const tag = a && a.tagName;
-    const textInput = tag === 'TEXTAREA' || (a && a.isContentEditable)
-      || (tag === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i.test(a.type || ''));
-    return !!textInput || !!(t && t.closest && t.closest('.modal-overlay'));
+    const kb = NS.Keyboard;
+    return !!(kb && kb.isUp && kb.isUp()) || !!(t && t.closest && t.closest('.modal-overlay'));
   }
+  // ホーム画面に入れたアプリ（manifest の fullscreen）でも、触れたときに全画面 API で全画面にする。
+  // Chrome は、入れたアプリの全画面では、端からスワイプして出した下のボタンを、manifest の色（theme_color）で塗って
+  // しばらく出したままにする（Chromium の WebappIntentDataProvider：機能フラグが無効なら isSticky=false。
+  // CustomTabNavigationBarController：入れたアプリの下の列は manifest の色）。全画面 API の全画面では、ゲームと同じく
+  // 「スワイプで一時的に出て、画面の上に重なり、すぐ消える」出し方になる（FullscreenHtmlApiHandlerCompat：
+  // BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）。キーボードが出たときに中身を並べ直す扱いもある（FullscreenHtmlApiHandlerBase）
   function onGesture(e) {
-    if (pending || active() || !wanted()) return;
+    if (pending || fsElement() || !wanted()) return;
     if (skipTarget(e.target) || typingNow(e.target)) return;
     pending = true;
     enter().finally(() => { pending = false; });

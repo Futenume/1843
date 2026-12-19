@@ -1791,30 +1791,30 @@ html.touring * { scroll-margin: 64px 0 72px; }
    画面の上の帯と下の列はしまい、キーボードをしまうとすぐに戻す
    （Apple HIG「Toolbars」：Consider temporarily hiding toolbars for a distraction-free experience.
      … offer ways to reliably restore hidden interface elements.） */
-.kbd-bar { display: none; }
 @media (max-width: 759px) {
   html.kbd-up #app { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); }
-  html.kbd-up #topbar, html.kbd-up #sidebar { display: none; }
-  html.kbd-up #main { padding-top: env(safe-area-inset-top); }
+  /* 下の列（画面を切り替える列）は、キーボードの裏になるのでしまう */
+  html.kbd-up #sidebar { display: none; }
+  /* 上の帯：書く画面（on-write）では残す。キーボードを出し入れしても上の並びが変わらず、文字が跳ねない
+     （ほかの画面では、打つ欄を広く見せるため、これまでどおりしまう） */
+  html.kbd-up:not(.on-write) #topbar { display: none; }
+  html.kbd-up:not(.on-write) #main { padding-top: env(safe-area-inset-top); }
+  /* 全画面のアプリでは、キーボードを出したときに出る下のボタンの分だけ、見えている所が実際より大きく伝わる端末がある。
+     その分（端末が教える下の安全な余白）を下に空けて、本文やダイアログがキーボードの裏に隠れないようにする */
+  html.kbd-up.is-immersive #app { padding-bottom: env(safe-area-inset-bottom, 0px); }
   /* ダイアログ・知らせも、キーボードの裏に隠れないように、見えている所の中に出す */
   html.kbd-up .modal-overlay { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100dvh); padding-bottom: 8px; }
   html.kbd-up .modal { max-height: calc(var(--vv-h, 100dvh) - 16px - env(safe-area-inset-top)); }
   html.kbd-up #toast { top: calc(var(--vv-top, 0px) + 8px + env(safe-area-inset-top)); bottom: auto; }
-  /* 本文を書いている間：話の題と道具の列・字数の列・指摘の列をしまい、キーボードのすぐ上に記号の列を出す */
-  .write-layout.typing-body .editor-toolbar, .write-layout.typing-body .editor-status, .write-layout.typing-body .issue-bar,
-  .write-layout.typing-body .findbar, .write-layout.typing-body .speak-bar { display: none; }
-  .write-layout.typing-body .editor-scroll { padding: 0 0 16px; }
-  .write-layout.typing-body .editor-scroll:not(.vertical) .editor-backdrop,
-  .write-layout.typing-body .editor-scroll:not(.vertical) .editor-input { padding-top: 14px; }
-  .write-layout.typing-body .kbd-bar {
-    display: flex; flex: none; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none;
-    padding: 2px max(6px, env(safe-area-inset-right)) 2px max(6px, env(safe-area-inset-left));
-    background: var(--surface); border-top: 1px solid var(--line);
-  }
+  /* 本文を書いている間：上の帯・話の題・道具の列（「」・ルビ・傍点など）はそのまま残す（ほかの小説の執筆アプリと同じく、
+     よく使う記号をいつでも押せるように）。キーボードの裏になる字数の列・指摘の列だけをしまう */
+  .write-layout.typing-body .editor-status, .write-layout.typing-body .issue-bar { display: none; }
 }
-.kbd-bar::-webkit-scrollbar { display: none; }
-.kbd-bar .btn { flex: none; min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 16px; }
-.kbd-bar .kbd-done { margin-left: auto; padding: 4px 14px; color: var(--accent); font-weight: 700; }
+/* 道具の列の「完了」（キーボードをしまう）：スマートフォンで本文を書いている間だけ出す */
+.kbd-close { display: none; }
+@media (max-width: 759px) {
+  .write-layout.typing-body .kbd-close { display: inline-flex; color: var(--accent); font-weight: 700; }
+}
 
 /* スマートフォン・タブレット：地図の下の「詳細」は、ふだん低く出して地図を広く見せる（「広げる」で高く。Apple HIG「Sheets」の detent） */
 .sheet-grow { display: none; }

@@ -77,7 +77,7 @@ async function pressRinged(page, env, loc, label) {
 async function showChrome(page) {
   await page.waitForTimeout(300);
   const away = page.locator('.tour-away-btn', { hasText: 'キーボードをしまう' });
-  const done = page.locator('.kbd-bar .kbd-done');
+  const done = page.locator('.kbd-close');
   if (await away.isVisible()) await away.tap();
   else if (await done.isVisible()) await done.tap();
   else if (await page.evaluate(() => document.documentElement.classList.contains('kbd-up'))) {
@@ -761,7 +761,7 @@ async function keyboardWriting(browser) {
   // 本文の画面を開いただけ（本文の欄に入っていても、指で押すまでキーボードは出ない）：説明を全部見せ、吹き出しを下に出して、紙の上の方を見せる
   const first = await page.evaluate(() => {
     const p = document.querySelector('.tour-pop'); const r = p.getBoundingClientRect(); const sh = document.querySelector('.editor-sheet').getBoundingClientRect();
-    return { open: window.__kbd.isOpen(), focused: document.activeElement === document.querySelector('.editor-input'), cls: p.className, top: r.top, sheetTop: sh.top, text: p.querySelector('.tour-text').textContent };
+    return { open: window.__kbd.isOpen(), focused: document.activeElement === document.querySelector('.editor-input'), cls: p.className, top: r.top, sheetTop: sh.top, scTop: document.querySelector('.editor-scroll').getBoundingClientRect().top, text: p.querySelector('.tour-text').textContent };
   });
   assert(!first.open && !/\b(kbd|compact|slim)\b/.test(first.cls) && first.top > first.sheetTop + 120 && /輪で囲んだ白い紙/.test(first.text),
     `本文の画面を開いただけ（キーボードは出ていない${first.focused ? '。本文の欄には入っている' : ''}）のときは、説明を全部見せ、吹き出しを下に出して、紙の上の方（書き始める所）を見せる`);
@@ -772,11 +772,13 @@ async function keyboardWriting(browser) {
   assert(m.open && /\bkbd\b/.test(m.cls) && m.h <= 100 && m.inBand && m.nearKbd && !m.coversCaret, `キーボードが出ると、吹き出しは見出しと説明2行の帯（${m.h}px）になり、キーボードのすぐ上に出て、書く行を隠さない`);
   const room = await page.evaluate(() => {
     const vis = (sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; };
-    const sc = document.querySelector('.editor-scroll').getBoundingClientRect(); const bar = document.querySelector('.kbd-bar').getBoundingClientRect();
-    return { top: vis('#topbar'), tools: vis('.editor-toolbar'), nav: vis('#sidebar'), bar: bar.height, h: sc.height, band: window.visualViewport.height };
+    const sc = document.querySelector('.editor-scroll').getBoundingClientRect(); const vv = window.visualViewport;
+    const ruby = document.querySelector('.editor-toolbar [title^="ルビを振る"]');
+    return { top: vis('#topbar'), tools: vis('.editor-toolbar'), ruby: !!ruby && ruby.getClientRects().length > 0, done: vis('.kbd-close'), nav: vis('#sidebar'),
+      scTop: sc.top - vv.offsetTop, scBottom: sc.bottom - vv.offsetTop, h: sc.height, band: vv.height };
   });
-  assert(!room.top && !room.tools && !room.nav && room.bar >= 44 && room.h >= room.band - room.bar - 4,
-    `キーボードが出ている間は、上の帯・道具の列・下の列をしまい、本文を広く見せる（本文 ${Math.round(room.h)}px／見えている所 ${Math.round(room.band)}px）。キーボードのすぐ上に記号の列を出す`);
+  assert(room.top && room.tools && room.ruby && room.done && !room.nav && room.scBottom <= room.band + 1 && Math.abs(room.scTop - first.scTop) <= 2 && room.h >= 120,
+    `キーボードが出ても、上の帯・道具の列（ルビなど）は残り、本文の上の端は動かない。下の列はしまい、本文はキーボードの上に収まる（本文 ${Math.round(room.h)}px・上の端 ${Math.round(first.scTop)}→${Math.round(room.scTop)}・下の端 ${Math.round(room.scBottom)}／見えている所 ${Math.round(room.band)}px）`);
   const clamp = await page.evaluate(() => { const t = document.querySelector('.tour-pop .tour-text'); return t.scrollHeight > t.clientHeight + 2 && getComputedStyle(t).webkitLineClamp === '2'; });
   assert(clamp, '帯の説明は2行までにして、続きは省く（押すと全部を読める）');
   // 打っている間は、見出しだけの細い帯

@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '38e23124be8c';
+const VERSION = '2564dbf298d6';
 const DATE = '2026-12-19';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,11 +17,11 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "b5fba808b8e60451",
-  "manifest.webmanifest": "831c812bd6afde3a",
-  "css/app.css": "488ca53e4d705af0",
-  "js/version.js": "e4e2b4cbe58f825d",
-  "js/boot.js": "3542033c3312bddc",
+  "index.html": "da9eac6844e089f8",
+  "manifest.webmanifest": "d35f8cf087a36ef4",
+  "css/app.css": "d0dc98765afaba55",
+  "js/version.js": "282cfb0c9f43692a",
+  "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
   "js/dictdata.js": "a932cedee5564b6c",
@@ -40,15 +40,15 @@ const FILES = {
   "js/mapengine.js": "21a98ca02c3d999c",
   "js/mapassets.js": "bd413225218f891c",
   "js/util.js": "86107c8ec9398dda",
-  "js/keyboard.js": "ed49d5091b2658ed",
+  "js/keyboard.js": "60be03b59583ec33",
   "js/secure.js": "10287e449cd60e93",
-  "js/immersive.js": "d357b3e6c57999a3",
+  "js/immersive.js": "61d4f8c1b671ad68",
   "js/store.js": "b4a4616badb4fc73",
   "js/lock.js": "82a2bd4f3db3dd8f",
   "js/app.js": "1a84346fa212fdfd",
   "js/update.js": "b778054b5682d2b3",
   "js/autobackup.js": "32457ce0fc882d5a",
-  "js/views/editor.js": "f5993fa725be0171",
+  "js/views/editor.js": "f3eb3203d8e84e4f",
   "js/views/lore.js": "452d2e068e7ad96e",
   "js/views/relmap.js": "df17d01ba41d44b5",
   "js/views/ideas.js": "e94156434036db24",
@@ -61,7 +61,7 @@ const FILES = {
   "js/views/score.js": "e65d41d21178f677",
   "js/ai.js": "c4c5ccc81b64364e",
   "js/sample.js": "d743c4b0463ff3f9",
-  "js/tour.js": "b943ea328c412de4",
+  "js/tour.js": "038c461e0456945b",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "icons/icon-192.png": "a73f8fac7a947821",
   "icons/icon-288.png": "fd87b4d2ae570ae9",

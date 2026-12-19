@@ -20,7 +20,8 @@
   const GIVE_UP = 12000;     // 何かの不具合で用意ができないときも、ここで読み込み画面を消す（画面に閉じ込めない）
 
   // ───── 色の設定を、最初の描画の前に当てる ─────
-  const THEME_BG = { light: '#f4f1ea', sepia: '#e9dfca', dark: '#161514' };
+  // 上の帯・下の列の色（css の --surface）。スマートフォンの状態表示やボタンの帯が、アプリの帯と同じ色になる
+  const THEME_BG = { light: '#fffdf8', sepia: '#f6eedc', dark: '#1f1d1b' };
   function readTheme() {
     try {
       const s = JSON.parse(localStorage.getItem('tsuzuri.settings') || 'null');
