@@ -16,6 +16,7 @@ globalThis.localStorage = {
   key: (i) => [...ls.keys()][i] ?? null,
   get length() { return ls.size; },
 };
+require('../js/vendor/common-passwords.js'); // アプリと同じく、よく使われるパスワードの一覧を先に読み込む
 require('../js/secure.js');
 const Secure = globalThis.Tsuzuri.Secure;
 const STORE = path.join(__dirname, '..', 'js', 'store.js');

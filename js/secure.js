@@ -6,8 +6,9 @@
  *  ・暗号化：AES-GCM（256ビット）。IV（12バイト）も暗号化のたびに新しい乱数（同じ鍵で使い回さない：NIST SP 800-38D）
  *  ・AES-GCM は改ざんも見破る。パスワードが違うときや、ファイルが書き換えられたときは、開けずに失敗する
  *  ・何の暗号文か（APIキー／バックアップ）と、暗号の設定を「追加データ（AAD）」に入れて、取り違えや書き換えを防ぐ
- *  ・パスワードは15文字以上・よくあるものは断る・文字の種類は問わない・貼り付けてよい・表示して確かめられる
- *   （NIST SP 800-63B-4「Passwords」）。全角で打った英数字は半角とみなす（日本語入力のオン・オフで開けなくならないように）
+ *  ・パスワードは8文字以上（15文字より短いときは「当てられやすい」と知らせる）・よく使われるもの（同梱の一覧）は断る・
+ *    文字の種類は問わない・貼り付けてよい・表示して確かめられる（OWASP ASVS 5.0 の 6.2.1・6.2.4・6.2.5・6.2.7、NIST SP 800-63B-4「Passwords」）。
+ *    全角で打った英数字は半角とみなす（日本語入力のオン・オフで開けなくならないように）
  * パスワードはどこにも保存しない。忘れると、暗号化したものは誰にも（このアプリにも）開けない。
  * アプリのロックは「メールアドレス＋パスワード」のログインにもできる（サーバーはないので、この端末の中だけのログイン。
  *  メールアドレスはどこにも送らず、パスワードと一緒に鍵を作る材料にする。保存するのは、思い出すための一部だけ）
@@ -19,7 +20,10 @@
   const ITER = 600000;
   const MIN_ITER = 100000;
   const MAX_ITER = 10000000; // ファイルに書かれた回数が極端だと、開くだけで固まるので断る
-  const MIN_LEN = 15;
+  // 最低8文字（本人の希望）。ただし15文字より短いときは「当てられやすい」と知らせて、長くするようすすめる
+  // （OWASP ASVS 5.0 の 6.2.1「8文字以上。15文字以上を強くすすめる」。綴りには2つ目の確認がないので、15文字を目安にする）
+  const MIN_LEN = 8;
+  const GOOD_LEN = 15;
   const MAX_LEN = 256;
   const MAX_PLAIN = 512 * 1024 * 1024; // 展開したあとの大きさの上限（壊れたファイルで固まらないように）
   const te = new TextEncoder();
@@ -116,9 +120,37 @@
     return adj >= (ch.length - 1) * 0.8;
   }
 
+  // 同梱の「よく使われるパスワード」の一覧（js/vendor/common-passwords.js。8文字以上の上位1万個と、短い語1000個）。
+  // 決まりに合う（8文字以上の）よく使われるもの上位3000個以上と照らす（OWASP ASVS 5.0 の 6.2.4）。初めて使うときに一度だけ Set にする
+  let listed = null;
+  function commonList() {
+    if (!listed || !listed.ready) { // 一覧がまだ無いうちは覚えない（あとで読み込まれたら、そのとき作る）
+      const src = NS.CommonPasswords;
+      const split = (s) => (typeof s === 'string' && s ? s.split('\n') : []);
+      listed = { long: new Set(split(src && src.long)), short: new Set(split(src && src.short)), ready: !!src };
+    }
+    return listed;
+  }
+  const EDGE = /^[\d!-/:-@[-`{-~]+|[\d!-/:-@[-`{-~]+$/g; // 前後に足した数字や記号
+  const LEET = { '@': 'a', '4': 'a', '3': 'e', '!': 'i', '0': 'o', '5': 's', '$': 's', '7': 't' };
+  const unleet = (s, one) => s.replace(/[@43!05$71]/g, (c) => (c === '1' ? one : LEET[c]));
+  /** よく使われるパスワードか。前後に数字や記号を足しただけのもの（dragon2024）や、文字を置き換えただけのもの（p@ssw0rd）も含める */
+  function isListed(low) {
+    const L = commonList();
+    const has = (s) => !!s && (L.long.has(s) || L.short.has(s) || COMMON.has(s));
+    const flat = low.replace(/\s/g, '');
+    const forms = new Set([low, flat]);
+    [flat, flat.replace(EDGE, '')].forEach((s) => { forms.add(s); forms.add(unleet(s, 'i')); forms.add(unleet(s, 'l')); });
+    for (const f of forms) {
+      if (has(f) || has(f.replace(EDGE, ''))) return true;
+    }
+    return false;
+  }
+
   /**
-   * パスワードを確かめる。{ ok, msg }。opts.secret はパスワードにしてはいけない文字列（APIキーそのもの）、opts.user はログインのメールアドレス
-   * 文字の種類（大文字・記号を入れる など）は求めない。長さと、よくあるものでないかだけを見る（NIST SP 800-63B-4）
+   * パスワードを確かめる。{ ok, msg, weak }。opts.secret はパスワードにしてはいけない文字列（APIキーそのもの）、opts.user はログインのメールアドレス
+   * 文字の種類（大文字・記号を入れる など）は求めない。長さと、よくあるものでないかだけを見る（OWASP ASVS 5.0 の 6.2.5、NIST SP 800-63B-4）
+   * weak：使えるが GOOD_LEN（15文字）より短い（画面では「当てられやすい」と知らせて、長くするようすすめる）
    */
   function checkPassword(pw, opts) {
     opts = opts || {};
@@ -132,7 +164,7 @@
     const core = low.replace(/[\s!-/:-@[-`{-~]/g, '');
     if (sequential(core)) return { ok: false, msg: '1234… や abcd…、キーボードの並びのような、規則的な並びは使えません' };
     const word = low.replace(/[\d\s!-/:-@[-`{-~]/g, '');
-    if (!word || COMMON.has(word) || [...COMMON].some((w) => w.length >= 4 && word.replace(new RegExp(w, 'g'), '') === '')) {
+    if (!word || COMMON.has(word) || [...COMMON].some((w) => w.length >= 4 && word.replace(new RegExp(w, 'g'), '') === '') || isListed(low)) {
       return { ok: false, msg: 'よく使われるパスワードに近いので使えません（数字や記号を足しただけのものも）' };
     }
     if (opts.secret && opts.secret.length >= 8 && (p.includes(opts.secret) || opts.secret.includes(p))) return { ok: false, msg: 'APIキーそのものはパスワードにできません' };
@@ -143,6 +175,7 @@
       const flat = low.replace(/\s/g, '');
       if ((e && flat.includes(e)) || ([...local].length >= 4 && flat.includes(local))) return { ok: false, msg: 'メールアドレス（またはその一部）は、パスワードにできません' };
     }
+    if (n < GOOD_LEN) return { ok: true, weak: true, msg: `使えます。ただ、${GOOD_LEN}文字より短いと当てられやすくなります（長いほど安全です。ことばを4つ以上つなげた文がおすすめ）` };
     return { ok: true, msg: n < 20 ? '使えます（長いほど安全です。ことばを4つ以上つなげた文がおすすめ）' : '十分な長さです' };
   }
 
@@ -469,11 +502,14 @@
         const r = checkPassword(p1.value, { secret: opts.secret, user: em && ec.ok ? ec.email : '' });
         let msg = r.msg;
         let good = r.ok;
-        if (!ec.ok) { msg = ec.msg; good = false; }
-        else if (r.ok && p2.value && normPw(p1.value) !== normPw(p2.value)) { msg = '2つのパスワードが一致しません'; good = false; }
+        // 見た目：使える（pw-ok）／使えるが短い（pw-weak：15文字より短いときの注意）／それ以外（ふつうの文字）
+        let tone = r.ok ? (r.weak ? 'weak' : 'ok') : '';
+        if (!ec.ok) { msg = ec.msg; good = false; tone = ''; }
+        else if (r.ok && p2.value && normPw(p1.value) !== normPw(p2.value)) { msg = '2つのパスワードが一致しません'; good = false; tone = ''; }
         else if (r.ok && !p2.value) { msg = r.msg + '。確認のため、もう一度入れてください'; good = false; }
         hint.textContent = msg;
-        hint.classList.toggle('pw-ok', ec.ok && r.ok);
+        hint.classList.toggle('pw-ok', tone === 'ok');
+        hint.classList.toggle('pw-weak', tone === 'weak');
         ok.disabled = !good;
       };
       p1.addEventListener('input', update);
@@ -491,7 +527,7 @@
       em ? null : accountField(opts.account || '綴り'),
       opts.message ? h('p', { class: 'small' }, opts.message) : null,
       em ? h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'メールアドレス'), em) : null,
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, `パスワード（${MIN_LEN}文字以上）`), p1),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, `パスワード（${MIN_LEN}文字以上。${GOOD_LEN}文字以上がおすすめ）`), p1),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'もう一度'), p2),
       showToggle([p1, p2]),
       hint,
@@ -607,5 +643,5 @@
     });
   }
 
-  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, normEmail, checkEmail, maskEmail, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, ITER };
+  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, normEmail, checkEmail, maskEmail, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, GOOD_LEN, ITER };
 })(globalThis.Tsuzuri = globalThis.Tsuzuri || {});

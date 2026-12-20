@@ -110,10 +110,21 @@ async function waitErr(page, re) {
   await em.fill(MAIL);
   await np.nth(0).fill('taro.yamada no himitsu 2026'); await np.nth(1).fill('taro.yamada no himitsu 2026');
   ok(await okBtn.isDisabled() && /メールアドレス/.test(await hint.textContent()), 'メールアドレスの一部を含むパスワードは使えない：' + await hint.textContent());
+  // パスワードは8文字から。15文字より短いと「当てられやすい」と知らせる（決めることはできる）
+  ok(/パスワード（8文字以上。15文字以上がおすすめ）/.test(await form.textContent()), '欄の名前は「パスワード（8文字以上。15文字以上がおすすめ）」');
+  await np.nth(0).fill('kumo7ue'); await np.nth(1).fill('');
+  ok(await okBtn.isDisabled() && /あと1文字（8文字以上/.test(await hint.textContent()), '7文字では決められない：' + await hint.textContent());
+  await np.nth(0).fill('Dr@gon2024'); await np.nth(1).fill('Dr@gon2024');
+  ok(await okBtn.isDisabled() && /よく使われる/.test(await hint.textContent()), 'よく使われる語に、数字や記号を足した・置き換えただけのもの（Dr@gon2024）は使えない');
+  await np.nth(0).fill('kumonoue7'); await np.nth(1).fill('kumonoue7');
+  const weakTone = await hint.evaluate((e) => [e.classList.contains('pw-weak'), e.classList.contains('pw-ok')]);
+  ok(!await okBtn.isDisabled() && /15文字より短いと当てられやすく/.test(await hint.textContent()) && weakTone[0] && !weakTone[1],
+    '8〜14文字は決められるが、「15文字より短いと当てられやすい」と注意の見た目で知らせる');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'login-setup-weak.png') });
   await np.nth(0).fill(PW); await np.nth(1).fill(PW2);
-  ok(await okBtn.isDisabled() && /一致しません/.test(await hint.textContent()), '確認のパスワードが違えば決められない');
+  ok(await okBtn.isDisabled() && /一致しません/.test(await hint.textContent()) && !await hint.evaluate((e) => e.classList.contains('pw-ok')), '確認のパスワードが違えば決められない（「使えます」の見た目にしない）');
   await np.nth(1).fill(PW);
-  ok(!await okBtn.isDisabled(), '形の合うメールアドレスと、長いパスワードなら決められる');
+  ok(!await okBtn.isDisabled() && await hint.evaluate((e) => e.classList.contains('pw-ok') && !e.classList.contains('pw-weak')), '形の合うメールアドレスと、15文字以上のパスワードなら、ふつうに決められる');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'login-setup.png') });
   await okBtn.click();
   await waitToast(page, /ログインを設定しました/);
@@ -283,6 +294,25 @@ async function waitErr(page, re) {
   });
   ok(dsz.length >= 4 && dsz.every((x) => x >= 44), 'スマートフォン：変える画面の欄とボタンも 44px 以上：' + dsz.join(','));
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'login-phone-change.png') });
+  // 新しいパスワードを決める画面：8〜14文字の「短い」知らせが、スマートフォンの幅に収まる
+  const cm1 = p.locator('.modal').last();
+  await cm1.locator('input[type=email]').fill(MAIL);
+  await cm1.locator('input[autocomplete="current-password"]').fill(PW);
+  await cm1.getByRole('button', { name: '次へ' }).tap();
+  await p.locator('.modal .pw-form input[autocomplete="new-password"]').first().waitFor({ timeout: 20000 });
+  const cm2 = p.locator('.modal').last();
+  await cm2.locator('input[autocomplete="new-password"]').nth(0).fill('kumonoue7');
+  await cm2.locator('input[autocomplete="new-password"]').nth(1).fill('kumonoue7');
+  const weakPhone = await p.evaluate(() => {
+    const m = [...document.querySelectorAll('.modal')].pop();
+    const h = m.querySelector('.pw-hint');
+    const r = h.getBoundingClientRect();
+    return { weak: h.classList.contains('pw-weak'), text: h.textContent, right: r.right, vw: innerWidth, over: document.documentElement.scrollWidth - innerWidth, btn: !m.querySelector('button[type=submit]').disabled };
+  });
+  ok(weakPhone.weak && /15文字より短いと/.test(weakPhone.text) && weakPhone.btn && weakPhone.right <= weakPhone.vw && weakPhone.over <= 0,
+    'スマートフォン：新しいパスワードが8〜14文字なら、決められるうえで「短い」と知らせ、画面の幅に収まる');
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'login-phone-weak.png') });
+  await cm2.getByRole('button', { name: 'やめる' }).tap();
   await phone.close();
 
   ok(errs.length === 0, 'ページのエラーなし' + (errs.length ? '：' + errs.join(' / ') : ''));

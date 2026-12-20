@@ -2623,13 +2623,41 @@ test('パスワードで暗号化（PBKDF2＋AES-GCM）：開ける・違うパ�
   assert.equal(await S.open(b2, 'dareka no himitsu no kotoba', 'backup'), '二');
 });
 
-test('パスワードの決まり（15文字以上・よくあるものは断る・文字の種類は問わない）', () => {
+test('パスワードの決まり（8文字以上・15文字より短いと知らせる・よく使われるものは断る・文字の種類は問わない）', () => {
+  require('../js/vendor/common-passwords.js');
   require('../js/secure.js');
   const S = globalThis.Tsuzuri.Secure;
   const ok = (p) => S.checkPassword(p).ok;
-  ['', 'short', 'password1234567', 'Password!!!!!!!2', 'passwordpassword', '1234567890123456', 'qwertyuiopasdfgh', 'aaaaaaaaaaaaaaaa', 'abababababababab', 'tsuzuri20241234!'].forEach((p) => assert.ok(!ok(p), p));
-  ['correct horse battery staple', 'kumo no ue de odoru 7', 'きょうはあめがふるのでかさをもっていく'].forEach((p) => assert.ok(ok(p), p));
+  assert.equal(S.MIN_LEN, 8);
+  assert.equal(S.GOOD_LEN, 15);
+  ['', 'short', 'abcdxyz', 'password1234567', 'Password!!!!!!!2', 'passwordpassword', '1234567890123456', 'qwertyuiopasdfgh', 'aaaaaaaaaaaaaaaa', 'abababababababab', 'tsuzuri20241234!'].forEach((p) => assert.ok(!ok(p), p));
+  assert.match(S.checkPassword('abcdxyz').msg, /あと1文字（8文字以上/);
+  // 同梱の一覧（よく使われる順）にあるもの・それに数字や記号を足しただけのもの・文字を置き換えただけのもの・全角で打ったもの
+  ['password', 'iloveyou', 'trustno1', 'michelle', 'baseball1', 'letmein123', 'p@ssw0rd', 'P@55w0rd!', '1loveyou', 'Michelle2024', 'dragon2024', 'Dr@gon99', 'hello2024', 'sakura2024', 'ｐａｓｓｗｏｒｄ１'].forEach((p) => {
+    const r = S.checkPassword(p);
+    assert.ok(!r.ok && /よく使われる/.test(r.msg), p + ' → ' + r.msg);
+  });
+  // 15文字以上：ふつうに使える
+  ['correct horse battery staple', 'kumo no ue de odoru 7', 'きょうはあめがふるのでかさをもっていく', 'tsukiyo-no-kaze'].forEach((p) => {
+    const r = S.checkPassword(p);
+    assert.ok(r.ok && !r.weak, p);
+  });
+  // 8〜14文字：使えるが、「15文字より短いと当てられやすい」と知らせる
+  ['kumonoue7', 'あめのひのほんや', 'orange-cat-42', 'Xk7#mQ2v'].forEach((p) => {
+    const r = S.checkPassword(p);
+    assert.ok(r.ok && r.weak && /15文字より短いと当てられやすく/.test(r.msg), p + ' → ' + r.msg);
+  });
   assert.ok(!S.checkPassword('sk-ant-api03-abcdefghijklmnop', { secret: 'sk-ant-api03-abcdefghijklmnop' }).ok, 'APIキーそのものは不可');
+  // 一覧：8文字以上のもの1万個（決まりに合う上位3000個以上：OWASP ASVS 5.0 の 6.2.4）と、4〜7文字の英字だけの語1000個。小文字・重なりなし
+  const C = globalThis.Tsuzuri.CommonPasswords;
+  const long = C.long.split('\n');
+  const short = C.short.split('\n');
+  assert.equal(long.length, 10000);
+  assert.equal(short.length, 1000);
+  assert.equal(new Set(long).size, long.length);
+  assert.ok(long.every((s) => [...s].length >= 8 && s === s.toLowerCase() && !/\s/.test(s)));
+  assert.ok(short.every((s) => /^[a-z]{4,7}$/.test(s)));
+  assert.ok(Object.isFrozen(C));
 });
 
 test('AIのAPIキーの形（管理用・ログイン用は断る、見えない文字は取る）', () => {

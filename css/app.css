@@ -1613,6 +1613,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .pw-form { max-width: 520px; }
 .pw-hint { min-height: 1.4em; margin: 0; }
 .pw-hint.pw-ok { color: var(--accent); }
+/* 使えるが15文字より短いとき：文字は本文の色のまま、左の線（注意の色）で目立たせる */
+.pw-hint.pw-weak { color: var(--ink-2, var(--ink)); border-left: 3px solid var(--sev-warning); padding-left: 8px; }
 .pw-actions { justify-content: flex-end; gap: 8px; }
 .pw-forgot summary { cursor: pointer; color: var(--muted); }
 .pw-forgot p { margin: 6px 0; }

@@ -794,7 +794,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
   - ひとつのタブでロックすると、ほかのタブもロックします（[BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel)）。ほかのタブでロックをかけたときは、こちらのタブの書きかけを暗号化しないまま保存することはなく、パスワードを聞いてから暗号化して保存します。ロックをかける・やめる・パスワードを変える間は、ほかのタブの書き込みを待たせます（[Web Locks API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)）
   - 鍵は2段にしています（[OWASP Cryptographic Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html) の「Key Storage」：データを暗号化する鍵 DEK と、その鍵を暗号化する鍵 KEK を分ける）。作品を暗号化する鍵（DEK）は 256 ビットの乱数から作り、取り出せない形（[`extractable: false`](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/importKey)）でこのタブのメモリにだけ置きます。保存するのは、パスワードから PBKDF2-HMAC-SHA256（60万回）で作った鍵（KEK）で包んだ DEK だけで、パスワードはどこにも保存しません。パスワードを変えるときは DEK を包み直すだけなので、作品を暗号化し直さず、すぐに終わります（途中で止まっても作品を壊しません）
   - 作品は1件ずつ、毎回ちがう12バイトの乱数の IV で AES-GCM（256ビット）暗号化します（[NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)）。保存の名前（どの作品か）も一緒に確かめるので、書き換えたデータや、ほかの作品と入れ替えたデータは開きません
-  - パスワードを5回続けて間違えると、30秒待たないと次を入れられません。そのあとも間違えるたびに、1分・2分・5分・15分と長くなり、開き直しても消えません（[NIST SP 800-63B-4「Authenticators」](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/) の Rate Limiting (Throttling)）。ただし、保存されたデータをそのまま持ち出された場合は、この待ち時間は働きません。そのときに作品を守るのは、パスワードの長さと PBKDF2 の回数なので、15文字以上の長い文にしてください
+  - パスワードを5回続けて間違えると、30秒待たないと次を入れられません。そのあとも間違えるたびに、1分・2分・5分・15分と長くなり、開き直しても消えません（[NIST SP 800-63B-4「Authenticators」](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/) の Rate Limiting (Throttling)）。ただし、保存されたデータをそのまま持ち出された場合は、この待ち時間は働きません。そのときに作品を守るのは、パスワードの長さと PBKDF2 の回数なので、できるだけ長い文にしてください（決められるのは8文字からですが、15文字以上がおすすめです）
   - 暗号化しないもの：表示や書き出しの好み・スプリントの記録（時間と字数）・作品の ID と時刻・フォルダへの自動バックアップの指定。作品の題名・本文・設定資料・地図などは入っていません
   - AI の APIキーも、アプリのロックと同じ鍵で守れます（下の「APIキー」）。パスワードなしで保存していたキーは、ロックをかけたときに自動で暗号化します
   - **パスワードを忘れると、この端末の作品は誰にも（このアプリにも）開けません**。ロックの画面の「パスワードを忘れたとき」から、この端末の作品をすべて消してやり直せます（「すべて消す」と入れたときだけ消します。バックアップのファイルがあれば、そこから戻せます）。念のため、バックアップの書き出しやフォルダへの自動バックアップにも、パスワードをかけておいてください
@@ -806,7 +806,9 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - **作品データの読み込み**：バックアップ（.json）は、`__proto__` などの危ないキーを取り除き、文字・数・色・ID の形を確かめてから取り込みます。作品の中に HTML やスクリプトが書かれていても、文字として表示するだけで実行しません
 - **ネット辞書**：返ってきた URL は決まったサイトの https だけを使い、HTML は文字だけを取り出します
 - **APIキー**：標準では、決めたパスワードで暗号化して保存し、鍵を外したキーはメモリの中だけに置きます（タブを閉じるか30分使わないと、また鍵がかかります）。アプリのロックをかけているときは「アプリのロックで守る」も選べます。作品と同じ鍵で暗号化するので、綴りのロックを外している間はパスワードを聞かずに AI を使え、パスワードは1つで済みます（アプリのロックをやめるときは、キーを同じパスワードで守る形にしまい直し、暗号化しない形には戻しません）。画面には先頭と末尾4文字しか出さず、バックアップにも含めません。管理用のキー（`sk-ant-admin…`）は受け付けません。上の「AI」の表も見てください。ブラウザの保存領域（localStorage）は、同じページで動いたスクリプトなら読めてしまうので、大事な値は平文で置かない、という考えです（[OWASP HTML5 Security Cheat Sheet「Local Storage」](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage)）
-- **パスワード**：15文字以上（256文字まで）。記号や数字を混ぜる決まりはなく、長い文（「ほしふるよるにかくものがたり」のような、自分だけの文）がおすすめです。よく使われるパスワード・同じ文字のくり返し・「綴り」やキーそのものなどは断ります。貼り付けやパスワード管理アプリを使え、「表示する」で確かめられます。全角で打った英数字も半角と同じに扱います（[NIST SP 800-63B-4「パスワード」](https://pages.nist.gov/800-63-4/sp800-63b/passwords)：パスワードだけで守るときは15文字以上・文字の種類の決まりを付けない・よくあるパスワードを断る・貼り付けを許す・Unicode の正規化）。パスワードはどこにも保存しません
+- **パスワード**：8文字以上（256文字まで）。15文字より短いときは「当てられやすくなります」と知らせて、15文字以上をすすめます（そのままでも決められます）。記号や数字を混ぜる決まりはなく、長い文（「ほしふるよるにかくものがたり」のような、自分だけの文）がおすすめです。よく使われるパスワード（下の一覧）・それに数字や記号を足しただけのもの（`dragon2024` など）・文字を置き換えただけのもの（`p@ssw0rd` など）・同じ文字のくり返し・規則的な並び・「綴り」やキーそのものなどは断ります。貼り付けやパスワード管理アプリを使え、「表示する」で確かめられます。全角で打った英数字も半角と同じに扱います（[NIST SP 800-63B-4「パスワード」](https://pages.nist.gov/800-63-4/sp800-63b/passwords)：文字の種類の決まりを付けない・よくあるパスワードを断る・貼り付けを許す・Unicode の正規化）。パスワードはどこにも保存しません
+  - **長さの決まり**：いちばん短い長さは、本人の希望で8文字にしています。[OWASP ASVS 5.0 の 6.2.1](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x15-V6-Authentication.md#v62-password-security) は「8文字以上。ただし15文字以上を強くすすめる」、[OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls) は「2つ目の確認（多要素認証）がないときは、15文字より短いパスワードは弱い」としています。綴りには2つ目の確認がないので、15文字を目安に知らせます（NIST SP 800-63B-4 も、パスワードだけで守るときは15文字以上としています）
+  - **よく使われるパスワードの一覧**：OWASP Authentication Cheat Sheet が一覧の例に挙げている [SecLists](https://github.com/danielmiessler/SecLists)（MIT ライセンス）の `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` から、よく使われる順に、8文字以上のもの1万個と、4〜7文字の英字だけの語1000個を取り出して、アプリに同梱しています（`js/vendor/common-passwords.js`。作り方は `tools/make-common-passwords.mjs`、ライセンスは `js/vendor/THIRD_PARTY_LICENSES.txt`）。決まりに合う（8文字以上の）よく使われるもの上位3000個以上と照らす、という OWASP ASVS 5.0 の 6.2.4 に合わせています。一覧はアプリの中にあるので、入れたパスワードはどこにも送りません（流出したパスワードを調べるサービス Pwned Passwords には問い合わせません。綴りは、作品やパスワードを勝手に外へ送らないため）
 - **暗号化のしかた**：ブラウザに入っている Web Crypto で、パスワードから PBKDF2-HMAC-SHA256（60万回・毎回ちがう16バイトの塩）で鍵を作り、AES-GCM（256ビット・毎回ちがう12バイトの IV）で暗号化します（回数は [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2) の値、使い方は MDN の [SubtleCrypto.deriveKey()](https://developer.mozilla.org/ja/docs/Web/API/SubtleCrypto/deriveKey)・[AesGcmParams](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)）。AES-GCM は書き換えも見破るので、1文字でも書き換えたファイルや違うパスワードでは開かず、作品を壊しません。暗号の形式・回数・用途（バックアップ用かキー用か）も一緒に確かめます
 - **Trusted Types**：CSP に `require-trusted-types-for 'script'` を付け、`innerHTML` などへ文字列をそのまま入れられないようにしています。画面に HTML を入れる所は一か所（`UI.setHTML`）に絞り、そこで `<script>`・`<iframe>`・`on…` 属性・`javascript:` のリンクなどを取り除きます（[MDN「Trusted Types API」](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API)、[require-trusted-types-for](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/require-trusted-types-for)）
 - **「設定 → セキュリティ」**：APIキーの守り方・自動バックアップのパスワード・通信先の一覧を、ひと目で確かめられます。ネット辞書（Wikipedia・ウィクショナリー）も、ここで切れます（未発表の造語を外へ出したくないとき。切っても、押したときだけ調べられます）
@@ -832,6 +834,7 @@ js/creature.js      生物の図（体の形・骨格・大きさ比べを SVG �
 js/sigil.js         造語の文字と魔法陣（線の整え方・言葉を文字で組む・理論から層を組み立てる・図形の列と SVG・設定との照らし合わせ。Node.js でも動く）
 js/ai.js            Claude API 連携（公式 SDK をブラウザで読み込み）・APIキーの保管
 js/secure.js        パスワードでの暗号化（Web Crypto）・アプリのロックの鍵（DEK と KEK）・ログインのメールアドレス（そろえ方・形・一部だけの形）・打ち間違いの待ち時間・パスワードとAPIキーの確かめ・パスワードとログインの画面
+js/vendor/common-passwords.js よく使われるパスワードの一覧（SecLists から tools/make-common-passwords.mjs で作る。手で書き換えない）
 js/store.js         保存（IndexedDB）・アプリのロック中の暗号化と、タブどうしの食い違いを防ぐ仕組み
 js/lock.js          アプリのロック（ログイン）の画面・自動でロック・ほかのタブとの連絡・かける／やめる／パスワードを変える／メールアドレスのログインにする
 js/immersive.js     全画面（スマホ・タブレットで、下のボタンや上のバーを隠す）
@@ -843,6 +846,7 @@ js/update.js        新しい版を確かめる・取り込みを待つ・安全
 js/version.js       この版の名前と日付（build で作り直す）
 js/views/*.js       各画面（執筆・設定資料・相関図・文字と魔法陣・アイデア／プロット・地図・プレビュー・辞書・採点）
 tools/build.mjs     1ファイル版 dist/tsuzuri.html と、オフライン用の sw.js（tools/sw.template.js から。ファイルごとの指紋つき）・js/version.js の作成
+tools/make-common-passwords.mjs  よく使われるパスワードの一覧（js/vendor/common-passwords.js）を、取ってきた SecLists の一覧から作る（使い方はファイルの頭に）
 manifest.webmanifest, icons/, sw.js   アプリ（PWA）として入れるためのファイル（sw.js は build で作り直す）
 tests/              テスト
 ```
