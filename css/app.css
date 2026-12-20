@@ -1616,6 +1616,12 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .pw-actions { justify-content: flex-end; gap: 8px; }
 .pw-forgot summary { cursor: pointer; color: var(--muted); }
 .pw-forgot p { margin: 6px 0; }
+/* ログイン・パスワードの画面とセキュリティの設定：指で押すときは、欄・ボタン・「表示する」を 44px 以上に（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
+@media (pointer: coarse) {
+  .pw-form .input { min-height: 44px; font-size: 16px; }
+  .pw-form .pw-actions .btn, .pw-form .check, .sec-list .btn { min-height: 44px; }
+  .pw-forgot summary { min-height: 44px; padding-block: 12px; } /* 開け閉めの三角（list-item）は残す */
+}
 .error-text { color: var(--danger); min-height: 1.2em; margin: 0; }
 .warn-text { color: var(--ink-2, var(--ink)); background: var(--mark-warning); border-radius: 6px; padding: 6px 10px; margin: 0; }
 .key-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }

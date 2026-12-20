@@ -15,6 +15,7 @@
     "e2e:dialogs": "node tests/e2e-dialogs.js",
     "e2e:keepawake": "node tests/e2e-keepawake.js",
     "e2e:lock": "node tests/e2e-lock.js",
+    "e2e:login": "node tests/e2e-login.js",
     "e2e:safety": "node tests/e2e-safety.js",
     "e2e:drawing": "node tests/e2e-drawing.js"
   }

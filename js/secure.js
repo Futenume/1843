@@ -9,6 +9,8 @@
  *  ・パスワードは15文字以上・よくあるものは断る・文字の種類は問わない・貼り付けてよい・表示して確かめられる
  *   （NIST SP 800-63B-4「Passwords」）。全角で打った英数字は半角とみなす（日本語入力のオン・オフで開けなくならないように）
  * パスワードはどこにも保存しない。忘れると、暗号化したものは誰にも（このアプリにも）開けない。
+ * アプリのロックは「メールアドレス＋パスワード」のログインにもできる（サーバーはないので、この端末の中だけのログイン。
+ *  メールアドレスはどこにも送らず、パスワードと一緒に鍵を作る材料にする。保存するのは、思い出すための一部だけ）
  */
 (function (NS) {
   'use strict';
@@ -49,6 +51,7 @@
       TOO_BIG: 'データが大きすぎます',
       TAMPERED: '保存されたデータが壊れているか、書き換えられています',
       OTHER_VAULT: '別の鍵で暗号化されたデータです',
+      LOGIN_CHANGED: 'ログインのしかたが変わりました（ほかのタブで変えたようです）。もう一度入れてください',
     }[code] || code));
     e.code = code;
     return e;
@@ -60,6 +63,40 @@
       .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
       .replace(/　/g, ' ');
   }
+
+  // ───── ログインのメールアドレス（アプリのロック） ─────
+  // サーバーがないので、メールアドレスは「この端末で綴りを開く人の名前（ユーザー名）」として使う。どこへも送らない。
+  //  ・パスワードと一緒に、鍵を作る材料にする（どちらかが違えば開かない。どちらが違うのかは言わない：
+  //    OWASP Authentication Cheat Sheet「Authentication and Error Messages」の、まとめた言い方の失敗の知らせ）
+  //  ・そのままの形では保存しない。忘れたときに思い出せるよう、一部だけ（t•••@g•••.com）をロックの情報に残す
+  //  ・大文字・小文字、全角・半角、前後の空白の違いでは開けなくならないように、そろえてから使う
+  const LOGIN_TAG = 'tsuzuri-login-v1';
+  const EMAIL_MAX = 254;
+  const EMAIL_RE = /^[^\s@\u0000-\u001f\u007f]{1,64}@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}][\p{L}\p{N}-]{1,62}$/u;
+  /** メールアドレスをそろえる：NFKC（全角を半角に）・空白や見えない文字を取る・小文字に */
+  function normEmail(s) {
+    return String(s == null ? '' : s).normalize('NFKC').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').toLowerCase();
+  }
+  /** メールアドレスの形を確かめる。{ ok, email（そろえた形）, msg } */
+  function checkEmail(s) {
+    const e = normEmail(s);
+    if (!e) return { ok: false, msg: 'メールアドレスを入れてください' };
+    if (e.length > EMAIL_MAX) return { ok: false, msg: 'メールアドレスが長すぎます' };
+    if (!EMAIL_RE.test(e)) return { ok: false, msg: 'メールアドレスを最後まで入れてください（例：name@example.com）' };
+    return { ok: true, email: e, msg: '' };
+  }
+  /** 思い出すための一部だけの形（taro@gmail.com → t•••@g•••.com） */
+  function maskEmail(s) {
+    const e = normEmail(s);
+    const at = e.lastIndexOf('@');
+    if (at < 1 || at === e.length - 1) return '';
+    const domain = e.slice(at + 1);
+    const dot = domain.lastIndexOf('.');
+    const host = dot > 0 ? domain.slice(0, dot) : domain;
+    return [...e.slice(0, at)][0] + '•••@' + [...host][0] + '•••' + (dot > 0 ? domain.slice(dot) : '');
+  }
+  /** メールアドレスとパスワードから、鍵を作る材料の文字を作る（メールアドレスには NUL が入らないので、区切りがずれない） */
+  function loginSecret(email, pw) { return LOGIN_TAG + '\u0000' + normEmail(email) + '\u0000' + String(pw == null ? '' : pw); }
 
   // よく使われるパスワード・このアプリにちなむ語（数字や記号を足しただけのものも断る）
   const COMMON = new Set(['password', 'passwd', 'pass', 'passw', 'pw', 'qwerty', 'qwertyuiop', 'asdf', 'asdfghjkl', 'zxcvbnm', 'iloveyou', 'letmein', 'welcome', 'admin', 'administrator',
@@ -80,7 +117,7 @@
   }
 
   /**
-   * パスワードを確かめる。{ ok, msg }。opts.secret はパスワードにしてはいけない文字列（APIキーそのもの）
+   * パスワードを確かめる。{ ok, msg }。opts.secret はパスワードにしてはいけない文字列（APIキーそのもの）、opts.user はログインのメールアドレス
    * 文字の種類（大文字・記号を入れる など）は求めない。長さと、よくあるものでないかだけを見る（NIST SP 800-63B-4）
    */
   function checkPassword(pw, opts) {
@@ -99,6 +136,13 @@
       return { ok: false, msg: 'よく使われるパスワードに近いので使えません（数字や記号を足しただけのものも）' };
     }
     if (opts.secret && opts.secret.length >= 8 && (p.includes(opts.secret) || opts.secret.includes(p))) return { ok: false, msg: 'APIキーそのものはパスワードにできません' };
+    // ログインのメールアドレス（ユーザー名）を、そのまま・一部だけ入れたものは断る（OWASP ASVS 5.0 の 6.2.11「その場にちなむ語」の考え方）
+    if (opts.user) {
+      const e = normEmail(opts.user);
+      const local = e.split('@')[0];
+      const flat = low.replace(/\s/g, '');
+      if ((e && flat.includes(e)) || ([...local].length >= 4 && flat.includes(local))) return { ok: false, msg: 'メールアドレス（またはその一部）は、パスワードにできません' };
+    }
     return { ok: true, msg: n < 20 ? '使えます（長いほど安全です。ことばを4つ以上つなげた文がおすすめ）' : '十分な長さです' };
   }
 
@@ -224,47 +268,76 @@
     const iv = unb64(w.iv);
     const data = unb64(w.data);
     if (salt.length < 16 || salt.length > 64 || iv.length !== 12 || data.length !== DEK_LEN + 16) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
-    return { salt, iv, data, iter: it };
+    // ログインのしかた（なし＝パスワードだけ・'email'＝メールアドレスとパスワード）
+    const lg = meta.login;
+    if (lg != null) {
+      if (typeof lg !== 'object' || typeof lg.type !== 'string') throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+      if (lg.type !== 'email') throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。綴りを新しくしてから開いてください');
+      if (typeof lg.hint !== 'string' || lg.hint.length > 120) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
+    }
+    return { salt, iv, data, iter: it, login: lg || null };
   }
-  async function wrapDek(raw, pw, id) {
+  /** ログインのしかた（新しく作るとき）：{ email, password } ならメールアドレスのログイン、文字ならパスワードだけ */
+  const loginOf = (cred) => (cred && typeof cred === 'object' && cred.email != null ? { type: 'email', hint: maskEmail(cred.email) } : null);
+  /**
+   * 入れたものから、鍵を作る材料の文字を作る。cred：パスワードの文字、または { email, password }。
+   * ロックのしかたと合わないとき（ほかのタブでメールアドレスのログインにした など）は code='LOGIN_CHANGED'
+   */
+  function credSecret(login, cred) {
+    const withEmail = !!cred && typeof cred === 'object' && cred.email != null;
+    if (!!login !== withEmail) throw err('LOGIN_CHANGED');
+    if (login) return loginSecret(cred.email, cred.password);
+    return typeof cred === 'string' ? cred : String((cred && cred.password) || '');
+  }
+  async function wrapDek(raw, cred, id) {
+    const login = loginOf(cred);
     const salt = random(16);
     const s = b64(salt);
-    const kek = await deriveKey(pw, salt, ITER);
+    const kek = await deriveKey(credSecret(login, cred), salt, ITER);
     const iv = random(12);
     const ct = new Uint8Array(await C().subtle.encrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(id, 'dek|' + ITER + '|' + s), tagLength: 128 }, kek, raw));
-    return { format: VAULT, v: VERSION, id, kdf: { name: 'PBKDF2', hash: 'SHA-256', iter: ITER, salt: s }, wrap: { name: 'AES-GCM', iv: b64(iv), data: b64(ct) }, at: Date.now() };
+    const meta = { format: VAULT, v: VERSION, id, kdf: { name: 'PBKDF2', hash: 'SHA-256', iter: ITER, salt: s }, wrap: { name: 'AES-GCM', iv: b64(iv), data: b64(ct) }, at: Date.now() };
+    if (login) meta.login = login;
+    return meta;
   }
-  async function unwrapDek(meta, pw) {
-    const { salt, iv, data, iter } = checkVault(meta);
-    const kek = await deriveKey(pw, salt, iter);
+  async function unwrapDek(meta, cred) {
+    const { salt, iv, data, iter, login } = checkVault(meta);
+    const kek = await deriveKey(credSecret(login, cred), salt, iter);
     try {
       return new Uint8Array(await C().subtle.decrypt({ name: 'AES-GCM', iv, additionalData: vaultAad(meta.id, 'dek|' + iter + '|' + meta.kdf.salt), tagLength: 128 }, kek, data));
     } catch (e) {
-      throw err('WRONG_PASSWORD', 'パスワードが違います');
+      // メールアドレスとパスワードのどちらが違うのかは言わない（どちらでも同じ計算をしてから、同じ知らせを出す）
+      throw err('WRONG_PASSWORD', login ? 'メールアドレスかパスワードが違います' : 'パスワードが違います');
     }
   }
+  // cred（入れたもの）は、パスワードの文字か、{ email, password }（メールアドレスのログイン）
   const vault = {
-    /** 新しく作る：{ meta（保存する。パスワードがないと開けない）, dek（メモリにだけ置く鍵） } */
-    async create(pw) {
+    /** 新しく作る：{ meta（保存する。パスワードがないと開けない）, dek（メモリにだけ置く鍵） }。cred が { email, password } なら、メールアドレスのログイン */
+    async create(cred) {
       if (!supported()) throw err('UNSUPPORTED');
       const raw = random(DEK_LEN);
       try {
-        const meta = await wrapDek(raw, pw, b64(random(12)));
+        const meta = await wrapDek(raw, cred, b64(random(12)));
         return { meta, dek: await importDek(raw) };
       } finally { raw.fill(0); }
     },
-    /** パスワードで開けて、鍵（DEK）を返す。違えば code='WRONG_PASSWORD' */
-    async open(meta, pw) {
+    /** パスワード（メールアドレスのログインなら、メールアドレスとパスワード）で開けて、鍵（DEK）を返す。違えば code='WRONG_PASSWORD' */
+    async open(meta, cred) {
       if (!supported()) throw err('UNSUPPORTED');
-      const raw = await unwrapDek(meta, pw);
+      const raw = await unwrapDek(meta, cred);
       try { return await importDek(raw); } finally { raw.fill(0); }
     },
-    /** パスワードを変える（鍵はそのまま、新しいパスワードで包み直す）。新しい meta を返す */
-    async rewrap(meta, oldPw, newPw) {
-      const raw = await unwrapDek(meta, oldPw);
-      try { return await wrapDek(raw, newPw, meta.id); } finally { raw.fill(0); }
+    /**
+     * パスワード（とメールアドレス）を変える（鍵はそのまま、新しいもので包み直す）。新しい meta を返す。
+     * newCred を { email, password } にすると、パスワードだけのロックを、メールアドレスのログインに変えられる
+     */
+    async rewrap(meta, oldCred, newCred) {
+      const raw = await unwrapDek(meta, oldCred);
+      try { return await wrapDek(raw, newCred, meta.id); } finally { raw.fill(0); }
     },
     check: checkVault,
+    /** ログインのしかた：{ type: 'email', hint } か null（パスワードだけ） */
+    loginOf(meta) { const l = meta && meta.login; return l && typeof l === 'object' && l.type === 'email' ? { type: 'email', hint: typeof l.hint === 'string' ? l.hint : '' } : null; },
     /** 1件を暗号化する。name：保存の名前（AAD に入れる）。asText：localStorage に置くときは文字（base64）で */
     async seal(dek, id, name, json, asText) {
       const iv = random(12);
@@ -359,43 +432,66 @@
   function accountField(name) {
     return ui().h('input', { type: 'text', class: 'visually-hidden', autocomplete: 'username', value: name, readOnly: true, tabindex: '-1', 'aria-hidden': 'true' });
   }
+  // メールアドレスの欄（ログインのユーザー名。MDN「autocomplete」：username はユーザー名・アカウント名。
+  // type=email でスマートフォンは @ のあるキーボードになる。改行キーは「次へ」にして、パスワードの欄へ進む）
+  function emailInput(value) {
+    const el = ui().h('input', { class: 'input', type: 'email', autocomplete: 'username', inputmode: 'email', enterkeyhint: 'next', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'メールアドレス', maxlength: 320 });
+    if (value) el.value = value;
+    return el;
+  }
+  /** メールアドレスの欄で改行キーを押したら、パスワードがまだ空なら、そちらへ進む（空のまま送らない） */
+  function enterToNext(em, next) {
+    em.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || next.value) return;
+      e.preventDefault();
+      next.focus();
+    });
+  }
 
   /**
    * 新しいパスワードを決めてもらう（確認のため2回入れる）。決めたパスワードを返す。やめたら null
-   * opts: { title, message, account, okLabel, secret, warn }
+   * opts: { title, message, account, okLabel, secret, warn, email, emailValue }
+   *  ・email：メールアドレスの欄も同じ画面に出す（ログインを決めるとき）。そのときは { email, password } を返す
    */
   function askNewPassword(opts) {
     opts = opts || {};
     const { h, modal } = ui();
     return new Promise((resolve) => {
       let done = false;
+      const em = opts.email ? emailInput(opts.emailValue) : null;
       const p1 = pwInput('new-password', '新しいパスワード');
       const p2 = pwInput('new-password', '新しいパスワード（確認）');
+      if (em) enterToNext(em, p1);
       const hint = h('p', { class: 'small muted pw-hint', 'aria-live': 'polite' });
       const ok = h('button', { type: 'submit', class: 'btn btn-primary', disabled: true }, opts.okLabel || 'このパスワードにする');
       const update = () => {
-        const r = checkPassword(p1.value, { secret: opts.secret });
+        const ec = em ? checkEmail(em.value) : { ok: true };
+        const r = checkPassword(p1.value, { secret: opts.secret, user: em && ec.ok ? ec.email : '' });
         let msg = r.msg;
         let good = r.ok;
-        if (r.ok && p2.value && normPw(p1.value) !== normPw(p2.value)) { msg = '2つのパスワードが一致しません'; good = false; }
+        if (!ec.ok) { msg = ec.msg; good = false; }
+        else if (r.ok && p2.value && normPw(p1.value) !== normPw(p2.value)) { msg = '2つのパスワードが一致しません'; good = false; }
         else if (r.ok && !p2.value) { msg = r.msg + '。確認のため、もう一度入れてください'; good = false; }
         hint.textContent = msg;
-        hint.classList.toggle('pw-ok', r.ok);
+        hint.classList.toggle('pw-ok', ec.ok && r.ok);
         ok.disabled = !good;
       };
       p1.addEventListener('input', update);
       p2.addEventListener('input', update);
+      if (em) em.addEventListener('input', update);
       update();
-      const form = h('form', { class: 'stack pw-form', autocomplete: 'on', onsubmit: (e) => {
+      const form = h('form', { class: 'stack pw-form', autocomplete: 'on', novalidate: !!em, onsubmit: (e) => {
         e.preventDefault();
         if (ok.disabled) return;
         done = true;
-        resolve(p1.value);
+        resolve(em ? { email: normEmail(em.value), password: p1.value } : p1.value);
         close();
       } },
-      accountField(opts.account || '綴り'),
+      // メールアドレスの欄があるときは、それがユーザー名（パスワードを覚えるアプリが、メールアドレスと組にして覚える）
+      em ? null : accountField(opts.account || '綴り'),
       opts.message ? h('p', { class: 'small' }, opts.message) : null,
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'パスワード（15文字以上）'), p1),
+      em ? h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'メールアドレス'), em) : null,
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, `パスワード（${MIN_LEN}文字以上）`), p1),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'もう一度'), p2),
       showToggle([p1, p2]),
       hint,
@@ -407,10 +503,11 @@
 
   /**
    * パスワードを入れる欄（ダイアログの中にも、ロックの画面にも置ける）。
-   * opts: { message, account, okLabel, verify, forgot: { label, text, button, onClick }, throttle, cancel, onForgot }
+   * opts: { message, account, okLabel, verify, forgot: { label, text, button, onClick }, throttle, cancel, onForgot, email, emailValue }
    *  ・verify(pw) が値を返したら finish(その値)。例外なら、その文を出して入れ直してもらう
    *  ・throttle：打ち間違いを数える名前（'app' など）。続けて間違えたら、しばらく入れられないようにする
-   * 返す：{ form, input, showWait, destroy }
+   *  ・email：メールアドレスの欄をパスワードの上に並べる（ログイン）。verify には { email, password } を渡す
+   * 返す：{ form, input（最初に入れる欄）, password, email, say, showWait, destroy }
    */
   function passwordForm(opts, finish) {
     const { h } = ui();
@@ -419,7 +516,9 @@
     let busy = false;
     let waiting = false;
     let tick = 0;
+    const em = opts.email ? emailInput(opts.emailValue) : null;
     const p = pwInput('current-password', 'パスワード');
+    if (em) enterToNext(em, p);
     const msg = h('p', { class: 'small error-text', 'aria-live': 'assertive' });
     const ok = h('button', { type: 'submit', class: 'btn btn-primary' }, label);
     // 間違いが続いて待っている間は、ボタンを押せないようにして、残りの時間を出す
@@ -447,9 +546,11 @@
       opts.forgot.onClick ? h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: async () => {
         if (await opts.forgot.onClick() && opts.onForgot) opts.onForgot();
       } }, opts.forgot.button || '消す') : null) : null;
-    const form = h('form', { class: 'stack pw-form', onsubmit: async (e) => {
+    const form = h('form', { class: 'stack pw-form', novalidate: !!em, onsubmit: async (e) => {
       e.preventDefault();
-      if (busy || !p.value) return;
+      if (busy) return;
+      if (em && !normEmail(em.value)) { msg.textContent = 'メールアドレスを入れてください'; em.focus(); return; }
+      if (!p.value) { if (em) p.focus(); return; }
       if (showWait()) return;
       busy = true;
       ok.disabled = true;
@@ -457,7 +558,7 @@
       msg.textContent = '';
       let r;
       try {
-        r = await opts.verify(p.value);
+        r = await opts.verify(em ? { email: em.value, password: p.value } : p.value);
       } catch (er) {
         const wrong = !!er && er.code === 'WRONG_PASSWORD';
         if (wrong && th) th.fail();
@@ -476,8 +577,11 @@
       destroy();
       finish(r);
     } },
-    accountField(opts.account || '綴り'),
+    // メールアドレスの欄があるときは、それがユーザー名。欄はメールアドレス → パスワードの順に並べ、Tab 1回で移れる
+    // （OWASP Authentication Cheat Sheet「Password Managers」：ふつうの form と type で、貼り付けとパスワード管理アプリを使えるように）
+    em ? null : accountField(opts.account || '綴り'),
     opts.message ? h('p', { class: 'small' }, opts.message) : null,
+    em ? h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'メールアドレス'), em) : null,
     h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'パスワード'), p),
     showToggle([p]),
     msg,
@@ -485,7 +589,7 @@
     h('div', { class: 'row pw-actions' }, opts.cancel ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => opts.cancel() }, opts.cancelLabel || 'やめる') : null, ok));
     function destroy() { clearTimeout(tick); }
     showWait();
-    return { form, input: p, showWait, destroy };
+    return { form, input: em || p, password: p, email: em, say: (t) => { if (!waiting) msg.textContent = t || ''; }, showWait, destroy };
   }
 
   /**
@@ -503,5 +607,5 @@
     });
   }
 
-  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, ITER };
+  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, normEmail, checkEmail, maskEmail, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, ITER };
 })(globalThis.Tsuzuri = globalThis.Tsuzuri || {});

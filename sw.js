@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '56cc0272da19';
+const VERSION = '68fca2cb5d0e';
 const DATE = '2026-12-20';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "d7cae1d0eb176a05",
   "manifest.webmanifest": "6a4335b96c0cb00f",
-  "css/app.css": "e414fd51a79449ee",
-  "js/version.js": "15aa7df02fcb3f56",
+  "css/app.css": "1faf54c6ce8cb15f",
+  "js/version.js": "2b2a77d87507c80f",
   "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -44,12 +44,12 @@ const FILES = {
   "js/mapassets.js": "bd413225218f891c",
   "js/util.js": "03341085199d5583",
   "js/keyboard.js": "60be03b59583ec33",
-  "js/secure.js": "10287e449cd60e93",
+  "js/secure.js": "2eb144fd4996f728",
   "js/immersive.js": "9091d793fd973b09",
   "js/keepawake.js": "8332700389a5c577",
-  "js/store.js": "76472d2b34c75a13",
-  "js/lock.js": "d0c56d34af3c4515",
-  "js/app.js": "08e28a672642bfb6",
+  "js/store.js": "d3db96bce839d0f2",
+  "js/lock.js": "4c5b781135935fd5",
+  "js/app.js": "dc93338883f5af58",
   "js/update.js": "b778054b5682d2b3",
   "js/autobackup.js": "32457ce0fc882d5a",
   "js/views/editor.js": "0326b60570b08589",
@@ -66,9 +66,9 @@ const FILES = {
   "js/views/score.js": "1582763340af3eeb",
   "js/ai.js": "c376aabb44b1063d",
   "js/sample.js": "d743c4b0463ff3f9",
-  "js/tour.js": "897c8f81a96df5b3",
+  "js/tour.js": "42a2fde97b6356c6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
-  "privacy.html": "d911f2b918af0ba3",
+  "privacy.html": "c53ecc6dbbba0abe",
   "icons/icon-192.png": "a73f8fac7a947821",
   "icons/icon-288.png": "fd87b4d2ae570ae9",
   "icons/icon-512.png": "700469e61d698896",

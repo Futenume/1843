@@ -340,9 +340,10 @@
     }, icon('info', 20), h('span', null, '使い方')));
     // アプリのロックをかけているときは、すぐにロックできるように（スマートフォンでは、作品の一覧と設定から）
     if (Store.vault && Store.vault.on && NS.Lock) {
+      const login = !!Store.vault.login;
       nav.appendChild(h('a', {
-        href: '#', class: 'nav-item nav-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onclick: (e) => { e.preventDefault(); NS.Lock.lockNow('manual'); },
-      }, icon('lock', 20), h('span', null, 'ロック')));
+        href: '#', class: 'nav-item nav-lock', title: login ? '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）' : '今すぐロックする（次に開くときにパスワードを聞きます）', onclick: (e) => { e.preventDefault(); NS.Lock.lockNow('manual'); },
+      }, icon('lock', 20), h('span', null, login ? 'ログアウト' : 'ロック')));
     }
     nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-settings', onclick: (e) => { e.preventDefault(); App.openSettings(); },
@@ -464,9 +465,9 @@
 
   /** アプリのロックをかけた・やめたとき（js/lock.js から）：ロックのボタンを出し入れする */
   App.onVaultChange = function (what) {
-    if (what === 'enabled' || what === 'disabled' || what === 'on' || what === 'off' || what === 'unlocked') {
+    if (what === 'enabled' || what === 'disabled' || what === 'on' || what === 'off' || what === 'unlocked' || what === 'login') {
       renderChrome();
-      if (App.route === 'home' && (what === 'enabled' || what === 'disabled' || what === 'off')) render('home', {});
+      if (App.route === 'home' && (what === 'enabled' || what === 'disabled' || what === 'off' || what === 'login')) render('home', {});
     }
   };
 
@@ -628,16 +629,25 @@
               : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
                 : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。' + (vaultReady ? 'アプリのロックで守ると、作品と同じ鍵で暗号化します。' : 'パスワードをかけるのがおすすめです。'),
                   vaultReady ? toVault(true) : btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
+        // メールアドレスとパスワードのログイン（この端末の中だけ。メールアドレスはどこにも送らない）
+        const login = vaultOn && V.login;
+        const toEmail = (primary) => btn('メールアドレスでログインする', { small: true, primary, ghost: !primary, icon: primary ? 'lock' : undefined, onClick: async () => { if (await L.emailFlow()) show('security'); } });
         const lockItem = !L || !V ? null : !V.available
           ? item('info', 'アプリのロック：このブラウザでは使えません', '作品を保存できないブラウザか、暗号化に対応していないブラウザです。')
           : !vaultOn
-            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも綴りを開いて作品を読めます。パスワードでロックすると、作品を暗号化して保存し、開くたびにパスワードを聞きます。',
-              btn('パスワードでロックする', { small: true, primary: true, icon: 'lock', onClick: async () => { if (await L.enableFlow()) show('security'); } }))
-            : item('good', 'アプリのロック：かけています', '作品・設定資料・地図などは、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。',
-              [btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
-                btn('パスワードを変える', { small: true, ghost: true, onClick: () => L.changeFlow() }),
-                btn('ロックをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })]);
-        const idleField = vaultOn && L ? UI.field('使わない時間がこれだけ続いたら、自動でロックする',
+            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも綴りを開いて作品を読めます。メールアドレスとパスワードでログインするようにすると（パスワードだけのロックも選べます）、作品を暗号化して保存し、開くたびにログインを求めます。メールアドレスはどこにも送りません（この端末の中だけのログインです）。',
+              [toEmail(true), btn('パスワードでロックする', { small: true, ghost: true, onClick: async () => { if (await L.enableFlow()) show('security'); } })])
+            : login
+              ? item('good', 'ログイン：メールアドレスとパスワード', `作品・設定資料・地図などは、メールアドレス（${login.hint}）とパスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、ログインを求めます。メールアドレスはどこにも送っていません（この端末の中だけのログインです）。`,
+                [btn('ログアウト', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
+                  btn('メールアドレス・パスワードを変える', { small: true, ghost: true, onClick: async () => { if (await L.changeFlow()) show('security'); } }),
+                  btn('ログインをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })])
+              : item('good', 'アプリのロック：かけています', '作品・設定資料・地図などは、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。メールアドレスとパスワードを同じ画面で入れるログインにも変えられます。',
+                [btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
+                  btn('パスワードを変える', { small: true, ghost: true, onClick: () => L.changeFlow() }),
+                  toEmail(false),
+                  btn('ロックをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })]);
+        const idleField = vaultOn && L ? UI.field(login ? '使わない時間がこれだけ続いたら、自動でログアウトする' : '使わない時間がこれだけ続いたら、自動でロックする',
           select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
           'ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わってからロックします。') : null;
         const abItem = !AB || AB.state === 'off' ? null : AB.locked
@@ -771,7 +781,7 @@
       view.appendChild(wrap);
       wrap.appendChild(h('section', { class: 'home-hero' },
         h('h1', null, '綴り', h('small', null, '小説執筆スタジオ')),
-        h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます' + (Store.vault && Store.vault.on ? '（パスワードで暗号化しています）。' : '。')),
+        h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます' + (Store.vault && Store.vault.on ? (Store.vault.login ? '（メールアドレスとパスワードから作った鍵で暗号化しています）。' : '（パスワードで暗号化しています）。') : '。')),
         h('div', { class: 'row wrap' },
           btn('新しい作品', { icon: 'plus', primary: true, onClick: async () => {
             const t = await UI.prompt('新しい作品', '', { placeholder: '作品名', okLabel: '作成' });
@@ -796,7 +806,9 @@
             }
           } }),
           btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
-          Store.vault && Store.vault.on && NS.Lock ? btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') }) : null,
+          Store.vault && Store.vault.on && NS.Lock ? (Store.vault.login
+            ? btn('ログアウト', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）', onClick: () => NS.Lock.lockNow('manual') })
+            : btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') })) : null,
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
           App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));

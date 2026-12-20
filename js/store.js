@@ -131,7 +131,14 @@
       return;
     }
     if (!before || before.id !== m.id) { V.meta = m; V.dek = null; vaultEmit('on'); return; }
+    const was = loginKey(before);
     V.meta = m; // パスワードが変わっただけなら、開けた鍵はそのまま使える
+    if (loginKey(m) !== was) vaultEmit('login'); // メールアドレスのログインにした・メールアドレスを変えた（ロックの画面の欄を出し直す）
+  }
+  /** ログインのしかたの見分け（変わったかどうかを比べる） */
+  function loginKey(meta) {
+    const l = SV() ? SV().loginOf(meta) : null;
+    return l ? l.type + '|' + l.hint : '';
   }
 
   async function get(key) {
@@ -185,10 +192,13 @@
     get since() { return V.meta ? V.meta.at || 0 : 0; },
     /** いまのロックの見分け（かけ直すと変わる） */
     get id() { return V.meta ? V.meta.id : ''; },
+    /** ログインのしかた：{ type: 'email', hint（思い出すための一部：t•••@g•••.com） }。パスワードだけのロックや、ロックなしは null */
+    get login() { return V.meta && SV() ? SV().loginOf(V.meta) : null; },
     /** かけた・外した・変えた などを知らせてもらう（fn(what)） */
     listen(fn) { vaultListeners.add(fn); return () => vaultListeners.delete(fn); },
     refresh: refreshVault,
-    /** パスワードでロックを外す（違えば code='WRONG_PASSWORD'） */
+    // 以下の pw は、パスワードの文字か、メールアドレスのログインなら { email, password }（js/secure.js の vault）
+    /** パスワードでロックを外す（違えば code='WRONG_PASSWORD'。ほかのタブでログインのしかたを変えていたら code='LOGIN_CHANGED'） */
     async unlock(pw) {
       await refreshVault();
       if (!V.meta) return true;
@@ -205,7 +215,7 @@
       await SV().open(V.meta, pw);
       return true;
     },
-    /** ロックをかける：この端末の作品をすべて暗号化する */
+    /** ロックをかける：この端末の作品をすべて暗号化する（pw が { email, password } なら、メールアドレスとパスワードでログインする形） */
     async enable(pw) {
       if (!vault.available) throw new Error('このブラウザでは、作品を暗号化して保存できません');
       return withLock('exclusive', async () => {
@@ -233,15 +243,20 @@
         vaultEmit('disabled');
       });
     },
-    /** パスワードを変える（作品はそのまま。鍵を包み直すだけ） */
+    /**
+     * パスワードを変える（作品はそのまま。鍵を包み直すだけ）。
+     * newPw を { email, password } にすると、メールアドレスのログインにする（メールアドレスを変えるときも、これ）
+     */
     async changePassword(oldPw, newPw) {
       return withLock('exclusive', async () => {
         await refreshVault();
         if (!V.meta) throw new Error('ロックをかけていません');
+        const was = loginKey(V.meta);
         const meta = await SV().rewrap(V.meta, oldPw, newPw);
         await rawSet(VAULT_KEY, meta);
         V.meta = meta;
         vaultEmit('changed');
+        if (loginKey(meta) !== was) vaultEmit('login');
       });
     },
     /**

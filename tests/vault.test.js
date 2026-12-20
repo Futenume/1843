@@ -197,3 +197,125 @@ test('打ち間違いの待ち時間：5回目から待たせ、だんだん長�
   assert.equal(Secure.fmtWait(25000), '25秒');
   assert.equal(Secure.fmtWait(150000), '3分');
 });
+
+// ───── メールアドレスとパスワードのログイン ─────
+const MAIL = 'Taro.Yamada@Example.com';
+const LOGIN = { email: MAIL, password: PW };
+
+test('ログイン：メールアドレスの形・そろえ方・一部だけの形', () => {
+  assert.equal(Secure.normEmail('  Ｔａｒｏ＠Ｅｘａｍｐｌｅ．ｃｏｍ　'), 'taro@example.com', '全角・大文字・前後の空白をそろえる');
+  assert.equal(Secure.checkEmail(MAIL).ok, true);
+  assert.equal(Secure.checkEmail(MAIL).email, 'taro.yamada@example.com');
+  assert.equal(Secure.checkEmail('taro@gmail. com').email, 'taro@gmail.com', 'スマートフォンの予測変換で入った空白も取る');
+  for (const bad of ['', 'taro', 'taro@', '@example.com', 'taro@example', 'taro@@example.com', 'taro@example.c', 'taro@-example.com', 'taro@exa_mple.com', 'a'.repeat(65) + '@example.com']) {
+    assert.equal(Secure.checkEmail(bad).ok, false, bad + ' は断る');
+  }
+  for (const good of ['a@b.jp', 'hanako+novel@mail.example.co.jp', 'yuki_99@sub-domain.example.org', 'taro@例え.jp', 'TARO@EXAMPLE.COM']) {
+    assert.equal(Secure.checkEmail(good).ok, true, good + ' は使える');
+  }
+  assert.equal(Secure.maskEmail('taro@gmail.com'), 't•••@g•••.com');
+  assert.equal(Secure.maskEmail(MAIL), 't•••@e•••.com');
+  assert.equal(Secure.maskEmail('hanako@mail.example.co.jp'), 'h•••@m•••.jp');
+  assert.equal(Secure.maskEmail('nope'), '');
+});
+
+test('ログイン：パスワードに、メールアドレスやその一部は使えない（ほかの決まりはこれまでどおり）', () => {
+  assert.equal(Secure.checkPassword(PW, { user: MAIL }).ok, true);
+  assert.equal(Secure.checkPassword('taro.yamada no himitsu no heya', { user: MAIL }).ok, false, 'メールアドレスの @ の前を含む');
+  assert.match(Secure.checkPassword('Taro.Yamada@Example.com 2026 desu', { user: MAIL }).msg, /メールアドレス/);
+  assert.equal(Secure.checkPassword('ab kara hajimaru nagai monogatari', { user: 'ab@example.com' }).ok, true, '3文字以下の @ の前だけなら、含んでいても使える');
+  assert.equal(Secure.checkPassword('tsuzuri12345678', { user: MAIL }).ok, false, 'よくある・アプリの名前のパスワードは、これまでどおり断る');
+});
+
+test('ログイン：メールアドレスとパスワードで鍵を作り、どちらかが違えば開かない。メールアドレスはそのままの形では保存しない', async () => {
+  ls.clear();
+  const A = newTab();
+  await A.init();
+  await A.set('project:p1', { id: 'p1', body: 'ログインで守る作品' });
+  await A.vault.enable(LOGIN);
+  assert.deepEqual(A.vault.login, { type: 'email', hint: 't•••@e•••.com' });
+  const meta = JSON.parse(raw('vault'));
+  assert.deepEqual(meta.login, { type: 'email', hint: 't•••@e•••.com' });
+  const everything = [...ls.values()].join('\n').toLowerCase();
+  assert.ok(!everything.includes('taro') && !everything.includes('yamada') && !everything.includes('example') && !everything.includes('hoshi'), 'メールアドレス・パスワードは、そのままの形でどこにも残らない');
+  assert.ok(!raw('project:p1').includes('ログインで守る'));
+  // 開き直す（別のタブ）
+  const B = newTab();
+  await B.init();
+  assert.equal(B.vault.locked, true);
+  assert.deepEqual(B.vault.login, { type: 'email', hint: 't•••@e•••.com' });
+  const wrongMail = await B.vault.unlock({ email: 'jiro@example.com', password: PW }).catch((e) => e);
+  const wrongPw = await B.vault.unlock({ email: MAIL, password: PW2 }).catch((e) => e);
+  assert.equal(wrongMail.code, 'WRONG_PASSWORD');
+  assert.equal(wrongPw.code, 'WRONG_PASSWORD');
+  assert.equal(wrongMail.message, 'メールアドレスかパスワードが違います', 'どちらが違うのかは言わない');
+  assert.equal(wrongPw.message, wrongMail.message, 'メールアドレスが違うときも、パスワードが違うときも、同じ知らせ');
+  assert.equal(await code(B.vault.unlock(PW)), 'LOGIN_CHANGED', 'パスワードだけでは開かない（ログインのしかたが違う）');
+  assert.equal(B.vault.locked, true);
+  // 大文字・小文字、全角、前後の空白の違いでは開けなくならない
+  await B.vault.unlock({ email: '  ＴＡＲＯ.yamada＠example.COM ', password: PW });
+  assert.equal(B.vault.unlocked, true);
+  assert.equal((await B.get('project:p1')).body, 'ログインで守る作品');
+});
+
+test('ログイン：パスワードだけのロックからメールアドレスのログインへ変える・メールアドレスを変える・やめる', async () => {
+  ls.clear();
+  const A = newTab();
+  await A.init();
+  await A.set('project:p1', { id: 'p1', body: '前からの作品' });
+  await A.vault.enable(PW);
+  const id = A.vault.id;
+  const box = await A.vault.sealText('apikey', 'sk-ant-api03-' + 'Q7w_'.repeat(23) + 'Zx9K');
+  const seen = [];
+  const B = newTab();
+  await B.init();
+  B.vault.listen((what) => seen.push(what));
+  await B.vault.unlock(PW);
+  // パスワードだけ → メールアドレスのログイン（作品は暗号化し直さない：鍵は同じ）
+  assert.equal(await code(A.vault.changePassword('machigai no pasuwaado', LOGIN)), 'WRONG_PASSWORD');
+  assert.equal(A.vault.login, null);
+  await A.vault.changePassword(PW, LOGIN);
+  assert.deepEqual(A.vault.login, { type: 'email', hint: 't•••@e•••.com' });
+  assert.equal(A.vault.id, id, 'ロックの見分けはそのまま（作品・APIキーはそのまま開ける）');
+  assert.ok(raw('project:p1') && !raw('project:p1').includes('前からの作品'));
+  // ほかのタブ：読み直すと「ログインのしかたが変わった」と知らせる（ロックの画面の欄を出し直すため）。開けた鍵はそのまま使える
+  await B.vault.refresh();
+  assert.ok(seen.includes('login'));
+  assert.deepEqual(B.vault.login, { type: 'email', hint: 't•••@e•••.com' });
+  assert.equal((await B.get('project:p1')).body, '前からの作品');
+  assert.equal(await B.vault.openText('apikey', box), 'sk-ant-api03-' + 'Q7w_'.repeat(23) + 'Zx9K');
+  // 前のパスワードだけでは、もう開かない
+  const C = newTab();
+  await C.init();
+  assert.equal(await code(C.vault.unlock(PW)), 'LOGIN_CHANGED');
+  await C.vault.unlock(LOGIN);
+  // メールアドレスを変える（パスワードは同じ）
+  const NEW = { email: 'hanako@mail.example.jp', password: PW };
+  await C.vault.changePassword(LOGIN, NEW);
+  assert.deepEqual(C.vault.login, { type: 'email', hint: 'h•••@m•••.jp' });
+  const D = newTab();
+  await D.init();
+  assert.equal(await code(D.vault.unlock(LOGIN)), 'WRONG_PASSWORD', '前のメールアドレスでは開かない');
+  await D.vault.unlock(NEW);
+  assert.equal((await D.get('project:p1')).body, '前からの作品');
+  // やめる：メールアドレスとパスワードを入れて、すべて元に戻す
+  assert.equal(await code(D.vault.disable({ email: NEW.email, password: PW2 })), 'WRONG_PASSWORD');
+  await D.vault.disable(NEW);
+  assert.equal(D.vault.on, false);
+  assert.equal(raw('vault'), undefined);
+  assert.ok(raw('project:p1').includes('前からの作品'));
+});
+
+test('ログイン：壊れた・新しすぎるログインの情報は開かない', async () => {
+  const made = await Secure.vault.create(LOGIN);
+  assert.equal(made.meta.login.type, 'email');
+  await Secure.vault.open(made.meta, LOGIN);
+  assert.equal(await code(Secure.vault.open({ ...made.meta, login: { type: 'passkey' } }, LOGIN)), 'BAD_FORMAT');
+  assert.match(await Secure.vault.open({ ...made.meta, login: { type: 'passkey' } }, LOGIN).catch((e) => e.message), /新しい形式/);
+  assert.equal(await code(Secure.vault.open({ ...made.meta, login: 'email' }, LOGIN)), 'BAD_FORMAT');
+  assert.equal(await code(Secure.vault.open({ ...made.meta, login: { type: 'email', hint: 5 } }, LOGIN)), 'BAD_FORMAT');
+  // ログインの印を消しても、パスワードだけでは開かない（鍵の材料にメールアドレスが入っている）
+  const { login, ...noLogin } = made.meta;
+  assert.equal(login.hint, 't•••@e•••.com');
+  assert.equal(await code(Secure.vault.open(noLogin, PW)), 'WRONG_PASSWORD');
+});
