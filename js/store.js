@@ -345,6 +345,50 @@
     return c;
   }
 
+  /** 設定資料の項目（人物・場所・用語・組織・生物）の型をそろえる */
+  function normEntry(e) {
+    e.id = okId(e.id) ? e.id : UI.uid('e');
+    e.type = ['character', 'place', 'term', 'org', 'creature'].includes(e.type) ? e.type : 'character';
+    e.name = str(e.name);
+    e.reading = str(e.reading);
+    e.color = color(e.color);
+    e.aliases = arr(e.aliases).map((a) => str(a)).filter(Boolean);
+    e.fields = obj(e.fields);
+    Object.keys(e.fields).forEach((k) => { if (typeof e.fields[k] !== 'string') e.fields[k] = str(e.fields[k]); });
+    e.custom = arr(e.custom).filter((x) => x && typeof x === 'object').map((x) => ({ k: str(x.k), v: str(x.v) }));
+    e.relations = arr(e.relations).filter((r) => r && typeof r === 'object').map((r) => Object.assign(r, { targetId: str(r.targetId), calls: str(r.calls), note: str(r.note) }, r.kind != null ? { kind: str(r.kind) } : {}));
+    e.appear = obj(e.appear);
+    e.notes = str(e.notes);
+    // 生物の図の設定（形・表示・色）
+    if (e.figure != null) {
+      const fg = obj(e.figure);
+      const out = {};
+      ['preset', 'view', 'compare', 'horns', 'wings', 'wingPose', 'ridge', 'tailTip'].forEach((k) => { if (typeof fg[k] === 'string' && /^[a-z]{1,16}$/i.test(fg[k])) out[k] = fg[k]; });
+      if (fg.source === 'art' || fg.source === 'model') out.source = fg.source;
+      ['neck', 'tail', 'legs', 'bulk', 'head', 'wing'].forEach((k) => { if (Number.isFinite(+fg[k]) && fg[k] !== '' && fg[k] !== null) out[k] = Math.max(0, Math.min(1, +fg[k])); });
+      ['color', 'belly'].forEach((k) => { if (typeof fg[k] === 'string' && /^#[0-9a-f]{6}$/i.test(fg[k])) out[k] = fg[k]; });
+      if (Number.isFinite(+fg.seed)) out.seed = Math.max(0, Math.min(1e6, Math.round(+fg.seed)));
+      if (Number.isFinite(+fg.heads) && fg.heads !== null && fg.heads !== '') out.heads = Math.max(1, Math.min(9, Math.round(+fg.heads)));
+      e.figure = out;
+    }
+    // 作者が描いた生き物の絵（PNG・JPEG・WebP の data URL だけ。大きすぎるものは捨てる）
+    if (e.art != null) {
+      const a = obj(e.art);
+      const size = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(8000, Math.round(+v)) : 0);
+      if (typeof a.src === 'string' && a.src.length <= ART_MAX && ART_RE.test(a.src) && size(a.w) && size(a.h)) {
+        e.art = { src: a.src, w: size(a.w), h: size(a.h), clear: !!a.clear, flip: !!a.flip, by: a.by === 'h' ? 'h' : 'len' };
+      } else delete e.art;
+    }
+    // 図の書き込み（生き物の枠に対する位置と文）
+    if (e.pins != null) {
+      const pos = (v) => Math.max(-0.25, Math.min(1.25, +v));
+      e.pins = arr(e.pins).filter((q) => q && typeof q === 'object' && Number.isFinite(+q.x) && Number.isFinite(+q.y) && q.x !== null && q.y !== null && q.x !== '' && q.y !== '')
+        .slice(0, 40).map((q) => ({ x: pos(q.x), y: pos(q.y), t: str(q.t).slice(0, 300) }));
+      if (!e.pins.length) delete e.pins;
+    }
+    return e;
+  }
+
   /** 古いデータや欠けた項目を補い、型をそろえる */
   function normalize(p) {
     p.version = 1;
@@ -361,47 +405,25 @@
       .map((t) => ({ at: Number.isFinite(+t.at) ? +t.at : Date.now(), pos: Number.isFinite(+t.pos) ? Math.max(0, Math.round(+t.pos)) : 0, chapter: normChapter(t.chapter) }))
       .filter((t) => t.at >= limit).slice(-30);
     p.entries = arr(p.entries).filter((e) => e && typeof e === 'object');
-    p.entries.forEach((e) => {
-      e.id = okId(e.id) ? e.id : UI.uid('e');
-      e.type = ['character', 'place', 'term', 'org', 'creature'].includes(e.type) ? e.type : 'character';
-      e.name = str(e.name);
-      e.reading = str(e.reading);
-      e.color = color(e.color);
-      e.aliases = arr(e.aliases).map((a) => str(a)).filter(Boolean);
-      e.fields = obj(e.fields);
-      Object.keys(e.fields).forEach((k) => { if (typeof e.fields[k] !== 'string') e.fields[k] = str(e.fields[k]); });
-      e.custom = arr(e.custom).filter((x) => x && typeof x === 'object').map((x) => ({ k: str(x.k), v: str(x.v) }));
-      e.relations = arr(e.relations).filter((r) => r && typeof r === 'object').map((r) => Object.assign(r, { targetId: str(r.targetId), calls: str(r.calls), note: str(r.note) }, r.kind != null ? { kind: str(r.kind) } : {}));
-      e.appear = obj(e.appear);
-      e.notes = str(e.notes);
-      // 生物の図の設定（形・表示・色）
-      if (e.figure != null) {
-        const fg = obj(e.figure);
-        const out = {};
-        ['preset', 'view', 'compare', 'horns', 'wings', 'wingPose', 'ridge', 'tailTip'].forEach((k) => { if (typeof fg[k] === 'string' && /^[a-z]{1,16}$/i.test(fg[k])) out[k] = fg[k]; });
-        if (fg.source === 'art' || fg.source === 'model') out.source = fg.source;
-        ['neck', 'tail', 'legs', 'bulk', 'head', 'wing'].forEach((k) => { if (Number.isFinite(+fg[k]) && fg[k] !== '' && fg[k] !== null) out[k] = Math.max(0, Math.min(1, +fg[k])); });
-        ['color', 'belly'].forEach((k) => { if (typeof fg[k] === 'string' && /^#[0-9a-f]{6}$/i.test(fg[k])) out[k] = fg[k]; });
-        if (Number.isFinite(+fg.seed)) out.seed = Math.max(0, Math.min(1e6, Math.round(+fg.seed)));
-        if (Number.isFinite(+fg.heads) && fg.heads !== null && fg.heads !== '') out.heads = Math.max(1, Math.min(9, Math.round(+fg.heads)));
-        e.figure = out;
-      }
-      // 作者が描いた生き物の絵（PNG・JPEG・WebP の data URL だけ。大きすぎるものは捨てる）
-      if (e.art != null) {
-        const a = obj(e.art);
-        const size = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(8000, Math.round(+v)) : 0);
-        if (typeof a.src === 'string' && a.src.length <= ART_MAX && ART_RE.test(a.src) && size(a.w) && size(a.h)) {
-          e.art = { src: a.src, w: size(a.w), h: size(a.h), clear: !!a.clear, flip: !!a.flip, by: a.by === 'h' ? 'h' : 'len' };
-        } else delete e.art;
-      }
-      // 図の書き込み（生き物の枠に対する位置と文）
-      if (e.pins != null) {
-        const pos = (v) => Math.max(-0.25, Math.min(1.25, +v));
-        e.pins = arr(e.pins).filter((q) => q && typeof q === 'object' && Number.isFinite(+q.x) && Number.isFinite(+q.y) && q.x !== null && q.y !== null && q.x !== '' && q.y !== '')
-          .slice(0, 40).map((q) => ({ x: pos(q.x), y: pos(q.y), t: str(q.t).slice(0, 300) }));
-        if (!e.pins.length) delete e.pins;
-      }
-    });
+    p.entries.forEach(normEntry);
+    // 設定資料のごみ箱（消した項目。30日・20件まで。ほかの人物からの関係・地図に置いた絵・すみかも、戻すときのために覚えておく）
+    p.loreTrash = arr(p.loreTrash).filter((t) => t && typeof t === 'object' && t.entry && typeof t.entry === 'object')
+      .map((t) => ({
+        at: Number.isFinite(+t.at) ? +t.at : Date.now(),
+        pos: Number.isFinite(+t.pos) ? Math.max(0, Math.round(+t.pos)) : 0,
+        entry: normEntry(t.entry),
+        rels: arr(t.rels).filter((r) => r && typeof r === 'object' && okId(r.from) && r.rel && typeof r.rel === 'object').slice(0, 200)
+          .map((r) => ({ from: r.from, i: Number.isFinite(+r.i) ? Math.max(0, Math.round(+r.i)) : 0, rel: Object.assign(r.rel, { targetId: str(r.rel.targetId), calls: str(r.rel.calls), note: str(r.rel.note) }, r.rel.kind != null ? { kind: str(r.rel.kind) } : {}) })),
+        // 地図に置いた生物の絵（この項目を指すものだけ）
+        stamps: arr(t.stamps).filter((x) => x && typeof x === 'object' && okId(x.map) && x.st && typeof x.st === 'object' && !Array.isArray(x.st) && x.st.a === 'creature:' + t.entry.id).slice(0, 200)
+          .map((x) => {
+            ['from', 'until'].forEach((f) => { if (x.st[f] == null) return; const v = typeof x.st[f] === 'string' ? x.st[f].trim().slice(0, 40) : ''; if (v) x.st[f] = v; else delete x.st[f]; });
+            return { map: x.map, i: Number.isFinite(+x.i) ? Math.max(0, Math.round(+x.i)) : 0, st: x.st };
+          }),
+        habs: arr(t.habs).filter((x) => x && typeof x === 'object' && okId(x.map) && okId(x.area)).slice(0, 200).map((x) => ({ map: x.map, area: x.area })),
+      }))
+      // 30日を過ぎたものだけ消える（話のごみ箱と同じ）。一覧に同じ id があっても捨てない（戻すときに新しい id を付ける）
+      .filter((t) => t.at >= limit).slice(-20);
     p.rules = obj(p.rules);
     p.rules.ng = arr(p.rules.ng).filter((r) => r && typeof r === 'object')
       .map((r) => ({ word: str(r.word), reason: str(r.reason), suggestion: str(r.suggestion), scope: ['auto', 'all', 'dialogue'].includes(r.scope) ? r.scope : 'auto' }));

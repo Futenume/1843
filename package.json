@@ -17,6 +17,7 @@
     "e2e:lock": "node tests/e2e-lock.js",
     "e2e:login": "node tests/e2e-login.js",
     "e2e:safety": "node tests/e2e-safety.js",
-    "e2e:drawing": "node tests/e2e-drawing.js"
+    "e2e:drawing": "node tests/e2e-drawing.js",
+    "e2e:lore": "node tests/e2e-lore.js"
   }
 }

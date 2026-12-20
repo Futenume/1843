@@ -2075,3 +2075,67 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sc-basis summary { min-height: 44px; display: flex; align-items: center; }
   .sc-layer-body .check { min-height: 44px; }
 }
+
+/* ───── 設定資料：見た目のずれ直し・つながり・ごみ箱・検索・指で押しやすく ───── */
+/* 入力欄の上をそろえる（片方の欄だけに説明があると、見出しと欄が上下にずれていた） */
+.entry-form .grid-2, .entry-form .grid-3 { align-items: start; }
+/* 分類のタブ（広い画面の2列）：「用語・アイテム」が切れないよう、余白を詰め、かなと約物を詰めて組む。入らないときは折り返す */
+@media (min-width: 900px) {
+  .lore-tab { padding: 7px 6px; gap: 4px; font-feature-settings: 'palt'; }
+  .lore-tab span:not(.count) { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; }
+}
+/* 年表：「場所」の見出しが縦に折れないように */
+.tl-place > .muted { flex: none; white-space: nowrap; }
+/* 関係の行：狭い画面では欄ごとの小さな見出しを出す（広い画面は上の見出し行） */
+.rel-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rel-cell-label { display: none; font-size: 11px; color: var(--muted); }
+/* 絵の枠：空のときは押して画像を選べる */
+.ea-stage.empty { cursor: pointer; }
+.ea-stage.empty:hover { border-color: var(--accent); }
+.ea-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 一覧：件数と並べ方・名前以外で見つかった所・ごみ箱 */
+.lore-list-tools { justify-content: space-between; align-items: center; margin: 2px 0 4px; }
+.lore-sort { width: auto; max-width: 62%; padding-top: 4px; padding-bottom: 4px; font-size: 12.5px; }
+.entry-item-hit { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lore-trash-link-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.lore-trash-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lore-trash-name strong { min-width: 0; }
+/* つながり（ほかの項目からこの項目へ） */
+.backlinks-title { margin: 10px 0 2px; font-weight: 600; color: var(--ink-2); }
+.backlinks-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.backlink {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; background: none; border: 0; border-radius: 8px;
+  padding: 6px 8px; cursor: pointer; color: var(--ink); font: inherit; font-size: 14px;
+}
+.backlink:hover { background: var(--surface-2); }
+.backlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.backlink-name { font-weight: 500; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backlink-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 759px) {
+  .rel-cell-label { display: block; }
+  .rel-row { align-items: end; }
+  /* 関係どうしの境目が分かるように */
+  .rel-row:not(.tl-head) ~ .rel-row { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 6px; }
+}
+/* 指で操作する端末：押す所を 44×44px 以上に（WCAG 2.2「2.5.5 ターゲットのサイズ（拡張）」） */
+@media (pointer: coarse) {
+  .view-lore .lore-tab, .view-lore .btn, .view-lore .chip, .view-lore .backlink, .view-lore .tl-now { min-height: 44px; }
+  .view-lore .btn-icon, .view-lore .tl-now { min-width: 44px; justify-content: center; }
+  .view-lore .input { min-height: 44px; }
+  .view-lore .tl-place .input { padding-top: 8px; padding-bottom: 8px; }
+  .view-lore .lore-sort { padding-top: 8px; padding-bottom: 8px; }
+  .view-lore label.check, .view-lore .cf-check { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+  .view-lore details > summary { min-height: 44px; padding-block: 12px; box-sizing: border-box; } /* 開け閉めの三角は残す */
+  /* 色の丸：見た目は少し大きく、押せる所は 44px（となりと重ならない間隔） */
+  .view-lore .swatches { gap: 12px; padding: 6px; }
+  .view-lore .swatches > .swatch { width: 32px; height: 32px; position: relative; }
+  .view-lore .swatches > .swatch::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; } /* 枠2px＋6px＝押せる所 44px、間12pxで重ならない */
+  .view-lore .mention-row, .view-lore .lines-row { min-height: 44px; }
+  .view-lore input[type="range"] { min-height: 44px; }
+  .view-lore input[type="color"] { min-width: 44px; min-height: 44px; }
+  .view-lore .cast-table .cast-name .linkish { min-height: 44px; }
+  .view-lore .cast-table thead th:not(.cast-name):not(.cast-total), .view-lore .cast-cell { width: 44px; min-width: 44px; }
+  .view-lore .cast-cell[tabindex] { height: 44px; }
+  .names-dlg .chip, .names-dlg .btn, .lore-trash-row .btn { min-height: 44px; }
+  .names-dlg .btn-icon, .lore-trash-row .btn-icon { min-width: 44px; justify-content: center; }
+}

@@ -327,6 +327,16 @@
     renderDetail();
   }
 
+  // タブの名前は、狭いときに言葉の切れ目（「・」の後ろ、「世界観｜ルール」）でだけ折り返す。
+  // CSS の word-break: keep-all で日本語の途中では折らず、<wbr> の所だけで折れるようにする
+  function tabLabelParts(label) {
+    // 後ろを見る正規表現（(?<=…)）は古いブラウザーではファイルごと読めなくなるので使わず、区切りの印を入れてから分ける
+    const parts = String(label).replace(/・/g, '・\n').replace(/(.)(ルール)$/, '$1\n$2').split('\n').filter(Boolean);
+    const out = [];
+    parts.forEach((s, i) => { if (i) out.push(h('wbr')); out.push(s); });
+    return out;
+  }
+
   function renderTabs() {
     const p = P();
     clear(S.tabsEl);
@@ -342,7 +352,7 @@
           if (NS.App.params && NS.App.params.id) { openedFromList = false; NS.App.navigate('lore'); return; }
           renderTabs(); renderList(); renderDetail(); toTop();
         },
-      }, icon(t.icon, 16), h('span', null, t.label), n ? h('span', { class: 'count' }, n) : null));
+      }, icon(t.icon, 16), h('span', null, ...tabLabelParts(t.label)), n ? h('span', { class: 'count' }, n) : null));
     });
     // 狭い画面（タブが横に並ぶ）では、選んでいるタブが見えるように
     const act = S.tabsEl.querySelector('.lore-tab.active');
@@ -385,6 +395,8 @@
     layout.classList.toggle('has-selection', !!(TYPE_LABEL[S.tab] && S.selected && P().entries.some((x) => x.id === S.selected)));
   }
   const narrow = () => window.matchMedia('(max-width: 899px)').matches;
+  /** 指で操作する端末か（ドラッグで落とす・Ctrl+V の案内は出さない） */
+  const touchUI = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches);
   function toTop() { if (narrow()) S.view.scrollTop = 0; }
 
   function renderList() {
@@ -394,25 +406,38 @@
     syncLayout();
     if (!TYPE_LABEL[S.tab]) return;
     const search = h('input', {
-      class: 'input', type: 'search', placeholder: '検索', value: S.q, 'aria-label': TYPE_LABEL[S.tab] + 'を検索',
+      class: 'input', type: 'search', placeholder: '検索（説明やメモの中も）', value: S.q, 'aria-label': TYPE_LABEL[S.tab] + 'を検索（名前・読み・別名のほか、説明やメモの中も）',
       oninput: (e) => { S.q = e.target.value; renderItems(); },
     });
     const items = h('ul', { class: 'entry-list' });
+    const countEl = h('span', { class: 'small muted', 'aria-live': 'polite' });
+    const sortSel = h('select', {
+      class: 'input lore-sort', 'aria-label': '並べ方',
+      onchange: (ev) => { UI.lsSet('tsuzuri.loreSort', ev.target.value); renderItems(); },
+    }, SORTS.map(([v, l]) => h('option', { value: v, selected: sortMode() === v }, l)));
     const renderItems = () => {
       clear(items);
       const q = S.q.trim();
-      const list = p.entries.filter((e) => e.type === S.tab && (!q || e.name.indexOf(q) >= 0 || (e.reading || '').indexOf(q) >= 0 || e.aliases.some((a) => a.indexOf(q) >= 0)));
-      if (!list.length) items.appendChild(h('li', { class: 'muted small empty-li' }, q ? '見つかりません' : 'まだ登録がありません'));
+      const all = p.entries.filter((e) => e.type === S.tab);
+      const where = new Map();
+      const hits = all.filter((e) => { const m = matchEntry(p, e, q); if (m.where) where.set(e, m.where); return m.hit; });
+      const list = sortEntries(hits, sortMode());
+      countEl.textContent = q ? (list.length ? `${list.length}件見つかりました（${all.length}件中）` : `${all.length}件中、見つかりません`) : `${all.length}件`;
+      if (!list.length) items.appendChild(h('li', { class: 'muted small empty-li' }, q ? `「${q}」は見つかりませんでした。名前・読み・別名と、説明の欄・自由項目・メモの中を探しました。` : 'まだ登録がありません'));
       list.forEach((e) => {
         const sub = e.type === 'character' ? [e.fields.role, e.fields.age ? e.fields.age + (/歳|才/.test(e.fields.age) ? '' : '歳') : ''].filter(Boolean).join('・')
           : e.type === 'creature' ? [e.fields.kind, e.fields.length].filter(Boolean).join('・') : (e.fields.kind || '');
+        // 名前以外の欄で見つかったときは、どの欄のどこかを出す
+        const hitText = where.get(e);
         items.appendChild(h('li', {
           class: 'entry-item' + (S.selected === e.id ? ' active' : ''), tabindex: 0,
           onclick: () => openEntry(e),
           onkeydown: (ev) => { if (ev.key === 'Enter') openEntry(e); },
         },
         h('span', { class: 'color-dot', style: { background: e.color || 'var(--line-strong)' } }),
-        h('span', { class: 'entry-item-text' }, h('span', { class: 'entry-item-name' }, e.name), sub ? h('span', { class: 'muted small' }, sub) : null)));
+        h('span', { class: 'entry-item-text' }, h('span', { class: 'entry-item-name' }, e.name || '名前なし'),
+          sub ? h('span', { class: 'muted small' }, sub) : null,
+          hitText ? h('span', { class: 'small entry-item-hit' }, hitText) : null)));
       });
     };
     S.renderItems = renderItems;
@@ -433,11 +458,62 @@
         const nameInput = S && S.detail.querySelector('.entry-name-input');
         if (nameInput) { nameInput.focus(); nameInput.select(); }
       } })),
-      h('div', { class: 'row' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) }),
+      h('div', { class: 'row wrap' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) }),
         S.tab === 'creature' && NS.Creature && p.entries.some((e) => e.type === 'creature')
           ? btn('大きさくらべ', { icon: 'ruler', small: true, ghost: true, title: '生物ぜんぶを、人と同じ縮尺で並べた図', onClick: lineupDialog }) : null),
+      h('div', { class: 'row lore-list-tools' }, countEl, sortSel),
       items);
+    // ごみ箱は、中に何かあるときだけ出す（DOM の append は null を「null」という文字にしてしまうので分けて足す）
+    if ((p.loreTrash || []).length) {
+      S.listPane.append(h('div', { class: 'lore-trash-link-row' }, btn(`ごみ箱（${p.loreTrash.length}）`, { icon: 'trash', small: true, ghost: true, class: 'lore-trash-btn', title: `消した項目は${NS.Store.TRASH_DAYS}日間ここから戻せます`, onClick: openLoreTrash })));
+    }
     renderItems();
+  }
+
+  // ───── 一覧の検索と並べ方 ─────
+  const SORTS = [['added', '登録した順'], ['kana', '五十音順（読み）'], ['recent', '最近直した順']];
+  const sortMode = () => { const v = UI.lsGet('tsuzuri.loreSort', 'added'); return SORTS.some(([k]) => k === v) ? v : 'added'; };
+  // 五十音順：日本語の並べ方（MDN「Intl.Collator」）。読みがなければ名前で
+  const collator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('ja') : null;
+  /** 探すとき・並べるときは、大文字と小文字・全角と半角・ひらがなとカタカナの違いを気にしない */
+  const fold = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  function sortEntries(list, mode) {
+    if (mode === 'kana') {
+      const key = (e) => fold(e.reading || e.name);
+      return list.slice().sort((a, b) => (collator ? collator.compare(key(a), key(b)) : (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)));
+    }
+    if (mode === 'recent') return list.slice().sort((a, b) => (+b.updatedAt || +b.createdAt || 0) - (+a.updatedAt || +a.createdAt || 0));
+    return list;
+  }
+  /**
+   * 検索：名前・読み・別名のほか、役割や説明などの欄・自由項目・メモの中も探す。
+   * 名前以外の欄で見つかったときは、where に「役割：主人公」のような、どの欄のどこかを入れる
+   */
+  function matchEntry(p, e, q) {
+    const fq = fold(q);
+    if (!fq) return { hit: true };
+    if ([e.name, e.reading].concat(e.aliases || []).some((s) => fold(s).includes(fq))) return { hit: true };
+    const fields = [];
+    (SCHEMA[e.type] || []).forEach((f) => {
+      if (!f.key || !e.fields[f.key]) return;
+      fields.push([f.label, f.type === 'entry' ? entryName(p, e.fields[f.key]) : fieldText(f, e.fields[f.key])]);
+    });
+    // 自由項目は、項目名（「好きな食べ物」など）でも見つける
+    (e.custom || []).forEach((c) => { if (c.k || c.v) fields.push([c.k || '自由項目', c.v || '', !!c.k]); });
+    if (e.notes) fields.push(['メモ', e.notes]);
+    for (const [label, val, byKey] of fields) {
+      const v = String(val || '');
+      const fv = fold(v);
+      const k = fv.indexOf(fq);
+      if (k < 0 && !(byKey && fold(label).includes(fq))) continue;
+      // 見つかった所の前後を少しだけ（字数が変わる文字があるときは、欄のはじめから）
+      const at = k >= 0 && fv.length === v.length ? k : 0;
+      const a = Math.max(0, at - 8);
+      const b = Math.min(v.length, at + fq.length + 16);
+      const snip = (a > 0 ? '…' : '') + v.slice(a, b).replace(/\s+/g, ' ') + (b < v.length ? '…' : '');
+      return { hit: true, where: `${label}：${snip}` };
+    }
+    return { hit: false };
   }
 
   /** 名前を考える（候補から、そのまま設定資料に足せる） */
@@ -491,7 +567,7 @@
     roll();
     UI.modal({
       title: '名前を考える', wide: true,
-      body: h('div', { class: 'stack' },
+      body: h('div', { class: 'stack names-dlg' },
         h('p', { class: 'small muted' }, '気に入った名前は、そのまま設定資料に足せます（和名は読みと、名だけ・姓だけの呼び方も一緒に登録します）。'),
         chips, genderBox,
         list),
@@ -530,6 +606,109 @@
     e.updatedAt = Date.now();
     touch();
     if (rerenderList && S.renderItems) S.renderItems();
+  }
+
+  /** 消したものを「元に戻す」お知らせ（7秒ほど出る） */
+  function undoToast(msg, onUndo) { toast(msg, null, { label: '元に戻す', onClick: onUndo }); }
+
+  // ───── 設定資料のごみ箱（消した項目は30日間ここに残り、元の位置に戻せる） ─────
+  const TRASH_MAX = 20;
+  /** 項目をごみ箱へ移す。ほかの人物からの関係・地図に置いた生物の絵・すみかの印も外して、戻すときのために覚えておく */
+  function trashEntry(p, e) {
+    const rec = { at: Date.now(), pos: Math.max(0, p.entries.indexOf(e)), entry: e, rels: [], stamps: [], habs: [] };
+    p.entries.forEach((x) => {
+      if (x === e || !Array.isArray(x.relations)) return;
+      const keep = [];
+      x.relations.forEach((r, i) => { if (r && r.targetId === e.id) rec.rels.push({ from: x.id, i, rel: r }); else keep.push(r); });
+      if (keep.length !== x.relations.length) x.relations = keep;
+    });
+    (p.maps || []).forEach((m) => {
+      // 生物は、地図に置いた絵も外す（残すと目印の形だけが残るため）
+      if (e.type === 'creature' && Array.isArray(m.stamps)) {
+        const keep = [];
+        m.stamps.forEach((st, i) => { if (st && st.a === 'creature:' + e.id) rec.stamps.push({ map: m.id, i, st }); else keep.push(st); });
+        if (keep.length !== m.stamps.length) m.stamps = keep;
+      }
+      // すみかにした領域は、ふつうの領域に戻す（描いた形は残す）
+      (m.areas || []).forEach((ar) => { if (ar && ar.creature === e.id) { rec.habs.push({ map: m.id, area: ar.id }); delete ar.creature; } });
+    });
+    const k = p.entries.indexOf(e);
+    if (k >= 0) p.entries.splice(k, 1);
+    p.loreTrash = (p.loreTrash || []).concat([rec]).slice(-TRASH_MAX);
+    return rec;
+  }
+  /** ごみ箱から戻す（消したときの位置へ。ほかの人物からの関係・地図の絵・すみかの印もつなぎ直す） */
+  function restoreEntry(p, rec) {
+    const k = (p.loreTrash || []).indexOf(rec);
+    if (k >= 0) p.loreTrash.splice(k, 1);
+    const e = rec.entry;
+    if (p.entries.some((x) => x.id === e.id)) e.id = UI.uid('e');
+    p.entries.splice(Math.min(rec.pos, p.entries.length), 0, e);
+    rec.rels.forEach(({ from, i, rel }) => {
+      const x = p.entries.find((y) => y.id === from);
+      if (!x || !Array.isArray(x.relations) || x.relations.includes(rel)) return;
+      rel.targetId = e.id;
+      x.relations.splice(Math.min(i, x.relations.length), 0, rel);
+    });
+    rec.stamps.forEach(({ map, i, st }) => {
+      const m = (p.maps || []).find((y) => y.id === map);
+      if (!m) return;
+      m.stamps = Array.isArray(m.stamps) ? m.stamps : [];
+      if (m.stamps.includes(st) || (st.id && m.stamps.some((y) => y && y.id === st.id))) return;
+      st.a = 'creature:' + e.id;
+      m.stamps.splice(Math.min(i, m.stamps.length), 0, st);
+    });
+    rec.habs.forEach(({ map, area }) => {
+      const m = (p.maps || []).find((y) => y.id === map);
+      const ar = m && (m.areas || []).find((y) => y && y.id === area);
+      if (ar && !ar.creature) ar.creature = e.id;
+    });
+    return e;
+  }
+  /** ごみ箱から戻して、その項目を開く */
+  function restoreFromTrash(rec) {
+    const p = P();
+    if (!p || !(p.loreTrash || []).includes(rec)) return;
+    const e = restoreEntry(p, rec);
+    touch();
+    lastTab = e.type;
+    openedFromList = false;
+    NS.App.navigate('lore', { id: e.id });
+    toast(`「${e.name || '名前なし'}」を戻しました`);
+  }
+  /** ごみ箱（消した設定資料）を開く */
+  function openLoreTrash() {
+    const p = P();
+    const list = h('div', { class: 'trash-list' });
+    let closeFn = null;
+    const render = () => {
+      clear(list);
+      const items = (p.loreTrash || []).slice().reverse();
+      if (!items.length) { list.appendChild(h('p', { class: 'muted' }, 'ごみ箱は空です。')); return; }
+      items.forEach((t) => {
+        const e = t.entry;
+        const left = Math.max(0, NS.Store.TRASH_DAYS - Math.floor((Date.now() - t.at) / 86400000));
+        const extra = [t.rels.length ? `ほかの人物からの関係${t.rels.length}件` : '', t.stamps.length ? `地図の絵${t.stamps.length}か所` : '', t.habs.length ? 'すみか' : ''].filter(Boolean).join('・');
+        list.appendChild(h('div', { class: 'trash-row lore-trash-row' },
+          h('div', null,
+            h('div', { class: 'lore-trash-name' }, h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type] || ''), h('strong', null, e.name || '名前なし')),
+            h('span', { class: 'small muted' }, `${UI.relTime(t.at)}に削除・あと${left}日で完全に消えます${extra ? `（${extra}も一緒に戻ります）` : ''}`)),
+          btn('戻す', { small: true, onClick: () => { if (closeFn) closeFn(); restoreFromTrash(t); } }),
+          btn('', { icon: 'trash', small: true, ghost: true, title: '完全に削除', onClick: async () => {
+            if (!(await UI.confirm(`「${e.name || '名前なし'}」を完全に削除します。元に戻せません。`, { danger: true, okLabel: '完全に削除' }))) return;
+            p.loreTrash = (p.loreTrash || []).filter((x) => x !== t);
+            touch();
+            render();
+            if (S && TYPE_LABEL[S.tab]) renderList();
+          } })));
+      });
+    };
+    render();
+    closeFn = UI.modal({
+      title: 'ごみ箱（消した設定資料）',
+      body: h('div', { class: 'stack' }, h('p', { class: 'small muted' }, `消した項目は ${NS.Store.TRASH_DAYS}日間（新しいものから${TRASH_MAX}件まで）ここに残り、元の位置に戻せます。ほかの人物からの関係や、地図に置いた生物の絵も一緒に戻ります。`), list),
+      actions: [{ label: '閉じる', primary: true }],
+    });
   }
 
   function textInput(value, onInput, opts) {
@@ -571,17 +750,20 @@
       } },
       { label: '本文で探す', icon: 'search', onClick: () => searchInChapters(e) },
       null,
-      { label: '削除', icon: 'trash', danger: true, onClick: async () => {
-        // 生物は、地図に置いた絵もいっしょに消す（残すと目印の形だけが残るため）
-        const onMaps = e.type === 'creature' ? p.maps.reduce((n, m) => n + (m.stamps || []).filter((st) => st.a === 'creature:' + e.id).length, 0) : 0;
-        if (!(await UI.confirm(`「${e.name}」を削除します。${onMaps ? `地図に置いた${onMaps}か所の絵も消えます。` : ''}`, { danger: true, okLabel: '削除' }))) return;
-        p.entries.splice(p.entries.indexOf(e), 1);
-        p.entries.forEach((x) => { x.relations = x.relations.filter((r) => r.targetId !== e.id); });
-        if (onMaps) p.maps.forEach((m) => { m.stamps = (m.stamps || []).filter((st) => st.a !== 'creature:' + e.id); });
-        // すみかにした領域は、ふつうの領域に戻す（描いた形は残す）
-        p.maps.forEach((m) => (m.areas || []).forEach((ar) => { if (ar.creature === e.id) delete ar.creature; }));
+      { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
+        // ごみ箱へ移す（30日間は戻せる）。ほかの人物からの関係・地図に置いた生物の絵・すみかの印も、戻すときのために覚えておく
+        // ごみ箱がいっぱいのときだけは、いちばん古いものが完全に消えるので、先に確かめる
+        const tr = p.loreTrash || [];
+        if (tr.length >= TRASH_MAX) {
+          const oldest = tr[0].entry;
+          if (!(await UI.confirm(`ごみ箱がいっぱい（${TRASH_MAX}件）です。「${e.name || '名前なし'}」をごみ箱へ移すと、いちばん古い「${oldest.name || '名前なし'}」が完全に消えます（元に戻せません）。`, { danger: true, okLabel: 'ごみ箱へ移す' }))) return;
+          if (!p.entries.includes(e)) return; // 確かめている間に消えていたら何もしない
+        }
+        const rec = trashEntry(p, e);
         S.selected = null;
         touch();
+        const onMaps = rec.stamps.length;
+        toast(`「${e.name || '名前なし'}」をごみ箱に移しました（${NS.Store.TRASH_DAYS}日間は戻せます${onMaps ? `。地図に置いた${onMaps}か所の絵も一緒に` : ''}）`, null, { label: '元に戻す', onClick: () => restoreFromTrash(rec) });
         if (NS.App.params && NS.App.params.id) { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore'); return; }
         renderTabs(); renderList(); renderDetail();
       } },
@@ -654,12 +836,20 @@
         e.relations.forEach((r, i) => {
           const kindSel = h('select', { class: 'input', onchange: (ev) => { r.kind = ev.target.value; changed(e); } },
             NS.RelMap.KINDS.map((k) => h('option', { value: k.id, selected: (r.kind || NS.RelMap.guessKind(r.note)) === k.id }, k.label)));
+          // 狭い画面では見出しの行が隠れるので、欄ごとに小さな見出しを付ける（入れた後も何の欄か分かるように）
+          const cell = (label, el) => h('label', { class: 'rel-cell' }, h('span', { class: 'rel-cell-label' }, label), el);
           relBox.appendChild(h('div', { class: 'rel-row' },
-            entrySelect(p, 'character', r.targetId, (v) => { r.targetId = v; changed(e); }, e.id),
-            kindSel,
-            textInput(r.calls, (v) => { r.calls = v; changed(e); }, { placeholder: '例：蓮くん（複数は／）' }),
-            textInput(r.note, (v) => { r.note = v; changed(e); }, { placeholder: '幼なじみ、師弟 など' }),
-            btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { e.relations.splice(i, 1); changed(e); renderRel(); } })));
+            cell('相手', entrySelect(p, 'character', r.targetId, (v) => { r.targetId = v; changed(e); }, e.id)),
+            cell('種類', kindSel),
+            cell('この人物からの呼び方', textInput(r.calls, (v) => { r.calls = v; changed(e); }, { placeholder: '例：蓮くん（複数は／）' })),
+            cell('関係・メモ', textInput(r.note, (v) => { r.note = v; changed(e); }, { placeholder: '幼なじみ、師弟 など' })),
+            btn('', { icon: 'trash', ghost: true, small: true, title: 'この関係を削除', onClick: () => {
+              const [old] = e.relations.splice(i, 1);
+              changed(e); renderRel();
+              if (old && (old.targetId || old.calls || old.note)) {
+                undoToast('関係を削除しました', () => { e.relations.splice(Math.min(i, e.relations.length), 0, old); changed(e); if (relBox.isConnected) renderRel(); });
+              }
+            } })));
         });
         relBox.appendChild(h('div', { class: 'row wrap' },
           btn('関係を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { e.relations.push({ targetId: '', kind: 'friend', calls: '', note: '' }); changed(e); renderRel(); } }),
@@ -667,6 +857,9 @@
       };
       renderRel();
       form.appendChild(relBox);
+      // つながり（ほかの人物からの呼ばれ方など）
+      const bl = backlinksView(e);
+      if (bl) form.appendChild(bl);
 
       form.appendChild(h('h3', { class: 'form-section' }, '登場範囲', h('span', { class: 'check-note' }, '退場後の発言などを検出')));
       form.appendChild(h('div', { class: 'grid-3' },
@@ -741,6 +934,9 @@
           NS.App.navigate('map', { id: m.id });
         } })))
         : h('p', { class: 'muted small' }, '地図画面で城や町などの素材を置き、選択して「設定資料とつなぐ」でこの場所を選ぶと、ここから地図を開けます。'));
+      // つながり（この中にある場所・拠点にする組織・ここで起きた出来事）
+      const bl = backlinksView(e);
+      if (bl) form.appendChild(bl);
     }
 
     // 用語：この魔法の魔法陣（文字・魔法陣の画面で作った陣のうち、この用語と結んだもの）
@@ -755,7 +951,11 @@
         customBox.appendChild(h('div', { class: 'kv-row' },
           textInput(c.k, (v) => { c.k = v; changed(e); }, { placeholder: '項目名' }),
           textInput(c.v, (v) => { c.v = v; changed(e); }, { placeholder: '内容' }),
-          btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { e.custom.splice(i, 1); changed(e); renderCustom(); } })));
+          btn('', { icon: 'trash', ghost: true, small: true, title: 'この項目を削除', onClick: () => {
+            const [old] = e.custom.splice(i, 1);
+            changed(e); renderCustom();
+            if (old && (old.k || old.v)) undoToast(`「${old.k || old.v}」を削除しました`, () => { e.custom.splice(Math.min(i, e.custom.length), 0, old); changed(e); if (customBox.isConnected) renderCustom(); });
+          } })));
       });
       customBox.appendChild(btn('項目を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { e.custom.push({ k: '', v: '' }); changed(e); renderCustom(); } }));
     };
@@ -773,6 +973,66 @@
       form.appendChild(linesView(e));
     }
     return form;
+  }
+
+  /**
+   * つながり：ほかの項目からこの項目へのリンク（逆リンク。Obsidian の「Backlinks」と同じ考え方）。
+   * 人物：ほかの人物からの関係と呼ばれ方・代表をつとめる組織・主な構成員に名前がある組織
+   * 場所：この中にある場所・ここを拠点にする組織・ここで起きた出来事（年表）
+   */
+  function backlinksView(e) {
+    const p = P();
+    const groups = [];
+    const go = (x) => { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore', { id: x.id }); };
+    const kindOf = (r) => {
+      const RM = NS.RelMap;
+      if (!RM) return '';
+      const k = RM.KINDS.find((x) => x.id === (r.kind || RM.guessKind(r.note)));
+      return k ? k.label : '';
+    };
+    if (e.type === 'character') {
+      const rels = [];
+      p.entries.forEach((x) => {
+        if (x.type !== 'character' || x.id === e.id) return;
+        (x.relations || []).forEach((r) => { if (r && r.targetId === e.id) rels.push({ x, r }); });
+      });
+      if (rels.length) {
+        groups.push({ title: 'ほかの人物から（この人物の呼ばれ方）', items: rels.map(({ x, r }) => ({ x, text: [kindOf(r), r.calls ? `「${r.calls}」と呼ぶ` : '呼び方は未記入', r.note].filter(Boolean).join('・') })) });
+      }
+      const led = p.entries.filter((x) => x.type === 'org' && x.fields.leader === e.id);
+      if (led.length) groups.push({ title: '代表をつとめる組織', items: led.map((x) => ({ x, text: x.fields.kind || '' })) });
+      // 「主な構成員」の欄に名前（別名）が書いてある組織（リンクではない言及）
+      const names = [e.name].concat(e.aliases || []).filter((n) => n && n.length >= 2);
+      const member = p.entries.filter((x) => x.type === 'org' && x.fields.leader !== e.id && names.some((n) => String(x.fields.members || '').includes(n)));
+      if (member.length) groups.push({ title: '主な構成員に名前がある組織', items: member.map((x) => ({ x, text: x.fields.kind || '' })) });
+    }
+    if (e.type === 'place') {
+      const inner = p.entries.filter((x) => x.type === 'place' && x.id !== e.id && x.fields.parent === e.id);
+      if (inner.length) groups.push({ title: 'この中にある場所', items: inner.map((x) => ({ x, text: x.fields.kind || '' })) });
+      const orgs = p.entries.filter((x) => x.type === 'org' && x.fields.base === e.id);
+      if (orgs.length) groups.push({ title: 'ここを拠点にする組織', items: orgs.map((x) => ({ x, text: x.fields.kind || '' })) });
+      const evs = (p.timeline || []).filter((t) => t && t.place === e.id);
+      if (evs.length) groups.push({ title: 'ここで起きた出来事（年表）', events: evs });
+    }
+    if (!groups.length) return null;
+    const box = h('section', { class: 'backlinks' },
+      h('h3', { class: 'form-section' }, 'つながり', h('span', { class: 'check-note' }, 'ほかの項目から、この項目へ')));
+    groups.forEach((g) => {
+      box.appendChild(h('h4', { class: 'backlinks-title small' }, g.title));
+      const ul = h('ul', { class: 'backlinks-list' });
+      (g.items || []).forEach(({ x, text }) => ul.appendChild(h('li', null,
+        h('button', { type: 'button', class: 'backlink', title: `「${x.name || '名前なし'}」を開く`, onclick: () => go(x) },
+          h('span', { class: 'color-dot', style: { background: x.color || 'var(--line-strong)' } }),
+          h('span', { class: 'backlink-name' }, x.name || '名前なし'),
+          text ? h('span', { class: 'small muted backlink-note' }, text) : null))));
+      (g.events || []).forEach((t) => ul.appendChild(h('li', null,
+        h('button', { type: 'button', class: 'backlink', title: '年表を開く', onclick: () => { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore', { tab: 'timeline' }); } },
+          icon('clock', 14),
+          h('span', { class: 'backlink-name' }, t.title || '（名前のない出来事）'),
+          t.when ? h('span', { class: 'small muted backlink-note' }, t.when) : null))));
+      box.appendChild(ul);
+    });
+    return box;
   }
 
   /** 用語の項目：この魔法の魔法陣（小さな絵・開く・作る） */
@@ -1015,7 +1275,11 @@
                 if (x.desc) e.fields.desc = x.desc;
                 p.entries.push(e); touch(); renderEl(); toast(`「${x.name}」を用語に登録しました`);
               } }) : null,
-              btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { st.elements.splice(i, 1); touch(); renderEl(); } }))));
+              btn('', { icon: 'trash', ghost: true, small: true, title: 'この元素・物質を削除', onClick: () => {
+                const [old] = st.elements.splice(i, 1);
+                touch(); renderEl();
+                if (old && (old.name || old.desc)) undoToast(`「${old.name || '名前なし'}」を削除しました`, () => { st.elements.splice(Math.min(i, st.elements.length), 0, old); touch(); if (elBox.isConnected) renderEl(); });
+              } }))));
           if (focusLast && i === st.elements.length - 1) nameIn.focus();
         });
         elBox.appendChild(btn('元素・物質を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { st.elements.push({ name: '', desc: '' }); touch(); renderEl(true); } }));
@@ -1523,7 +1787,20 @@
               onclick: () => { const was = !!t.now; p.timeline.forEach((x) => { delete x.now; }); if (!was) t.now = true; touch(); render(); } }, '今'),
             btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => { if (i > 0) { p.timeline.splice(i - 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
             btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => { if (i < p.timeline.length - 1) { p.timeline.splice(i + 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
-            btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: () => { p.timeline.splice(i, 1); touch(); render(); renderTabs(); } }))));
+            btn('', { icon: 'trash', ghost: true, small: true, title: 'この出来事を削除', onClick: () => {
+              const [old] = p.timeline.splice(i, 1);
+              touch(); render(); renderTabs();
+              if (old && (old.when || old.title || old.desc || old.place)) {
+                undoToast(`出来事「${old.title || old.when || '名前なし'}」を削除しました`, () => {
+                  // 戻すまでに、ほかの出来事を「今」にしていたら、そちらを残す
+                  if (old.now && p.timeline.some((x) => x.now)) delete old.now;
+                  p.timeline.splice(Math.min(i, p.timeline.length), 0, old);
+                  touch();
+                  if (list.isConnected) render();
+                  if (S) renderTabs();
+                });
+              }
+            } }))));
       });
       if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
       list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i')));
@@ -1691,16 +1968,22 @@
       const has = !!(e.art && C.ART_RE.test(e.art.src || ''));
       clear(stage);
       stage.classList.toggle('empty', !has);
+      const pick = async () => { const f = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (f) take(f); };
       if (has) stage.appendChild(h('img', { src: e.art.src, alt: (e.name || '') + 'の絵', class: e.art.flip ? 'flip' : '' }));
-      else stage.appendChild(h('span', { class: 'small muted' }, '画像をここに落とすか、Ctrl+V で貼れます'));
+      else stage.appendChild(h('span', { class: 'small muted' }, touchUI() ? '押すと、写真や画像を選べます' : '画像をここに落とすか、Ctrl+V で貼れます（押して選ぶこともできます）'));
+      // 空の枠は、押しても画像を選べる（指でもマウスでも）
+      stage.onclick = has ? null : pick;
+      stage.setAttribute('role', has ? 'img' : 'button');
+      if (has) { stage.removeAttribute('tabindex'); stage.setAttribute('aria-label', (e.name || '') + 'の絵'); } else { stage.tabIndex = 0; stage.setAttribute('aria-label', '絵を選んで貼る'); }
+      stage.onkeydown = has ? null : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } };
       const btns = h('div', { class: 'stack-sm ea-btns' },
-        btn(has ? '絵を差し替える' : '絵を貼る', { small: true, icon: 'image', onClick: async () => { const f = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (f) take(f); } }),
+        btn(has ? '絵を差し替える' : '絵を貼る', { small: true, icon: 'image', onClick: pick }),
         btn('コピーした絵を貼る', { small: true, ghost: true, icon: 'copy', onClick: async () => {
           try {
             if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
             for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => /^image\//.test(x)); if (ty) { await take(await it.getType(ty)); return; } }
             toast('クリップボードに画像がありません', 'error');
-          } catch (err) { toast('このブラウザーではボタンから貼り付けられません。Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error'); }
+          } catch (err) { toast(touchUI() ? 'このブラウザーではボタンから貼り付けられません。「絵を貼る」で画像を選んでください' : 'このブラウザーではボタンから貼り付けられません。Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error'); }
         } }),
         h('label', { class: 'cf-check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (ev) => UI.lsSet('tsuzuri.artClear', ev.target.checked) }), '白い紙などの背景を透明にする'),
         has ? h('div', { class: 'row wrap' },
@@ -1838,7 +2121,7 @@
         }
         toast('クリップボードに画像がありません。絵をコピーしてから押してください', 'error');
       } catch (err) {
-        toast('このブラウザーではボタンから貼り付けられません。図の上で Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error');
+        toast(touchUI() ? 'このブラウザーではボタンから貼り付けられません。「自分の絵を貼る」で画像を選んでください' : 'このブラウザーではボタンから貼り付けられません。図の上で Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error');
       }
     };
     // ── 書き込み（番号つきの印） ──
