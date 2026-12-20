@@ -574,6 +574,25 @@
     await set('trashProjects', ((await get('trashProjects')) || []).filter((x) => x.id !== id));
   }
 
+  /**
+   * 保存してある作品を、整えずにすべて読む（起動に失敗したときの書き出し用。js/app.js の「起動の安全網」）。
+   * 作品の一覧（projects）ではなく保存の名前から探すので、一覧が壊れていても拾える。ロック中は code='LOCKED'
+   */
+  async function rawProjects() {
+    const keys = (await rawKeys()).filter((k) => typeof k === 'string' && k.indexOf('project:') === 0).sort();
+    const out = [];
+    for (const k of keys) {
+      try {
+        const v = await get(k);
+        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v);
+      } catch (e) {
+        if (e && e.code === 'LOCKED') throw e;
+        console.warn(e);
+      }
+    }
+    return out;
+  }
+
   /** 作品をまるごと複製して新しい ID で取り込む */
   async function importProject(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('作品データの形式が正しくありません');
@@ -589,7 +608,7 @@
 
   NS.Store = {
     init, get, set, del, vault, get mode() { return mode; }, get persisted() { return persisted; },
-    newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars,
+    newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars, rawProjects,
     listTrash, restoreProject, purgeProject, TRASH_DAYS,
   };
 })(window.Tsuzuri = window.Tsuzuri || {});

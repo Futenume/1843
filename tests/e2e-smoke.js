@@ -629,8 +629,11 @@ function assert(cond, msg) {
   assert(before.works >= 120 && before.bodies === 0 && before.reasons === before.works && before.voices === before.works, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」と「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
   assert(before.sim.length >= 1 && before.sim.every(Boolean), '採点：題材の近い人気作（' + before.sim.length + '作）にも、売れた理由と読者の感想の欄がある');
   const hakase = page.locator('.sc-ref .sc-work[data-work="hakase"]');
+  // （中身は開いたあとの toggle の知らせで作るので、できるまで待ってから読む）
   await hakase.locator('.sc-reasons > summary').click();
+  await hakase.locator('.sc-reasons .sc-more-body').waitFor();
   await hakase.locator('.sc-voices > summary').click();
+  await hakase.locator('.sc-voices .sc-more-body').waitFor();
   const more = await hakase.evaluate((el) => {
     const rs = el.querySelector('.sc-reasons');
     const vs = el.querySelector('.sc-voices');

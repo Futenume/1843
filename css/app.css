@@ -458,7 +458,9 @@ img.flip { transform: scaleX(-1); }
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--surface);
   padding: 9px 16px; border-radius: 10px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
-  z-index: 300; max-width: calc(100vw - 32px); box-shadow: var(--shadow-lg);
+  z-index: 300; max-width: min(640px, calc(100vw - 32px)); box-shadow: var(--shadow-lg);
+  /* left: 50% で置くと、中身に合わせた幅が画面の半分までに縮み、長い知らせが細く縦に折り返される。中身の幅まで広げる（読みやすい幅まで） */
+  width: max-content;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.error { background: var(--danger); color: #fff; }
@@ -1155,8 +1157,20 @@ ruby rt { font-size: 0.5em; }
 /* ───── 別のタブでの更新 ───── */
 .save-state[data-state="conflict"] { color: var(--danger); font-weight: 600; }
 .conflict-bar { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 120; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
-  max-width: min(760px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--danger); box-shadow: var(--shadow-lg); font-size: 13.5px; }
+  width: max-content; max-width: min(760px, calc(100vw - 24px)); /* 中身の幅まで広げる（left: 50% のままだと、画面の半分の幅に縮む） */ padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--danger); box-shadow: var(--shadow-lg); font-size: 13.5px; }
 .conflict-bar > span { flex: 1 1 260px; }
+/* 前回うまく開けなかったので、作品の一覧から始めたときの知らせ（js/app.js の「起動の安全網」） */
+.notice-bar { border-color: var(--accent); z-index: 96; } /* ダイアログ（.modal-overlay・100）より下：ダイアログの中身を隠さない */
+
+/* ───── 起動の安全網：うまく開けなかったときの画面 ─────
+   z-index 98：作品の画面・更新の知らせ（95）より上、ロックの画面（99）と、ここから開くダイアログ（バックアップにパスワードをかけるか・.modal-overlay 100）より下 */
+.rescue { position: fixed; inset: 0; z-index: 98; display: grid; place-items: center; overflow: auto; background: var(--bg);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.rescue-card { width: min(520px, 100%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 22px 20px; box-shadow: var(--shadow-lg); color: var(--ink); }
+.rescue-card h2 { margin: 0; font-size: 19px; }
+.rescue-card p { margin: 0; line-height: 1.7; }
+.rescue-actions { display: flex; flex-direction: column; gap: 10px; }
+.rescue-actions .btn { width: 100%; justify-content: center; min-height: 44px; }
 
 /* 狭い画面：添削パネルのタブが横にはみ出すことを示す */
 @media (max-width: 759px) {
@@ -1323,6 +1337,11 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 /* ───── お知らせの「元に戻す」・ごみ箱 ───── */
 #toast.show.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
 .toast-action { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 2px 0; white-space: nowrap; }
+/* 指で押すとき：「元に戻す」も 44×44 以上にする（上の「指で押すボタン」と同じ決まり）。知らせの上下の余白は、その分だけ詰める */
+@media (pointer: coarse) {
+  #toast.show.has-action { padding-top: 4px; padding-bottom: 4px; }
+  .toast-action { min-height: 44px; min-width: 44px; padding: 0 8px; margin-right: -8px; }
+}
 .trash-list { display: flex; flex-direction: column; gap: 6px; }
 .trash-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .trash-row > div:first-child { flex: 1; min-width: 0; }

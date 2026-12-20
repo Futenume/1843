@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'd4ab19369669';
+const VERSION = 'aa39ba20e212';
 const DATE = '2026-12-20';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "3df7a5cb36cd62b0",
   "manifest.webmanifest": "6a4335b96c0cb00f",
-  "css/app.css": "c496e6b0568cfb36",
-  "js/version.js": "368d391c17c8bc61",
+  "css/app.css": "c6438b84e821234a",
+  "js/version.js": "7340d3b68d73ea45",
   "js/boot.js": "0822e9861e7b2d55",
   "js/textstats.js": "a07a38dcbadb036d",
   "js/readings.js": "421a0ddb4f487e5c",
@@ -46,12 +46,12 @@ const FILES = {
   "js/secure.js": "10287e449cd60e93",
   "js/immersive.js": "9091d793fd973b09",
   "js/keepawake.js": "8332700389a5c577",
-  "js/store.js": "b4a4616badb4fc73",
+  "js/store.js": "74cb6dafc95cd76d",
   "js/lock.js": "d0c56d34af3c4515",
-  "js/app.js": "521d4b2888711852",
+  "js/app.js": "08e28a672642bfb6",
   "js/update.js": "b778054b5682d2b3",
   "js/autobackup.js": "32457ce0fc882d5a",
-  "js/views/editor.js": "b0bcd2f71f29ea95",
+  "js/views/editor.js": "0326b60570b08589",
   "js/views/lore.js": "452d2e068e7ad96e",
   "js/views/relmap.js": "df17d01ba41d44b5",
   "js/views/ideas.js": "e94156434036db24",
@@ -66,6 +66,7 @@ const FILES = {
   "js/sample.js": "d743c4b0463ff3f9",
   "js/tour.js": "897c8f81a96df5b3",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
+  "privacy.html": "d911f2b918af0ba3",
   "icons/icon-192.png": "a73f8fac7a947821",
   "icons/icon-288.png": "fd87b4d2ae570ae9",
   "icons/icon-512.png": "700469e61d698896",
@@ -77,6 +78,7 @@ const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
 const abs = (p) => new URL(p, BASE).href;
 const SHELL = abs('index.html');
+const PRIVACY = abs('privacy.html');
 const PARALLEL = 6;
 
 async function hashOf(buf) {
@@ -222,6 +224,8 @@ self.addEventListener('fetch', (e) => {
     // アプリを開くとき（./ と ./index.html）は、この版の index.html を返す
     if (req.mode === 'navigate') {
       if (path === BASE || path === SHELL) e.respondWith(fromCache(SHELL, req));
+      // プライバシーポリシーのページも、この版の保存から返す（オフラインでも開ける）
+      else if (path === PRIVACY) e.respondWith(fromCache(PRIVACY, req));
       return; // ほかのページ（1ファイル版など）は、ブラウザに任せる
     }
     if (path.startsWith(BASE)) {

@@ -14,6 +14,7 @@
     "e2e:immersive": "node tests/e2e-immersive.js",
     "e2e:dialogs": "node tests/e2e-dialogs.js",
     "e2e:keepawake": "node tests/e2e-keepawake.js",
-    "e2e:lock": "node tests/e2e-lock.js"
+    "e2e:lock": "node tests/e2e-lock.js",
+    "e2e:safety": "node tests/e2e-safety.js"
   }
 }

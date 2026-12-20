@@ -22,6 +22,7 @@ const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
 const abs = (p) => new URL(p, BASE).href;
 const SHELL = abs('index.html');
+const PRIVACY = abs('privacy.html');
 const PARALLEL = 6;
 
 async function hashOf(buf) {
@@ -167,6 +168,8 @@ self.addEventListener('fetch', (e) => {
     // アプリを開くとき（./ と ./index.html）は、この版の index.html を返す
     if (req.mode === 'navigate') {
       if (path === BASE || path === SHELL) e.respondWith(fromCache(SHELL, req));
+      // プライバシーポリシーのページも、この版の保存から返す（オフラインでも開ける）
+      else if (path === PRIVACY) e.respondWith(fromCache(PRIVACY, req));
       return; // ほかのページ（1ファイル版など）は、ブラウザに任せる
     }
     if (path.startsWith(BASE)) {

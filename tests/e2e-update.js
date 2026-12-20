@@ -17,7 +17,7 @@ function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ ') + m + (process.env.DEB
 
 // ───── 一時フォルダのサイト ─────
 const SITE = fs.mkdtempSync(path.join(os.tmpdir(), 'tsuzuri-update-'));
-const PARTS = ['index.html', 'manifest.webmanifest', 'css', 'js', 'icons', 'tools'];
+const PARTS = ['index.html', 'manifest.webmanifest', 'privacy.html', 'css', 'js', 'icons', 'tools'];
 function copyInto(dir) { PARTS.forEach((p) => fs.cpSync(path.join(REPO, p), path.join(dir, p), { recursive: true })); }
 copyInto(SITE);
 if (process.env.DEBUG) {

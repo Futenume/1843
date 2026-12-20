@@ -707,7 +707,12 @@
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
-          NS.Update ? NS.Update.section() : null);
+          NS.Update ? NS.Update.section() : null,
+          h('h3', { class: 'form-section' }, 'プライバシー'),
+          h('p', { class: 'small' },
+            // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
+            h('a', { href: /^https?:$/.test(location.protocol) ? 'privacy.html' : 'https://futenume.github.io/1843/privacy.html', target: '_blank', rel: 'noopener', class: 'privacy-link' }, 'プライバシーポリシー（データの扱い）'),
+            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')));
       },
     };
     modal({ title: '設定', body, wide: true });
@@ -1010,11 +1015,69 @@
   /** p が済むか ms 経つまで待つ（読み込み画面を長く出しすぎない） */
   const settle = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => console.error(e)), new Promise((r) => setTimeout(r, ms))]);
 
+  // ───── 起動の安全網 ─────
+  // 起動の途中で問題が起きても、画面に閉じ込めず、作品を守る道を出す。作品のデータには触れない（消さない・書き換えない）
+  //  ・作品を開くところ（open）が最後まで済まなかった回を数える。2回続けて済まなかったとき（途中で止まった・固まった）は、
+  //    前に開いていた作品を開かずに、作品の一覧から始める（同じ作品を開くたびに止まって、アプリごと使えなくなるのを防ぐ）
+  //  ・起動の途中で問題が起きたときは、「作品の一覧から開き直す」「すべての作品を書き出す」「もう一度開く」を出す
+  const BOOT_TRIES = 'tsuzuri.bootTries';
+
+  function showRescue(err) {
+    const old = document.getElementById('rescue');
+    if (old) old.remove();
+    const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
+    const box = h('div', { id: 'rescue', class: 'rescue', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'rescue-title' },
+      h('div', { class: 'rescue-card stack' },
+        h('h2', { id: 'rescue-title' }, '綴りをうまく開けませんでした'),
+        h('p', null, '書いた作品は、この端末に残っています（消えていません）。下のどれかを試してください。'),
+        h('div', { class: 'rescue-actions' },
+          btn('作品の一覧から開き直す', { icon: 'home', primary: true, onClick: () => { UI.lsSet(BOOT_TRIES, 2); location.reload(); } }),
+          btn('すべての作品を書き出す（バックアップ）', { icon: 'save', onClick: () => rescueExport(status) }),
+          btn('もう一度開く', { icon: 'rotate', ghost: true, onClick: () => location.reload() })),
+        status,
+        h('p', { class: 'small muted' }, '問題の内容：' + String((err && err.message) || err || '不明'))));
+    document.body.appendChild(box);
+    const first = box.querySelector('button');
+    if (first) first.focus();
+  }
+
+  /** 開けなかったときの書き出し：保存してある作品を、整えずにそのまま書き出す（作品の一覧が壊れていても拾う） */
+  async function rescueExport(status) {
+    status.textContent = '書き出しています…';
+    try {
+      const projects = await Store.rawProjects();
+      if (!projects.length) { status.textContent = '書き出せる作品が見つかりませんでした'; return; }
+      const name = 'tsuzuri_all_' + UI.today() + '.tsuzuri.json';
+      const payload = { app: 'tsuzuri', version: 1, projects };
+      let done = false;
+      try { done = await App.writeBackup(name, payload, projects.length); } catch (e) {
+        // パスワードを聞く画面も出せないとき：そのまま書き出す
+        console.error(e);
+        UI.download(name, JSON.stringify(payload, null, 1), 'application/json');
+        done = true;
+      }
+      status.textContent = done ? projects.length + '作品を書き出しました（ダウンロードのフォルダなどに入っています）' : '';
+    } catch (e) {
+      status.textContent = e && e.code === 'LOCKED' ? 'アプリのロックがかかっているため書き出せません。「もう一度開く」からパスワードを入れてください'
+        : '書き出せませんでした：' + String((e && e.message) || e);
+    }
+  }
+
+  /** 前回うまく開けなかったので、作品の一覧から始めたことを知らせる */
+  function showSafeNote() {
+    const bar = h('div', { id: 'safe-start-bar', class: 'conflict-bar notice-bar', role: 'status' },
+      h('span', null, '前回うまく開けなかったので、作品の一覧から始めました。作品は消えていません。'),
+      btn('閉じる', { small: true, ghost: true, onClick: () => bar.remove() }));
+    document.body.appendChild(bar);
+  }
+
   async function start() {
     const Boot = NS.Boot;
     if (framedByOtherSite()) { if (Boot) Boot.finish(true); return; }
     let firstRun = false;
     let gated = false;
+    let failed = null;
+    let safe = false;
     try {
       await prepare();
       // アプリのロック：作品を読み込む前に、パスワードを聞く（js/lock.js）
@@ -1026,7 +1089,12 @@
         gated = true;
         await NS.Lock.gate();
       }
-      firstRun = await open();
+      // 作品を開くところが続けて最後まで済まなかったら、前に開いていた作品は開かずに、作品の一覧から始める
+      const tries = Math.max(0, Math.floor(+UI.lsGet(BOOT_TRIES, 0) || 0));
+      safe = tries >= 2;
+      UI.lsSet(BOOT_TRIES, tries + 1);
+      firstRun = await open(safe);
+      UI.lsSet(BOOT_TRIES, 0);
       // 新しい版があれば、読み込み画面のまま取り込んで開き直す
       if (!gated && NS.Update && await NS.Update.atLaunch()) return;
       // 書体を読み込み終えてから見せる（字が途中で入れ替わって、行がずれるのを見せない。長くは待たない）
@@ -1034,10 +1102,13 @@
       if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
     } catch (e) {
       console.error(e);
+      failed = e;
     }
     if (Boot) await Boot.finish();
     if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
     if (NS.Update) NS.Update.afterLaunch();
+    if (failed) { showRescue(failed); return; }
+    if (safe) showSafeNote();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
     if (firstRun) setTimeout(() => NS.Tour.start('basics', { auto: true }), 150);
     else maybeShowBarHelp();
@@ -1053,8 +1124,11 @@
     await Store.init();
   }
 
-  /** 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true */
-  async function open() {
+  /**
+   * 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true。
+   * safe が true のときは、前に開いていた作品を開かずに、作品の一覧から始める（起動の安全網）
+   */
+  async function open(safe) {
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
     window.addEventListener('popstate', () => {
       const r = parseHash();
@@ -1076,7 +1150,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && App.saveState === 'dirty') App.saveNow().then(() => { if (NS.AutoBackup) NS.AutoBackup.writeNow(); });
     });
-    const lastId = UI.lsGet('tsuzuri.current', null);
+    const lastId = safe ? null : UI.lsGet('tsuzuri.current', null);
     if (lastId) {
       const p = await Store.loadProject(lastId);
       if (p) App.project = p;

@@ -797,12 +797,15 @@
   }
 
   // ───── 入力とハイライト ─────
-  function onInput() {
+  function onInput(ev) {
     const text = S.textarea.value;
     // 本文の変わらない input は何もしない（複数行を一度に入れると、ブラウザが行の数だけ input を続けて出すことがある）
     if (text === S.lastText) return;
     if (S.speak) stopSpeak();
     const diff = T.diffRange(S.lastText, text);
+    // 一度にたくさん消えたとき（すべて選んで消した・上から打ち替えた など）は、消す前の本文を版の履歴に残す
+    // （打つ・貼る・消すなど、本文の欄の操作のときだけ。アプリが書き換えるとき（版に戻す・まとめて直す）は、その前に版を残している）
+    if (ev && bigDrop(S.lastText, diff)) guardDrop(S.lastText, text, ev);
     const n0 = S.issues.length;
     S.issues = T.shiftRanges(S.issues, diff);
     S.aiIssues = T.shiftRanges(S.aiIssues || [], diff);
@@ -1391,11 +1394,43 @@
     toast(count + '件を置換しました（置換前の版を履歴に残しました）');
   }
 
+  // ───── たくさん消したときの保険 ─────
+  // 一度の操作で多くの字が消えたら、消す前の本文を版の履歴に「大きく消す前」として残す。
+  // 自動保存はすぐに走るので、ここで残さないと、開き直したあとは元に戻せない（ブラウザの「元に戻す」は閉じると使えず、
+  // スマホのキーボードには「元に戻す」が無いことも多い）。お知らせの「元に戻す」で、すぐに戻すこともできる
+  const BIG_DROP = 200;   // 一度に消えた字数がこれ以上なら残す
+  const BIG_SHARE = 0.5;  // または、本文の半分以上が一度に消えたら残す（短い話でも守る）
+  const BIG_MIN = 20;     // ただし、もとの本文がこれより短いときは残さない
+  /** before から diff（T.diffRange）のように変わったとき、たくさん消えたか */
+  function bigDrop(before, diff) {
+    const removed = diff.oldEnd - diff.start;
+    if (removed <= 0 || before.length < BIG_MIN) return false;
+    return removed >= BIG_DROP || removed >= before.length * BIG_SHARE;
+  }
+  /** 消す前の本文を版に残して知らせる（切り取ったとき（移すためのことが多い）と、Ctrl+Z などで戻した・やり直したときは、版に残すだけで知らせない） */
+  function guardDrop(before, after, ev) {
+    const ch = S.ch;
+    // （同じ本文の版がすでにいちばん上にあるときは、版を増やさない。その版は残っているので、知らせは出す）
+    pushSnapshot(ch, '大きく消す前', true, before, { guard: true });
+    if (ev && /^(deleteByCut|historyUndo|historyRedo)$/.test(ev.inputType || '')) return;
+    toast('たくさんの字が消えました。消す前の本文は「版の履歴」に残してあります', '', { label: '元に戻す', onClick: () => {
+      if (!S || S.ch !== ch) return;
+      // そのあと書き足していたら、どの版に戻すかを履歴で選んでもらう（書き足した分を黙って捨てない）
+      if (S.textarea.value !== after) { openHistory(); return; }
+      S.textarea.value = before;
+      onInput();
+      runAnalysis();
+      toast('消す前の本文に戻しました');
+    } });
+  }
+
   // ───── 版の保存（履歴） ─────
-  function pushSnapshot(c, label, auto) {
+  /** 版を1つ残す。body を渡すと、今の本文ではなくその本文を残す（extra は版に足す印） */
+  function pushSnapshot(c, label, auto, body, extra) {
+    const b = body != null ? body : c.body;
     const last = c.snapshots[0];
-    if (last && last.body === c.body) return false;
-    c.snapshots.unshift({ id: UI.uid('s'), at: Date.now(), label: label || '', body: c.body, auto: !!auto, chars: T.countChars(c.body) });
+    if (last && last.body === b) return false;
+    c.snapshots.unshift(Object.assign({ id: UI.uid('s'), at: Date.now(), label: label || '', body: b, auto: !!auto, chars: T.countChars(b) }, extra || {}));
     // 自動保存分から古い順に間引く
     while (c.snapshots.length > 30) {
       let k = -1;
@@ -1412,7 +1447,10 @@
     const c = S.ch;
     if (c.body === S.openedBody) return;
     const lastAuto = c.snapshots.find((s) => s.auto);
-    if (lastAuto && Date.now() - lastAuto.at < 10 * 60 * 1000 && c.snapshots[0] === lastAuto) {
+    // 10分以内なら、前の自動保存の版を今の本文に書き換える（版が増えすぎないように）。
+    // ただし「大きく消す前」の版と、前の版から大きく消えたときは書き換えない（消す前の本文が履歴から消えてしまう）
+    if (lastAuto && !lastAuto.guard && Date.now() - lastAuto.at < 10 * 60 * 1000 && c.snapshots[0] === lastAuto &&
+        !bigDrop(lastAuto.body, T.diffRange(lastAuto.body, c.body))) {
       lastAuto.body = c.body;
       lastAuto.at = Date.now();
       lastAuto.chars = T.countChars(c.body);
@@ -1453,7 +1491,7 @@
     const closeFn = UI.modal({
       title: '版の保存と履歴：' + c.title, wide: true,
       body: h('div', { class: 'stack' },
-        h('p', { class: 'muted small' }, '大きく書き直す前に「今の版を保存」しておくと、いつでも戻せます。話を切り替えたときにも自動で保存されます（最大30件）。'),
+        h('p', { class: 'muted small' }, '大きく書き直す前に「今の版を保存」しておくと、いつでも戻せます。話を切り替えたときや、一度にたくさん消したとき（消す前の本文）にも自動で保存されます（最大30件）。'),
         h('div', { class: 'row' }, btn('今の版を保存', { icon: 'save', primary: true, onClick: async () => {
           const label = await UI.prompt('版の名前（任意）', '', { placeholder: '例：初稿、推敲前' });
           if (label == null) return;
