@@ -1,5 +1,5 @@
 /*
- * 綴り — アプリ本体（起動・画面切り替え・保存・設定・書き出し）
+ * 夢筆 — アプリ本体（起動・画面切り替え・保存・設定・書き出し）
  */
 (function (NS) {
   'use strict';
@@ -325,8 +325,8 @@
   function renderChrome() {
     const nav = document.getElementById('sidebar');
     clear(nav);
-    nav.appendChild(h('div', { class: 'brand', title: '綴り — 小説執筆スタジオ' },
-      h('span', { class: 'brand-mark' }, '綴'), h('span', { class: 'brand-name' }, '綴り')));
+    nav.appendChild(h('div', { class: 'brand', title: '夢筆（ゆめふで）— 小説執筆スタジオ' },
+      h('img', { class: 'brand-mark', src: 'icons/icon-small.png', width: 38, height: 38, alt: '' }), h('span', { class: 'brand-name' }, '夢筆')));
     ROUTES.forEach((r) => {
       nav.appendChild(h('a', {
         href: '#/' + r.id, class: 'nav-item', dataset: { route: r.id, needsProject: r.id === 'home' ? undefined : '1' },
@@ -629,7 +629,7 @@
           ? (AI.vaultKeyGone && AI.vaultKeyGone()
             ? item('warn', 'AIのAPIキー：開けなくなりました', 'アプリのロックをやめた（またはかけ直した）ため、前のキーを開けません。AIを使うときは、キーを入れ直してください。', btn('AIのタブへ', { small: true, onClick: () => show('ai') }))
             : item('good', 'AIのAPIキー：入っていません', 'AIを使わないなら、このままで大丈夫です。'))
-          : w === 'vault' ? item('good', 'AIのAPIキー：アプリのロックで保護しています', '作品と同じ鍵で暗号化しています。綴りのロックを外している間だけ使えます。')
+          : w === 'vault' ? item('good', 'AIのAPIキー：アプリのロックで保護しています', '作品と同じ鍵で暗号化しています。夢筆のロックを外している間だけ使えます。')
             : w === 'locked' ? item('good', 'AIのAPIキー：パスワードで保護しています', (AI.isLocked() ? 'いまはロック中です（AIを使うときにパスワードを聞きます）。' : 'いまはロックを外しています（タブを閉じるか、30分使わないと、またロックします）。') +
               (vaultReady ? 'アプリのロックとは別のパスワードです。アプリのロックで守ると、パスワードが1つで済みます。' : ''),
               [AI.isLocked() ? null : btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { AI.lockKey(); toast('APIキーをロックしました'); show('security'); } }), vaultReady ? toVault(false) : null])
@@ -642,7 +642,7 @@
         const lockItem = !L || !V ? null : !V.available
           ? item('info', 'アプリのロック：このブラウザでは使えません', '作品を保存できないブラウザか、暗号化に対応していないブラウザです。')
           : !vaultOn
-            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも綴りを開いて作品を読めます。メールアドレスとパスワードでログインするようにすると（パスワードだけのロックも選べます）、作品を暗号化して保存し、開くたびにログインを求めます。メールアドレスはどこにも送りません（この端末の中だけのログインです）。',
+            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも夢筆を開いて作品を読めます。メールアドレスとパスワードでログインするようにすると（パスワードだけのロックも選べます）、作品を暗号化して保存し、開くたびにログインを求めます。メールアドレスはどこにも送りません（この端末の中だけのログインです）。',
               [toEmail(true), btn('パスワードでロックする', { small: true, ghost: true, onClick: async () => { if (await L.enableFlow()) show('security'); } })])
             : login
               ? item('good', 'ログイン：メールアドレスとパスワード', `作品・設定資料・地図などは、メールアドレス（${login.hint}）とパスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、ログインを求めます。メールアドレスはどこにも送っていません（この端末の中だけのログインです）。`,
@@ -669,7 +669,7 @@
           h('ul', { class: 'sec-list' }, [lockItem, keyItem, abItem, bkItem].filter(Boolean)),
           idleField,
           h('h3', { class: 'form-section' }, 'つながる先（連携）'),
-          h('p', { class: 'small muted' }, '綴りは、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
+          h('p', { class: 'small muted' }, '夢筆は、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
           h('ul', { class: 'small' },
             host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
             host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
@@ -744,7 +744,7 @@
       const p = await Store.loadProject(m.id);
       if (p) projects.push(p);
     }
-    if (!await App.writeBackup('tsuzuri_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
+    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
     App.markBackup(projects.map((x) => x.id));
     toast(projects.length + '作品をまとめてバックアップしました');
     if (App.route === 'home') render('home', {});
@@ -787,7 +787,8 @@
       const wrap = h('div', { class: 'home' });
       view.appendChild(wrap);
       wrap.appendChild(h('section', { class: 'home-hero' },
-        h('h1', null, '綴り', h('small', null, '小説執筆スタジオ')),
+        // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
+        h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
         h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます' + (Store.vault && Store.vault.on ? (Store.vault.login ? '（メールアドレスとパスワードから作った鍵で暗号化しています）。' : '（パスワードで暗号化しています）。') : '。')),
         h('div', { class: 'row wrap' },
           btn('新しい作品', { icon: 'plus', primary: true, onClick: async () => {
@@ -962,24 +963,24 @@
     modal({
       title: '下の帯の色を直す（アプリの更新）',
       body: h('div', { class: 'stack-sm bar-help' },
-        h('p', null, '下の青い帯は、このアプリをホーム画面に入れたときの色が、アプリの中に残っているものです。綴りの側からは変えられないため、Chrome にアプリを作り直してもらいます。'),
+        h('p', null, '下の青い帯は、このアプリをホーム画面に入れたときの色が、アプリの中に残っているものです。夢筆の側からは変えられないため、Chrome にアプリを作り直してもらいます。'),
         h('p', null, '作り直すと、帯は端末のライト・ダークの設定に合わせて、ライトのときは白、ダークのときは黒に近い色になります。画面に触れるとゲームのように隠れ、下の端からスワイプしたときは、画面の上に重なって出るようになります。'),
         h('h3', { class: 'form-section' }, '方法1：Chrome で更新する（作品はそのまま・おすすめ）'),
         h('ol', null,
           h('li', null, 'Chrome を開き、アドレスバーに ', code('chrome://webapks'), ' と入れて開きます。 ',
             btn('コピー', { small: true, ghost: true, onClick: () => copyText('chrome://webapks') })),
-          h('li', null, '「綴り — 小説執筆スタジオ」の欄の、いちばん下の「Update 綴り…」ボタンを押します。'),
-          h('li', null, '綴りを閉じます（最近使ったアプリの一覧からも消します）。ホーム画面からもう一度開き、10 秒ほど待ちます。'),
-          h('li', null, 'もう一度、綴りを閉じます。数分すると、新しいアプリに入れ替わります（同じ画面の「Display Mode」が standalone になります）。')),
-        h('h3', { class: 'form-section' }, '方法2：入れ直す（chrome://webapks に綴りが無いとき）'),
+          h('li', null, '「夢筆（ゆめふで）— 小説執筆スタジオ」の欄の、いちばん下の「Update 夢筆（ゆめふで）…」ボタンを押します（アプリの名前がまだ前の「綴り」のままなら、「綴り — 小説執筆スタジオ」の欄の「Update 綴り…」です）。'),
+          h('li', null, '夢筆を閉じます（最近使ったアプリの一覧からも消します）。ホーム画面からもう一度開き、10 秒ほど待ちます。'),
+          h('li', null, 'もう一度、夢筆を閉じます。数分すると、新しいアプリに入れ替わります（同じ画面の「Display Mode」が standalone になります）。')),
+        h('h3', { class: 'form-section' }, '方法2：入れ直す（chrome://webapks に夢筆が無いとき）'),
         h('ol', null,
           h('li', null, 'まず、作品をすべて書き出しておきます（念のため）。 ',
             btn('すべての作品をバックアップ', { small: true, icon: 'save', onClick: () => App.exportAll() })),
-          h('li', null, 'ホーム画面の綴りのアイコンを長押しして、アンインストール（削除）します。'),
+          h('li', null, 'ホーム画面の夢筆のアイコンを長押しして、アンインストール（削除）します。'),
           h('li', null, 'Chrome で ', code(site), ' を開き、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」）で入れ直します。 ',
             btn('コピー', { small: true, ghost: true, onClick: () => copyText(site) })),
           h('li', null, '作品は Chrome の中に保存されているので、ふつうはそのまま出ます。出ないときは、最初の画面（作品の一覧）の「バックアップから読み込む」で、書き出したファイルを読み込みます。')),
-        h('p', { class: 'small muted' }, '新しいアプリの帯の色は、綴りの「テーマ」ではなく、端末（Chrome）のライト・ダークの設定に合わせて変わります。綴りのテーマを「端末に合わせる」にしておくと、帯と画面の色がいつもそろいます。帯をいつも出しておきたいときは、設定 → 表示・入力 →「全画面」を切ってください。')),
+        h('p', { class: 'small muted' }, '新しいアプリの帯の色は、夢筆の「テーマ」ではなく、端末（Chrome）のライト・ダークの設定に合わせて変わります。夢筆のテーマを「端末に合わせる」にしておくと、帯と画面の色がいつもそろいます。帯をいつも出しておきたいときは、設定 → 表示・入力 →「全画面」を切ってください。')),
       actions: [{ label: '閉じる', primary: true }],
     });
   };
@@ -1024,9 +1025,9 @@
     const app = document.getElementById('app');
     if (app) app.remove();
     const box = h('div', { class: 'framed-warning', role: 'alert' },
-      h('h1', null, '綴り'),
-      h('p', null, '安全のため、綴りはほかのサイトの中では開けません。'),
-      h('a', { href: location.href, target: '_top', rel: 'noopener' }, '綴りを直接開く'));
+      h('h1', null, '夢筆'),
+      h('p', null, '安全のため、夢筆はほかのサイトの中では開けません。'),
+      h('a', { href: location.href, target: '_top', rel: 'noopener' }, '夢筆を直接開く'));
     document.body.appendChild(box);
     return true;
   }
@@ -1047,7 +1048,7 @@
     const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
     const box = h('div', { id: 'rescue', class: 'rescue', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'rescue-title' },
       h('div', { class: 'rescue-card stack' },
-        h('h2', { id: 'rescue-title' }, '綴りをうまく開けませんでした'),
+        h('h2', { id: 'rescue-title' }, '夢筆をうまく開けませんでした'),
         h('p', null, '書いた作品は、この端末に残っています（消えていません）。下のどれかを試してください。'),
         h('div', { class: 'rescue-actions' },
           btn('作品の一覧から開き直す', { icon: 'home', primary: true, onClick: () => { UI.lsSet(BOOT_TRIES, 2); location.reload(); } }),
@@ -1066,7 +1067,7 @@
     try {
       const projects = await Store.rawProjects();
       if (!projects.length) { status.textContent = '書き出せる作品が見つかりませんでした'; return; }
-      const name = 'tsuzuri_all_' + UI.today() + '.tsuzuri.json';
+      const name = 'yumefude_all_' + UI.today() + '.tsuzuri.json';
       const payload = { app: 'tsuzuri', version: 1, projects };
       let done = false;
       try { done = await App.writeBackup(name, payload, projects.length); } catch (e) {
@@ -1089,6 +1090,30 @@
       btn('閉じる', { small: true, ghost: true, onClick: () => bar.remove() }));
     document.body.appendChild(bar);
   }
+
+  /** 名前を「綴り」から「夢筆」に変えたことを、前から使っている端末に一度だけ知らせる（閉じるまで出しておく） */
+  function showRenameNote() {
+    const bar = h('div', { id: 'rename-bar', class: 'conflict-bar notice-bar', role: 'status' },
+      h('span', null, 'アプリの名前を「夢筆（ゆめふで）」に変えました（前の名前は「綴り」）。作品と設定は、そのままです。'),
+      h('div', { class: 'notice-actions' },
+        btn('くわしく', { small: true, onClick: () => App.showRenameHelp() }),
+        btn('閉じる', { small: true, ghost: true, onClick: () => bar.remove() })));
+    document.body.appendChild(bar);
+  }
+
+  /** 名前を変えたことの説明（何が変わり、何が変わらないか） */
+  App.showRenameHelp = function () {
+    modal({
+      title: '名前を「夢筆」に変えました',
+      body: h('div', { class: 'stack-sm' },
+        h('p', null, '新しい名前は「', h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), '」です。「むひつ」とも読めるので、読みを添えています。前の名前は「綴り（つづり）」でした。'),
+        h('ul', null,
+          h('li', null, h('strong', null, '作品・設定・ロックは、そのまま'), '使えます。この端末のブラウザの中の保存場所は変えていません。前に書き出したバックアップ（.tsuzuri.json）も、そのまま読み込めます。'),
+          h('li', null, h('strong', null, 'ホーム画面のアプリ'), '（Android の Chrome）：アプリを開いたときに、Chrome が新しい名前とアイコンに替えてよいかを聞いてきます（Chrome が確かめるのは1日に1回まで）。受け入れると、充電中で Wi-Fi などにつながっているときに入れ替わるので、替わるまで1日ほどかかることがあります。'),
+          h('li', null, h('strong', null, '保存したパスワード'), '：ブラウザやパスワード管理アプリに保存したロック・バックアップのパスワードは、前の名前（「綴り（アプリのロック）」など）のまま使えます。'))),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  };
 
   async function start() {
     const Boot = NS.Boot;
@@ -1129,6 +1154,8 @@
     if (failed) { showRescue(failed); return; }
     if (safe) showSafeNote();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
+    // 名前を変えた知らせ：はじめの案内を出すときは、案内の中で知らせる（帯は出さない。案内の邪魔をしない）
+    if (App.renameNotice && !firstRun) showRenameNote();
     if (firstRun) setTimeout(() => NS.Tour.start(NS.Tour.FIRST || 'basics', { auto: true, renewed: !!App.tutorialRenewed }), 150);
     else maybeShowBarHelp();
   }
@@ -1180,6 +1207,15 @@
     // 作品（IndexedDB）・設定（tsuzuri.settings）・ロック・バックアップの記録には触れない
     // （前の版で案内を使っていたかは、記録を消す前に見ておく）
     const usedBefore = !!UI.lsGet('tsuzuri.tourAutoStarted', false) || (!!NS.Tour && (NS.Tour.done() || []).length > 0);
+    // 名前を「綴り」から「夢筆（ゆめふで）」に変えた。前から使っている端末には、開いたときに一度だけ知らせる。
+    // 何も消さない（この端末のブラウザの中の保存場所の名前 tsuzuri.* もそのまま）。
+    // はじめて開いた端末・まだ作品のない端末には知らせない（どちらでも、次からは出さない）
+    App.renameNotice = false;
+    if (!safe && !UI.lsGet('tsuzuri.renameNoticed', false)) {
+      // 前から使っているか：この端末に作品があるか（ロックを外したあとなので読める）
+      try { App.renameNotice = (await Store.listProjects()).length > 0; } catch (e) { App.renameNotice = false; }
+      UI.lsSet('tsuzuri.renameNoticed', true);
+    }
     if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
       ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });
       UI.lsSet('tsuzuri.tutorialVer', 2);

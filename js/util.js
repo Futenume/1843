@@ -1,5 +1,5 @@
 /*
- * 綴り — UI ユーティリティ（DOM 生成・アイコン・モーダル・トーストなど）
+ * 夢筆 — UI ユーティリティ（DOM 生成・アイコン・モーダル・トーストなど）
  */
 (function (NS) {
   'use strict';
@@ -42,7 +42,7 @@
     t.innerHTML = inertPolicy ? inertPolicy.createHTML(html) : String(html);
     const before = blocked;
     cleanTree(t.content);
-    if (blocked !== before && typeof console !== 'undefined') console.warn('綴り：安全でない HTML の一部を取り除きました');
+    if (blocked !== before && typeof console !== 'undefined') console.warn('夢筆：安全でない HTML の一部を取り除きました');
     el.replaceChildren(t.content);
     return el;
   }

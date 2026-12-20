@@ -1,5 +1,5 @@
 /*
- * 綴り — Word（.docx）の書き出し
+ * 夢筆 — Word（.docx）の書き出し
  * 新人賞の応募書式（A4・縦書き・40字×34行 など）に合わせた文書を作る。
  * ルビ（Word のルビ）・傍点（圏点）・縦中横（!? や2桁の数字）、扉（題と名前）、話ごとの改ページ。
  * ZIP は EPUB と同じ自前のもの（無圧縮）を使う。ブラウザでも Node でも動く純粋関数のみ。
@@ -202,7 +202,7 @@
       { name: 'docProps/core.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
         '<dc:title>' + esc(title) + '</dc:title>' + (author ? '<dc:creator>' + esc(author) + '</dc:creator>' : '') + '<dc:language>ja-JP</dc:language>' +
         '<dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:modified></cp:coreProperties>' },
-      { name: 'docProps/app.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>綴り</Application></Properties>' },
+      { name: 'docProps/app.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>夢筆</Application></Properties>' },
       { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +

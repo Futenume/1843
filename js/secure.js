@@ -1,5 +1,5 @@
 /*
- * 綴り — パスワードで守る（AI の APIキー・バックアップの暗号化）
+ * 夢筆 — パスワードで守る（AI の APIキー・バックアップの暗号化）
  * ブラウザに入っている Web Crypto API だけを使う（暗号の計算そのものは自分で書かない）。
  *  ・パスワード → 鍵：PBKDF2-HMAC-SHA256 を60万回（OWASP「Password Storage Cheat Sheet」の推奨値）。
  *    塩（salt）は暗号化のたびに16バイトの乱数なので、同じパスワードでも毎回ちがう鍵になる
@@ -21,7 +21,7 @@
   const MIN_ITER = 100000;
   const MAX_ITER = 10000000; // ファイルに書かれた回数が極端だと、開くだけで固まるので断る
   // 最低8文字（本人の希望）。ただし15文字より短いときは「当てられやすい」と知らせて、長くするようすすめる
-  // （OWASP ASVS 5.0 の 6.2.1「8文字以上。15文字以上を強くすすめる」。綴りには2つ目の確認がないので、15文字を目安にする）
+  // （OWASP ASVS 5.0 の 6.2.1「8文字以上。15文字以上を強くすすめる」。夢筆には2つ目の確認がないので、15文字を目安にする）
   const MIN_LEN = 8;
   const GOOD_LEN = 15;
   const MAX_LEN = 256;
@@ -69,7 +69,7 @@
   }
 
   // ───── ログインのメールアドレス（アプリのロック） ─────
-  // サーバーがないので、メールアドレスは「この端末で綴りを開く人の名前（ユーザー名）」として使う。どこへも送らない。
+  // サーバーがないので、メールアドレスは「この端末で夢筆を開く人の名前（ユーザー名）」として使う。どこへも送らない。
   //  ・パスワードと一緒に、鍵を作る材料にする（どちらかが違えば開かない。どちらが違うのかは言わない：
   //    OWASP Authentication Cheat Sheet「Authentication and Error Messages」の、まとめた言い方の失敗の知らせ）
   //  ・そのままの形では保存しない。忘れたときに思い出せるよう、一部だけ（t•••@g•••.com）をロックの情報に残す
@@ -105,7 +105,7 @@
   // よく使われるパスワード・このアプリにちなむ語（数字や記号を足しただけのものも断る）
   const COMMON = new Set(['password', 'passwd', 'pass', 'passw', 'pw', 'qwerty', 'qwertyuiop', 'asdf', 'asdfghjkl', 'zxcvbnm', 'iloveyou', 'letmein', 'welcome', 'admin', 'administrator',
     'root', 'user', 'login', 'monkey', 'dragon', 'sunshine', 'princess', 'football', 'baseball', 'soccer', 'superman', 'batman', 'pokemon', 'master', 'shadow', 'secret',
-    'changeme', 'test', 'guest', 'abc', 'abcd', 'abcdef', 'abcabc', 'tsuzuri', 'anthropic', 'claude', 'apikey', 'api', 'key', 'backup', 'novel', 'shousetsu', 'shosetsu',
+    'changeme', 'test', 'guest', 'abc', 'abcd', 'abcdef', 'abcabc', 'tsuzuri', 'yumefude', 'muhitsu', 'anthropic', 'claude', 'apikey', 'api', 'key', 'backup', 'novel', 'shousetsu', 'shosetsu',
     'syousetsu', 'nihon', 'japan', 'tokyo', 'sakura', 'doraemon', 'naruto', 'pikachu']);
   const SEQS = ['01234567890', '09876543210', 'abcdefghijklmnopqrstuvwxyza', 'zyxwvutsrqponmlkjihgfedcbaz', 'qwertyuiop', 'poiuytrewq', 'asdfghjkl', 'lkjhgfdsa', 'zxcvbnm', 'mnbvcxz',
     '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p', 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん'];
@@ -239,7 +239,7 @@
 
   function checkBox(o, purpose) {
     if (!isSealed(o)) throw err('BAD_FORMAT');
-    if (o.v !== VERSION) throw err('BAD_FORMAT', 'このアプリより新しい形式で暗号化されています。綴りを新しくしてから開いてください');
+    if (o.v !== VERSION) throw err('BAD_FORMAT', 'このアプリより新しい形式で暗号化されています。夢筆を新しくしてから開いてください');
     if (purpose && o.purpose !== purpose) throw err('BAD_FORMAT');
     const kdf = o.kdf || {};
     const it = kdf.iter;
@@ -291,7 +291,7 @@
   /** ロックの情報（保存してある包んだ鍵）の形を確かめる */
   function checkVault(meta) {
     if (!meta || typeof meta !== 'object' || meta.format !== VAULT || typeof meta.id !== 'string' || !/^[A-Za-z0-9+/]{8,64}$/.test(meta.id)) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
-    if (meta.v !== VERSION) throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。綴りを新しくしてから開いてください');
+    if (meta.v !== VERSION) throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。夢筆を新しくしてから開いてください');
     const kdf = meta.kdf || {};
     const it = kdf.iter;
     if (kdf.name !== 'PBKDF2' || kdf.hash !== 'SHA-256' || !Number.isInteger(it) || it < MIN_ITER || it > MAX_ITER) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
@@ -305,7 +305,7 @@
     const lg = meta.login;
     if (lg != null) {
       if (typeof lg !== 'object' || typeof lg.type !== 'string') throw err('BAD_FORMAT', 'ロックの情報が壊れています');
-      if (lg.type !== 'email') throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。綴りを新しくしてから開いてください');
+      if (lg.type !== 'email') throw err('BAD_FORMAT', 'このアプリより新しい形式でロックされています。夢筆を新しくしてから開いてください');
       if (typeof lg.hint !== 'string' || lg.hint.length > 120) throw err('BAD_FORMAT', 'ロックの情報が壊れています');
     }
     return { salt, iv, data, iter: it, login: lg || null };
@@ -462,6 +462,7 @@
       h('input', { type: 'checkbox', onchange: (e) => inputs.forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }) }), 'パスワードを表示する');
   }
   // パスワードを覚えるアプリ（ブラウザのパスワード管理など）が、何のパスワードかを区別できるように
+  // 名前の初めの値（'綴り'）と、ほかのファイルから渡す「綴り（…）」は、前の名前のまま：保存したパスワードがそのまま候補に出るように（README「名前を「綴り」から「夢筆」に変えたこと」）
   function accountField(name) {
     return ui().h('input', { type: 'text', class: 'visually-hidden', autocomplete: 'username', value: name, readOnly: true, tabindex: '-1', 'aria-hidden': 'true' });
   }

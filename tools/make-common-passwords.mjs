@@ -43,7 +43,7 @@ for (const raw of readFileSync(listPath, 'utf8').split('\n')) {
 if (long.length < LONG_COUNT || short.length < SHORT_COUNT) throw new Error(`一覧が足りません（8文字以上 ${long.length}・短い語 ${short.length}）`);
 
 const out = `/*
- * 綴り — よく使われるパスワードの一覧（tools/make-common-passwords.mjs が作ります。手で書き換えないでください）
+ * 夢筆 — よく使われるパスワードの一覧（tools/make-common-passwords.mjs が作ります。手で書き換えないでください）
  * パスワードを決めるとき、ここにあるもの・これに数字や記号を足しただけのものは断る（js/secure.js の checkPassword）。
  * 一覧はアプリの中にあるので、入れたパスワードをどこにも送らずに確かめられる。
  *

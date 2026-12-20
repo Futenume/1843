@@ -142,7 +142,7 @@ async function waitErr(page, re) {
   await page.reload();
   const l = L(page);
   await l.email.waitFor({ timeout: 20000 });
-  ok((await l.title.textContent()).includes('綴りにログイン'), '題は「綴りにログイン」');
+  ok((await l.title.textContent()).includes('夢筆にログイン'), '題は「夢筆にログイン」');
   ok(await page.locator('.lock-screen form').count() === 1 && await page.locator('.lock-screen form input[type=email]').count() === 1 && await page.locator('.lock-screen form input[autocomplete="current-password"]').count() === 1,
     '1つの画面（1つの form）に、メールアドレスとパスワードの欄が並ぶ');
   ok(await l.email.getAttribute('autocomplete') === 'username' && await l.email.inputValue() === '', 'メールアドレスの欄はユーザー名の欄で、前もって入っていない（保存していない）');
@@ -243,7 +243,7 @@ async function waitErr(page, re) {
   await waitToast(page, /ログインするようにしました/);
   ok(await page.getByText('ログイン：メールアドレスとパスワード').count() === 1, 'パスワードだけのロックから、ログインに変わる');
   await page2.waitForSelector('.lock-screen input[type=email]', { timeout: 10000 });
-  ok((await L(page2).title.textContent()).includes('綴りにログイン'), 'ほかのタブのロックの画面も、メールアドレスの欄のあるログインの画面に出し直す');
+  ok((await L(page2).title.textContent()).includes('夢筆にログイン'), 'ほかのタブのロックの画面も、メールアドレスの欄のあるログインの画面に出し直す');
   await login(page2, MAIL, PW);
   await page2.waitForFunction(() => !document.querySelector('.lock-screen'), null, { timeout: 20000 });
   ok(true, 'ほかのタブも、メールアドレスとパスワードで開く');

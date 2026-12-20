@@ -1,5 +1,5 @@
 /*
- * 綴り — 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）
+ * 夢筆 — 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）
  *
  * ・スマホ・タブレットでは、最初に画面に触れたときに全画面 API（Element.requestFullscreen({ navigationUI: 'hide' })）で
  *   全画面にする。全画面 API は、タップなどの操作の中でしか呼べない（WHATWG「Fullscreen API Standard」）。

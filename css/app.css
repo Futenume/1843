@@ -1,4 +1,4 @@
-/* 綴り — 小説執筆スタジオ */
+/* 夢筆 — 小説執筆スタジオ */
 
 :root {
   --bg: #f4f1ea;
@@ -155,6 +155,7 @@ a { color: var(--accent); }
   width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
   background: var(--accent); color: var(--accent-ink); font-family: var(--font-serif); font-size: 22px; font-weight: 700;
 }
+img.brand-mark { display: block; background: none; object-fit: cover; }
 .brand-name { font-family: var(--font-serif); font-size: 11px; color: var(--muted); letter-spacing: 0.2em; }
 .nav-item {
   display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border-radius: 10px;
@@ -1161,6 +1162,8 @@ ruby rt { font-size: 0.5em; }
 .conflict-bar > span { flex: 1 1 260px; }
 /* 前回うまく開けなかったので、作品の一覧から始めたときの知らせ（js/app.js の「起動の安全網」） */
 .notice-bar { border-color: var(--accent); z-index: 96; } /* ダイアログ（.modal-overlay・100）より下：ダイアログの中身を隠さない */
+/* 知らせのボタンは、まとめて右に寄せる（スマートフォンで折り返しても、ばらばらにならない） */
+.notice-actions { display: flex; gap: 8px; margin-left: auto; }
 
 /* ───── 起動の安全網：うまく開けなかったときの画面 ─────
    z-index 98：作品の画面・更新の知らせ（95）より上、ロックの画面（99）と、ここから開くダイアログ（バックアップにパスワードをかけるか・.modal-overlay 100）より下 */
@@ -1600,6 +1603,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tour-welcome-pop { width: min(440px, calc(100vw - 16px)); }
 .tour-welcome-pop .tour-actions { margin-top: 10px; }
+/* 名前を変えた知らせ（前から使っている人に、はじめの案内の中で一度だけ） */
+.tour-welcome-pop .tour-renamed { font-weight: 600; }
 .tour-welcome-list { margin: 6px 0 2px; padding: 0; list-style: none; counter-reset: tw; display: grid; gap: 3px; }
 .tour-welcome-list li { counter-increment: tw; display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
 .tour-welcome-list li::before { content: counter(tw); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; }

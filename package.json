@@ -1,7 +1,7 @@
 {
   "name": "tsuzuri",
   "version": "1.0.0",
-  "description": "綴り — 小説だけに特化した執筆アプリ（添削・設定資料・設定矛盾チェック・アイデア帳・プロット・空想地図）",
+  "description": "夢筆 — 小説だけに特化した執筆アプリ（添削・設定資料・設定矛盾チェック・アイデア帳・プロット・空想地図）",
   "private": true,
   "scripts": {
     "test": "node --test tests/engines.test.js tests/vault.test.js tests/sigil.test.js",

@@ -652,7 +652,7 @@ function assert(cond, msg) {
       vlinks: [...vs.querySelectorAll('.sc-more-src a')].map((a) => a.href), vsafe: [...vs.querySelectorAll('a')].every(safe), vnote: vs.querySelector('.sc-more-note').textContent,
     };
   });
-  assert(/^売れた理由（事実\d+件と分析）$/.test(more.rsum) && ['受賞・ランキング', '映像化・舞台化など（確認できたもの）', '綴りの分析（推測を含む）'].every((x) => more.heads.includes(x)) && more.rlinks >= 1 && more.rsafe && more.rnote.includes('売れた原因とは限りません'), '採点：売れた理由を、事実（種類ごと・出典つき）と分析（推測）に分けて出す（' + more.heads.join('／') + '）');
+  assert(/^売れた理由（事実\d+件と分析）$/.test(more.rsum) && ['受賞・ランキング', '映像化・舞台化など（確認できたもの）', '夢筆の分析（推測を含む）'].every((x) => more.heads.includes(x)) && more.rlinks >= 1 && more.rsafe && more.rnote.includes('売れた原因とは限りません'), '採点：売れた理由を、事実（種類ごと・出典つき）と分析（推測）に分けて出す（' + more.heads.join('／') + '）');
   assert(/^読者の感想（要旨）：ほめる声\d+・批判的な声\d+$/.test(more.vsum) && more.praise >= 2 && more.critique >= 1 && more.vlinks.length >= 1 && more.vlinks.every((u) => /^https:\/\/(bookmeter\.com|booklog\.jp)\//.test(u)) && more.vsafe && more.vnote.includes('引用ではありません'), '採点：読者の感想の要旨（ほめる声' + more.praise + '・批判的な声' + more.critique + '）を、感想ページへのリンクつきで出す');
   assert(await page.locator('.sc-ref .sc-more-body').count() === 2, '採点：開いた欄だけ中身を作る');
   await page.locator('.sc-scope .chip', { hasText: '表示中の話' }).click();

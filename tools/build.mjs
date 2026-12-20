@@ -15,7 +15,7 @@ const VERSION_FILE = 'js/version.js';
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
-  const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+  const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
   const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', 'privacy.html', ...icons])];
@@ -31,7 +31,7 @@ const VERSION_FILE = 'js/version.js';
     const m = /id: '([0-9a-f]+)', date: '(\d{4}-\d{2}-\d{2})'/.exec(readFileSync(join(root, VERSION_FILE), 'utf8'));
     if (m && m[1] === version) date = m[2];
   } catch (e) { /* はじめて作るとき */ }
-  writeFileSync(join(root, VERSION_FILE), '// 綴り — この版（tools/build.mjs が作ります。手で書き換えないでください）\n' +
+  writeFileSync(join(root, VERSION_FILE), '// 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）\n' +
     `(function (NS) { NS.VERSION = { id: '${version}', date: '${date}' }; })(window.Tsuzuri = window.Tsuzuri || {});\n`);
   const map = {};
   files.forEach((f) => { map[f] = createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16); });
@@ -43,6 +43,9 @@ const VERSION_FILE = 'js/version.js';
 // 1ファイル版は、読み込み画面のアイコンを埋め込む（ファイルを直接開くと、icons/ が隣にないため）
 html = html.replace(/(<img class="boot-icon"[^>]*?) src="icons\/icon-192\.png" srcset="[^"]*"/, (_, head) =>
   `${head} src="data:image/png;base64,${readFileSync(join(root, 'icons', 'icon-192.png')).toString('base64')}"`);
+// ファビコンも埋め込む
+html = html.replace('<link rel="icon" href="icons/icon-small.png" type="image/png">', () =>
+  `<link rel="icon" href="data:image/png;base64,${readFileSync(join(root, 'icons', 'icon-small.png')).toString('base64')}" type="image/png">`);
 
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) => {
   const css = readFileSync(join(root, href), 'utf8');

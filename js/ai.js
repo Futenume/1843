@@ -1,5 +1,5 @@
 /*
- * 綴り — AI 機能（Claude API）
+ * 夢筆 — AI 機能（Claude API）
  * AI添削・AI設定矛盾チェック・AIに相談。
  * Anthropic 公式 SDK をブラウザで読み込み、利用者自身の API キーで直接呼び出す。
  * キーはこの端末の localStorage にだけ保存し、作品のバックアップには含めない。
@@ -38,7 +38,7 @@
   // ・session … このタブを閉じるまで（sessionStorage。共用の端末向け）
   // ・local   … パスワードなしで、この端末に保存（前からのやり方。おすすめしない）
   // ・vault   … アプリのロック（js/lock.js）をかけているとき：作品と同じ鍵で暗号化して、この端末に保存。
-  //             綴りのロックを外している間だけ使える（パスワードは1つで済む）。ロックをやめるときは、同じパスワードの locked にしまい直す
+  //             夢筆のロックを外している間だけ使える（パスワードは1つで済む）。ロックをやめるときは、同じパスワードの locked にしまい直す
   // どの場合も、キーは作品のバックアップに入らず、画面にも出さない（末尾4文字だけ）。送り先は api.anthropic.com だけ（CSP で制限）。
   const WHERE_KEY = KEY_STORAGE + '.where';
   const SEALED_KEY = KEY_STORAGE + '.sealed';
@@ -204,7 +204,7 @@
   /** ロック中なら、パスワードを聞いて外す。外せたら true */
   async function askUnlock() {
     if (!isLocked()) return hasKey();
-    if (keyWhere() === 'vault') { toast('先に、綴りのロックを外してください'); return false; } // ロックの画面で外す
+    if (keyWhere() === 'vault') { toast('先に、夢筆のロックを外してください'); return false; } // ロックの画面で外す
     const r = await NS.Secure.askPassword({
       title: 'APIキーのロックを外す',
       message: 'AIを使うには、APIキーにかけたパスワードを入れてください。外したキーは、このタブを閉じるか、30分使わないと、またロックされます。',
@@ -845,7 +845,7 @@
           h('span', { class: 'key-mask', title: 'キーの先頭と末尾4文字だけを出しています' }, keyMask() || '—'),
           h('span', { class: 'key-badge' + badge[2] }, icon(badge[0], 12), ' ', badge[1])),
         h('div', { class: 'row wrap' }, acts),
-        w === 'vault' ? h('p', { class: 'small muted' }, 'アプリのロックと同じ鍵で暗号化して、この端末に保存しています。綴りのロックを外している間だけ使えます（ロックすると、キーも使えなくなります）。') : null,
+        w === 'vault' ? h('p', { class: 'small muted' }, 'アプリのロックと同じ鍵で暗号化して、この端末に保存しています。夢筆のロックを外している間だけ使えます（ロックすると、キーも使えなくなります）。') : null,
         w === 'local' ? h('p', { class: 'small warn-text' }, 'キーがパスワードなしでこの端末に保存されています。端末を人に使われたり、なくしたりすると、キーを使われる（利用料を請求される）おそれがあります。' +
           (vaultReady ? '「アプリのロックで守る」を押すと、作品と同じ鍵で暗号化します。' : 'パスワードをかけるのがおすすめです。')) : null);
     };
@@ -884,7 +884,7 @@
         UI.field('APIキー', h('div', { class: 'row' }, key, save, replacing ? btn('やめる', { small: true, ghost: true, onClick: () => { replacing = false; render(); } }) : null)),
         show, err,
         h('div', { class: 'key-modes', role: 'radiogroup', 'aria-label': 'キーのしまい方' },
-          vaultReady ? opt('vault', 'アプリのロックで守って、この端末に保存（おすすめ）', 'アプリのロックと同じ鍵でキーを暗号化します。綴りのロックを外している間だけ使えます。パスワードを別に覚える必要はありません。') : null,
+          vaultReady ? opt('vault', 'アプリのロックで守って、この端末に保存（おすすめ）', 'アプリのロックと同じ鍵でキーを暗号化します。夢筆のロックを外している間だけ使えます。パスワードを別に覚える必要はありません。') : null,
           opt('locked', vaultReady ? '別のパスワードをかけて、この端末に保存' : 'パスワードをかけて、この端末に保存（おすすめ）', canLock ? 'キーを暗号化してしまいます。AIを使うときにパスワードを聞き、30分使わないとまたロックします。' : 'このブラウザでは使えません（https のページで開いてください）'),
           opt('session', 'このタブを閉じるまで（共用の端末向け）', '保存しません。開くたびに入れ直します。'),
           opt('local', 'パスワードなしで、この端末に保存', 'おすすめしません。この端末を使える人なら、誰でもキーを使えます。')));
@@ -899,11 +899,11 @@
     const tips = h('details', { class: 'small ai-key-tips' },
       h('summary', null, 'APIキーを安全に使うために'),
       h('ol', null,
-        h('li', null, 'この綴り専用のキーを作り、ほかのアプリと使い回さない（Claude Console の「API keys」で作れます。作るときに有効期限も選べます）。'),
+        h('li', null, 'この夢筆専用のキーを作り、ほかのアプリと使い回さない（Claude Console の「API keys」で作れます。作るときに有効期限も選べます）。'),
         h('li', null, 'Console で「ワークスペース」を作り、月の利用上限（Monthly limit）を決めて、そのワークスペースでキーを作る（もしキーが漏れても、使われる額に上限がかかります）。'),
         h('li', null, '端末をなくした・キーが漏れたかもしれないときは、Console でそのキーを削除する（すぐに使えなくなります）。'),
         h('li', null, '共用の端末では「このタブを閉じるまで」を選ぶか、使い終わったら消す。'),
-        h('li', null, '管理用のキー（Admin key：sk-ant-admin…）や、ログイン情報は入れない（綴りも受け付けません）。')),
+        h('li', null, '管理用のキー（Admin key：sk-ant-admin…）や、ログイン情報は入れない（夢筆も受け付けません）。')),
       h('p', null, '参考：', link('https://support.claude.com/ja/articles/9767949', 'APIキーのベストプラクティス（Anthropic）'), '・',
         link('https://support.claude.com/ja/articles/9796807', 'ワークスペースと利用上限（Anthropic）'), '・',
         link('https://platform.claude.com/settings/keys', 'Claude Console の API keys')));

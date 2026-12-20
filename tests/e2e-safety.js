@@ -4,7 +4,7 @@
 // ・一度にたくさんの字が消えたとき（すべて選んで消した・上から打ち替えた）は、消す前の本文を版の履歴に「大きく消す前」として残し、
 //   「元に戻す」を出す。少し消しただけでは出さない。切り取り・Ctrl+Z では版に残すだけで知らせない。あとの自動保存で上書きしない
 // ・作品を開く途中で止まったことが2回続いたら、最後の作品を開かずに作品の一覧から始める（数は開き終えたら0に戻す）
-// ・開く途中でエラーが出たら「綴りをうまく開けませんでした」を出し、すべての作品を書き出せる。作品の一覧から開き直せる
+// ・開く途中でエラーが出たら「夢筆をうまく開けませんでした」を出し、すべての作品を書き出せる。作品の一覧から開き直せる
 // ・プライバシーポリシーのページ（privacy.html）を開ける・外部のものを読み込まない・設定から開ける・オフラインでも開ける
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -253,7 +253,7 @@ const ls = (page, k) => page.evaluate((key) => localStorage.getItem(key), k);
     await page.reload();
     await settle(page);
     const rescue = page.locator('#rescue');
-    ok(await rescue.isVisible(), '「綴りをうまく開けませんでした」の画面を出す');
+    ok(await rescue.isVisible(), '「夢筆をうまく開けませんでした」の画面を出す');
     ok((await rescue.textContent()).includes('消えていません'), '作品は消えていないと伝える');
     ok((await rescue.textContent()).includes('テスト用の失敗'), '問題の内容を出す');
     ok(await page.evaluate(() => document.activeElement && document.activeElement.textContent.includes('作品の一覧から開き直す')), '最初のボタンに移る（キーボードでも選べる）');
@@ -270,7 +270,7 @@ const ls = (page, k) => page.evaluate((key) => localStorage.getItem(key), k);
     if (dl) {
       const file = await dl.path();
       const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      ok(/^tsuzuri_all_.*\.tsuzuri\.json$/.test(dl.suggestedFilename()), 'ファイル名 ' + dl.suggestedFilename());
+      ok(/^yumefude_all_.*\.tsuzuri\.json$/.test(dl.suggestedFilename()), 'ファイル名 ' + dl.suggestedFilename());
       ok(data.app === 'tsuzuri' && Array.isArray(data.projects) && data.projects.some((p) => p.title === title), '書き出したファイルに作品が入っている');
       const p = data.projects.find((x) => x.title === title);
       ok(p && bodies.every((b) => p.chapters.some((c) => c.body === b)), '本文もそのまま入っている');
@@ -307,7 +307,7 @@ const ls = (page, k) => page.evaluate((key) => localStorage.getItem(key), k);
     for (const s of ['まとめ', '端末に保存するもの', '外へ送るもの', 'データを消すには', '問い合わせ']) ok(text.includes(s), '「' + s + '」の節がある');
     for (const s of ['Anthropic', 'Wikipedia', 'Google Fonts', 'GitHub Pages', 'IndexedDB']) ok(text.includes(s), s + ' について書いてある');
     ok(outside.length === 0, '外部のものを読み込まない ' + outside.join(' '));
-    ok(await page.locator('a[href="./index.html"]').count() >= 1, '綴りに戻るリンクがある');
+    ok(await page.locator('a[href="./index.html"]').count() >= 1, '夢筆に戻るリンクがある');
     const ext = await page.$$eval('a[href^="http"]', (as) => as.filter((a) => !/noopener/.test(a.rel || '') || a.target !== '_blank').map((a) => a.href));
     ok(ext.length === 0, '外のサイトへのリンクは、別のタブで noopener で開く ' + ext.join(' '));
     ok((await page.evaluate(() => window.__csp)).length === 0, 'CSP の違反なし');
