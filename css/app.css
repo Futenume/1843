@@ -1540,21 +1540,62 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop.slim .tour-title { flex-wrap: nowrap; margin: 0; font-size: 14.5px; }
 .tour-pop.slim .tour-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tour-pop.slim .tour-text, .tour-pop.slim .tour-hint, .tour-pop.slim .tour-dots, .tour-pop.slim .tour-actions, .tour-pop.slim .tour-arrow, .tour-pop.slim .tour-count, .tour-pop.slim .tour-checks { display: none; }
-/* キーボードが出ている間（スマートフォン）：見出しと説明2行だけの帯。押すと全部を読める。
-   キーボードのすぐ上に出し、書いている行を隠さない（Apple HIG「Virtual keyboards」） */
-.tour-pop.kbd { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: start; padding: 6px 4px 8px 12px; cursor: pointer; }
-.tour-pop.kbd .tour-head { grid-column: 2; grid-row: 1 / span 2; }
-.tour-pop.kbd .tour-body { display: contents; }
-.tour-pop.kbd .tour-title { grid-column: 1; grid-row: 1; flex-wrap: nowrap; min-width: 0; margin: 2px 0 1px; font-size: 15px; }
-.tour-pop.kbd .tour-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tour-pop.kbd .tour-text, .tour-pop.kbd .tour-hint { grid-column: 1; grid-row: 2; }
-.tour-pop.kbd .tour-text { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.tour-pop.kbd .tour-text p { display: inline; margin: 0; font-size: 14px; line-height: 1.5; }
-.tour-pop.kbd .tour-text p + p::before { content: '　'; }
-.tour-pop.kbd.has-hint .tour-text { display: none; }
-.tour-pop.kbd .tour-hint { margin: 2px 0 0; padding: 4px 8px; font-size: 13px; line-height: 1.5; }
-.tour-pop.kbd .tour-hint > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.tour-pop.kbd .tour-count, .tour-pop.kbd .tour-close, .tour-pop.kbd .tour-dots, .tour-pop.kbd .tour-actions, .tour-pop.kbd .tour-arrow, .tour-pop.kbd .tour-checks, .tour-pop.kbd .tour-away { display: none; }
+/* キーボードが出ている間の、文字を打つ手順（スマートフォン）：ひとこと（.tour-brief）だけの1行の帯。押すと全部を読める。
+   キーボードで画面の半分が隠れるので、帯は 1行（高さ 40px ほど）にして、残りを書いている所に使う
+   （Apple HIG「Offering help」：Display a popover tip when you want to preserve the content flow。
+     「Virtual keyboards」：キーボードが出ている間も、大事な所が見えるようにする） */
+.tour-pop.kbd { display: flex; flex-direction: row-reverse; align-items: center; gap: 2px; min-height: 44px; padding: 0 2px 0 10px; cursor: pointer; border-top-width: 1px; border-left: 4px solid var(--accent); border-radius: 10px; }
+.tour-pop.kbd.tour-success { border-left-color: var(--tour-ok); }
+.tour-pop.kbd .tour-body { flex: 1; min-width: 0; display: flex; align-items: center; }
+.tour-pop.kbd .tour-title { flex: 1; min-width: 0; flex-wrap: nowrap; margin: 0; font-size: 14px; font-weight: 600; gap: 6px; }
+.tour-pop.kbd .tour-kind { padding: 1px 6px 1px 5px; font-size: 0; gap: 0; }
+.tour-pop.kbd .tour-kind svg { width: 13px; height: 13px; }
+.tour-pop.kbd .tour-title-text, .tour-pop.kbd .tour-brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-pop.kbd .tour-title.tour-ok .tour-title-text { flex: none; }
+.tour-pop.kbd .tour-brief { display: block; flex: 1; font-weight: 400; color: var(--ink); }
+/* 「できました！」に添えた一言は、2行まで折り返して全部を読めるようにする（数秒で次の手順の1行の帯に戻る） */
+.tour-pop.kbd.tour-success .tour-brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.4; padding: 5px 0; font-size: 13.5px; }
+/* ひとことがあるときは、見出しの代わりにひとことを出す（「できました！」は、そのあとに添えた一言を続ける） */
+.tour-pop.kbd .tour-title:not(.tour-ok).has-brief .tour-title-text { display: none; }
+.tour-pop.kbd .tour-head { flex: none; }
+.tour-pop.kbd .tour-min-btn { min-height: 44px; min-width: 44px; }
+/* 助言（しばらくできない・少しずれた）があるときは、ひとことの代わりに助言を1行で */
+.tour-pop.kbd.has-hint .tour-title { display: none; }
+.tour-pop.kbd .tour-hint { flex: 1; min-width: 0; margin: 0; padding: 2px 6px; background: none; font-size: 13.5px; line-height: 1.4; align-items: center; }
+.tour-pop.kbd .tour-hint > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-pop.kbd .tour-hint svg { margin-top: 0; }
+.tour-pop.kbd .tour-text, .tour-pop.kbd .tour-count, .tour-pop.kbd .tour-close, .tour-pop.kbd .tour-dots, .tour-pop.kbd .tour-actions, .tour-pop.kbd .tour-arrow, .tour-pop.kbd .tour-checks, .tour-pop.kbd .tour-away, .tour-pop.kbd .tour-check-sum { display: none; }
+.tour-pop.kbd.tour-checklist .tour-check-sum { display: inline; flex: none; }
+/* ひとことは、帯のときだけ出す（ふだんは見出しと説明を出す） */
+.tour-brief { display: none; }
+
+/* ───── その場のヒント（js/tips.js）：その所のそばに、1〜2文の小さな吹き出し ─────
+   ダイアログ（.modal-overlay・100）より下、画面の部品より上。押せるのは吹き出しの中だけ（下の画面はそのまま使える） */
+.tip-pop { position: fixed; z-index: 95; width: min(320px, calc(100vw - 16px)); background: var(--surface, #fffdf8); color: var(--ink); border: 1px solid var(--line-strong); border-left: 4px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); padding: 10px 12px; animation: tipIn .18s ease-out; }
+@keyframes tipIn { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .tip-pop { animation: none; } }
+.tip-head { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.tip-head svg { flex: none; color: var(--accent); }
+.tip-text { margin: 4px 0 8px; font-size: 13.5px; line-height: 1.7; }
+.tip-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.tip-arrow { position: absolute; width: 12px; height: 12px; background: var(--surface, #fffdf8); border: 1px solid var(--line-strong); transform: rotate(45deg); pointer-events: none; }
+.tip-arrow[hidden] { display: none; }
+.tip-arrow.below { top: -7px; border-right: 0; border-bottom: 0; }
+.tip-arrow.above { bottom: -7px; border-left: 0; border-top: 0; }
+/* スマートフォン：下の端に横いっぱいに置き、指す所は輪で囲む（そばに置くと、すぐ下のボタンや書く所に重なって押せなくなるため） */
+.tip-pop.docked { width: calc(100vw - 16px); max-width: 560px; }
+.tip-ring { position: fixed; z-index: 94; border: 2.5px solid var(--accent); border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); animation: tourPulse 1.6s ease-in-out infinite; }
+.tip-ring[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .tip-ring { animation: none; } }
+@media (pointer: coarse) {
+  .tip-text { font-size: 14.5px; }
+  .tip-actions .btn { min-height: 44px; padding-inline: 14px; font-size: 14.5px; }
+}
+.tip-live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 使い方の一覧：1分の練習と、ヒントの切り替え */
+.tour-tips-box { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.tour-first .tour-item { border-color: var(--accent); }
+@media print { .tip-pop, .tip-ring { display: none; } }
 .tour-pop:focus { outline: none; }
 .tour-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tour-welcome-pop { width: min(440px, calc(100vw - 16px)); }
@@ -1871,6 +1912,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
   /* 本文を書いている間：上の帯・話の題・道具の列（「」・ルビ・傍点など）はそのまま残す（ほかの小説の執筆アプリと同じく、
      よく使う記号をいつでも押せるように）。キーボードの裏になる字数の列・指摘の列だけをしまう */
   .write-layout.typing-body .editor-status, .write-layout.typing-body .issue-bar { display: none; }
+  /* ただし、波線を押したとき（issue-tapped）は、指摘の帯をキーボードのすぐ上に出す（押した所の直し方の案を、その場で見せる）。
+     文字を打ち始めると、またしまう（js/views/editor.js） */
+  .write-layout.typing-body.issue-tapped .issue-bar:not([hidden]) { display: flex; flex-wrap: wrap; row-gap: 4px; }
 }
 /* 道具の列の「完了」（キーボードをしまう）：スマートフォンで本文を書いている間だけ出す */
 .kbd-close { display: none; }

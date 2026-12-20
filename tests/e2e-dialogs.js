@@ -11,7 +11,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 async function open(browser, options, fakeBack) {
   const ctx = await browser.newContext(options);
   await ctx.addInitScript(() => {
-    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); } catch (e) { /* なし */ } // 初回のツアーは出さない
+    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } // 初回のツアーは出さない
   });
   if (fakeBack) {
     // Android の戻るボタンのまね。Chrome は戻るボタンを、ページの CloseWatcher（新しいものから）→ 履歴を戻る、の順に渡す

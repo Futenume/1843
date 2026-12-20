@@ -17,7 +17,7 @@ const PW2 = 'atarashii pasuwaado ni kaeta yo';
 const MAIL = 'Taro.Yamada@Example.com';
 const MAIL2 = 'hanako@mail.example.jp';
 const FLAGS = () => {
-  try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); localStorage.setItem('tsuzuri.tourOffered', 'true'); } catch (e) { /* なし */ }
+  try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); localStorage.setItem('tsuzuri.tourOffered', 'true'); } catch (e) { /* なし */ }
   document.addEventListener('securitypolicyviolation', (e) => console.warn('[csp] ' + e.violatedDirective + ' ' + (e.blockedURI || '')));
 };
 

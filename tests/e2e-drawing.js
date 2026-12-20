@@ -18,7 +18,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 async function open(browser, options) {
   const ctx = await browser.newContext(Object.assign({ acceptDownloads: true }, options));
   await ctx.addInitScript(() => {
-    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '2'); } catch (e) { /* なし */ } // 初回のツアーは出さない
+    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } // 初回のツアーは出さない
   });
   const page = await ctx.newPage();
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());

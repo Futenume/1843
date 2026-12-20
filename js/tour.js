@@ -227,6 +227,7 @@
    *  skipIf(c)     … とばす手順（前の手順をとばした・もうできている など）
    *  ifDone        … 始めた時にもうできていたら、この説明を「読む手順」として出す（なければとばす）
    *  kind: 'info'  … 読んで「次へ」で進む手順
+   *  brief         … 文字を打つ手順の、ひとことの説明。スマートフォンでキーボードが出ている間は、吹き出しをこの1行の帯にする（押すと全部が開く）
    */
   const navStep = (route, label, extra) => Object.assign({
     title: `「${label}」を開く`,
@@ -239,35 +240,64 @@
   const FIX_TITLE = '練習用の文（添削）';
   const FIX_TEXT = '　頭痛が痛いので、今日は早く帰った。\n　駅で彼女を見れたのは、うれしかった。';
 
+  // 本文を書く・「」・プレビューの手順は、1分の練習（first）と「本文を書いてみよう」（basics）で同じものを使う
+  const STEP_WRITE = {
+    screen: 'write', title: '本文を書いてみよう',
+    text: () => '輪で囲んだ白い紙のところを' + (touch() ? '押して' : 'クリックして') + '、文を1つ書いてみましょう。\n例：空は高く、風は冷たかった。',
+    at: () => q('.editor-sheet'),
+    begin: (c) => { c.n = nonSpace(text()); },
+    goal: (c) => nonSpace(text()) >= c.n + 5,
+    settle: 1200,
+    brief: '文を1つ書きます（例：空は高く、風は冷たかった。）',
+    demo: () => typeAtEnd('空は高く、風は冷たかった。'),
+    hint: '文字が入らないときは、白い紙の中を一度押してから書きます。',
+    done: '書いたそばから、自動で保存されています。',
+  };
+  const STEP_LINE = {
+    screen: 'write', title: '会話を「」で書く',
+    text: '輪で囲んだ「」のボタンを押すと「」が入り、その中に書けます。台詞を1つ書いてみましょう。\n例：「おはよう」',
+    at: () => byTitle('鉤括弧'),
+    begin: (c) => { c.n = count(text(), LINE_RE); },
+    goal: (c) => count(text(), LINE_RE) > c.n,
+    settle: 1000,
+    brief: '「」を押して、中に台詞を書きます（例：「おはよう」）',
+    demo: () => typeAtEnd('「おはよう」', true),
+    hint: '言葉を選んでから「」を押すと、その言葉を「」で囲みます。キーボードで「」を打ってもかまいません。',
+    done: '『』・……・――も、となりのボタンで入れられます。',
+  };
+  const STEP_PREVIEW = {
+    screen: 'write', title: '読者の見え方で読む',
+    text: '本の形のボタン（プレビュー）を押すと、読者に見えるとおりに表示します。押してみましょう。',
+    at: () => byTitle('プレビュー（読者の見え方で表示') || byTitle('プレビュー'),
+    goal: () => !!q('.pv-overlay'),
+    demo: () => click(byTitle('プレビュー（読者の見え方で表示') || byTitle('プレビュー')),
+    done: '縦書き・横書きを切り替えたり、ルビの見え方を確かめたりできます。',
+  };
+  const STEP_PREVIEW_CLOSE = {
+    title: 'プレビューを閉じる',
+    text: () => '左上の×を押して、書く画面に戻りましょう。' + (touch() ? '' : '（Esc キーでも閉じられます）'),
+    skipIf: () => !q('.pv-overlay'),
+    at: () => q('.pv-overlay [title^="閉じる"]'),
+    goal: () => !document.querySelector('.pv-overlay'),
+    demo: () => click(q('.pv-overlay [title^="閉じる"]')),
+  };
+
   const LESSONS = {
+    first: {
+      title: 'まず1分で書いてみよう', minutes: 1, mode: 'practice',
+      desc: '本文を書く・会話の「」・読者の見え方（プレビュー）。いちばん最初の練習です',
+      learned: ['本文は、書いたそばから自動で保存される', '「」のボタンで会話を書く', 'プレビューで、読者の見え方を確かめる'],
+      setup: async () => { if (A().route !== 'write') { A().navigate('write'); await wait(200); } },
+      steps: [STEP_WRITE, STEP_LINE, STEP_PREVIEW, STEP_PREVIEW_CLOSE],
+    },
     basics: {
       title: '本文を書いてみよう', minutes: 3, mode: 'practice',
       desc: '本文を書く・会話の「」・ルビ・話を足す／名前を付ける／切り替える・プレビュー',
       learned: ['本文は、書いたそばから自動で保存される', '「」のボタンで会話を書く', 'ルビ（|漢字《かんじ》）を振る', '＋で話を足し、名前を付け、一覧で切り替える', 'プレビューで、読者の見え方を確かめる'],
       setup: async () => { if (A().route !== 'write') { A().navigate('write'); await wait(200); } },
       steps: [
-        {
-          screen: 'write', title: '本文を書いてみよう',
-          text: () => '輪で囲んだ白い紙のところを' + (touch() ? '押して' : 'クリックして') + '、文を1つ書いてみましょう。\n例：空は高く、風は冷たかった。',
-          at: () => q('.editor-sheet'),
-          begin: (c) => { c.n = nonSpace(text()); },
-          goal: (c) => nonSpace(text()) >= c.n + 5,
-          settle: 1200,
-          demo: () => typeAtEnd('空は高く、風は冷たかった。'),
-          hint: '文字が入らないときは、白い紙の中を一度押してから書きます。',
-          done: '書いたそばから、自動で保存されています。',
-        },
-        {
-          screen: 'write', title: '会話を「」で書く',
-          text: '輪で囲んだ「」のボタンを押すと「」が入り、その中に書けます。台詞を1つ書いてみましょう。\n例：「おはよう」',
-          at: () => byTitle('鉤括弧'),
-          begin: (c) => { c.n = count(text(), LINE_RE); },
-          goal: (c) => count(text(), LINE_RE) > c.n,
-          settle: 1000,
-          demo: () => typeAtEnd('「おはよう」', true),
-          hint: '言葉を選んでから「」を押すと、その言葉を「」で囲みます。キーボードで「」を打ってもかまいません。',
-          done: '『』・……・――も、となりのボタンで入れられます。',
-        },
+        STEP_WRITE,
+        STEP_LINE,
         {
           screen: 'write', title: 'ルビ（ふりがな）を振る',
           text: () => (touch() ? '本文の漢字を長押しして選び' : '本文の漢字をドラッグして選び') + '、輪で囲んだ「ルビ」を押して、読みを入れましょう。',
@@ -275,6 +305,7 @@
           begin: (c) => { c.n = count(text(), RUBY_RE); },
           goal: (c) => count(text(), RUBY_RE) > c.n,
           settle: 800,
+          brief: '漢字を選んで「ルビ」を押し、読みを入れます',
           demo: () => typeAtEnd('|夜空《よぞら》を見上げた。'),
           hint: '選ばずに「ルビ」を押しても、出てくる画面で「ルビを振る字」と「読み」を別々に入れられます。本文には |夜空《よぞら》 の形で入ります。',
           done: '傍点（《《強調》》）も、となりの「傍点」で同じように付けられます。',
@@ -298,6 +329,7 @@
           begin: (c) => { const ch = curChapter(); c.id = c.s.newChapter || (ch && ch.id); const t = P() && P().chapters.find((x) => x.id === c.id); c.t0 = t ? t.title : ''; },
           goal: (c) => { const t = P() && P().chapters.find((x) => x.id === c.id); return !!t && !!t.title.trim() && t.title !== c.t0 && !DEFAULT_CH.test(t.title.trim()); },
           settle: 1000,
+          brief: '話のタイトルを書き換えます（例：旅立ち）',
           demo: () => setValue(q('.chapter-title-input'), '旅立ち'),
           done: '話の名前は、目次や書き出しにも使われます。',
         },
@@ -316,22 +348,8 @@
           at: () => q('#save-state'),
           text: 'ここに「保存済み」と出ていれば、保存はすんでいます。作品はこの端末のブラウザの中に保存され、外へは送られません。',
         },
-        {
-          screen: 'write', title: '読者の見え方で読む',
-          text: '本の形のボタン（プレビュー）を押すと、読者に見えるとおりに表示します。押してみましょう。',
-          at: () => byTitle('プレビュー（読者の見え方で表示') || byTitle('プレビュー'),
-          goal: () => !!q('.pv-overlay'),
-          demo: () => click(byTitle('プレビュー（読者の見え方で表示') || byTitle('プレビュー')),
-          done: 'ルビは漢字の上に小さく出ます。縦書き・横書きも切り替えられます。',
-        },
-        {
-          title: 'プレビューを閉じる',
-          text: () => '左上の×を押して、書く画面に戻りましょう。' + (touch() ? '' : '（Esc キーでも閉じられます）'),
-          skipIf: () => !q('.pv-overlay'),
-          at: () => q('.pv-overlay [title^="閉じる"]'),
-          goal: () => !document.querySelector('.pv-overlay'),
-          demo: () => click(q('.pv-overlay [title^="閉じる"]')),
-        },
+        STEP_PREVIEW,
+        STEP_PREVIEW_CLOSE,
       ],
     },
 
@@ -428,6 +446,7 @@
           at: () => q('.lore-detail .entry-name-input'),
           goal: (c) => { const e = entry(c.s.entryId); return !!e && !!e.name.trim() && e.name.trim() !== '新しい人物'; },
           settle: 1000,
+          brief: '「名前」の欄に名前を書きます（例：ミナ）',
           demo: () => setValue(q('.lore-detail .entry-name-input'), 'ミナ'),
         },
         {
@@ -437,6 +456,7 @@
           at: () => fieldInput('年齢'),
           goal: (c) => !!ageOf(entry(c.s.entryId)),
           settle: 800,
+          brief: '「年齢」の欄に「16」と書きます',
           demo: () => setValue(fieldInput('年齢'), '16'),
           done: '一人称・髪や瞳の色・呼び方なども、書いておくと本文と照らし合わせます。',
         },
@@ -450,6 +470,7 @@
           skipIf: (c) => !entry(c.s.entryId) || !ageOf(entry(c.s.entryId)),
           at: () => q('.editor-sheet'),
           goal: (c) => issues().some((it) => it.ruleId === 'age' && (!it.entryId || it.entryId === c.s.entryId)),
+          brief: (c) => { const e = entry(c.s.entryId); const a = ageOf(e); return `本文に「${e ? e.name.trim() : 'ミナ'}は${kanji((a ? a.max : 16) + 2)}歳だった。」と書きます`; },
           demo: (c) => { const e = entry(c.s.entryId); const a = ageOf(e); typeAtEnd(`${e.name.trim()}は${kanji(a.max + 2)}歳だった。`); },
           hint: '名前のすぐ後に「は」を付けて、「〇〇歳」と書くと見つけます。',
           done: '設定の年齢と違うので、波線が付きました。',
@@ -484,6 +505,7 @@
           at: () => { const t = q('.quick-add textarea'); return t && !t.value.trim() ? t : byText('.quick-add .btn', 'メモする'); },
           begin: (c) => { c.n = ((P() && P().ideas) || []).length; },
           goal: (c) => ((P() && P().ideas) || []).length > c.n,
+          brief: '書いたら「メモする」を押します（例：主人公の剣は、亡き師匠の形見）',
           demo: () => { setValue(q('.quick-add textarea'), '主人公の剣は、亡き師匠の形見'); click(byText('.quick-add .btn', 'メモする')); },
           done: 'メモは、種類（伏線・読み方など）やタグで分けて探せます。',
         },
@@ -513,6 +535,7 @@
             setValue(q('.modal-body input.input', o), '二人が出会う');
             click(byText('.modal-footer .btn', '保存', o));
           },
+          brief: '見出しを書いて「保存」を押します（例：二人が出会う）',
           hint: '見出しを書かずに閉じると、カードは消えます。もう一度「カードを追加」から始めます。',
           done: () => (touch() ? 'カードを押すと、中身や列（進み具合）を変えられます。' : 'カードはドラッグで別の列へ動かせます。押すと中身を変えられます。'),
         },
@@ -594,6 +617,7 @@
           at: () => q('.map-inspector input[data-focus="1"]') || byTitle('パネルを表示/隠す'),
           goal: (c) => { const st = stampOf(c.s.selId); return !!st && !!(st.name || '').trim() && st.name !== c.n0; },
           settle: 1000,
+          brief: '「名前」の欄に地名を書きます（例：ルーネの町）',
           demo: () => setValue(q('.map-inspector input[data-focus="1"]'), 'ルーネの町'),
           done: '名前を付けた素材は、地名として地図に出ます。設定資料の「場所」ともつなげられます。',
         },
@@ -740,6 +764,8 @@
     },
   };
   // 体験レッスン（練習帳で操作する）と、見学ツアー（サンプル作品で見る）
+  /** はじめて開いたときの、1分の練習（くわしいレッスンの並び ORDER には入れない） */
+  const FIRST = 'first';
   const ORDER = ['basics', 'fix', 'lore', 'ideas', 'map', 'finish', 'challenge'];
   const TOURS_ORDER = ['tour-lore', 'tour-creature', 'tour-map'];
   // 前の版の名前で呼ばれたとき（「はじめての方へ」のツアーは、最初のレッスンに）
@@ -846,6 +872,9 @@
     return { left: fr.left, right: fr.right, top: mid - lh * 1.5, bottom: mid + lh / 2 };
   }
 
+  /** 文字を打つ手順か（腕だめしも含む）。スマートフォンでキーボードが出ている間は、吹き出しを1行の帯にする */
+  const typingStep = (st) => !!st && (st.kind === 'check' || !!st.brief || !!st.settle);
+
   /** 読み上げ用（画面には出さない）。手順が替わった・できたことを、画面の読み上げに知らせる */
   function announce(msg) {
     const c = cur;
@@ -865,7 +894,7 @@
     document.querySelectorAll(OVERLAYS).forEach((o) => o.remove());
     UI.hideToast();
     // はじめて開いたときは、始めるかどうかを先に聞く（Apple HIG：オンボーディングは任意に）
-    if (opts.auto && !(await welcome())) return;
+    if (opts.auto && !(await welcome(!!opts.renewed))) return;
     const app = A();
     const own = app.project && !isPractice(app.project) && !isSample(app.project) ? { id: app.project.id, title: app.project.title } : null;
     const prev = own || opts.prev || carried || null;
@@ -1092,12 +1121,19 @@
     const t = Math.max(r.top, band.top); const b = Math.min(r.bottom, band.bottom);
     if (b - t >= 8) r = { left: r.left, right: r.right, width: r.width, top: t, height: b - t };
     const box = host || el;
+    // 吹き出し・輪（.tour-layer）は数えない：その下にある物を見る。
+    // （吹き出しが指す所に重なったとき、吹き出しだけを見て「隠れていない」とすると、吹き出しが上下に行き来し、輪が点滅する）
+    const hitAt = (x, y) => {
+      const all = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
+      for (const e of all) if (e && !e.closest('.tour-layer')) return e;
+      return null;
+    };
     let seen = 0;
     for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
       const x = r.left + r.width * fx; const y = r.top + r.height * fy;
       if (x < 1 || y < 1 || x > vw - 1 || y > vh - 1) continue;
-      const hit = document.elementFromPoint(x, y);
-      if (!hit || hit.closest('.tour-layer')) continue;
+      const hit = hitAt(x, y);
+      if (!hit) continue;
       seen++;
       if (box === hit || box.contains(hit) || hit.contains(box)) return false;
     }
@@ -1133,7 +1169,10 @@
     const kind = c.state === 'doing' ? h('span', { class: 'tour-kind' }, icon('hand', 13), 'やってみよう') : null;
     // 腕だめし：できた数（帯にたたんでいても見えるように、見出しに添える）
     c.checkSum = c.state === 'check' ? h('span', { class: 'tour-check-sum' }) : null;
-    const title = h('h3', { class: 'tour-title', id: 'tour-title' }, kind, h('span', { class: 'tour-title-text' }, pick(st.title, c.ctx)), c.checkSum);
+    // 帯（キーボードが出ている間）に出すひとこと。なければ見出しを出す
+    const brief = typingStep(st) ? String(pick(st.brief, c.ctx) || '') : '';
+    const title = h('h3', { class: 'tour-title' + (brief ? ' has-brief' : ''), id: 'tour-title' }, kind, h('span', { class: 'tour-title-text' }, pick(st.title, c.ctx)),
+      brief ? h('span', { class: 'tour-brief', 'aria-hidden': 'true' }, brief) : null, c.checkSum);
     c.awayBox = h('div', { class: 'tour-away', hidden: true });
     c.hintBox = h('div', { class: 'tour-hint', hidden: true });
     const body = [title, h('div', { class: 'tour-text' }, paras(stepText(st, c)))];
@@ -1243,7 +1282,8 @@
     UI.clear(c.pop);
     c.pop.className = 'tour-pop tour-success';
     c.pop.append(c.arrow, head(c), h('div', { class: 'tour-body' },
-      h('h3', { class: 'tour-title tour-ok', id: 'tour-title' }, icon('check', 18), h('span', { class: 'tour-title-text' }, 'できました！')),
+      h('h3', { class: 'tour-title tour-ok' + (note ? ' has-brief' : ''), id: 'tour-title' }, icon('check', 18), h('span', { class: 'tour-title-text' }, 'できました！'),
+        note ? h('span', { class: 'tour-brief', 'aria-hidden': 'true' }, note) : null),
       note ? h('div', { class: 'tour-text' }, paras(note)) : null), dots(c),
     h('div', { class: 'tour-actions' }, h('span'), btn(c.i >= c.L.steps.length - 1 ? 'おわる' : '次へ', { primary: true, small: true, class: 'tour-next', onClick: () => show(c.i + 1) })));
     c.ring.classList.add('ok');
@@ -1296,6 +1336,24 @@
     UI.clear(c.pop);
     c.pop.className = 'tour-pop tour-end';
     const actions = h('div', { class: 'tour-actions tour-end-actions' });
+    if (c.id === FIRST) {
+      // Apple HIG「Onboarding」：はじめの案内は短く。ほかのことは、使う所でそのつど（context-specific tips）
+      const tips = NS.Tips && NS.Tips.enabled();
+      c.pop.append(head(c), h('div', { class: 'tour-body' },
+        h('h3', { class: 'tour-title tour-ok', id: 'tour-title' }, icon('trophy', 18), h('span', null, 'これで書き始められます')),
+        h('ul', { class: 'tour-recap' }, c.L.learned.map((t) => h('li', null, icon('check', 14), h('span', null, t)))),
+        h('p', { class: 'small' }, tips
+          ? '添削・設定資料・地図などは、はじめて開いたときに、短いヒントで使い方を知らせます。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。'
+          : 'くわしいレッスン（添削・設定資料・地図など）は、' + whereHelp() + 'からいつでもできます。')), actions);
+      if (c.prev) actions.appendChild(btn(`「${c.prev.title}」に戻る`, { primary: true, small: true, class: 'tour-next', onClick: () => { const pr = c.prev; stop(true); A().openProject(pr.id); } }));
+      else actions.appendChild(btn('自分の作品を書く', { primary: true, small: true, icon: 'plus', class: 'tour-next tour-own', title: '作品の一覧へ戻って、「新しい作品」から書き始めます', onClick: () => { stop(true); A().navigate('home'); } }));
+      actions.appendChild(btn('ほかのレッスンを見る', { ghost: true, small: true, class: 'tour-more', onClick: () => { stop(true); menu(); } }));
+      actions.appendChild(btn('閉じる', { ghost: true, small: true, class: 'tour-finish', onClick: () => stop(true) }));
+      place();
+      focusPop(c);
+      announce('これで書き始められます。' + c.L.learned.join('。'));
+      return;
+    }
     const body = [h('h3', { class: 'tour-title tour-ok', id: 'tour-title' }, icon('trophy', 18), h('span', null, allDone ? 'すべてのレッスンを終えました！' : c.L.mode === 'sample' ? '見学はおしまいです' : 'レッスン完了！'))];
     if (c.L.learned && c.L.learned.length) {
       body.push(h('p', { class: 'small muted' }, `「${c.L.title}」で、できるようになったこと`),
@@ -1381,9 +1439,11 @@
     // 打っている最中（この手順で打ち始めてから、手を止めて6秒たつまで）は、見出しだけの細い帯にして、書いている所を隠さない。
     // 手を止めると、説明（と助言）をまた出す
     const working = c.state === 'doing' || c.state === 'check';
-    const slim = !min && typing && !c.userOpen && working && !c.away && c.lastInput >= c.t0 && Date.now() - c.lastInput < 6000;
-    // スマートフォンでキーボードが出ている間は、手を止めても大きく広げない。見出しと説明2行だけの帯にする（押すと全部を読める）
-    const bar = !min && !slim && kb && narrow && !c.userOpen && !c.away && (working || c.state === 'success');
+    const typingSt = typingStep(c.step);
+    // スマートフォンでキーボードが出ている間の、文字を打つ手順：手を止めても広げず、ひとことだけの1行の帯にする（押すと全部を読める）。
+    // キーボードで画面の半分が隠れるので、残りの半分は書いている所に使ってもらう
+    const bar = !min && kb && narrow && typingSt && !c.userOpen && !c.away && (working || c.state === 'success');
+    const slim = !min && !bar && typing && !c.userOpen && working && !c.away && c.lastInput >= c.t0 && Date.now() - c.lastInput < 6000;
     pop.classList.toggle('min', min);
     pop.classList.toggle('slim', slim);
     pop.classList.toggle('kbd', bar);
@@ -1417,10 +1477,12 @@
       const cands = [['bottom', botY], ['top', topY]];
       if (zone) cands.push(['over', zone.top - GAP - ph], ['under', zone.bottom + GAP]);
       if (tgt) cands.push(['below', tgt.bottom + GAP], ['above', tgt.top - GAP - ph]);
+      // 文字を打つ手順：書いている所を隠さないことを先に。打たない手順（ボタンを押す など）：押す所を隠さないことを先に
+      const zc = typingSt ? 100 : 20; const tc = typingSt ? 30 : 100;
       let best = null;
       cands.forEach(([k, t], n) => {
         const y = Math.max(topY, Math.min(t, botY));
-        const cost = (hits(zone, y) ? 100 : 0) + (hits(tgt, y) ? 30 : 0) + (hits(keep, y) ? 10 : 0) + n - (k === c.typeAt ? 5 : 0);
+        const cost = (hits(zone, y) ? zc : 0) + (hits(tgt, y) ? tc : 0) + (hits(keep, y) ? 10 : 0) + n - (k === c.typeAt ? 5 : 0);
         if (!best || cost < best.cost) best = { k, y, cost };
       });
       c.typeAt = best.k;
@@ -1431,7 +1493,8 @@
       left = EDGE;
       // 隠さない所：押す所（ボタンなど）
       const avoid = r;
-      if (!avoid) top = overlay ? topY : botY; // ダイアログは下から出るので、吹き出しは上に
+      // ダイアログは下から出るので、吹き出しは上に。プレビューは上に切り替えのボタンが並ぶので、下に（「縦書き・横書きを切り替え…」の所を隠さない）
+      if (!avoid) top = overlay && !overlay.classList.contains('pv-overlay') ? topY : botY;
       else {
         const hitTop = avoid.top < topY + ph + GAP && avoid.bottom > topY;
         const hitBot = avoid.bottom > botY - GAP && avoid.top < botY + ph;
@@ -1492,9 +1555,16 @@
 
   // ───── はじめて開いたとき ─────
   /** ようこそ（または、案内を新しくしたお知らせ）。練習を始めるか、あとにするかを選んでもらう。true＝始める */
-  async function welcome() {
+  /**
+   * ようこそ（または、案内を新しくしたお知らせ）。1分の練習を始めるか、あとにするかを選んでもらう。true＝始める。
+   * Apple HIG「Onboarding」：短く、楽しく、とばせるように（a flow that's fast, fun, and optional）。
+   * たくさん覚えさせない（doesn't require people to memorize a lot of information）ので、レッスンの一覧は並べない
+   */
+  async function welcome(renewed) {
+    // 自分の作品がある端末（前の版から使っている人）にも、「新しくしました」と知らせる
     let hasWorks = false;
     try { hasWorks = (await NS.Store.listProjects()).some((m) => m.id !== practiceId() && m.title !== PTITLE && !/（サンプル）$/.test(m.title || '')); } catch (e) { hasWorks = false; }
+    const again = !!renewed || hasWorks;
     return new Promise((resolve) => {
       const layer = h('div', { class: 'tour-layer' });
       const catcher = h('div', { class: 'tour-catch dim' });
@@ -1511,18 +1581,19 @@
         if (document.querySelector('.modal-overlay')) return;
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); finish(true); }
       };
-      const goBtn = btn('練習を始める', { primary: true, icon: 'play', class: 'tour-next', onClick: () => finish(true) });
+      const goBtn = btn('1分で試す', { primary: true, icon: 'play', class: 'tour-next', onClick: () => finish(true) });
+      const tipsLine = 'ほかの機能（添削・設定資料・地図など）は、はじめて開いたときに、短いヒントで使い方を知らせます。';
       pop.append(
-        h('h3', { class: 'tour-title', id: 'tour-welcome-title' }, hasWorks ? '使い方の案内を新しくしました' : 'ようこそ「綴り」へ'),
+        h('h3', { class: 'tour-title', id: 'tour-welcome-title' }, again ? '使い方の案内を新しくしました' : 'ようこそ「綴り」へ'),
         h('div', { class: 'tour-text' },
-          hasWorks
-            ? h('p', null, '読むだけだった使い方の案内を、実際に操作しながら覚える「体験レッスン」に作り直しました。')
-            : h('p', null, '小説を書くためのアプリです。使い方を、実際に操作しながら覚えましょう。'),
-          h('p', null, '練習用の作品「練習帳」の中で、1つずつ案内します。あなたの作品や設定は変わりません。'),
-          h('p', { class: 'muted' }, '1つのレッスンは2〜3分です。途中でやめても、' + whereHelp() + 'から続きができます。')),
-        h('ul', { class: 'tour-welcome-list' }, ORDER.map((k) => h('li', null, LESSONS[k].title))),
+          again
+            ? [h('p', null, '最初の練習を、1分で終わる短いものにしました。スマートフォンで文字を打っている間は、案内が1行の帯になり、書いている所を隠しません。'),
+              h('p', null, tipsLine + '（いらなければ止められます）')]
+            : [h('p', null, '小説を書くためのアプリです。まず1分だけ、実際に書いてみましょう。'),
+              h('p', null, tipsLine)],
+          h('p', { class: 'muted' }, '練習用の作品「練習帳」の中で試すので、あなたの作品や設定は変わりません。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。')),
         h('div', { class: 'tour-actions' },
-          btn('あとで', { ghost: true, onClick: () => finish(false) }),
+          btn('あとで', { ghost: true, class: 'tour-later', onClick: () => finish(false) }),
           goBtn));
       layer.append(catcher, pop);
       catcher.addEventListener('click', () => { goBtn.classList.remove('nudge'); void goBtn.offsetWidth; goBtn.classList.add('nudge'); });
@@ -1573,16 +1644,17 @@
 
   function menu() {
     const d = done();
-    const nextId = ORDER.find((k) => !d.includes(k));
+    // 次はこれ：まだ何も練習していなければ 1分の練習、そうでなければ、まだのレッスンのいちばん上
+    const nextId = !d.includes(FIRST) && !ORDER.some((k) => d.includes(k)) ? FIRST : ORDER.find((k) => !d.includes(k));
     let close = null;
-    const item = (id, no) => {
+    const item = (id, no, lead) => {
       const L = LESSONS[id];
       const isDone = d.includes(id);
       return h('button', {
         type: 'button', class: 'tour-item' + (isDone ? ' done' : '') + (id === nextId ? ' next' : ''),
         onclick: () => { close(); start(id); },
       },
-      h('span', { class: 'tour-item-icon' }, isDone ? icon('check', 18) : no ? h('span', { class: 'tour-item-no' }, String(no)) : icon('eye', 18)),
+      h('span', { class: 'tour-item-icon' }, isDone ? icon('check', 18) : lead ? icon('play', 18) : no ? h('span', { class: 'tour-item-no' }, String(no)) : icon('eye', 18)),
       h('span', { class: 'tour-item-text' },
         h('strong', null, L.title, h('span', { class: 'tour-item-min small muted' }, `約${L.minutes}分`), isDone ? h('span', { class: 'tour-item-badge done' }, '終えた') : id === nextId ? h('span', { class: 'tour-item-badge' }, '次はこれ') : null),
         h('span', { class: 'small muted' }, L.desc)));
@@ -1590,10 +1662,27 @@
     const doneN = ORDER.filter((k) => d.includes(k)).length;
     const practiceRow = h('div', { class: 'row wrap tour-practice-row' });
     const faq = h('div', { class: 'tour-faq' }, FAQ.map(([qq, a]) => h('details', null, h('summary', null, qq), h('p', { class: 'small' }, typeof a === 'function' ? a() : a))));
+    // その場のヒント（js/tips.js）：出す・出さない、もう一度はじめから
+    let tipsBox = null;
+    if (NS.Tips) {
+      const cb = h('input', { type: 'checkbox', class: 'tips-toggle', checked: NS.Tips.enabled(), onchange: () => NS.Tips.setEnabled(cb.checked) });
+      tipsBox = h('div', { class: 'tour-tips-box' },
+        h('label', { class: 'rule-row' }, cb,
+          h('span', { class: 'rule-text' }, h('strong', null, 'その場のヒントを出す'),
+            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。'))),
+        h('div', { class: 'row' }, btn('ヒントをもう一度はじめから出す', { small: true, ghost: true, icon: 'bulb', class: 'tips-reset', onClick: () => {
+          NS.Tips.reset();
+          cb.checked = true;
+          UI.toast('ヒントを、もう一度はじめから出します（作品や設定は変わりません）');
+        } })));
+    }
     close = UI.modal({
       title: '使い方',
       body: h('div', { class: 'stack' },
-        h('p', { class: 'small muted' }, '体験レッスンでは、練習用の作品「練習帳」を開いて、実際に操作しながら1つずつ案内します（あなたの作品は変わりません）。できたら自動で次へ進みます。うまくいかないときは「お手本」で、代わりにやって見せます。'),
+        h('div', { class: 'tour-list tour-first' }, item(FIRST, 0, true)),
+        tipsBox,
+        h('h3', { class: 'form-section' }, 'くわしいレッスン'),
+        h('p', { class: 'small muted' }, '練習用の作品「練習帳」を開いて、実際に操作しながら1つずつ案内します（あなたの作品は変わりません）。できたら自動で次へ進みます。うまくいかないときは「お手本」で、代わりにやって見せます。'),
         h('div', { class: 'tour-progress' },
           h('span', { class: 'small' }, `体験レッスン　${doneN} / ${ORDER.length} 終えた`),
           h('span', { class: 'meter' }, h('span', { style: { width: Math.round(doneN / ORDER.length * 100) + '%' } }))),
@@ -1618,7 +1707,7 @@
   }
 
   NS.Tour = {
-    start, stop, menu, done, ORDER, TOURS_ORDER, LESSONS,
+    start, stop, menu, done, FIRST, ORDER, TOURS_ORDER, LESSONS,
     TOURS: LESSONS,
     isActive: () => !!cur,
     /** テスト用：いまの手順（レッスン・番号・様子） */

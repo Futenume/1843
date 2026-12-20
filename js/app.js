@@ -313,9 +313,12 @@
     document.getElementById('view-title').textContent = r ? r.label : '';
     const V = route === 'home' ? Home : NS.Views[route];
     App.current = V || null;
-    // 画面の用意（作品一覧のように読み込みを待つものもある）が済むまでの Promise を返す
-    if (V && V.mount) return V.mount(view, params);
-    return undefined;
+    // 画面の用意（作品一覧のように読み込みを待つものもある）が済むまでの Promise を返す。
+    // 用意が済んだら、画面が替わったことを知らせる（その場のヒント：js/tips.js）
+    const ready = V && V.mount ? V.mount(view, params) : undefined;
+    const tell = () => { if (App.route === route) { try { window.dispatchEvent(new CustomEvent('tsuzuri:route', { detail: { route } })); } catch (e) { /* 古いブラウザ */ } } };
+    if (ready && typeof ready.then === 'function') ready.then(tell, tell); else setTimeout(tell, 0);
+    return ready;
   }
 
   // ───── 画面の枠（サイドバー・上部バー） ─────
@@ -589,6 +592,10 @@
           h('span', { class: 'rule-text' }, h('strong', null, 'スペースキーで全角の空白（　）を入れる'),
             h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。'))),
         keepAwakeRow(),
+        NS.Tips ? h('label', { class: 'rule-row' },
+          h('input', { type: 'checkbox', class: 'tips-toggle', checked: NS.Tips.enabled(), onchange: (e) => NS.Tips.setEnabled(e.target.checked) }),
+          h('span', { class: 'rule-text' }, h('strong', null, 'その場のヒントを出す'),
+            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null,
         immersiveSection()),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },
@@ -821,9 +828,9 @@
       // はじめて開いた人へ：体験レッスンのおすすめ（「あとで」を押すか、一度レッスンを終えたら出さない）
       if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
         const card = h('div', { class: 'tour-welcome' },
-          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, '練習用の作品「練習帳」で、本文を書く・添削・設定資料・地図などを、実際に操作しながら覚えます（1つ2〜3分）。あなたの作品は変わりません。')),
+          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, '練習用の作品「練習帳」で、まず1分だけ、実際に書いてみましょう。あなたの作品は変わりません。くわしいレッスン（添削・設定資料・地図など）は「使い方」から。')),
           h('div', { class: 'row wrap' },
-            btn('練習を始める', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start('basics'); } }),
+            btn('1分で試す', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start(NS.Tour.FIRST || 'basics'); } }),
             btn('あとで', { ghost: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); card.remove(); } })));
         notice.appendChild(card);
       }
@@ -1122,7 +1129,7 @@
     if (failed) { showRescue(failed); return; }
     if (safe) showSafeNote();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
-    if (firstRun) setTimeout(() => NS.Tour.start('basics', { auto: true }), 150);
+    if (firstRun) setTimeout(() => NS.Tour.start(NS.Tour.FIRST || 'basics', { auto: true, renewed: !!App.tutorialRenewed }), 150);
     else maybeShowBarHelp();
   }
 
@@ -1171,14 +1178,25 @@
     // 使い方の案内を、読むだけのツアーから体験レッスンに作り直した（版 2）。前の版を使っていた端末では、
     // 案内の記録（終えたツアー・おすすめを出したか）だけを一度消して、新しいレッスンをもう一度おすすめする。
     // 作品（IndexedDB）・設定（tsuzuri.settings）・ロック・バックアップの記録には触れない
+    // （前の版で案内を使っていたかは、記録を消す前に見ておく）
+    const usedBefore = !!UI.lsGet('tsuzuri.tourAutoStarted', false) || (!!NS.Tour && (NS.Tour.done() || []).length > 0);
     if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
       ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });
       UI.lsSet('tsuzuri.tutorialVer', 2);
     }
-    // はじめて開いたときは、使い方の練習をすすめる（この端末で一度だけ。「あとで」を選んでも、次からは出さない）
+    // 案内を作り直した（版 3：1分の練習・その場のヒント・スマートフォンでは打つ間1行の帯）。
+    // 前の版で一度でも案内を出した端末には、開いたときに一度だけ「新しくしました」と知らせる。
+    // 何も消さない（終えたレッスンの記録・作品・設定はそのまま）
+    let renewed = false;
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 3) {
+      renewed = !!NS.Tour && usedBefore;
+      UI.lsSet('tsuzuri.tutorialVer', 3);
+    }
+    // はじめて開いたときは、1分の練習をすすめる（この端末で一度だけ。「あとで」を選んでも、次からは出さない）
     // （読み込み画面が消えてから出す）
-    const firstRun = !!NS.Tour && !UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length;
+    const firstRun = !!NS.Tour && (renewed || (!UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length));
     if (firstRun) { UI.lsSet('tsuzuri.tourAutoStarted', true); UI.lsSet('tsuzuri.tourOffered', true); }
+    App.tutorialRenewed = renewed;
     const r = parseHash();
     await settle(render(App.project ? r.route : 'home', r.params), 3000);
     return firstRun;

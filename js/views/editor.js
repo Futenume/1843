@@ -169,6 +169,9 @@
     const keepFocus = (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); };
     toolbar.addEventListener('pointerdown', keepFocus);
     toolbar.addEventListener('mousedown', keepFocus);
+    // 指摘の帯のボタン（［「頭が痛」にする］など）も同じ。スマートフォンで書きながら直しても、キーボードが閉じたり開いたりしない
+    S.issueBar.addEventListener('pointerdown', keepFocus);
+    S.issueBar.addEventListener('mousedown', keepFocus);
     const main = h('section', { class: 'editor-main' }, toolbar, S.findBar, S.scroll, S.speakBar, S.issueBar, S.status, S.focusBar);
 
     // パネル
@@ -193,7 +196,10 @@
     // 書いている間は、打った行がキーボードの裏に入らないように見張る
     S.textarea.addEventListener('input', () => { if (S && S.layout.classList.contains('typing-body')) queueKeep(); });
     S.textarea.addEventListener('scroll', () => { S.backdrop.scrollTop = S.textarea.scrollTop; });
-    S.textarea.addEventListener('click', onCaret);
+    // 波線を押した（クリックした）ときは、書いている間（スマートフォンでキーボードが出ている間）も、指摘の帯を出す。
+    // 文字を打って印の上をカーソルが通るだけのときは出さない（打っている間に、帯が出たり消えたりしないように）
+    S.textarea.addEventListener('click', () => { onCaret(); S.layout.classList.toggle('issue-tapped', S.active >= 0); });
+    S.textarea.addEventListener('input', () => S.layout.classList.remove('issue-tapped'));
     S.textarea.addEventListener('keyup', (e) => { if (/Arrow|Home|End|Page|Shift/.test(e.key)) onCaret(); });
     S.textarea.addEventListener('select', updateSelHint);
     S.textarea.addEventListener('mouseup', () => setTimeout(updateSelHint, 0));
@@ -501,6 +507,9 @@
       if (!S.hideChapters) { S.hidePanel = true; S.layout.classList.add('hide-panel'); }
     } else { PREF.hideChapters = S.hideChapters; savePref(); }
   }
+  /** 指で操作する機器か（css の (pointer: coarse) と同じ） */
+  const coarse = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
   function togglePanel(forceHide) {
     S.hidePanel = forceHide === true ? true : !S.hidePanel;
     S.layout.classList.toggle('hide-panel', S.hidePanel);
@@ -931,7 +940,7 @@
     return r && (r.width || r.height) ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
   };
   V.focusRange = function (start, end) { focusRange(start, end); };
-  V.replaceRange = function (start, end, text) { replaceRange(start, end, text); };
+  V.replaceRange = function (start, end, text, opts) { replaceRange(start, end, text, opts); };
 
   /**
    * 重なりのある指摘を平坦化して、ハイライト用の写し（本文と同じ文字を透明にして、指摘の所に印 mark を付けたもの）を作る。
@@ -1107,6 +1116,7 @@
   function setActive(i, scroll) {
     const prev = S.active;
     S.active = i;
+    if (i < 0) S.layout.classList.remove('issue-tapped');
     // 写しは作り直さず、選んだ指摘の印の色だけを替える（カーソルを動かすたびに長い本文全体を組み直さない）
     if (prev !== i) {
       S.backdrop.querySelectorAll('mark.active').forEach((m) => m.classList.remove('active'));
@@ -1120,8 +1130,9 @@
     }
   }
 
-  function focusRange(start, end) {
-    S.textarea.focus({ preventScroll: true });
+  /** 本文の start〜end を選んで、見える所まで動かす。opts.focus === false：本文へフォーカスを移さない（スマートフォンでキーボードを出さない） */
+  function focusRange(start, end, opts) {
+    if (!(opts && opts.focus === false)) S.textarea.focus({ preventScroll: true });
     S.textarea.setSelectionRange(start, end);
     // ハイライトの位置を使ってスクロール
     const text = S.textarea.value;
@@ -1156,8 +1167,17 @@
     else S.scroll.scrollTop += pr.top - (box.top + box.height / 3);
   }
 
-  function replaceRange(start, end, str) {
+  /**
+   * 本文の start〜end を str に置き換える。opts.focus === false：本文にいないときは、本文へフォーカスを移さずに置き換える
+   * （スマートフォンで、パネルの指摘カードやお手本から直すとき、キーボードが出て、見ていたパネルや案内が隠れないように）
+   */
+  function replaceRange(start, end, str, opts) {
     const ta = S.textarea;
+    if (opts && opts.focus === false && document.activeElement !== ta) {
+      ta.setRangeText(str, start, end, 'end');
+      ta.dispatchEvent(new Event('input'));
+      return;
+    }
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(start, end);
     let ok = false;
@@ -1175,11 +1195,23 @@
     }
   }
 
-  function applyIssue(it) {
+  /**
+   * パネルの指摘を押したとき：本文のその所へ動いて、印を選ぶ。
+   * 指で操作する機器では、本文にフォーカスを移さない（キーボードが出て画面の半分が隠れないように）。
+   * 引き出しになっているパネル（狭い画面）は閉じて、本文の印と、下の帯（直し方の案）を見せる
+   */
+  function jumpToIssue(it) {
+    setActive(it.idx, true);
+    if (!coarse()) { focusRange(it.start, it.end); return; }
+    if (window.innerWidth < 900 && !S.hidePanel) togglePanel(true);
+    focusRange(it.start, it.end, { focus: false });
+  }
+
+  function applyIssue(it, opts) {
     const text = S.textarea.value;
     if (it.suggestion == null) return;
     if (text.slice(it.start, it.end) !== it.text) { toast('本文が変わったため適用できません。再チェックします'); runAnalysis(); return; }
-    replaceRange(it.start, it.end, it.suggestion);
+    replaceRange(it.start, it.end, it.suggestion, opts);
     S.active = -1;
     renderIssueBar();
     runAnalysis();
@@ -1637,7 +1669,7 @@
     });
     return h('div', {
       class: 'issue-card' + (it.idx === S.active ? ' active' : ''), dataset: { i: it.idx }, tabindex: 0,
-      onclick: () => { setActive(it.idx, true); focusRange(it.start, it.end); },
+      onclick: () => jumpToIssue(it),
       onkeydown: (e) => { if (e.key === 'Enter') { setActive(it.idx, true); focusRange(it.start, it.end); } },
     },
     h('div', { class: 'issue-head' },
@@ -1649,7 +1681,7 @@
     h('div', { class: 'issue-msg' }, it.message),
     it.suggestion != null || it.action ? h('div', { class: 'issue-actions' },
       it.suggestion != null ? btn(it.suggestion === '' ? '削除する' : `「${trunc(it.suggestion, 14)}」にする`, {
-        small: true, onClick: (e) => { e.stopPropagation(); applyIssue(it); },
+        small: true, onClick: (e) => { e.stopPropagation(); applyIssue(it, { focus: !coarse() }); },
       }) : null,
       actionButton(it)) : null);
   }
@@ -1694,7 +1726,7 @@
     }, c === 'all' ? `すべて ${all.length}` : `${c} ${all.filter((i) => i.category === c).length}`)));
     return h('div', { class: 'stack-sm' },
       h('div', { class: 'panel-intro' },
-        h('p', { class: 'small muted' }, '本文を書くと自動でチェックします。指摘をクリックすると本文の該当箇所へ移動します。'),
+        h('p', { class: 'small muted' }, '本文を書くと自動でチェックします。指摘を' + (coarse() ? '押す' : 'クリックする') + 'と、本文の該当箇所へ移動します。'),
         fixable.length ? btn(`記号・表記をまとめて修正（${fixable.length}件）`, { small: true, icon: 'check', onClick: async () => {
           if (!(await UI.confirm(`誤字・記号の作法・表記など、提案のある${fixable.length}件をまとめて修正します。（表記ゆれは対象外）`, { okLabel: '修正' }))) return;
           syncBody();
