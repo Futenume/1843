@@ -611,6 +611,13 @@ function assert(cond, msg) {
   assert(/売れる可能性あり/.test(sc.verdict) && /5\.0点以上/.test(sc.verdict), '採点：5.0点の線と判定を出す');
   assert(sc.works >= 120 && sc.links, '採点：基準にした人気作（' + sc.works + '作）を出典つきで見られる');
   assert(sc.log >= 1, '採点：記録が作品に残る');
+  // 「採点のしかた」のいちばん上に、点は参考程度に、という注意書き
+  const scNote = await page.evaluate(() => {
+    const d = [...document.querySelectorAll('.sc-ref details.sc-block')].find((x) => x.querySelector('summary').textContent === '採点のしかた');
+    const n = d && d.querySelector('[role="note"]');
+    return n ? { text: n.textContent, first: d.children[1] === n } : null;
+  });
+  assert(!!scNote && scNote.first && scNote.text.includes('必ずしも、この採点が正しいとは限りません') && scNote.text.includes('それが一番です') && scNote.text.includes('参考程度に留めておく'), '採点：「採点のしかた」のいちばん上に、採点は参考程度に、という注意書きがある');
   // 細かい項目の内訳（配点のうち取れた点・減点）と、伸ばすとよい所のいまの値
   const subs = await page.evaluate(() => ({ rows: document.querySelectorAll('.sc-parts .sc-subrow').length, neg: document.querySelectorAll('.sc-parts .sc-subrow.neg').length, summary: document.querySelector('.sc-parts > summary').textContent, pts: [...document.querySelectorAll('.sc-parts .sc-subrow:not(.neg):not(.alt):not(.base) .sc-sub-pts')].every((e) => /^\d+／\d+$/.test(e.textContent)), now: [...document.querySelectorAll('.sc-quick .sc-list li')].some((li) => li.textContent.includes('いま：')) }));
   assert(subs.rows >= 40 && subs.neg >= 4 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');

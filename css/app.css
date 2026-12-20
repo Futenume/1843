@@ -1766,6 +1766,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-notes { background: var(--surface-2); border-radius: 8px; padding: 6px 10px; margin-top: 8px; color: var(--ink-2); }
 .sc-notes p { margin: 2px 0; }
 .sc-notes .icon { vertical-align: -2px; }
+.sc-caution { border-left: 3px solid var(--accent); margin: 4px 0 8px; padding: 8px 10px; color: var(--ink); line-height: 1.7; }
 .sc-block { margin-top: 12px; }
 .sc-block > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 4px 0; }
 .sc-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.7; }
