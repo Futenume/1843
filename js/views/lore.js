@@ -15,6 +15,7 @@
     { id: 'org', label: '組織', icon: 'flag' },
     { id: 'creature', label: '生物', icon: 'paw' },
     { id: 'relmap', label: '相関図', icon: 'network' },
+    { id: 'sigil', label: '文字・魔法陣', icon: 'feather' },
     { id: 'rules', label: '世界観ルール', icon: 'shield' },
     { id: 'timeline', label: '年表', icon: 'clock' },
     { id: 'cast', label: '出番表', icon: 'list' },
@@ -308,7 +309,7 @@
       if (e) { tab = e.type; selected = e.id; }
     } else openedFromList = false;
     if (params.tab && TABS.some((t) => t.id === params.tab)) tab = params.tab;
-    S = { view, tab, selected, q: '', mentionCache: null, linesCache: null };
+    S = { view, tab, selected, q: '', mentionCache: null, linesCache: null, openCircle: params.circle || null };
     build();
   };
   V.unmount = function () { if (S) lastTab = S.tab; S = null; };
@@ -331,7 +332,8 @@
     clear(S.tabsEl);
     TABS.forEach((t) => {
       const n = TYPE_LABEL[t.id] ? p.entries.filter((e) => e.type === t.id).length
-        : t.id === 'rules' ? p.rules.ng.length + p.rules.style.length : t.id === 'relmap' || t.id === 'cast' ? 0 : p.timeline.length;
+        : t.id === 'rules' ? p.rules.ng.length + p.rules.style.length : t.id === 'sigil' ? (p.glyphs || []).length + (p.circles || []).length
+          : t.id === 'relmap' || t.id === 'cast' ? 0 : p.timeline.length;
       S.tabsEl.appendChild(h('button', {
         type: 'button', class: 'lore-tab' + (S.tab === t.id ? ' active' : ''),
         onclick: () => {
@@ -501,8 +503,9 @@
     clear(S.detail);
     S.refreshFigure = null;
     syncLayout();
-    S.detail.classList.toggle('full', S.tab === 'relmap');
+    S.detail.classList.toggle('full', S.tab === 'relmap' || S.tab === 'sigil');
     if (S.tab === 'relmap') { NS.RelMap.mount(S.detail); return; }
+    if (S.tab === 'sigil') { NS.SigilView.mount(S.detail, { circle: S.openCircle }); S.openCircle = null; return; }
     if (S.tab === 'rules') { S.detail.appendChild(rulesPane()); return; }
     if (S.tab === 'timeline') { S.detail.appendChild(timelinePane()); return; }
     if (S.tab === 'cast') { S.detail.appendChild(castPane()); return; }
@@ -740,6 +743,9 @@
         : h('p', { class: 'muted small' }, '地図画面で城や町などの素材を置き、選択して「設定資料とつなぐ」でこの場所を選ぶと、ここから地図を開けます。'));
     }
 
+    // 用語：この魔法の魔法陣（文字・魔法陣の画面で作った陣のうち、この用語と結んだもの）
+    if (e.type === 'term' && NS.SigilView) form.appendChild(termCirclesView(e));
+
     // 自由項目
     form.appendChild(h('h3', { class: 'form-section' }, '自由項目'));
     const customBox = h('div', { class: 'table-like' });
@@ -767,6 +773,18 @@
       form.appendChild(linesView(e));
     }
     return form;
+  }
+
+  /** 用語の項目：この魔法の魔法陣（小さな絵・開く・作る） */
+  function termCirclesView(e) {
+    const box = h('div', { class: 'term-circles' });
+    const open = (id) => NS.App.navigate('lore', { tab: 'sigil', circle: id });
+    const list = NS.SigilView.termCircles(e);
+    box.append(h('h3', { class: 'form-section' }, '魔法陣', h('span', { class: 'check-note' }, '属性と理論から組み立てます')),
+      list.length ? h('div', { class: 'term-circle-list' }, list.map((c) => h('button', { type: 'button', class: 'term-circle', title: '魔法陣を開く', onclick: () => open(c.id) },
+        NS.SigilView.circleThumb(c, 72), h('span', null, c.name || '名前なし')))) : h('p', { class: 'muted small' }, 'この魔法（用語）を表す魔法陣を作れます。'),
+      btn(list.length ? 'もう1つ作る' : '魔法陣を作る', { icon: 'compass', small: true, ghost: !!list.length, onClick: () => NS.SigilView.newCircleDialog({ name: e.name, term: e.id, onCreated: (c) => open(c.id) }) }));
+    return box;
   }
 
   /** 台詞集：この人物の台詞を話ごとに。押すとその台詞へ */

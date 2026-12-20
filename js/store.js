@@ -453,6 +453,14 @@
       const sz = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(4000, Math.round(+v)) : 1);
       return { id: x.id, name: str(x.name).slice(0, 40) || '素材', src: x.src, w: sz(x.w), h: sz(x.h), clear: !!x.clear, flat: !!x.flat };
     });
+    // 造語の文字・魔法陣（設定資料の「文字・魔法陣」）。線の点の数・文字の長さ・数の上限をそろえる
+    if (NS.Sigil) {
+      p.glyphs = NS.Sigil.normGlyphs(p.glyphs, UI.uid);
+      p.circles = NS.Sigil.normCircles(p.circles, UI.uid);
+    } else {
+      p.glyphs = arr(p.glyphs);
+      p.circles = arr(p.circles);
+    }
     p.maps = arr(p.maps).filter((m) => m && typeof m === 'object' && okId(m.id));
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';
