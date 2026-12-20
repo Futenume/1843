@@ -2067,3 +2067,29 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sc-basis summary { min-height: 44px; display: flex; align-items: center; }
   .sc-layer-body .check { min-height: 44px; }
 }
+
+/* ───── Google ドライブ・Google ドキュメント（js/google.js） ───── */
+.gdrive-settings .gdrive-cid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
+.gdrive-who { font-weight: 600; overflow-wrap: anywhere; }
+.gdrive-list { display: grid; gap: 6px; max-height: min(52vh, 460px); overflow: auto; padding: 2px; }
+.gdrive-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--surface); }
+.gdrive-row input { margin-top: 4px; flex: none; }
+.gdrive-row.is-same { opacity: 0.7; cursor: default; }
+.gdrive-row-text { display: grid; gap: 2px; min-width: 0; }
+.gdrive-row-text strong { overflow-wrap: anywhere; }
+.gdrive-status { font-size: 12.5px; justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); }
+.gdrive-status.good { background: rgba(63, 154, 90, 0.16); }
+.gdrive-status.warn { background: var(--mark-warning); }
+.gdrive-status.muted { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.gdrive-setup ol { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; }
+.gdrive-setup li { line-height: 1.7; }
+.gdrive-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 2px; }
+.gdrive-value .small { flex-basis: 100%; }
+.gdrive-value code { font-size: 13px; padding: 3px 6px; border-radius: 6px; background: var(--accent-soft); overflow-wrap: anywhere; word-break: break-all; user-select: all; }
+/* 指で押すボタン・入れる欄は 44px 以上（上の「指で押すボタン」と同じ決まり） */
+@media (pointer: coarse) {
+  .gdrive-row { min-height: 44px; }
+  .gdrive-row input { width: 20px; height: 20px; }
+  .gdrive-settings .btn, .gdrive-setup .btn { min-height: 44px; min-width: 44px; }
+  .gdrive-settings .input { min-height: 44px; }
+}

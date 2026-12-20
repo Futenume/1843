@@ -25,6 +25,7 @@
     netDict: true,
     immersive: true,
     lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
+    googleClientId: '', // Google との連携（js/google.js）：本人が Google Cloud で作った OAuth クライアント ID（秘密の値ではない）
   };
 
   const ROUTES = [
@@ -381,13 +382,15 @@
         { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
+        NS.Google ? { label: 'Google ドキュメントに書き出す', icon: 'globe', onClick: () => NS.Google.openDocExport({ chapterId: (App.currentChapter() || {}).id }) } : undefined,
         { label: '原稿用紙・応募書式で印刷（PDF）', icon: 'printer', onClick: () => NS.Manuscript.open() },
         { label: '設定資料集を印刷（PDF）', icon: 'printer', onClick: () => NS.Lore.printBook() },
         { label: '設定資料をMarkdownで書き出す', icon: 'users', onClick: () => App.exportLoreMd() },
         { label: 'プレビュー・印刷（PDF）', icon: 'printer', onClick: () => NS.Preview.open({ chapterId: (App.currentChapter() || {}).id }) },
         null,
         { label: '作品のバックアップ（.json）', icon: 'save', onClick: () => App.exportBackup() },
-      ]));
+        NS.Google ? { label: 'Google ドライブに保存', icon: 'upload', onClick: () => NS.Google.saveAll(App.project.id) } : undefined,
+      ].filter((x) => x !== undefined)));
       actions.appendChild(exportBtn);
     }
     App.setSaveState(App.saveState);
@@ -655,6 +658,7 @@
           h('p', { class: 'small muted' }, '綴りは、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
           h('ul', { class: 'small' },
             host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
+            host('www.googleapis.com・oauth2.googleapis.com', 'Google ドライブ・Google ドキュメント（Google でログインして、保存・読み込み・書き出しを押したときだけ。作品）'),
             host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
             host('fonts.googleapis.com・fonts.gstatic.com', '文字の形（フォント）')),
           h('label', { class: 'rule-row' },
@@ -704,6 +708,7 @@
             btn('すべての作品をバックアップ', { icon: 'save', onClick: App.exportAll }),
             btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
           abBox,
+          NS.Google ? NS.Google.section() : null,
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
@@ -733,26 +738,50 @@
     if (App.route === 'home') render('home', {});
   };
 
+  /**
+   * バックアップの中身（.tsuzuri.json の文字）を読む。パスワード付きなら、パスワードを聞いて開く。やめたら null。
+   * opts.tryPw：先に試すパスワード（ドライブからまとめて読み込むとき、同じパスワードを何度も聞かないように）
+   * opts.onPw(pw)：開けたパスワードを受け取る
+   */
+  App.readBackupText = async function (text, label, opts) {
+    opts = opts || {};
+    let data = JSON.parse(text);
+    // パスワード付きのバックアップ
+    if (data && data.encrypted && NS.Secure && NS.Secure.isSealed(data.encrypted)) {
+      const box = data.encrypted;
+      let plain = null;
+      if (opts.tryPw) {
+        try { plain = await NS.Secure.open(box, opts.tryPw, 'backup'); } catch (e) { plain = null; }
+      }
+      if (plain == null) {
+        plain = await NS.Secure.askPassword({
+          title: 'パスワード付きのバックアップ',
+          message: `「${label}」はパスワードで守られています。書き出したときのパスワードを入れてください。`,
+          account: '綴り（バックアップ）',
+          okLabel: '開く',
+          verify: async (pw) => { const r = await NS.Secure.open(box, pw, 'backup'); if (opts.onPw) opts.onPw(pw); return r; },
+        });
+      }
+      if (plain == null) return null;
+      data = JSON.parse(plain);
+    }
+    if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
+    return data;
+  };
+  /** バックアップの中の作品（1作品・すべての作品・作品そのもの、のどの形でも） */
+  App.backupProjects = function (data) {
+    if (!data || typeof data !== 'object') return [];
+    const list = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
+    return Array.isArray(list) ? list : [];
+  };
+
   App.importBackup = async function () {
     const file = await UI.pickFile('.json,application/json');
     if (!file) return;
     try {
-      let data = JSON.parse(await UI.readFileText(file));
-      // パスワード付きのバックアップ
-      if (data && data.encrypted && NS.Secure && NS.Secure.isSealed(data.encrypted)) {
-        const box = data.encrypted;
-        const plain = await NS.Secure.askPassword({
-          title: 'パスワード付きのバックアップ',
-          message: `「${file.name}」はパスワードで守られています。書き出したときのパスワードを入れてください。`,
-          account: '綴り（バックアップ）',
-          okLabel: '開く',
-          verify: (pw) => NS.Secure.open(box, pw, 'backup'),
-        });
-        if (plain == null) return;
-        data = JSON.parse(plain);
-      }
-      if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
-      const projects = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
+      const data = await App.readBackupText(await UI.readFileText(file), file.name);
+      if (!data) return;
+      const projects = App.backupProjects(data);
       if (!projects.length) throw new Error('作品データが見つかりません');
       let last = null;
       for (const p of projects) last = await Store.importProject(p);
@@ -763,6 +792,8 @@
       toast('読み込めませんでした：' + e.message, 'error');
     }
   };
+  /** 作品の一覧を出しているときに、描き直す（js/google.js など、ほかのファイルから） */
+  App.rerenderHome = function () { if (App.route === 'home') render('home', {}); };
 
   // ───── 作品一覧（ホーム） ─────
   const Home = {
@@ -798,6 +829,14 @@
           btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
           Store.vault && Store.vault.on && NS.Lock ? btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') }) : null,
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
+          NS.Google && NS.Google.clientId() ? btn('Google ドライブ', { icon: 'globe', ghost: true, class: 'home-gdrive', title: 'Google ドライブに保存したり、ほかの端末で保存した作品を読み込んだりします', onClick: (e) => {
+            const b = e && e.currentTarget;
+            UI.menu(b, [
+              { label: 'ドライブから読み込む', icon: 'download', onClick: () => NS.Google.openLoad() },
+              { label: 'すべての作品をドライブに保存', icon: 'upload', onClick: () => NS.Google.saveAll() },
+              { label: 'Google ドライブの設定', icon: 'sliders', onClick: () => App.openSettings('data') },
+            ]);
+          } }) : null,
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
           App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));
       const listEl = h('section', { class: 'project-grid' });
@@ -1108,6 +1147,8 @@
     if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
     if (NS.Update) NS.Update.afterLaunch();
     if (failed) { showRescue(failed); return; }
+    // Google のログイン画面から戻ってきたとき：ログインを確かめて、押していた操作（ドライブに保存など）を続ける（js/google.js）
+    if (NS.Google) NS.Google.afterLaunch();
     if (safe) showSafeNote();
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
     if (firstRun) setTimeout(() => NS.Tour.start('basics', { auto: true }), 150);
@@ -1140,7 +1181,7 @@
       }
     });
     window.addEventListener('beforeunload', (e) => {
-      if (App.locking) return; // ロックするために開き直すとき（保存は済ませてある）
+      if (App.locking || App.leaving) return; // ロックするために開き直すとき・Google のログイン画面へ移るとき（保存は済ませてある）
       if (App.saveState === 'dirty' || App.saveState === 'saving' || App.conflict) {
         saveDebounced.flush();
         e.preventDefault();

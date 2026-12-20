@@ -602,13 +602,17 @@
   }
 
   /** 作品をまるごと複製して新しい ID で取り込む */
-  async function importProject(data) {
+  /**
+   * 作品を読み込む。同じ ID の作品がもうあるときは、上書きせずに新しい ID の別の作品にする（題に opts.suffix を付ける）
+   */
+  async function importProject(data, opts) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('作品データの形式が正しくありません');
     const p = normalize(sanitize(data));
     const list = (await get('projects')) || [];
     if (list.some((x) => x.id === p.id)) {
       p.id = UI.uid('p');
-      p.title = p.title + '（読み込み）';
+      const suffix = opts && typeof opts.suffix === 'string' && opts.suffix.length <= 40 ? opts.suffix : '（読み込み）';
+      p.title = p.title + suffix;
     }
     await saveProject(p);
     return p;

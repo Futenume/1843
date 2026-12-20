@@ -14,7 +14,7 @@
   綴り — プライバシーポリシー（アプリの設定 → 「データとバックアップ」から開く。オフラインでも開けるよう sw.js が保存する）
   このページは、外のサービスに何も取りに行かない（書体も端末のものを使う）。中身を変えたら「最終更新」の日付も改める。
   書いてあることの根拠：
-   ・保存と通信の中身：js/store.js（作品の保存）、js/ai.js（AI・APIキー）、js/views/dict.js（辞書）、index.html の通信先の許可リスト
+   ・保存と通信の中身：js/store.js（作品の保存）、js/ai.js（AI・APIキー）、js/views/dict.js（辞書）、js/google.js（Google ドライブ）、index.html の通信先の許可リスト
    ・各サービスの扱い：下の各リンク先（Anthropic・ウィキメディア財団・Google Fonts・GitHub Pages の公式の説明）
 -->
 <style>
@@ -55,7 +55,7 @@
     <h2>端末に保存するもの</h2>
     <ul>
       <li><strong>作品</strong>（本文・設定資料・地図・アイデア・ごみ箱など）：ブラウザの保存領域（IndexedDB）に保存します。アプリのロックをかけているときは、パスワードから作った鍵で暗号化して保存します。</li>
-      <li><strong>設定など</strong>（表示の設定・バックアップの記録・使い方の進み具合など）：ブラウザの保存領域（localStorage）に保存します。</li>
+      <li><strong>設定など</strong>（表示の設定・バックアップの記録・使い方の進み具合など）：ブラウザの保存領域（localStorage）に保存します。Google との連携を使うときは、あなたが入れたクライアント ID、前にログインしたアカウントの名前とメールアドレス、どの作品をドライブのどのファイルに保存したかの記録も、ここに保存します。</li>
       <li><strong>AI の APIキー</strong>（入れたときだけ）：この端末のブラウザに保存します。タブを閉じるまでだけ覚える方法や、アプリのロックで暗号化する方法も選べます。</li>
       <li><strong>自分で選んだときだけ</strong>：書き出したファイル（バックアップなど）と、自動バックアップに選んだフォルダ。これらは、あなたの端末やクラウドの中で、あなたが管理します。</li>
     </ul>
@@ -66,6 +66,8 @@
     <ul>
       <li><strong>AI の機能</strong>（AI の添削・採点など）：あなたが入れた Anthropic の APIキーを使い、その機能に必要な本文や設定資料を、端末から Anthropic へ直接送ります。料金と扱いは、あなたの Anthropic のアカウントのものになります。Anthropic は、API で送られた内容を、標準では学習に使わず、30日以内に消すとしています（例外があります）。
         <br><a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training" target="_blank" rel="noopener noreferrer">学習に使うか（Anthropic）</a>・<a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data" target="_blank" rel="noopener noreferrer">保存する期間（Anthropic）</a></li>
+      <li><strong>Google ドライブ・Google ドキュメント</strong>（Google でログインして、「ドライブに保存」「ドライブから読み込む」「Google ドキュメントに書き出す」を押したときだけ）：作品（パスワードをかけたときは暗号化したもの）や原稿を、端末からあなたの Google アカウントのドライブへ直接送り、読み込むときはドライブから受け取ります。綴りがドライブで見られるのは、綴りが作ったファイルだけです（許可の範囲 drive.file）。綴りの作者には届きません。ログインの鍵（アクセストークン）は、アプリを閉じるまでだけ覚えます（1時間ほどで切れます）。
+        <br><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google のプライバシーポリシー</a></li>
       <li><strong>辞書</strong>：調べた言葉だけを、Wikipedia とウィクショナリー（ウィキメディア財団）へ送ります。ウィキメディア財団には IP アドレスが届きます。
         <br><a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener noreferrer">ウィキメディア財団のプライバシーポリシー</a></li>
       <li><strong>文字の形（フォント）</strong>：アプリの画面の書体を Google Fonts から読み込みます。文章は送りません。Google には IP アドレスやブラウザの種類などが届きますが、Google は、それを利用者のプロファイル作りや広告に使わず、クッキーも使わないとしています。
