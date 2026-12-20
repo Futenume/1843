@@ -2,7 +2,7 @@
 //   node tools/build.mjs のあとで python3 -m http.server 8765 &   （リポジトリ直下で）
 //   node tests/e2e-lore.js
 // ・検索：名前・読み・別名のほか、説明の欄・自由項目・メモの中も探す。どの欄で見つかったかを一覧に出す。カタカナでもひらがなの読みに当たる
-// ・並べ方：登録した順・五十音順（読み）・最近直した順。選んだ並べ方は覚えておく
+// ・並べ方：並べた順（はじめは登録した順。「順番を変える」の ↑↓ で並べ替える）・五十音順（読み）・最近直した順。選んだ並べ方は覚えておく
 // ・つながり：ほかの項目からこの項目へのつながり（呼ばれ方・代表・構成員・中にある場所・拠点・年表の出来事）を出し、押すとその項目へ
 // ・ごみ箱：項目を消すと、確かめずにごみ箱へ移り、「元に戻す」で戻せる。ほかの人物からの関係・地図に置いた生物の絵・すみかも一緒に戻る。
 //   ごみ箱の画面から戻せる・完全に削除は確かめてから。ごみ箱がいっぱいのときだけは先に確かめる（いちばん古いものが消えるため）
@@ -108,7 +108,7 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   console.log('PC：並べ方');
   await tab(page, '人物');
   shown = await names(page);
-  ok(/リオ/.test(shown[0]) && /セレナ/.test(shown[1]) && /ガルド/.test(shown[2]), 'はじめは登録した順');
+  ok(/リオ/.test(shown[0]) && /セレナ/.test(shown[1]) && /ガルド/.test(shown[2]), '並べた順：はじめは登録した順');
   await page.locator('.lore-sort').selectOption('kana');
   await page.waitForTimeout(200);
   shown = await names(page);
@@ -306,6 +306,155 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   const after = await page.evaluate(() => { const p = window.Tsuzuri.App.project; return p ? (p.loreTrash || []).map((x) => x.entry.name) : null; });
   ok(Array.isArray(after) && after.includes('港町セイラ'), `読み込み直しても、ごみ箱が残る（${JSON.stringify(after)}）`);
 
+  console.log('PC：順番を変える（↑↓ のボタンで。ドラッグしなくてよい）');
+  await tab(page, '人物');
+  ok(await page.locator('.lore-sort option[value="added"]').textContent() === '並べた順', '並べ方の「並べた順」');
+  ok(await page.locator('.lore-order-btn').isVisible(), '並べた順のときは「順番を変える」を出す');
+  await page.locator('.lore-sort').selectOption('kana');
+  await page.waitForTimeout(150);
+  ok(!(await page.locator('.lore-order-btn').isVisible()), 'ほかの並べ方のときは出さない');
+  await page.locator('.lore-sort').selectOption('added');
+  await page.waitForTimeout(150);
+  const typesBefore = await page.evaluate(() => window.Tsuzuri.App.project.entries.filter((e) => e.type !== 'character').map((e) => e.id).join());
+  await page.locator('.lore-order-btn').click();
+  await page.waitForTimeout(150);
+  ok(await page.locator('.order-btns').count() === 3 && await page.locator('.lore-list-pane input[type="search"]').isDisabled(), '順番を変えている間は、↑↓ が出て、検索は止める');
+  ok(await page.locator('.entry-item').first().locator('.order-up').isDisabled() && await page.locator('.entry-item').last().locator('.order-down').isDisabled(), 'いちばん上の ↑ と、いちばん下の ↓ は押せない');
+  await page.locator('.entry-item', { hasText: 'リオ' }).locator('.order-down').click();
+  await page.waitForTimeout(200);
+  shown = await names(page);
+  let order = await page.evaluate(() => window.Tsuzuri.App.project.entries.filter((e) => e.type === 'character').map((e) => e.name));
+  ok(/セレナ/.test(shown[0]) && /リオ/.test(shown[1]) && /セレナ/.test(order[0]) && /リオ/.test(order[1]), `↓ で1つ下へ（画面も保存する順番も：${order.join('・')}）`);
+  ok(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('order-down')), '続けて押せるよう、同じボタンにとどまる');
+  ok(await page.evaluate(() => window.Tsuzuri.App.project.entries.filter((e) => e.type !== 'character').map((e) => e.id).join()) === typesBefore, 'ほかの分類の並びは変えない');
+  await page.locator('.entry-item', { hasText: 'リオ' }).locator('.order-up').click();
+  await page.waitForTimeout(200);
+  order = await page.evaluate(() => window.Tsuzuri.App.project.entries.filter((e) => e.type === 'character').map((e) => e.name));
+  ok(/リオ/.test(order[0]) && /セレナ/.test(order[1]), '↑ で元に戻せる');
+  await page.locator('.lore-order-btn').click();
+  await page.waitForTimeout(150);
+  ok(!(await page.locator('.order-btns').count()) && !(await page.locator('.lore-list-pane input[type="search"]').isDisabled()), '「並べ終える」で、ふつうの一覧に戻る');
+
+  console.log('PC：一覧の2行目と小さな絵');
+  await tab(page, '場所');
+  const runeSub = await page.locator('.entry-item', { hasText: '王都ルーネ' }).locator('.muted').first().textContent();
+  ok(runeSub === '都市（エルミナ王国）', `場所は、種類と所在地を出す（${runeSub}）`);
+  await page.evaluate(() => {
+    const p = window.Tsuzuri.App.project;
+    // 1×1 の小さな PNG
+    p.entries.find((e) => e.name === 'セレナ・ヴァルト').art = { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', w: 1, h: 1 };
+  });
+  await tab(page, '人物');
+  ok(await page.locator('.entry-item', { hasText: 'セレナ' }).locator('img.entry-thumb').count() === 1 && await page.locator('.entry-item', { hasText: 'リオ' }).locator('.color-dot').count() === 1, '絵を貼った人物は、一覧に小さな絵を出す（ないときは色の丸）');
+  await page.evaluate(() => { delete window.Tsuzuri.App.project.entries.find((e) => e.name === 'セレナ・ヴァルト').art; });
+
+  console.log('PC：ほかの項目と同じ名前・別名');
+  await openItem(page, '人物', 'セレナ');
+  ok(await page.locator('.dup-warn').isHidden(), '重なりがなければ何も出さない');
+  const aliasInput = page.locator('.entry-form .field', { hasText: '別名・愛称' }).locator('input');
+  await aliasInput.fill('セレナ、リオ');
+  await page.waitForTimeout(150);
+  const dup = await page.locator('.dup-warn').textContent();
+  ok(await page.locator('.dup-warn').isVisible() && /「リオ」は人物「リオ・アルベイン」の別名でもあります/.test(dup) && /区別できません/.test(dup), `同じ別名があると知らせる（${dup.slice(0, 30)}…）`);
+  await aliasInput.fill('セレナ');
+  await page.waitForTimeout(150);
+  ok(await page.locator('.dup-warn').isHidden(), '直すと消える');
+
+  console.log('PC：逆向きの関係を1回で足す');
+  await openItem(page, '人物', 'ガルド');
+  const backBtns = page.locator('.backlinks .backlink-add');
+  ok(await backBtns.count() === 1 && /セレナ/.test(await page.locator('.backlinks li.has-back').textContent()), 'こちらから相手への関係がないとき（セレナから）だけ「逆向きも足す」を出す');
+  await backBtns.first().click();
+  await page.waitForTimeout(250);
+  d = await data(page);
+  const toSerena = d.gard.relations.find((r) => r.targetId === d.serena.id);
+  const fromSerena = d.serena.relations.find((r) => r.targetId === d.gard.id);
+  ok(d.gard.relations.length === 2 && toSerena && toSerena.kind === (fromSerena.kind || 'other') && !toSerena.calls, `ガルドからセレナへの関係を、同じ種類で足す（${toSerena && toSerena.kind}）`);
+  ok(await page.evaluate(() => { const rows = document.querySelectorAll('.rel-row:not(.tl-head)'); return document.activeElement === rows[rows.length - 1].querySelector('input'); }), '足した関係の「呼び方」の欄へ移る');
+  ok(!(await page.locator('.backlinks .backlink-add').count()), '足したあとは、ボタンが消える');
+  await page.locator('.rel-row button[title="この関係を削除"]').last().click();
+  await page.waitForTimeout(200);
+  ok((await data(page)).gard.relations.length === 1, '（試したので元に戻す）');
+
+  console.log('PC：自由項目の候補');
+  await openItem(page, '人物', 'リオ');
+  const sugg = await page.$$eval('.custom-sugg .chip', (els) => els.map((x) => x.textContent));
+  ok(sugg[0] === '＋好きな食べ物' && sugg.includes('＋好きなもの'), `ほかの人物で使っている項目名が先に出る（${sugg.slice(0, 3).join(' ')}）`);
+  await page.locator('.custom-sugg .chip', { hasText: '好きな食べ物' }).click();
+  await page.waitForTimeout(150);
+  const active = await page.evaluate(() => { const rows = document.querySelectorAll('.kv-row'); const r = rows[rows.length - 1]; return { k: r.querySelectorAll('input')[0].value, focus: document.activeElement === r.querySelectorAll('input')[1] }; });
+  ok(active.k === '好きな食べ物' && active.focus, '押すと、その項目名で足して「内容」の欄へ');
+  await page.keyboard.type('焼き菓子');
+  await page.waitForTimeout(100);
+  ok((await data(page)).rio.custom.some((c) => c.k === '好きな食べ物' && c.v === '焼き菓子'), '内容を書ける');
+  ok(!(await page.$$eval('.custom-sugg .chip', (els) => els.map((x) => x.textContent))).includes('＋好きな食べ物'), '足した項目名は候補から消える');
+  await page.locator('.kv-row').last().locator('button[title="この項目を削除"]').click();
+  await page.waitForTimeout(150);
+
+  console.log('PC：見出しへ飛ぶ目次・登場範囲・台詞集');
+  const toc = await page.$$eval('.form-toc-chip', (els) => els.map((x) => x.textContent));
+  ok(['基本', '外見', '出自', '関係・呼び方', 'つながり', '登場範囲', '自由項目', 'メモ', '台詞集'].every((x) => toc.includes(x)), `項目の上に、見出しへ飛ぶ目次を出す（${toc.join('・')}）`);
+  const headAt = (label) => page.evaluate((label) => {
+    const hd = [...document.querySelectorAll('.entry-form h3.form-section')].find((x) => x.textContent.startsWith(label));
+    const r = hd.getBoundingClientRect();
+    const box = document.querySelector('.lore-detail').getBoundingClientRect();
+    const sc = document.querySelector('.lore-detail');
+    return { top: Math.round(r.top - box.top), inView: r.top >= box.top && r.bottom <= box.bottom, focus: document.activeElement === hd, bottomed: sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1 };
+  }, label);
+  await page.locator('.form-toc-chip', { hasText: '登場範囲' }).click();
+  await page.waitForTimeout(900);
+  let at = await headAt('登場範囲');
+  // 下の見出しは、下まで動かしきって見える所まで（それより上へは動かせない）
+  ok(at.inView && (at.top < 60 || at.bottomed) && at.focus, `押すと、その見出しへ飛ぶ（欄の上から${at.top}px${at.bottomed ? '・いちばん下まで動かした所' : ''}。読み上げの位置も移る）`);
+  await page.locator('.form-toc-chip', { hasText: '台詞集' }).click();
+  await page.waitForTimeout(900);
+  at = await headAt('台詞集');
+  ok(at.inView && at.focus, `いちばん下の見出しも見える所へ（欄の上から${at.top}px）`);
+  await page.getByRole('button', { name: 'この項目のいちばん上へ' }).click();
+  await page.waitForTimeout(900);
+  ok(await page.evaluate(() => document.querySelector('.lore-detail').scrollTop) === 0 && await page.evaluate(() => document.activeElement.classList.contains('entry-name-input')), '「この項目のいちばん上へ」で上に戻り、名前の欄へ');
+  const reason = page.locator('.appear-grid .field', { hasText: '退場の理由' });
+  ok(await reason.isHidden(), '退場の話を選ぶまでは「退場の理由」を出さない（「死亡」と出ていると、死んだように見えるため）');
+  await page.locator('.appear-grid .field', { hasText: '退場・死亡' }).locator('select').selectOption('3');
+  await page.waitForTimeout(100);
+  ok(await reason.isVisible(), '選ぶと「退場の理由」が出る');
+  await page.locator('.appear-grid .field', { hasText: '退場・死亡' }).locator('select').selectOption('');
+  await page.waitForTimeout(100);
+  ok(await reason.isHidden() && !(await data(page)).rio.appear.until, '外すとまた隠す');
+  const lines = await page.locator('.lines-summary').textContent();
+  ok(/推定の弱い2台詞は、一人称・語尾に数えていません/.test(lines) && /一人称：俺（1）/.test(lines), `台詞集：確かさの低い台詞は数えない（${lines}）`);
+  await page.locator('.lines-details summary').click();
+  await page.locator('.lines-details input[type="checkbox"]').check();
+  await page.waitForTimeout(100);
+  ok(/うち推定の弱いもの2/.test(await page.locator('.lines-summary').textContent()), '「出して数える」にすると、数に入れる');
+
+  console.log('PC：文章でコピー・複製');
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('.entry-form button[title="その他"]').first().click();
+  await page.getByRole('menuitem', { name: '文章でコピー' }).click();
+  await page.waitForTimeout(300);
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  ok(/^- リオ・アルベイン（りお・あるべいん） 別名: リオ/.test(clip) && /役割: 主人公/.test(clip) && /セレナ・ヴァルトとの関係/.test(clip), `この項目を文章でコピーする（${clip.split('\n').length}行）`);
+  ok(/文章でコピーしました/.test(await toastText(page)), 'コピーしたと知らせる');
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
+  await page.locator('.entry-form button[title="その他"]').first().click();
+  await page.getByRole('menuitem', { name: '文章でコピー' }).click();
+  await page.waitForSelector('.modal textarea.copy-text');
+  ok(/役割: 主人公/.test(await page.locator('.modal textarea.copy-text').inputValue()), 'コピーできないときは、選んでコピーできる窓を出す');
+  await page.locator('.modal').last().locator('.modal-footer').getByRole('button', { name: '閉じる' }).click();
+  await page.waitForTimeout(150);
+  await openItem(page, '人物', 'セレナ');
+  await page.locator('.entry-form button[title="その他"]').first().click();
+  await page.getByRole('menuitem', { name: '複製' }).click();
+  await page.waitForTimeout(300);
+  const dupInfo = await page.evaluate(() => {
+    const ch = window.Tsuzuri.App.project.entries.filter((e) => e.type === 'character');
+    const c = ch.find((e) => /（複製）/.test(e.name));
+    return { names: ch.map((e) => e.name), fresh: Date.now() - c.updatedAt < 5000, focus: document.activeElement && document.activeElement.classList.contains('entry-name-input') };
+  });
+  ok(dupInfo.names[2] === 'セレナ・ヴァルト（複製）' && dupInfo.fresh && dupInfo.focus, `複製は元のすぐ下に置き、名前の欄を選んで開く（${dupInfo.names.join('・')}）`);
+  await trashCurrent(page);
+
   console.log('PC：見た目');
   await openItem(page, '人物', 'リオ');
   const al = await page.evaluate(() => {
@@ -361,6 +510,35 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   const over = await page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
   ok(over <= 0, `横にはみ出さない（${over}px）`);
   ok(await page.locator('.backlinks .backlink').count() === 2, 'つながりが出る');
+  const pair = await page.evaluate(() => {
+    const f = (t) => [...document.querySelectorAll('.entry-form .field')].find((x) => x.querySelector('.field-label') && x.querySelector('.field-label').textContent === t).getBoundingClientRect();
+    const a = f('役割'), b = f('性別'), c = f('外見の特徴');
+    return { same: Math.round(a.top) === Math.round(b.top), half: a.width < 200 && b.width < 200, full: c.width > 330 };
+  });
+  ok(pair.same && pair.half && pair.full, `短い欄（役割・性別など）は2つずつ並べ、長い文の欄は1列（${JSON.stringify(pair)}）`);
+  const ta = page.locator('.entry-form .field', { hasText: '経歴' }).locator('textarea');
+  const bgOld = await ta.inputValue();
+  await ta.fill('一行');
+  const h1 = (await ta.boundingBox()).height;
+  await ta.fill(Array.from({ length: 8 }, (_, i) => `${i + 1}行目`).join('\n'));
+  const h2 = (await ta.boundingBox()).height;
+  await ta.fill(bgOld);
+  await page.evaluate(() => document.activeElement.blur());
+  ok(h1 < 90 && h2 > h1 + 80, `長い文の欄は、書いた分だけ伸びる（1行 ${Math.round(h1)}px → 8行 ${Math.round(h2)}px）`);
+  const tocBox = await page.evaluate(() => { const t = document.querySelector('.form-toc'); return { h: t.clientHeight, scroll: t.scrollWidth > t.clientWidth }; });
+  ok(tocBox.h < 60 && tocBox.scroll, `見出しへの目次は1行で、横に動かせる（高さ ${tocBox.h}px）`);
+  await page.locator('.form-toc-chip', { hasText: '登場範囲' }).click();
+  await page.waitForTimeout(900);
+  const pj = await page.evaluate(() => {
+    const hd = [...document.querySelectorAll('.entry-form h3.form-section')].find((x) => x.textContent.startsWith('登場範囲'));
+    return { top: Math.round(hd.getBoundingClientRect().top), tabs: Math.round(document.querySelector('.lore-tabs').getBoundingClientRect().bottom) };
+  });
+  ok(pj.top >= pj.tabs && pj.top < pj.tabs + 60, `見出しへ飛んでも、上に留まるタブの下に隠れない（見出し ${pj.top}px・タブの下 ${pj.tabs}px）`);
+  await page.getByRole('button', { name: 'この項目のいちばん上へ' }).click();
+  // なめらかに動かすので、動き終わるまで待つ（長い項目では1秒ほど）
+  await page.waitForFunction(() => document.querySelector('.view-lore').scrollTop < 0.5, null, { timeout: 3000 }).catch(() => {});
+  const top = await page.evaluate(() => ({ st: Math.round(document.querySelector('.view-lore').scrollTop), act: document.activeElement.tagName + '.' + document.activeElement.className }));
+  ok(top.st === 0 && !/INPUT|TEXTAREA/.test(top.act), `「いちばん上へ」で戻る（スマホではキーボードを開かない：${JSON.stringify(top)}）`);
   await trashCurrent(page);
   ok(/ごみ箱に移しました/.test(await toastText(page)), 'スマートフォンでも、ごみ箱へ移す');
   await page.locator('#toast .toast-action').click();
@@ -369,6 +547,14 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   await page.goBack();
   await page.waitForTimeout(400);
   ok(await page.locator('.entry-item', { hasText: 'リオ' }).count() === 1, '戻る（Android の戻る）で一覧へ');
+  await page.locator('.entry-item', { hasText: 'ガルド' }).first().click();
+  await page.waitForSelector('.entry-name-input');
+  await page.waitForTimeout(300);
+  ok(await page.locator('.backlinks .backlink-add').isVisible(), 'スマートフォンでも「逆向きも足す」を出す');
+  s = await small();
+  ok(s.length === 0, `「逆向きも足す」なども、押す所が 44px 以上（${s.slice(0, 6).join(' / ')}）`);
+  await page.goBack();
+  await page.waitForTimeout(400);
   await tab(page, '年表');
   const pl = await page.locator('.tl-place > .muted').first().boundingBox();
   ok(pl && pl.height < 24, `年表の「場所」の見出しが縦に折れない（高さ ${pl && Math.round(pl.height)}px）`);

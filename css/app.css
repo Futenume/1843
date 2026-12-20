@@ -2139,3 +2139,61 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .names-dlg .chip, .names-dlg .btn, .lore-trash-row .btn { min-height: 44px; }
   .names-dlg .btn-icon, .lore-trash-row .btn-icon { min-width: 44px; justify-content: center; }
 }
+
+/* ───── 設定資料（2回目）：スマホで短い欄を並べる・入力欄が中身に合わせて伸びる・目次・候補・並べ替え・名前の重なり ───── */
+/* 短い欄（性別・年齢・全長など）は、狭い画面でも2つずつ横に並べる。ほかの欄は1列（縦に長くなりすぎないように） */
+@media (max-width: 759px) {
+  .entry-form .grid-2, .entry-form .appear-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .entry-form .grid-2 > :not(.f-half), .entry-form .appear-grid > :not(.f-half) { grid-column: 1 / -1; }
+  /* 関係の行：相手の名前が切れにくいよう、相手と呼び方の欄を広めに */
+  .rel-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+}
+/* 長い文の欄は、書いた分だけ伸びる（空のときは2行・メモは3行ぶん）。MDN「field-sizing」（Chrome 123 から）。
+   対応しないブラウザーでは、今までどおり決まった高さで、中が送られる */
+.view-lore textarea.input { field-sizing: content; min-height: calc(3.3em + 16px); max-height: 70vh; }
+.view-lore .memo-field textarea.input { min-height: calc(4.95em + 16px); }
+/* 日本語の短い案内を、言葉の途中（「選べま／す」など）で折り返さない。MDN「word-break: auto-phrase」（Chrome 119 から・lang="ja"）と
+   「text-wrap: balance」（行の長さをそろえる。Chrome 114 から）。対応しないブラウザーでは今までどおりに折り返す */
+.ea-hint, .view-lore .empty p, .dup-warn span { word-break: auto-phrase; text-wrap: balance; }
+/* この項目の見出しへ飛ぶ目次 */
+.form-toc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0; }
+.form-toc-label { margin-right: 2px; }
+.form-top-row { display: flex; justify-content: center; margin-top: 20px; }
+@media (max-width: 899px) {
+  /* 狭い画面では横に送る1列（縦に場所を取らない） */
+  .form-toc { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 4px; }
+  .form-toc::-webkit-scrollbar { display: none; }
+  .form-toc > * { flex: none; }
+  /* 画面の上に貼りつく分類のタブに、飛んだ先の見出しが隠れないように */
+  .entry-form .form-section, .entry-form .entry-head, .entry-form .memo-field { scroll-margin-top: 76px; }
+}
+/* 自由項目：項目名の候補 */
+.custom-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+/* ほかの項目と同じ名前・別名のお知らせ */
+.dup-warn { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; padding: 8px 10px; border: 1px solid var(--sev-warning, #b26a00); border-left-width: 4px; border-radius: 8px; font-size: 12.5px; line-height: 1.65; }
+.dup-warn[hidden] { display: none; }
+.dup-warn > svg { flex: none; margin-top: 3px; color: var(--sev-warning, #b26a00); }
+/* 一覧：貼った絵の小さな丸（顔が入りやすいよう上寄せで切り抜く）・順番を変える */
+.entry-thumb { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: 50% 10%; flex: none; border: 2px solid var(--line); background: var(--surface-2); }
+.entry-thumb.flip { transform: scaleX(-1); }
+.lore-order-btn.active { background: var(--accent-soft); color: var(--accent); }
+.order-btns { display: flex; gap: 2px; margin-left: auto; flex: none; }
+.entry-list.reordering .entry-item { cursor: default; }
+.entry-list.reordering .entry-item:hover { background: none; }
+/* つながり：逆向きの関係を足すボタン */
+.backlinks-list li.has-back { display: flex; align-items: center; gap: 6px; }
+.backlinks-list li.has-back > .backlink { flex: 1 1 auto; min-width: 0; }
+.backlink-add { flex: none; }
+@media (max-width: 759px) {
+  .backlinks-list li.has-back { flex-wrap: wrap; gap: 0; }
+  .backlinks-list li.has-back > .backlink { flex-basis: 100%; }
+  .backlink-add { margin-left: 26px; }
+}
+/* 色の丸：狭いスマホでは 5つずつ2段に（1つだけ下の段に残らないように） */
+@media (pointer: coarse) and (max-width: 759px) {
+  .view-lore .swatches { display: grid; grid-template-columns: repeat(5, 32px); }
+}
+@media (pointer: coarse) {
+  .view-lore .order-btns .btn-icon { min-width: 44px; min-height: 44px; }
+  .view-lore .custom-sugg .chip, .view-lore .form-toc-chip { min-height: 44px; }
+}
