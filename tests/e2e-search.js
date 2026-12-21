@@ -84,6 +84,9 @@ async function app(browser) {
   ok(/夢筆/.test(h.description) && /ゆめふで/.test(h.description) && /小説/.test(h.description) && h.description.split('。').filter(Boolean).length <= 2, '説明文は、名前と読みと何のアプリかを2文以内で：' + h.description);
   checkCanonical(h, SITE, 'アプリ');
   await checkOgp(page, h, SITE, 'アプリ');
+  // Search Console の持ち主の確認：はじめに開くページ（index.html）の頭に、本人が出した 1 行がひとつだけある（docs/search-console.md の手順 4）
+  const verify = await page.evaluate(() => [...document.querySelectorAll('meta[name="google-site-verification"]')].map((m) => ({ inHead: m.parentElement === document.head, content: m.content })));
+  ok(verify.length === 1 && verify[0].inHead && verify[0].content === '8PT3gu--5tWUeFvXh3RUiN653QMe79wCYgH4nUIrKOs', 'Search Console の持ち主の確認の 1 行が、ページの頭にひとつだけある');
   ok(errors.length === 0, 'エラーなし ' + errors.join(' / '));
   await ctx.close();
 }

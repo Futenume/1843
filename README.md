@@ -821,7 +821,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - サイトの側で済ませてあること：ページの題と説明文、正式なアドレス（`<link rel="canonical">`）、共有されたときの表示（OGP）、ページの一覧（`sitemap.xml`）。`noindex` は書いていません。Google の検査ツール Lighthouse（13.7.0）の SEO の検査で、アプリのページもプライバシーポリシーのページも満点です
 - **robots.txt は置きません**：ドメインのいちばん上（`https://futenume.github.io/robots.txt`）から読まれるファイルなので、このサイト（`…/1843/`）に置いても読まれないためです。サイトマップは Search Console から直接知らせます
 - 1ファイル版（`dist/tsuzuri.html`）にも同じ正式なアドレスが入ります。同じアプリの写しなので、本体のページを指します
-- Google の Search Console への登録（本人の Google アカウントでログインして行う所）は、手順を [docs/search-console.md](docs/search-console.md) にまとめました。持ち主の確認でページに書き足す 1 行は、登録のときに足します
+- Google の Search Console への登録（本人の Google アカウントでログインして行う所）は、手順を [docs/search-console.md](docs/search-console.md) にまとめました。持ち主の確認の 1 行（`google-site-verification`）は、アプリのページ（`index.html`）の頭に書いてあります。確認が済んだあとも消しません
 
 ## データについて
 - 保存先：ブラウザの IndexedDB（使えない環境では localStorage）。入力すると自動保存されます

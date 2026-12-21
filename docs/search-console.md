@@ -42,6 +42,7 @@ Lighthouse は robots.txt を「そのページとして」読みに行きます
    - Claude がページの頭に書き足し、公開してよいかを聞きます。
    - 公開が済んだら、Search Console の画面に戻って、確認のボタンを押します。
    - 確認は、ページにこの 1 行があることで行われます。確認が済んだあとも、この 1 行は消さずに残します。
+   - 2026-12-21：本人が Search Console で出した 1 行（`<meta name="google-site-verification" …>`）を、アプリのページ（`index.html`）の頭に書き足しました。
 5. **サイトマップを知らせます**：確認が済んだら、Search Console のサイトマップを送る所で `sitemap.xml` を入れて送ります。アドレス全体は次のとおりです。
    ```
    https://futenume.github.io/1843/sitemap.xml
