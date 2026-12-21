@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 夢筆のページの一覧（Google の Search Console から知らせる。docs/search-console.md）。
+     robots.txt はドメインのいちばん上から読まれるので、このサイト（…/1843/）には置かない。ページを足したら、ここにも足す -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://futenume.github.io/1843/</loc>
+  </url>
+  <url>
+    <loc>https://futenume.github.io/1843/privacy.html</loc>
+  </url>
+</urlset>

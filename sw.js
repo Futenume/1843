@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a1c823e9ba6a';
+const VERSION = '9be20b33a4b3';
 const DATE = '2026-12-21';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "5c5e0cbd4816e896",
+  "index.html": "5bb775267a3c96b6",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "2aaca95cf1b61276",
-  "js/version.js": "d5f53d812cbe2c2e",
+  "js/version.js": "aa96348ef1902c39",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -70,7 +70,7 @@ const FILES = {
   "js/tour.js": "ebb5e188a09cc05a",
   "js/tips.js": "6425b81b21e5d608",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
-  "privacy.html": "1b64cd4c7a43d719",
+  "privacy.html": "860fb2deb536771d",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
