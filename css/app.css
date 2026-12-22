@@ -2314,9 +2314,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-card-label { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-card-blank { width: 52px; height: 52px; display: grid; place-items: center; color: var(--muted); }
 .sg-thumb { display: block; }
-.sg-pad-col { display: flex; flex-direction: column; gap: 10px; }
-.sg-pad-wrap { width: 100%; max-width: 460px; }
-.sg-pad { display: block; width: 100%; height: auto; aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; color: var(--ink); }
+/* 描く枠：描く所と道具を、1つの枠にまとめる。--pad は、枠がぜんぶ1つの画面に入る大きさ（js/views/sigil.js の stick） */
+.sg-pad-col { max-width: 460px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.sg-pad-wrap { display: grid; justify-items: center; background: var(--paper); border-bottom: 1px solid var(--line-strong); }
+.sg-pad { display: block; width: min(100%, var(--pad, 58svh)); height: auto; aspect-ratio: 1; background: var(--paper); outline: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; color: var(--ink); }
 .sg-guide-box { fill: none; stroke: var(--line); stroke-width: 3; }
 .sg-guide-line { stroke: var(--line); stroke-width: 3; stroke-dasharray: 14 12; }
 .sg-guide-mirror { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 10 10; opacity: 0.6; }
@@ -2330,21 +2331,31 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-num { fill: var(--accent); stroke: var(--paper); stroke-width: 13; paint-order: stroke; font: 700 66px/1 system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; text-anchor: middle; dominant-baseline: central; }
 .sg-now { stroke: var(--accent); }
 .sg-tip { fill: var(--paper); stroke: none; }
-/* 整える・書き順・選んだ線の、ボタンのまとまり */
-.sg-part { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.sg-part[hidden] { display: none; }
-.sg-part p { margin: 0; }
-.sg-part-title { font-weight: 600; color: var(--ink); }
-.sg-part-title .muted { font-weight: 400; }
-.sg-part-row { gap: 6px; align-items: center; }
+/* 枠の中の道具：切り替え（描く・整える・書き順）と、2列のボタンと、1行の説明。どれを出しても高さが同じになるように、同じ所に重ねて置く */
+.sg-kit, .sg-panes, .sg-swap { display: grid; }
+.sg-kit > *, .sg-panes > *, .sg-swap > * { grid-area: 1 / 1; min-width: 0; }
+.sg-kit .off { visibility: hidden; } /* 高さは取ったまま、見えず・押せず・読み上げもされない */
+.sg-kit-main, .sg-pickbox { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.sg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sg-tabs .sg-seg-btn { padding: 5px 13px; }
+.sg-pane { display: flex; flex-direction: column; gap: 6px; }
+.sg-row { display: flex; gap: 6px; }
+.sg-row > .btn, .sg-row > .sg-width { flex: 1 1 auto; justify-content: center; white-space: nowrap; padding-left: 6px; padding-right: 6px; min-height: 32px; }
+.sg-row.sg-tools { flex-wrap: nowrap; justify-content: space-between; align-items: stretch; }
+.sg-row > .sg-toolgroup { align-items: stretch; }
+.sg-row.sg-opts { flex-wrap: wrap; gap: 6px 5px; }
+.sg-kit .sg-up { flex-direction: column; justify-content: center; gap: 2px; min-width: 52px; padding: 4px; font-size: 11.5px; line-height: 1.25; white-space: nowrap; }
+.sg-kit .sg-width.sg-up { min-width: 44px; }
+.sg-dotbox { display: grid; place-items: center; width: 18px; height: 18px; }
+.sg-kit .sg-opt { font-size: 12px; }
+.sg-wipe, .sg-sel-del { color: var(--danger); }
 .sg-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.sg-levels[hidden] { display: none; }
-.sg-sel-row { display: grid; grid-template-columns: 1.15fr 1.15fr 1.15fr 0.75fr; gap: 6px; }
-.sg-sel-row .btn { justify-content: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
-.sg-sel-del { color: var(--danger); }
 .sg-levels .sg-width { justify-content: center; padding-left: 4px; padding-right: 4px; }
-.sg-pickbox { border-color: var(--accent); background: var(--accent-soft); }
+.sg-help { margin: 0; min-height: 3em; line-height: 1.5; }
+.sg-pickbox { background: var(--accent-soft); }
+.sg-pickbox p { margin: 0; }
 .sg-pickbox .muted { color: var(--ink-2); }
+.sg-pick-title { font-weight: 600; }
 .sg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sg-tools[hidden] { display: none; }
 .sg-toolgroup { display: inline-flex; gap: 4px; align-items: center; }
@@ -2455,32 +2466,30 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sg-gallery { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; }
   .sg-card { flex: 0 0 68px; scroll-snap-align: start; }
   .sg-fields { max-width: none; }
-  .sg-pad-wrap { max-width: none; }
-  .sg-pad { max-width: 58vh; max-width: 58svh; margin: 0 auto; }
-  .sg-pad, .sg-pad-col { scroll-margin-top: calc(var(--stick, 61px) + 8px); }
-  .sg-part, .sg-level-note { scroll-margin-bottom: 14px; }
+  .sg-pad-col { max-width: none; scroll-margin: calc(var(--stick, 61px) + 8px) 0 10px; }
+  /* 一覧の上の1行に、「文字表を書き出す」も並べる（描く枠が、すぐ見えるように） */
+  .sg-gallery-wrap { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 6px; align-items: center; }
+  .sg-gallery-wrap .sg-head { display: contents; }
+  .sg-gallery-wrap .sg-head h3 { grid-area: 1 / 1; }
+  .sg-gallery-wrap .sg-chart { grid-area: 1 / 2; padding-left: 6px; padding-right: 6px; }
+  .sg-gallery-wrap .sg-add { grid-area: 1 / 3; }
+  .sg-gallery-wrap .sg-gallery { grid-area: 2 / 1 / 3 / 4; margin: 0; min-width: 0; }
   .sc { grid-template-columns: minmax(0, 1fr); }
   .sc-main { position: static; }
   .sc-stage { width: 100%; min-width: 0; scroll-margin-top: 120px; }
   .sc-tools { justify-content: flex-start; }
 }
-@media (max-width: 420px) {
-  .sg-tools:not(.sc-tools) { gap: 8px 6px; }
-  .sg-tools:not(.sc-tools) .sg-tool { padding-left: 8px; padding-right: 8px; gap: 4px; }
-}
-/* 描く枠を上に留めておき、下のボタン（整える・書き順など）を押しながら、文字の変わり方を見られるようにする（高さが足りない画面では、しない） */
-@media (min-width: 900px) and (min-height: 700px) {
-  .sg-pad-wrap { position: sticky; top: 0; z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
-  .sg-pad { max-width: 58vh; margin: 0 auto; }
-}
-@media (max-width: 899px) and (min-height: 660px) and (orientation: portrait) {
-  .sg-pad-wrap { position: sticky; top: var(--stick, 61px); z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
+/* 横向きのスマートフォン：高さが少ないので、描く所の右に道具を置く（枠の中のまま） */
+@media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
+  .sg-pad-col { display: grid; grid-template-columns: auto minmax(316px, 1fr); align-items: start; }
+  .sg-pad-wrap { border-bottom: 0; border-right: 1px solid var(--line-strong); }
+  .sg-pad { width: var(--pad, 240px); }
 }
 /* 指で押すボタンは 44×44 以上（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
 @media (pointer: coarse) {
   .sg-seg-btn, .sg-tool, .sg-width, .sc-chip, .sg-card, .term-circle, .sc-choice { min-height: 44px; }
   .sg-tool, .sg-width { min-width: 44px; justify-content: center; }
-  .sg-tools .btn, .sg-part .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-list .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
+  .sg-tools .btn, .sg-kit .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-list .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
   .sc-sec > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; }
   .sc-layer-head { min-height: 44px; }
   .sc-rel, .sg-check { min-height: 44px; }
