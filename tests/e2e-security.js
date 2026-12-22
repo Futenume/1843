@@ -134,7 +134,7 @@ fs.writeFileSync(evilPath, text);
   await page.waitForSelector('.tlb');
   const rowsNow = await page.evaluate(() => { const p = Tsuzuri.App.project; return { rows: p.timelineRows.map((r) => [/^[\w-]+$/.test(r.id), typeof r.name]), old: Array.isArray(p.timelineRowsOld), marks: p.timeline.map((t) => [t.row || '', t.sync || '']), cards: document.querySelectorAll('.tlb-card').length, img: document.querySelectorAll('.tlb img').length }; });
   ok(rowsNow.rows.length >= 2 && rowsNow.rows.every((r) => r[0] && r[1] === 'string') && rowsNow.old && rowsNow.marks[0].join() === ',' && rowsNow.marks[1].join() === 'w2,s1' && rowsNow.cards === 2 && rowsNow.img === 0, '年表の段：段と「同じ時期」の印は id の形だけを残し、名前は文字のまま出す。出来事は減らない ' + JSON.stringify(rowsNow));
-  await page.locator('.tlb-card').first().click(); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.locator('.tlb-edit').click(); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   await page.getByRole('button', { name: '段を編集' }).click(); await page.waitForSelector('.tl-rows-list'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   ok(art.pins.length === 2 && art.pins[0].y === 0.5 && art.pins[1].x === 1.25 && art.pins[1].y === -0.25 && typeof art.pins[1].t === 'string', '生物の書き込み：位置は範囲内に収め、文は文字にする');
   await page.evaluate(() => Tsuzuri.App.navigate('write'));
