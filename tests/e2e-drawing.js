@@ -376,6 +376,7 @@ const overflowX = (page) => page.evaluate(() => {
       page.waitForEvent('download', { timeout: 15000 }),
       (async () => { await page.evaluate(() => { window.Tsuzuri.App.exportBackup(); }); await page.locator('.modal').getByRole('button', { name: 'かけずに書き出す' }).click(); })(),
     ]);
+    await page.locator('.modal', { hasText: 'バックアップを書き出しました' }).getByRole('button', { name: '閉じる' }).last().click(); // 入った所・見つけ方の画面
     const bj = JSON.parse(fs.readFileSync(await bk.path(), 'utf8'));
     ok(bj.project.glyphs.length === 2 && bj.project.circles.length === 2 && bj.project.circles[0].layers.length > 3, '作品のバックアップに、文字と魔法陣が入る');
     // 壊れたデータ（手で書き換えた・古い版など）でも落ちずに読み込める

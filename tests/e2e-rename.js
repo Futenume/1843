@@ -94,6 +94,7 @@ async function names(browser) {
   const fname = dl.suggestedFilename();
   const body = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   ok(/^yumefude_all_.*\.tsuzuri\.json$/.test(fname) && body.app === 'tsuzuri', 'すべての作品のバックアップ：' + fname + '（中身の形は前のまま app: tsuzuri）');
+  ok((await page.locator('.modal', { hasText: 'バックアップを書き出しました' }).textContent()).includes(fname), '書き出したあとの画面にも、同じ名前が出る');
   ok(errors.length === 0, 'エラーなし ' + errors.join(' / '));
   await ctx.close();
 }

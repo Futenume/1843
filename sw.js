@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'aacdec3b9028';
+const VERSION = '55b494f2a9fa';
 const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "9b6a9d8c6e028d9e",
+  "index.html": "4ce0f93cfa0de5ec",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "8354e8df70677e88",
-  "js/version.js": "c82f8db2ad2ec94b",
+  "css/app.css": "afec486c3512f9d7",
+  "js/version.js": "40ca48b1e73ce3d2",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -51,7 +51,8 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "8ac4cb0df1688c49",
   "js/lock.js": "29e657e0019154f2",
-  "js/app.js": "5b504bd28b6bfd87",
+  "js/backupguide.js": "39d7ed1aeae1481a",
+  "js/app.js": "04021405c77ce8f2",
   "js/update.js": "a6aa57abaa252a34",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "4216a5bc5eaaf457",
@@ -66,13 +67,13 @@ const FILES = {
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "f1f76417aa4475b0",
   "js/views/score.js": "c83b6c8d0b009a29",
-  "js/ai.js": "bfd131b8e0fc1919",
+  "js/ai.js": "25ba0c855de93e0d",
   "js/sample.js": "06bebca64ba303ff",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "786bb850fe025ec5",
+  "js/tour.js": "aeb7ecc62756ae70",
   "js/tips.js": "1986ef0c13ac28e6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
-  "privacy.html": "46b6835ede1568cf",
+  "privacy.html": "c8704ba57b4ba6ce",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",

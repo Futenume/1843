@@ -318,6 +318,7 @@ fs.writeFileSync(evilPath, text);
     const [dl] = await Promise.all([page.waitForEvent('download'), newPw(PW)]);
     const bkPath = path.join(os.tmpdir(), 'tsuzuri-locked-' + process.pid + '.tsuzuri.json');
     await dl.saveAs(bkPath);
+    await page.locator('.modal', { hasText: 'バックアップを書き出しました' }).getByRole('button', { name: '閉じる' }).last().click(); // 入った所・見つけ方の画面
     const raw = fs.readFileSync(bkPath, 'utf8');
     ok(raw.includes('"encrypted"') && !raw.includes('王都') && !raw.includes('セレナ'), 'パスワード付きバックアップは中身が読めない');
     const load = async (file, pw) => {
