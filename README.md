@@ -851,8 +851,17 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - **横画面で書く**：キーボードを出しても、打っている行が見えます（設定資料・年表・アイデア・構成表・設定の欄も。前は、縦でも横でも、下のほうの欄がキーボードに隠れることがありました）
 - **描く所**：造語の文字を書く枠と魔法陣は、作った直後に、画面にぜんぶ見える大きさで出ます。道具はその右に並びます。地図は、道具が左、詳細が右に開きます
 - **パソコンの形の間は、自動で全画面にしません**：全画面にすると、ブラウザがページの幅を端末の幅に戻し、指での拡大も止めるためです（Chromium の [fullscreen_controller.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/frame/fullscreen_controller.cc)）。同じ理由で、パソコンの形では向きを固定できません
-- **いっしょに直した不具合**：プロットの「構成表」が下まで動かせなかった／構成表の話の題・作品の一覧の締切のペース・「照合」などの一部の字が、地と同じ色で読めなかった／幅の広い画面で、話の一覧を隠したまま窓を広げたり端末を回したりすると、本文が見えなくなることがあった／「新しい魔法陣」の、選ぶ行の字が重なっていた／採点の「伸ばすとよい所」の行の頭がそろっていなかった
 - 参考にした資料：[W3C「Understanding SC 1.3.4: Orientation」](https://github.com/w3c/wcag/blob/main/understanding/21/orientation.html)（縦・横のどちらかに限らない）、[Material Components「Navigation rail」](https://github.com/material-components/material-components-android/blob/master/docs/components/NavigationRail.md)（横長の画面では、切り替えの列を横に立てる）、[MDN「ScreenOrientation: lock()」](https://github.com/mdn/content/blob/main/files/en-us/web/api/screenorientation/lock/index.md)、Chromium の [web_contents_impl.cc](https://github.com/chromium/chromium/blob/main/content/browser/web_contents/web_contents_impl.cc)・[viewport_style_resolver.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/viewport_style_resolver.cc)（「PC版サイト」の幅 980px）
+
+### 見えるはずの物が見えるように（表示の不具合の直し）
+全部の画面を横向き・縦向き・パソコンで見直したときに見つけて直したものです。どれも `tests/e2e-visible.js` で、直す前に失敗し、直したあとに通ることを確かめています。
+
+- **プロットの「構成表」が、下まで動かせなかった**：話が多いと、画面より下の話が見られませんでした（26話の作品で、見えるのは 2〜6話）。最後の話まで動かせます
+- **字が、地とほとんど同じ色で読めなかった**：構成表の話の題・作品の一覧の締切のペース・「舞台」の食い違いと「物語の足どり」のリンクです（明るさの比 1.0〜1.3 → 5.0 以上。WCAG 1.4.3 の目安は 4.5）
+- **話の一覧を隠すと、本文まで消えた**：幅 900px 以上の画面（パソコン・タブレット）で、話の一覧を隠したり、隠したまま窓を広げたりすると、本文の幅が 0 になっていました（書いた文は消えていません）
+- **下のほうの欄を押すと、打つ所が画面のキーボードに隠れた**：設定資料・年表・アイデア・構成表などで、打っている行が見える所まで、自動で動かします（`js/keyboard.js`）
+- **行の字が重なる・ずれる**：「新しい魔法陣」の選ぶ行と、採点の「伸ばすとよい所」の一覧です
+- **「作品の採点」の「閉じる」が、開いた直後に動いた**：結果が出た瞬間に画面が大きくなり、右上の「閉じる」が真ん中から上へ飛んでいました（遅い端末では約0.3秒後）。開いた瞬間から、同じ場所にあります
 
 ### 戻るボタンとダイアログ（閉じ方）
 - **戻るボタンで、出ているダイアログ・メニューを閉じる**：Android の戻るボタン（スワイプで戻る操作も同じ）を押すと、いちばん上に出ているダイアログやメニューから 1 つずつ閉じます。裏の画面が替わったり、アプリが閉じたりしません。何も出ていないときは、今までどおり前の画面に戻ります。ブラウザの CloseWatcher を使っていて、Chrome は戻るボタンを「ページの CloseWatcher → 履歴を戻る → アプリを閉じる」の順に渡します（Chromium の [ChromeActivity.java](https://github.com/chromium/chromium/blob/main/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java) が `CloseListenerManager` を `BackPressHandler.Type.CLOSE_WATCHER` として登録。ホーム画面に入れたアプリも同じ）。全画面のときは、1 回目の戻るボタンで Chrome が全画面を解き、2 回目でダイアログが閉じます
@@ -995,6 +1004,7 @@ node tests/e2e-update.js    # 読み込み画面と、新しい版への自動�
 node tests/e2e-tour.js      # 1分の練習と体験レッスンを、画面に出た指示のとおりに押す・書くだけで、全部最後まで行う（パソコン・スマートフォン・幅の狭いスマートフォン・横にしたスマートフォン〔画面のキーボードあり〕・タブレット）。大きな説明が画面いっぱいか・小さな説明が左の端に小さく出て、押す所や書いている行を隠さないか・できたら何も押さずに大きな説明へ戻るか。書く言葉の見分け方（短い言葉・消して書き直し・変換の途中・ひらがな・ちがう字）。「説明」と「続ける」・お手本・端末の「戻る」。その場のヒント。案内のリセットや「わかりやすくしました」で作品と設定が消えないか。説明の文（1文100字まで・読点3つまで・機器に合った言い方）。E2E_ONLY=words のように組を選べる。E2E_SHOTS=フォルダ で、説明が出るたびに写真を残す
 node tests/e2e-immersive.js # 全画面（スマホで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
 node tests/e2e-landscape.js # 横にしたスマートフォン（はみ出さない・切り替えの列が左に全部見える・キーボードを出しても打つ所が見える）・パソコンの形・「PC版サイト」・画面の向き・構成表を最後まで動かせる
+node tests/e2e-visible.js   # 見えるはずの物が見える（構成表を最後まで動かせる・字の色が読める・話の一覧を隠しても本文が見える・行の字が重ならない・採点の「閉じる」が動かない・打つ所がキーボードに隠れない）
 node tests/e2e-dialogs.js   # ダイアログの閉じ方（戻るボタンで上から 1 つずつ閉じる・Esc は上だけ・変換中の Esc では閉じない・字を打ったら外側で閉じない）
 node tests/e2e-keepawake.js # 書く画面で画面を暗くしない（開く・打つと画面をつける・触れないまま時間がたつと手放す・ほかの画面へ移ると手放す・裏から戻ると取り直す・ロックで手放す・設定で切る・断られてもエラーにしない）
 node tests/e2e-backup.js    # バックアップの説明（書き出す間に外へ何も送らない・入った所と見つけ方が端末に合う・読み込んでも今ある作品は消えない・設定／一覧／よくある質問）

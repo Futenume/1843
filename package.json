@@ -13,6 +13,7 @@
     "e2e:update": "node tests/e2e-update.js",
     "e2e:immersive": "node tests/e2e-immersive.js",
     "e2e:landscape": "node tests/e2e-landscape.js",
+    "e2e:visible": "node tests/e2e-visible.js",
     "e2e:dialogs": "node tests/e2e-dialogs.js",
     "e2e:keepawake": "node tests/e2e-keepawake.js",
     "e2e:lock": "node tests/e2e-lock.js",
