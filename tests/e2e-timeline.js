@@ -9,6 +9,7 @@
 // ・大きさを、ボタン・指2本・Ctrl＋ホイール・キーで変えられる。小さくしても、出来事と並びは変わらない。決めた大きさは残る
 // ・間の短い所（3日後・7日後）は、列を狭くする。「3日後」などの札は、横に動かしても、矢印のまん中に置いたまま
 // ・開いた最初の表は、時間の進み方や大きさを変えて戻したあとの表と、まったく同じ
+// ・横画面：端末を横にするか「横画面で見る」を押すと、表が画面いっぱいになり、2つの段と「同じ時期」がいちどに見える。「縦に戻す」か、年表を離れると、元の向き
 // ・段ごとに色と印が違い、どの画面の色でも字が読める。全体の図で、見ている所が分かり、押した所へ動く
 // ・どの段も同じ1本の時間の軸。同じ時期は、段をまたぐ帯で囲む。札のない所には、その段でいつにあたるかを薄く書く
 // ・時間がまだそろっていない段は、知らせて、1組選べるようにする。段ごとに、時間の進み方（現代の1日＝異世界の1年など）を決められる
@@ -224,7 +225,7 @@ async function run(browser, name, dev) {
   // ── 画面の大きさ ──
   v = await page.evaluate(() => {
     const w = document.querySelector('.tlb'); w.scrollLeft = 0; const n0 = document.querySelector('.tlb-name').getBoundingClientRect().left; w.scrollLeft = 300; const n1 = document.querySelector('.tlb-name').getBoundingClientRect().left;
-    const small = [...document.querySelectorAll('.tl-pane button')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), Math.round(r.width), Math.round(r.height)]; }).filter(([, a, c]) => a < 44 || c < 44);
+    const small = [...document.querySelectorAll('.tl-pane button')].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), Math.round(r.width), Math.round(r.height)]; }).filter(([, a, c]) => a < 44 || c < 44);
     return { page: document.documentElement.scrollWidth <= innerWidth + 1, pane: document.querySelector('.lore-detail').scrollWidth <= document.querySelector('.lore-detail').clientWidth + 1, scrolls: w.scrollWidth > w.clientWidth, moved: w.scrollLeft, stick: Math.abs(n0 - n1) < 1, small, role: w.getAttribute('role'), tab: w.tabIndex };
   });
   ok(v.page && v.pane && v.scrolls && v.moved > 0 && v.stick && v.role === 'region' && v.tab === 0, '横に動くのは表だけ（画面ごとは動かない）。段の名前は、左に残る', v);
@@ -564,10 +565,110 @@ async function run(browser, name, dev) {
   await ctx.close();
 }
 
+/** 横画面（スマートフォン）。全画面と、向きを決めるしくみは、本物と同じ決まりのまねで動かす（全画面の間だけ、向きを決められる） */
+async function sideways(browser) {
+  console.log('【横画面のスマートフォン】');
+  const UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+  const open = async (width, height, o) => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height }, screen: { width, height }, hasTouch: true, isMobile: true, userAgent: UA, deviceScaleFactor: 2 });
+    const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    // 端末の向き：held … 手で持っている向き、locked … ページが決めた向き
+    const phone = { held: width > height ? 'landscape' : 'portrait', locked: '' };
+    const [long, short] = [Math.max(width, height), Math.min(width, height)];
+    const turn = async () => { const wide = (phone.locked || phone.held) === 'landscape'; await page.setViewportSize(wide ? { width: long, height: short } : { width: short, height: long }); await page.waitForTimeout(260); };
+    await page.exposeFunction('__lock', async (to) => { phone.locked = to; setTimeout(turn, 10); });
+    await ctx.addInitScript(([lockable]) => {
+      try { ['tourAutoStarted', 'tourOffered', 'renameNoticed'].forEach((k) => localStorage.setItem('tsuzuri.' + k, 'true')); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); localStorage.setItem('tsuzuri.settings', JSON.stringify({ immersive: false })); } catch (e) { /* なし */ }
+      let full = null; const say = () => document.dispatchEvent(new Event('fullscreenchange'));
+      Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => full });
+      Element.prototype.requestFullscreen = function () { full = this; say(); return Promise.resolve(); };
+      Document.prototype.exitFullscreen = function () { full = null; window.__lock(''); say(); return Promise.resolve(); }; // 全画面をやめると、ブラウザが向きを元に戻す
+      const so = window.screen.orientation; const set = (k, value) => Object.defineProperty(so, k, { configurable: true, value });
+      if (!lockable) { set('lock', undefined); return; }
+      set('lock', (to) => (full ? window.__lock(to).then(() => {}) : Promise.reject(new DOMException('fullscreen', 'SecurityError'))));
+      set('unlock', () => { window.__lock(''); });
+    }, [!o || o.lock !== false]);
+    await page.goto(BASE); await page.waitForSelector('.home-feedback');
+    await page.evaluate(async () => {
+      const q = Tsuzuri.Store.newProject('横にして見る年表'); q.timelineRows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界' }];
+      [['b', '王国暦297年', '魔王が封じられる'], ['a', '2010年', '佐藤蓮、生まれる'], ['a', '2026年4月', '交通事故にあう', 's', '高校の入学式の帰り道。'], ['b', '王国暦312年 春', '写本師の家に生まれ変わる', 's', '前世の記憶を持ったまま、リオとして生まれる。'], ['a', '2030年', '友人たちが墓参りをする'], ['b', '王国暦327年 秋', '王都の写本工房に弟子入り'], ['b', '王国暦330年', '封印がゆるむ']].forEach(([row, when, title, sync, desc], i) => q.timeline.push({ id: 'w' + i, row, when, title, desc: desc || '', ...(sync ? { sync } : {}), ...(i === 5 ? { now: true } : {}) }));
+      await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' });
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 7); await page.waitForTimeout(350);
+    return { ctx, page, errs, phone, turn };
+  };
+  /** 画面の上で、表がどう見えているか */
+  const look = (page) => page.evaluate(() => {
+    const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+    const bar = document.getElementById('topbar'); const roof = bar && bar.getClientRects().length ? R(bar).b : 0; const nav = document.querySelector('#sidebar'); const n = nav ? R(nav) : null; const H = innerHeight;
+    const floor = n && n.t > H / 2 ? n.t : H;
+    const seen = (e) => { const r = R(e); return Math.max(0, Math.min(r.b, floor) - Math.max(r.t, roof)) / r.h; };
+    const rows = [...document.querySelectorAll('.tlb-row')]; const box = document.querySelector('.tlb-box'); const cards = [...document.querySelectorAll('.tlb-card')];
+    const btn = (sel) => { const e = document.querySelector(sel); if (!e || !e.getClientRects().length) return null; const r = R(e); const at = document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2); return { w: Math.round(r.w), h: Math.round(r.h), t: r.t, inView: r.t >= roof - 1 && r.b <= floor + 1 && r.l >= 0 && r.r <= innerWidth + 1, hit: !!at && e.contains(at), label: e.getAttribute('aria-label') || e.textContent }; };
+    const over = [...document.querySelectorAll('.tlb-card, .tlb-here > span, .tlb-add')].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent);
+    return {
+      low: Tsuzuri.Shape.low(), wide: innerWidth > innerHeight, roof, floor, boxTop: R(box).t - roof, scroll: document.querySelector('.view-lore').scrollTop, page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      rows: rows.map((r) => +seen(r).toFixed(2)), head: +seen(document.querySelector('.tlb-band > b')).toFixed(2), whens: cards.map((c) => [c.querySelector('.tlb-title').textContent, +seen(c.querySelector('.tlb-when')).toFixed(2)]).filter((x) => x[1] < 0.99), rowH: rows.map((r) => Math.round(R(r).h)), over,
+      cols: new Set(cards.filter((c) => { const r = R(c); const w = R(document.querySelector('.tlb')); return r.l >= w.l + 40 && r.r <= w.r + 1; }).map((c) => Math.round(R(c).l))).size, titles: cards.map((c) => c.querySelector('.tlb-title').textContent), font: Math.min(...[...document.querySelectorAll('.tlb-when, .tlb-title')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
+      turn: btn('.tl-turn'), back: btn('.tlb-back'), zooms: [...document.querySelectorAll('.tlb-zoom')].map((e) => [Math.round(R(e).w), Math.round(R(e).h)]),
+    };
+  });
+  const go = async (page, sel) => { await page.locator(sel).first().tap(); await page.waitForTimeout(750); };
+
+  // ── ボタンで横にする ──
+  let { ctx, page, errs, phone, turn } = await open(360, 780);
+  const upright = await look(page); let v = upright;
+  ok(v.turn && v.turn.hit && v.turn.inView && v.turn.h >= 44 && v.turn.label === '横画面で見る' && !v.back, '縦の画面には「横画面」のボタンがあり、押せる（「縦に戻す」は出さない）', [v.turn, v.back]);
+  await go(page, '.tl-turn'); v = await look(page);
+  ok(v.wide && v.low && phone.locked === 'landscape' && phone.held === 'portrait', '「横画面」を押すと、端末を縦に持ったままでも、横になる', [phone, v.wide, v.low]);
+  ok(Math.abs(v.boxTop) <= 2 && v.rows[0] >= 0.99 && v.rows[1] >= 0.8 && v.head >= 0.99 && !v.whens.length, '横になると、上の帯のすぐ下から表が始まり、2つの段の時期と「同じ時期」が、いちどに見える', v);
+  ok(v.cols > upright.cols && v.cols >= 4, `見える時期の数が増える（縦 ${upright.cols}・横 ${v.cols}）`, [upright.cols, v.cols]);
+  ok(v.back && v.back.hit && v.back.inView && v.back.h >= 44 && v.back.label === '縦に戻す' && !v.turn, '「縦に戻す」が、表の上に、いつも見えている', [v.back, v.turn]);
+  ok(v.titles.join() === upright.titles.join() && !v.over.length && v.font >= 12 && v.page <= 1, '出来事と並びは、縦のときと同じ。字は切れない（12px 以上）', v);
+  await page.locator('.tlb-card').nth(1).tap(); await page.waitForSelector('.tl-dlg');
+  v = await page.evaluate(() => { const m = document.querySelector('.modal').getBoundingClientRect(); return [m.top >= -1, m.bottom <= innerHeight + 1, !!document.querySelector('.modal-footer .btn').getClientRects().length]; });
+  ok(v.every(Boolean), '横のまま、札を押して出来事を書き直せる', v);
+  await page.locator('.modal-footer .btn').last().tap(); await page.waitForSelector('.modal-overlay', { state: 'detached' }); await page.waitForTimeout(150); v = await look(page);
+  ok(v.wide && v.back, '閉じても、横のまま', [v.wide, v.back]);
+  await go(page, '.tlb-back'); v = await look(page);
+  ok(!v.wide && !phone.locked && v.scroll === 0 && v.turn && !v.back && JSON.stringify(v.rowH) === JSON.stringify(upright.rowH), '「縦に戻す」で、元の向き・元の並べ方に戻り、いちばん上から見える', v);
+  await go(page, '.tl-turn'); await page.evaluate(() => Tsuzuri.App.navigate('write')); await page.waitForTimeout(750);
+  ok(!phone.locked && await page.evaluate(() => innerWidth < innerHeight && !Tsuzuri.Shape.turned), '横のまま、ほかの画面へ行くと、向きは元に戻る', phone);
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(300);
+  await go(page, '.tl-turn'); await page.evaluate(() => [...document.querySelectorAll('.lore-tab')].find((b) => /人物/.test(b.textContent)).click()); await page.waitForTimeout(750);
+  ok(!phone.locked && await page.evaluate(() => innerWidth < innerHeight), '設定資料の、ほかの分類へ行ったときも、元に戻る', phone);
+  // ── 端末を横に持つ ──
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(300);
+  phone.held = 'landscape'; await turn(); await page.waitForTimeout(500); v = await look(page);
+  ok(v.low && Math.abs(v.boxTop) <= 2 && v.rows[1] >= 0.8 && !v.back && !v.turn, '端末を横に持っても、同じ見え方になる（向きは端末に任せているので「縦に戻す」は出さない）', v);
+  await page.evaluate(() => document.querySelector('.tl-tools').scrollIntoView({ block: 'center' })); await page.waitForTimeout(150);
+  v = await page.evaluate(() => ['.tl-tools .chip', '.tl-headbtns .btn', '.tl-adds .btn'].flatMap((s) => [...document.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, Math.round(r.height), r.left >= 0 && r.right <= innerWidth]; })));
+  ok(v.length === 6 && v.every((b) => b[1] >= 44 && b[2]), '見方・時間の進み方・段を編集・出来事を追加・並べ替えは、表の下にそろっている（44px 以上）', v);
+  await page.locator('.tl-tools .chip', { hasText: '一覧で書く' }).tap(); await page.waitForSelector('.tl-item'); await page.evaluate(() => { document.querySelector('.view-lore').scrollTop = 0; }); await page.waitForTimeout(150);
+  v = await page.evaluate(() => { const i = document.querySelector('.tl-item').getBoundingClientRect(); const c = document.querySelector('.tl-tools').getBoundingClientRect(); return { top: i.top, tools: c.top, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, h: innerHeight }; });
+  ok(v.top < v.h * 0.6 && v.tools < v.top && v.over <= 1, '一覧で書くときも、道具は1段にまとまり、出来事がすぐ見える', v);
+  phone.held = 'portrait'; await turn(); ok(!errs.length, '途中でエラーが出ていない', errs); await ctx.close();
+  // ── いろいろな大きさの横画面で開く ──
+  for (const [w, h] of [[640, 300], [740, 336], [844, 390], [915, 412]]) {
+    ({ ctx, page, errs } = await open(w, h)); v = await look(page);
+    await page.evaluate(() => { const b = document.querySelector('.tlb-box'); const t = document.getElementById('topbar').getBoundingClientRect().bottom; document.querySelector('.view-lore').scrollTop += b.getBoundingClientRect().top - t; }); await page.waitForTimeout(120);
+    const u = await look(page);
+    ok(v.rows[0] >= 0.6 && v.head >= 0.99 && u.rows[0] >= 0.99 && (h < 330 ? u.rows[1] >= 0.45 : !u.whens.length && u.rows[1] >= 0.75) && v.page <= 1 && !v.over.length && v.zooms.every(([a, b]) => a >= 44 && b >= 44) && !errs.length, `${w}×${h}：開いてすぐ、上の段と「同じ時期」が見える。表まで送ると、下の段${h < 330 ? 'の線と札の頭' : 'の時期も、全部'}見える`, { open: v.rows, then: u.rows, whens: u.whens, head: v.head, over: v.over, page: v.page, zooms: v.zooms, errs });
+    await ctx.close();
+  }
+  // ── 向きを決められない端末（iPhone など） ──
+  ({ ctx, page } = await open(390, 760, { lock: false })); v = await look(page);
+  ok(!v.turn && !v.back, '向きを決められない端末には、「横画面」のボタンを出さない', [v.turn, v.back]);
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
+  if (process.env.E2E_ONLY === 'sideways') { await sideways(browser); await browser.close(); console.log(ng ? `\n${ng} 件失敗` : '\nすべて成功'); process.exit(ng ? 1 : 0); }
   await run(browser, '【PC】', { viewport: { width: 1280, height: 800 } });
   await run(browser, '【スマートフォン】', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 740 } });
+  await sideways(browser);
   await browser.close();
   console.log(ng ? `\n${ng} 件失敗` : '\nすべて成功');
   process.exit(ng ? 1 : 0);

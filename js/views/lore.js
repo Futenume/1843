@@ -322,7 +322,7 @@
     S = { view, tab, selected, q: '', mentionCache: null, linesCache: null, openCircle: params.circle || null };
     build();
   };
-  V.unmount = function () { if (S) lastTab = S.tab; S = null; };
+  V.unmount = function () { if (S) lastTab = S.tab; S = null; if (tlLeave) tlLeave(); };
 
   function build() {
     clear(S.view);
@@ -648,6 +648,7 @@
 
   function renderDetail() {
     clear(S.detail);
+    if (tlLeave && S.tab !== 'timeline') tlLeave();
     S.refreshFigure = null;
     syncLayout();
     S.detail.classList.toggle('full', S.tab === 'relmap' || S.tab === 'sigil');
@@ -1980,6 +1981,7 @@
   const calendarMonths = (p) => ((p.rules.calendar || {}).months || []).filter(Boolean);
   /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
   const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
+  let tlLeave = null; // 年表を離れるときにすること（画面の向きを元に戻し、向きの見張りをやめる）
   let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを見ていたか（ほかの画面から戻っても、元に戻しても、同じ所から見られるように）
 
   function timelinePane() {
@@ -1993,7 +1995,7 @@
     const months = () => calendarMonths(p);
     const places = p.entries.filter((e) => e.type === 'place');
     const alive = () => !!S && S.tab === 'timeline' && P() === p;
-    const box = h('div', { class: 'entry-form tl-pane' + (asList ? '' : ' tl-wide') });
+    const box = h('div', { class: 'entry-form tl-pane' + (asList ? '' : ' tl-wide') + (inRows ? ' in-rows' : '') });
     box.closeDialog = () => { if (closeDialog) closeDialog(); };
     /** 段に分けた年表は、見えている順（左から右）を、そのまま年表の順にする（地図の番号や書き出しの順と合わせる） */
     const setOrder = (list) => { if (list.length === p.timeline.length && list.every((t) => p.timeline.includes(t))) p.timeline = list; };
@@ -2150,9 +2152,11 @@
       const outBtn = zoomBtn('年表を小さくする', icon('minus', 18), () => zoomBy(1 / TL.COL.step));
       const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-disabled') === 'true') return; resize(allBtn.getAttribute('aria-pressed') === 'true' ? 1 : 'fit'); keepSize(); });
       const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(TL.COL.step));
+      // 「横画面で見る」で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
+      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.Shape.release() });
       const nav = h('div', { class: 'tlb-nav', 'aria-hidden': 'true' }, mini, h('div', { class: 'tlb-ends' }, h('span', null, '古い'), h('i'), h('span', null, '新しい')));
       const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top' }, nav,
-        h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, allBtn, inBtn)), wrap);
+        h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, allBtn, inBtn), backBtn), wrap);
       const view = h('div', { class: 'tlb-mini-view' });
       const spots = new Map(); // 出来事 → 札
       let nameW = 44; // 段の名前の幅
@@ -2255,7 +2259,7 @@
       };
 
       // ── 大きさ ──
-      const baseWidth = () => (window.matchMedia && window.matchMedia('(max-width: 759px)').matches ? 138 : 200); // css の .tlb と同じ
+      const baseWidth = () => (NS.Shape.low() || (window.matchMedia && window.matchMedia('(max-width: 759px)').matches) ? 138 : 200); // css の .tlb と同じ
       // 列の場所（2.5 なら、3本目の列のまん中）と、表の中の px の行き来
       const pxOf = (at) => { const k = Math.max(0, Math.min(gaps.length - 1, Math.floor(at))); return xs[k] + (at - k) * (xs[k + 1] - xs[k]); };
       const placeOf = (px) => { let [lo, hi] = [0, gaps.length - 1]; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (xs[m] <= px) lo = m; else hi = m - 1; } return lo + (px - xs[lo]) / (xs[lo + 1] - xs[lo]); };
@@ -2365,9 +2369,27 @@
         if (c.left < w.left + edge || c.right > w.right) wrap.scrollLeft += c.left - w.left - edge - Math.max(0, (w.width - edge - c.width) / 2);
         card.focus({ preventScroll: true });
       };
-      return { el, reveal };
+      return { el, reveal, backBtn };
     }
     let board = null;
+
+    // ── 画面の向き ──
+    // 横に長い表なので、横画面のほうが、いちどに多くの時期が見える。端末の自動回転を切っていても、ボタンで横にできるようにする（js/shape.js）
+    const turnBtn = btn('横画面', { icon: 'turn', small: true, ghost: true, class: 'tl-turn', title: '年表を横画面で見ます（端末の自動回転を切っていても、横になります）', onClick: async () => {
+      if (!(await NS.Shape.turn('landscape')) && alive()) toast('この端末では、ボタンで横にできませんでした。端末の「自動回転」を入れて、横にしてください');
+    } });
+    turnBtn.setAttribute('aria-label', '横画面で見る');
+    /** 横画面にした・戻したとき：横画面では、表が画面いっぱいに見える所まで送る。戻したら、いちばん上から見せる */
+    function watchShape() {
+      if (tlLeave) tlLeave(true);
+      const low = window.matchMedia(NS.Shape.LOW);
+      const label = () => { turnBtn.hidden = !NS.Shape.canTurn(); if (board) board.backBtn.hidden = !NS.Shape.turned; };
+      const turned = () => requestAnimationFrame(() => { if (alive() && board && box.isConnected) S.view.scrollTop += low.matches ? board.el.getBoundingClientRect().top - S.view.getBoundingClientRect().top : -S.view.scrollTop; });
+      const off = NS.Shape.onChange(label);
+      low.addEventListener('change', turned);
+      label();
+      tlLeave = (stay) => { off(); low.removeEventListener('change', turned); tlLeave = null; if (!stay) NS.Shape.release(); }; // stay … 描き直すだけ。向きはそのまま
+    }
 
     /** 出来事を足す。段の表では、書く画面を開く */
     function addEvent(rowId, mate) {
@@ -2729,7 +2751,7 @@
       : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
     if (inRows) {
       const view = (id, label, ic) => h('button', { type: 'button', class: 'chip' + ((id === 'list') === asList ? ' active' : ''), 'aria-pressed': String((id === 'list') === asList), onclick: () => { UI.lsSet(TL_VIEW, id); renderDetail(); } }, icon(ic, 14), label);
-      box.appendChild(h('div', { class: 'row wrap tl-tools' }, h('div', { class: 'chips', role: 'group', 'aria-label': '年表の見方' }, view('rows', '段で見る', 'rows'), view('list', '一覧で書く', 'list'))));
+      box.appendChild(h('div', { class: 'row wrap tl-tools' }, h('div', { class: 'chips', role: 'group', 'aria-label': '年表の見方' }, view('rows', '段で見る', 'rows'), view('list', '一覧で書く', 'list')), asList ? null : turnBtn));
     } else {
       box.appendChild(h('div', { class: 'tl-split' }, btn('世界ごとの段に分ける', { icon: 'rows', small: true, onClick: () => rowsDialog() }),
         h('span', { class: 'small muted' }, '例：異世界転生なら、上の段を現代、下の段を異世界にして、同じ時期の出来事を縦にそろえて見られます。')));
@@ -2756,8 +2778,9 @@
     } else {
       box.appendChild(body);
       if (narrow) box.appendChild(h('p', { class: 'muted small' }, howTo));
-      box.appendChild(h('div', { class: 'row wrap' }, addBtn, sortBtn));
+      box.appendChild(h('div', { class: 'row wrap tl-adds' }, addBtn, sortBtn));
     }
+    watchShape();
     return box;
   }
 

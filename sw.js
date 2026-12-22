@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '4483d31f6b5d';
+const VERSION = 'd4f75631cd98';
 const DATE = '2026-12-23';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "6f87508d40b2e588",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "5fdcbc3314e21b1f",
-  "js/version.js": "9f1765f180f39aaa",
+  "css/app.css": "1b561274ebc91459",
+  "js/version.js": "7b45100ebd9fd90e",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "b6a82cd5d92e5f3e",
   "js/textstats.js": "a9c5314691c4c89b",
@@ -44,7 +44,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "fbf11a3962651e7e",
+  "js/util.js": "b33480d1960e3bba",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -57,7 +57,7 @@ const FILES = {
   "js/update.js": "a6aa57abaa252a34",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "96f870f042794976",
-  "js/views/lore.js": "159e2046985ad437",
+  "js/views/lore.js": "30d1cc01d8294bba",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "52b32cb5c16275eb",
   "js/views/ideas.js": "c3833d612a8197cb",

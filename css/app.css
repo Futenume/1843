@@ -1004,6 +1004,40 @@ ruby rt { font-size: 0.5em; }
   .tlb-box { --u: 138px; margin: 0 -16px; border-left: 0; border-right: 0; border-radius: 0; }
   .tlb:focus-visible { border-radius: 0; }
 }
+.tl-turn { margin-left: auto; }
+.tlb-back { flex: none; }
+/* 横向きのスマートフォン（js/shape.js の LOW と同じ条件）：高さがとても少ないので、
+   ・見出しと道具は表の下に回し、分類のタブのすぐ下から、表を始める
+   ・矢印の段・札・段の間を詰めて、2つの段と「同じ時期」の帯が、いっしょに見えるようにする（札の詳細と場所は、押すと見られる） */
+@media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
+  .tl-pane:is(.tl-wide, .in-rows) { flex-flow: row wrap; align-items: center; gap: 6px 12px; }
+  .tl-pane:is(.tl-wide, .in-rows) > * { flex: 0 1 auto; }
+  .tl-wide > .tlb-box { order: -1; flex: none; width: calc(100% + 28px); --u: 138px; margin: 0 -14px; border-left: 0; border-right: 0; border-radius: 0; }
+  .tl-pane:is(.tl-wide, .in-rows) > .tl-headrow > .pane-title { display: none; }
+  .tl-wide > .tl-adds { order: -1; }
+  .in-rows > .muted.small { display: none; }
+  .tl-wide > .muted.small, .in-rows > .timeline { flex: 1 0 100%; }
+  .tl-turn { display: none; }
+  .tlb-top { padding: 0 10px; }
+  .tlb-mini { height: max(20px, calc(var(--rows, 2) * 9px)); }
+  .tlb-here.has-add { display: flex; align-items: flex-start; gap: 6px; } /* 「足す」を、薄い年の右に */
+  .tlb-here.has-add > .tlb-add { flex: none; min-width: 44px; min-height: 44px; margin-top: 0; }
+  .tlb { --name: 42px; --pad: 6px; --axis: 16px; --hop: 32px; --foot: 6px; --head: 27px; }
+  .tlb:focus-visible { border-radius: 0; }
+  .tlb-line > li { padding-top: calc(var(--axis) + 10px); }
+  .tlb-line > .tlb-hop { padding-top: 1px; }
+  .tlb-hop::before { top: 11px; }
+  .tlb-name { min-height: 96px; padding-top: 6px; padding-bottom: 6px; gap: 5px; }
+  .tlb-name > span { max-height: 6.4em; }
+  .tlb-name.is-long > span { max-height: 8.6em; }
+  .tlb-pace { min-height: 24px; margin: 4px 0 -2px 8px; padding-top: 0; padding-bottom: 0; }
+  .tlb .tlb-card { gap: 2px; min-height: 58px; padding-bottom: 6px; }
+  .tlb .tlb-flag { padding-top: 2px; padding-bottom: 2px; }
+  .tlb:is([data-size=usual], [data-size=big]) .tlb-when + .tlb-now, .tlb:is([data-size=usual], [data-size=big]) .tlb-now:has(+ .tlb-when) { position: absolute; left: calc(var(--dot) - var(--pad) + 11px); top: -20px; } /* 「物語の今」は、点の右の、線の上に */
+  .tlb .tlb-card > :is(.tlb-desc, .tlb-place) { display: none; }
+  .tlb:not([data-size=slim]) .tlb-title { font-size: 13.5px; line-height: 1.4; -webkit-line-clamp: 2; }
+  .tlb-add { min-height: 58px; }
+}
 /* 一覧で書く：段の色の点と、左の線 */
 .tl-item.in-row .tl-dot { background: var(--t); }
 .tl-item.in-row .tl-fields { padding-left: 10px; border-left: 4px solid var(--t); border-radius: 2px; }
