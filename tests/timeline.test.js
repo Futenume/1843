@@ -1,6 +1,8 @@
 // 年表の段の並べ方のテスト（npm test または node --test tests/timeline.test.js）
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 require('../js/worldrules.js');
 require('../js/timeline.js');
 const T = globalThis.Tsuzuri.Timeline;
@@ -282,4 +284,65 @@ test('速さ：1000件・3段でも、すぐ並ぶ', () => {
   assert.equal(a.order.length, 1000);
   assert.ok(ms < 1500, `${Math.round(ms)}ms`);
   console.log(`# 1000件の並べ方：${Math.round(ms)}ms`);
+});
+
+test('段の色：上から順に決まり、選んだ色は段に付いていく。知らない色や、9段目からでもこわれない', () => {
+  const keys = T.TONES.map((t) => t[0]);
+  const rows = Array.from({ length: 8 }, (_, i) => ({ id: 'r' + i, name: '段' + i }));
+  assert.deepEqual(T.tones(rows), keys, '選んでいなければ、上から順');
+  assert.equal(new Set(T.tones(rows)).size, 8, '8段までは、同じ色にならない');
+  assert.deepEqual(T.tones([{ name: 'a' }, { name: 'b', tone: 'ai' }, { name: 'c' }]), ['kaki', 'ai', 'asagi'], '選んである色は、ほかの段に使わない');
+  assert.deepEqual(T.tones([{ name: 'b', tone: 'beni' }, { name: 'a', tone: 'ai' }]), ['beni', 'ai'], '順番を入れ替えても、色は段に付いていく');
+  assert.deepEqual(T.tones([{ name: 'a', tone: 'なぞ' }, { name: 'b', tone: 'なぞ' }]), ['ai', 'kaki']);
+  const many = T.tones(rows.concat(rows, [{ name: 'x', tone: 'fuji' }]));
+  assert.ok(many.length === 17 && many.every((k) => keys.includes(k)) && many[16] === 'fuji');
+  assert.deepEqual(T.tones([]), []);
+});
+
+test('段の印：選んでいなければ名前から決め、「なし」を選んだら付けない', () => {
+  const m = (name, mark) => T.markOf(Object.assign({ name }, mark === undefined ? {} : { mark }));
+  assert.deepEqual(['現代', '現代の日本', '異世界', '魔界', '天界', '過去', '現在', '未来', '主人公', '敵', '人間界'].map((n) => m(n)), ['building', 'building', 'castle', 'flame', 'sun', 'hourglass', 'clock', 'rocket', 'users', 'sword', 'users']);
+  assert.equal(m('あいうえお'), '');
+  assert.equal(m('魔界', ''), '');
+  assert.equal(m('魔界', 'book'), 'book');
+  assert.equal(m('魔界', 'なぞ'), 'flame', '知らない印は、名前から決め直す');
+  const util = fs.readFileSync(path.join(__dirname, '../js/util.js'), 'utf8');
+  T.MARKS.forEach(([id]) => assert.match(util, new RegExp(`\\n    ${id}: '`), id + ' の絵がある'));
+});
+
+// 段の色が、どの画面の色でも読めて、となりの段と見分けやすいこと。
+// 色の比は WCAG の式（文字 4.5:1、図の線 3:1）。色覚の違う人の見え方は Machado (2010) の表（colour-science の colour に入っている値）でまね、
+// 離れ具合は OKLab（Björn Ottosson の式）の距離を 100 倍して測る
+test('段の色：札の字は 4.5:1 以上、線と点は 3:1 以上。となりの段とは、色覚が違っても見分けやすい', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  const blocks = (css.match(/--tone-ai:.*--tile-mix: \d+%;/g) || []);
+  assert.equal(blocks.length, 3, '明るい画面（セピアも同じ）・暗い画面（端末の設定）・暗い画面（この作品の設定）');
+  assert.equal(blocks[1], blocks[2], '暗い画面の2つは同じ');
+  const get = (b, k) => { const m = b.match(new RegExp(`--${k}:\\s*([^;]+);`)); assert.ok(m, k); return m[1]; };
+  const lin = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const ratio = (a, b) => { const [x, y] = [lum(lin(a)), lum(lin(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const mix = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('');
+  const oklab = ([r, g, b]) => {
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b); const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b); const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const SEE = {
+    ふつう: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    '赤が見えにくい（1型）': [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+    '緑が見えにくい（2型）': [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  };
+  const far = (a, b, m) => { const see = (h) => { const c = lin(h); return oklab(m.map((r) => Math.min(1, Math.max(0, r[0] * c[0] + r[1] * c[1] + r[2] * c[2])))); }; const [p, q] = [see(a), see(b)]; return 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+  const surface = { '明るい画面': [blocks[0], '#fffdf8'], セピア: [blocks[0], '#f6eedc'], '暗い画面': [blocks[1], '#1f1d1b'] };
+  Object.entries(surface).forEach(([where, [b, ground]]) => {
+    assert.ok(css.includes(`--surface: ${ground};`), where + ' の地の色');
+    const colors = T.TONES.map(([k]) => get(b, 'tone-' + k));
+    const part = parseFloat(get(b, 'tile-mix')) / 100;
+    colors.forEach((c, i) => {
+      const name = `${where}・${T.TONES[i][1]}`;
+      assert.ok(ratio(c, mix(c, ground, 0.07)) >= 3, `${name}：線と点 ${ratio(c, mix(c, ground, 0.07)).toFixed(2)}`);
+      assert.ok(ratio(get(b, 'tone-on'), mix(c, ground, part)) >= 4.5, `${name}：札の字 ${ratio(get(b, 'tone-on'), mix(c, ground, part)).toFixed(2)}`);
+      if (i) Object.entries(SEE).forEach(([who, m]) => { const d = far(colors[i - 1], c, m); assert.ok(d >= (who === 'ふつう' ? 15 : 8), `${name}と${T.TONES[i - 1][1]}（${who}）：${d.toFixed(1)}`); });
+    });
+  });
 });
