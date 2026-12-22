@@ -2053,6 +2053,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .score h5 { font-size: 13px; margin: 0 0 6px; }
 .sc-sub { font-size: 12px; font-weight: 400; color: var(--muted); }
 .sc-scope { align-items: center; }
+.sc-wait { min-height: 100vh; } /* 採点が終わるまで。結果が出ても、画面の大きさと「閉じる」の場所が変わらないように */
 .sc-verdict { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--radius); margin-bottom: 10px; }
 .sc-verdict strong { font-size: 16px; }
 .sc-verdict .small { color: var(--ink-2); margin-top: 2px; }

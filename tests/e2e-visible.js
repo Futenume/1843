@@ -1,10 +1,11 @@
 // 見えるはずの物が見えるか・送れるはずの所が送れるかの確認（任意）。Playwright が必要です。
 //   node tools/build.mjs のあとで python3 -m http.server 8765 &   （リポジトリ直下で）
-//   node tests/e2e-visible.js            （環境変数 E2E_ONLY=outline,colors,write,rows,kbd で、その組だけ）
+//   node tests/e2e-visible.js            （環境変数 E2E_ONLY=outline,colors,write,rows,steady,kbd で、その組だけ）
 // ・プロットの「構成表」は、話が多くても、最後の話まで動かせる（パソコン・スマートフォン）
 // ・構成表の話の題・作品の一覧の締切のペース・「照合」のリンクの字が、どのテーマでも読める（地と同じ色にならない）
 // ・執筆：話の一覧を隠しても、隠したまま窓を広げても・端末を回しても、本文が見える
 // ・新しい魔法陣の、選ぶ行の字が重ならない。採点の一覧の行の頭がそろう
+// ・「作品の採点」を開いた瞬間から、「閉じる」が同じ場所にある（結果が出たときに動かない）
 // ・設定資料・アイデア・構成表などの欄を押すと、打っている行が、画面のキーボードに隠れない
 const { chromium } = require('playwright');
 const path = require('path');
@@ -146,6 +147,26 @@ const long = (page) => page.evaluate(async () => {
       await page.evaluate(() => [...document.querySelectorAll('#top-actions button')].find((x) => /採点/.test(x.title + x.textContent + (x.getAttribute('aria-label') || ''))).click()); await page.waitForTimeout(500);
       const xs = await page.evaluate(() => [...document.querySelectorAll('ul.sc-list')].map((u) => [...u.children].map((l) => Math.round(l.getBoundingClientRect().left))).filter((a) => a.length > 1));
       ok(xs.length > 0 && xs.every((a) => a.every((x) => x === a[0])), `${name}：採点の一覧の、行の頭がそろう`, xs);
+      await ctx.close();
+    }
+  }
+
+  if (run('steady')) {
+    console.log('「作品の採点」を開いた瞬間から、「閉じる」が動かない（遅い端末のまね）');
+    for (const [name, o] of [['スマートフォン', phone(360, 740)], ['タブレット', phone(768, 1024)], ['パソコン', desk(1280, 800)]]) {
+      const { ctx, page, errs } = await open(browser, o); await sample(page);
+      const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+      await page.evaluate(() => {
+        window.__at = [];
+        const tick = () => { const m = [...document.querySelectorAll('.modal')].pop(); const x = m && [...m.querySelectorAll('.modal-header button')].pop(); if (x) { const r = x.getBoundingClientRect(); const s = `${Math.round(r.left)},${Math.round(r.top)}`; const l = window.__at; if (l[l.length - 1] !== s) l.push(s); } requestAnimationFrame(tick); };
+        tick();
+      });
+      const press = (l) => (o.hasTouch ? l.tap() : l.click());
+      await press(page.locator('.score-btn').first()); await page.waitForSelector('.sc-cards', { timeout: 15000 }); await page.waitForTimeout(400);
+      const one = await page.evaluate(() => window.__at.slice());
+      await press(page.locator('.sc-scope .chip', { hasText: '表示中の話' })); await page.waitForTimeout(100); await page.waitForSelector('.sc-cards', { timeout: 15000 }); await page.waitForTimeout(400);
+      const two = await page.evaluate(() => window.__at.slice());
+      ok(one.length === 1 && two.length === 1 && !errs.length, `${name}：開いた瞬間から結果が出るまで・範囲を変えても、「閉じる」は同じ場所`, [one, two, errs]);
       await ctx.close();
     }
   }
