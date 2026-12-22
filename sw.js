@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '27077db0f9b7';
-const DATE = '2026-12-21';
+const VERSION = 'ce35eecd3696';
+const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "02b27385f86273f8",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "2aaca95cf1b61276",
-  "js/version.js": "84e22de96adbf36e",
+  "css/app.css": "26dc9c394c73c56a",
+  "js/version.js": "5b4ef467f4ecc797",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -42,7 +42,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "f9353f7cd6738dae",
+  "js/util.js": "5fc3e86752998057",
   "js/keyboard.js": "60be03b59583ec33",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -50,7 +50,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "d0e139b4295f271b",
   "js/lock.js": "18f57ad82dbf14b2",
-  "js/app.js": "f6bc4c4160ec47b6",
+  "js/app.js": "791b6997b24b58d9",
   "js/update.js": "5fcd04f66f01553b",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "67270dcef579f2db",
@@ -67,10 +67,10 @@ const FILES = {
   "js/views/score.js": "c83b6c8d0b009a29",
   "js/ai.js": "bfd131b8e0fc1919",
   "js/sample.js": "06bebca64ba303ff",
-  "js/tour.js": "ebb5e188a09cc05a",
+  "js/tour.js": "3940a841c6c4d119",
   "js/tips.js": "6425b81b21e5d608",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
-  "privacy.html": "860fb2deb536771d",
+  "privacy.html": "c266039b9f80fe0a",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",

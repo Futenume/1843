@@ -1695,7 +1695,10 @@
         h('div', { class: 'tour-list' }, TOURS_ORDER.map((id) => item(id, 0))),
         h('h3', { class: 'form-section' }, 'よくある質問'),
         faq,
-        h('details', { class: 'tour-keys-box' }, h('summary', null, 'キー操作の一覧（パソコン。Mac は Ctrl の代わりに ⌘）'), keysPane())),
+        h('details', { class: 'tour-keys-box' }, h('summary', null, 'キー操作の一覧（パソコン。Mac は Ctrl の代わりに ⌘）'), keysPane()),
+        h('div', { class: 'tour-feedback' },
+          h('p', { class: 'small' }, '分かりにくかった所や、ほしい説明があれば、教えてください。Google フォームが、新しいタブで開きます。'),
+          A().feedbackLink({ small: true }))),
     });
     // 練習帳があれば、開く・ごみ箱へ のボタンを出す
     (async () => {

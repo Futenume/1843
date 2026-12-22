@@ -657,7 +657,7 @@ async function fullRun(browser, label, ctxOpts, opts) {
     await page.waitForSelector('.project-card');
     assert(await page.locator('.project-card', { hasText: PTITLE }).locator('.project-badge', { hasText: '練習用' }).count() === 1, '作品の一覧で、練習帳に「練習用」の印が付く');
     await press(env, page.locator('.nav-settings'));
-    await press(env, page.locator('.settings-help .btn'));
+    await press(env, page.locator('.settings-help button'));
     const menu = modalOf(page, '使い方');
     await menu.waitFor();
     const m = await menu.evaluate((el) => ({ progress: el.querySelector('.tour-progress').textContent, lessons: el.querySelectorAll('.tour-item').length, doneN: el.querySelectorAll('.tour-item.done').length, faq: el.querySelectorAll('.tour-faq details').length }));
