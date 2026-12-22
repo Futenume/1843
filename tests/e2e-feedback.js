@@ -44,6 +44,9 @@ async function run(browser, name, dev) {
   const home = await page.evaluate(() => { const s = document.querySelector('.home-feedback'); return { last: !s.nextElementSibling, text: s.textContent, wide: document.documentElement.scrollWidth <= innerWidth + 1 }; });
   ok(home.last && /困った所/.test(home.text) && /作品の中身は送りません/.test(home.text) && home.wide, '画面の終わりにあり、何のために聞くのかと、作品の中身は送らないことを書いている');
   ok(google.length === 0, '押すまでは、Google に何も読みに行かない');
+  // 見えない文（読み上げだけの文）が、画面の外に場所を作って、画面ごと上へずれないこと
+  const page0 = await page.evaluate(() => { document.querySelector('.home-feedback .feedback-link').scrollIntoView({ block: 'start' }); return { extra: document.documentElement.scrollHeight - innerHeight, y: scrollY + document.body.scrollTop }; });
+  ok(page0.extra <= 0 && page0.y === 0, `画面の下に、余分な空きができない（${page0.extra}px）`);
 
   // 押す：新しいタブで、決まったアドレスだけが開く
   const [pop] = await Promise.all([ctx.waitForEvent('page'), phone ? page.locator('.home-feedback .feedback-link').tap() : page.locator('.home-feedback .feedback-link').click()]);

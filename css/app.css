@@ -1355,7 +1355,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .home-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 26px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .home-feedback > div { flex: 1 1 260px; display: grid; gap: 4px; }
 .home-feedback h2 { font-size: 15px; }
-.feedback-link { text-decoration: none; }
+.feedback-link { position: relative; text-decoration: none; }
 .feedback-link .icon:last-of-type { opacity: .65; }
 .tour-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tour-feedback p { flex: 1 1 240px; }
