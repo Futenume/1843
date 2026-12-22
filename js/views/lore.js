@@ -2136,7 +2136,8 @@
     // ・同じ時期の列は、上の見出しから全部の段を通る、色の付いた帯で囲む
     // ・段ごとに色を決め、名前の札・線・点・札の頭をその色にする。色だけに頼らず、名前は段の頭にいつも書く
     // ・印の意味は、別の凡例にまとめず、その場に書く（「古い」「新しい」「同じ時期」「16年後」）
-    // ・列の間は、時間の長さに合わせず、等しく空ける。前の出来事からどれだけたったかは、前の点から次の点までの山形の矢印に、枠で囲んで書く
+    // ・列の間は、時間の長さに、そのままは合わせない（札が読めるように）。間が1年より短い所だけ、少し狭くする（js/timeline.js の closeness）
+    // ・前の出来事からどれだけたったかは、前の点から次の点までの山形の矢印の、まん中に、枠で囲んで書く。横に動かしても、矢印の上の同じ所に置いたまま
     //   （点の手前に書くだけだと、上の段の「16年後」と下の段の「15年後」が、同じ列の時期のように見える）
     // ・画面に入りきらないときは、上に全体の小さな図を出し、いま見えている所を枠で示す
     // ・大きさは、指2本でも、ボタンでも変えられる（WCAG 2.2「2.5.1 ポインタのジェスチャ」：2本指の操作には、1本でできる方法も用意する）。
@@ -2157,8 +2158,9 @@
       let nameW = 44; // 段の名前の幅
       let span = 0; let max = 0; // 全体の図の枠が動ける幅と、表を横に動かせる幅（max が 0 … 入りきっている）
       let size = UI.lsGet(TL_ZOOM, 1); // 'fit' か、ふつうの何倍か
-      let cols = 1; let u = 0; // 列の数と、いまの列の幅（px）
-      let hops = []; // 「16年後」の矢印 { el, n: またぐ列の数, text }
+      let u = 0; // いまの、ふつうの列の幅（px）
+      let gaps = [null]; let xs = [0]; // 列ごとの、次の列までの間（年）と、列の左の端（px。さいごは、全部の幅）
+      let hops = []; // 「16年後」の矢印 { el, from, to: またぐ列, much, after }
       /** 全体の図の枠を、いま見えている所に合わせる */
       const follow = () => { if (max) view.style.transform = `translateX(${((wrap.scrollLeft / max) * span).toFixed(1)}px)`; };
       const measure = () => {
@@ -2171,8 +2173,9 @@
         const w = Math.max(16, ((wrap.clientWidth - nameW) / all) * mini.clientWidth); // 出来事がとても多くても、つかめる幅を残す
         span = mini.clientWidth - w;
         view.style.width = w.toFixed(1) + 'px';
-        const c = wrap.querySelector('.tlb-card');
-        mini.classList.toggle('dense', !!c && (c.offsetWidth / all) * mini.clientWidth < 11); // 多くて点が重なるときは、点を小さくする
+        const scale = mini.clientWidth / Math.max(1, xs[xs.length - 1]);
+        mini.style.setProperty('--at', wrap.dataset.size === 'slim' ? '50%' : (26 * scale).toFixed(1) + 'px'); // 点が、列のどこにあるか
+        mini.classList.toggle('dense', u * scale < 12); // 多くて点が重なるときは、点を小さくする
         follow();
       };
       show = () => {
@@ -2180,17 +2183,20 @@
         clear(wrap); clear(mini); spots.clear();
         mini.style.setProperty('--rows', String(rows.length));
         const a = TL.arrange(p.timeline, rows, months());
-        cols = a.units + TL.CARD;
+        gaps = a.gaps.concat(Array(TL.CARD).fill(null)); // さいごの列は、「足す」ボタン
         hops = [];
+        const close = gaps.map((y) => TL.closeness(y) < 0.99); // 狭くする列
+        const cell = (x, w) => ({ gridColumn: `${x + 1} / span ${w || TL.CARD}` });
         const xOf = new Map(); a.periods.forEach((q) => q.items.forEach((m) => xOf.set(m.t, m.x))); // 出来事 → 列
-        const inner = h('div', { class: 'tlb-in' + (a.periods.some((q) => q.same) ? '' : ' no-band'), style: { '--cols': String(cols) } });
-        const at = (x) => ({ '--x': String(x), '--cols': String(cols) });
+        const inner = h('div', { class: 'tlb-in' + (a.periods.some((q) => q.same) ? '' : ' no-band') });
+        const bands = h('div', { class: 'tlb-bands', 'aria-hidden': 'true' });
+        inner.appendChild(bands);
         const lost = new Set(a.apart.map((o) => o.r)); // ほかの段と、時間がまだそろっていない段
         rows.forEach((r, k) => mini.appendChild(h('i', { class: 'tlb-mini-line tone-' + tones[k], style: { '--r': String((k + 0.5) / rows.length) } })));
         // 同じ時期の列：上の見出しから、全部の段を通る帯
         a.periods.filter((q) => q.same).forEach((q) => {
-          inner.appendChild(h('div', { class: 'tlb-band', 'aria-hidden': 'true', style: { '--x': String(q.x), '--w': String(q.w) } }, h('b', null, icon('link', 13), h('span', null, '同じ時期'))));
-          mini.appendChild(h('i', { class: 'tlb-mini-band', style: Object.assign(at(q.x), { '--w': String(q.w) }) }));
+          bands.appendChild(h('div', { class: 'tlb-band', style: cell(q.x, q.w) }, h('b', null, icon('link', 13), h('span', null, '同じ時期'))));
+          mini.appendChild(h('i', { class: 'tlb-mini-band', style: cell(q.x, q.w) }));
         });
         clear(guide);
         a.apart.forEach(({ r, to }) => UI.append(guide, [h('div', { class: 'tlb-guide-item' },
@@ -2218,11 +2224,11 @@
             if (from != null && from < m.x) {
               const [, much, after] = /^(.*?)(後?)$/.exec(g.text);
               const hop = h('li', { class: 'tlb-hop', 'aria-hidden': 'true', style: { gridColumn: `${from + 1} / ${m.x + 1}` } }, h('b', { class: 'tlb-gap' }, much, after ? h('span', null, after) : null));
-              hops.push({ el: hop, n: m.x - from, much, after });
+              hops.push({ el: hop, from, to: m.x, much, after });
               line.appendChild(hop);
             }
-            line.appendChild(h('li', { class: 'tlb-at' + (q.same ? ' is-same' : '') + (t.now ? ' has-now' : ''), style: { gridColumn: `${m.x + 1} / span ${TL.CARD}` } }, g && !g.back ? h('span', { class: 'visually-hidden' }, g.text) : null, card));
-            mini.appendChild(h('i', { class: 'tlb-mini-dot tone-' + tones[k] + (t.now ? ' now' : ''), style: Object.assign(at(m.x), { '--r': String((k + 0.5) / rows.length) }) }));
+            line.appendChild(h('li', { class: 'tlb-at' + (q.same ? ' is-same' : '') + (t.now ? ' has-now' : '') + (close[m.x] ? ' is-close' : ''), style: cell(m.x) }, g && !g.back ? h('span', { class: 'visually-hidden' }, g.text) : null, card));
+            mini.appendChild(h('i', { class: 'tlb-mini-dot tone-' + tones[k] + (t.now ? ' now' : ''), style: Object.assign(cell(m.x), { '--r': String((k + 0.5) / rows.length) }) }));
           }));
           const first = !line.childElementCount;
           // 札のないマス：ほかの段の出来事のとき、この段ではいつか
@@ -2232,9 +2238,9 @@
           free.forEach(({ q, text }) => {
             if (!text && (lost.has(k) || q.items.every((m) => lost.has(m.r)))) return;
             const with1 = !!text && q.x === a.ends[k]; put = put || with1;
-            line.appendChild(h('li', { class: 'tlb-at tlb-here' + (with1 ? ' has-add' : ''), 'aria-hidden': with1 ? null : 'true', style: { gridColumn: `${q.x + 1} / span ${q.w}` } }, text ? h('span', { 'aria-hidden': with1 ? 'true' : null }, whenText(text)) : null, with1 ? addBtn : null));
+            line.appendChild(h('li', { class: 'tlb-at tlb-here' + (with1 ? ' has-add' : ''), 'aria-hidden': with1 ? null : 'true', style: cell(q.x, q.w) }, text ? h('span', { 'aria-hidden': with1 ? 'true' : null }, whenText(text)) : null, with1 ? addBtn : null));
           });
-          if (!put) line.appendChild(h('li', { class: 'tlb-more', style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } }, addBtn));
+          if (!put) line.appendChild(h('li', { class: 'tlb-more', style: cell(a.ends[k]) }, addBtn));
           const mark = TL.markOf(r);
           const chars = Array.from(name); // 長い名前は、小さくして2列に。それでも入らなければ「…」（読み上げと吹き出しには、全部出す）
           inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k] + (line.querySelector('.tlb-hop') ? ' has-hops' : ''), 'aria-label': name },
@@ -2250,7 +2256,10 @@
 
       // ── 大きさ ──
       const baseWidth = () => (window.matchMedia && window.matchMedia('(max-width: 759px)').matches ? 138 : 200); // css の .tlb と同じ
-      const timeAt = (x) => (u ? (wrap.scrollLeft + x - nameW) / u : 0); // 表の左の端から x px の所にある、列の場所
+      // 列の場所（2.5 なら、3本目の列のまん中）と、表の中の px の行き来
+      const pxOf = (at) => { const k = Math.max(0, Math.min(gaps.length - 1, Math.floor(at))); return xs[k] + (at - k) * (xs[k + 1] - xs[k]); };
+      const placeOf = (px) => { let [lo, hi] = [0, gaps.length - 1]; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (xs[m] <= px) lo = m; else hi = m - 1; } return lo + (px - xs[lo]) / (xs[lo + 1] - xs[lo]); };
+      const timeAt = (x) => (u ? placeOf(wrap.scrollLeft + x - nameW) : 0); // 表の左の端から x px の所にある、列の場所
       /**
        * 列の幅を決める。next … 'fit' か、ふつうの何倍か。
        * hold … 画面の上で動かさない所 { x: 表の左の端から何 px か, time: そこに置いておく列の場所 }（無ければ、まん中）
@@ -2261,22 +2270,27 @@
         const time = hold && hold.time != null ? hold.time : timeAt(x);
         const room = wrap.clientWidth - nameW - 8;
         size = next === 'fit' ? 'fit' : TL.colWidth(base, next) / base;
-        const all = room > 0 ? TL.fitZoom(base, cols, room) : 1; // 全体が入る大きさ
+        const all = room > 0 ? TL.fitZoom(base, gaps, room) : 1; // 全体が入る大きさ
         u = base * (size !== 'fit' ? size : all);
         if (Math.abs(u - was) > 0.01) {
           const kind = TL.colSize(base, u);
+          const ws = TL.colWidths(u, gaps);
+          xs = [0]; ws.forEach((w, k) => xs.push(xs[k] + w));
           el.style.setProperty('--u', u.toFixed(2) + 'px');
-          el.style.setProperty('--at', (kind === 'slim' ? 0.5 : 26 / u).toFixed(3)); // 点が、列のどこにあるか（全体の図で使う）
+          el.style.setProperty('--tracks', ws.map((w) => w + 'px').join(' '));
+          el.style.setProperty('--total', xs[xs.length - 1].toFixed(2) + 'px');
+          mini.style.gridTemplateColumns = ws.map((w) => w + 'fr').join(' '); // 全体の図も、同じ割合で
           wrap.dataset.size = kind;
+          wrap.classList.toggle('tight', kind === 'usual' && Math.min(...ws) < TL.COL.mid); // 狭くした列では、札の字と余白を少し小さく
           // 矢印の上に入りきらない「16年後」は「16年」に縮め、それでも入らなければ書かない（年は、札に書いてある）
           const [font, pad] = { slim: [10.5, 10], mid: [11.5, 20], usual: [12, 22], big: [13.5, 22] }[kind];
           hops.forEach((o) => {
-            const wide = (s) => TL.textEms(s) * font + pad > o.n * u - 6;
+            const wide = (s) => TL.textEms(s) * font + pad > xs[o.to] - xs[o.from] - 6;
             o.el.classList.toggle('short', wide(o.much + o.after));
             o.el.classList.toggle('bare', wide(o.much));
           });
         }
-        if (was || hold) wrap.scrollLeft = time * u - (x - nameW);
+        if (was || hold) wrap.scrollLeft = pxOf(time) - (x - nameW);
         measure();
         const dim = (b, on) => b.setAttribute('aria-disabled', String(on));
         dim(outBtn, u <= TL.COL.min + 0.01); dim(inBtn, u >= base * TL.COL.max - 0.01);
@@ -2339,7 +2353,7 @@
         if (tlSeen.id === p.id && !wrap.scrollLeft) wrap.scrollLeft = tlSeen.left;
         else if (tlSeen.id !== p.id && max) {
           // はじめて開いたとき：最初の「同じ時期」の帯が、右の端で切れていたら、全部見える所まで動かす
-          const band = wrap.querySelector('.tlb-band'); const over = band ? band.offsetLeft + band.offsetWidth + 6 - wrap.clientWidth : 0;
+          const band = wrap.querySelector('.tlb-band'); const over = band ? band.getBoundingClientRect().right + 6 - wrap.getBoundingClientRect().right : 0;
           if (over > 0 && over < band.offsetWidth + 40 && band.offsetWidth < wrap.clientWidth - nameW) wrap.scrollLeft = over;
         }
         wrap.addEventListener('scroll', () => { tlSeen = { id: p.id, left: wrap.scrollLeft }; }, { passive: true });

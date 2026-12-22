@@ -502,14 +502,53 @@ test('年表の大きさ：いちばん小さい・大きいときの幅、幅�
   [138, 200].forEach((base) => {
     assert.equal(T.colSize(base, base), 'usual', base + 'px は、ふつう');
     assert.deepEqual([COL.min, COL.slim - 1, COL.slim, COL.mid - 1, COL.mid, base * COL.big, base * COL.big + 1, base * COL.max].map((u) => T.colSize(base, u)), ['slim', 'slim', 'mid', 'mid', 'usual', 'usual', 'big', 'big']);
-    // 「全体」：どの列の数でも、入るときは必ず入る。ふつうより大きくはしない
-    for (let cols = 1; cols <= 60; cols++) for (const room of [240, 306, 480, 900, 1400]) {
-      const z = T.fitZoom(base, cols, room); const u = base * z;
-      assert.ok(z <= 1 && u >= COL.min - 1e-9 && (cols * u <= room + 1e-6 || Math.abs(u - COL.min) < 1e-9), `${base}・${cols}列・${room}px → ${u}`);
-      if (cols * base <= room) assert.ok(z > 0.99, 'もともと入るなら、ふつうの大きさのまま');
+    // 「全体」：どの列の数でも、入るときは必ず入る。ふつうより大きくはしない。間の短い列が混ざっていても同じ
+    const total = (u, gaps) => T.colWidths(u, gaps).reduce((a, b) => a + b, 0);
+    for (let cols = 1; cols <= 60; cols++) for (const room of [240, 306, 480, 900, 1400]) for (const mix of [() => null, () => 3 / 365, (k) => [null, 1 / 365, 20 / 365, 0.4, 7][k % 5]]) {
+      const gaps = Array.from({ length: cols }, (_, k) => mix(k));
+      const z = T.fitZoom(base, gaps, room); const u = base * z;
+      assert.ok(z <= 1 && u >= COL.min - 1e-9 && (total(u, gaps) <= room + 1e-6 || Math.abs(u - COL.min) < 1e-9), `${base}・${cols}列・${room}px → ${u}`);
+      if (total(base, gaps) <= room) assert.equal(z, 1, 'もともと入るなら、ふつうの大きさのまま');
+      else if (u >= COL.slim) assert.ok(total(Math.min(base, u * 1.02), gaps) > room, `入る大きさのうち、いちばん大きく：${base}・${cols}列・${room}px → ${u}`);
     }
   });
   assert.ok(T.textEms('16年後') > 3 && T.textEms('16年後') < 3.5 && T.textEms('') === 0);
+});
+
+test('短い間：3日後や7日後の列は、年の離れた列より狭い。長いほど広く、1年からはふつうの幅。字が横に書けない幅には、しない', () => {
+  const day = 1 / 365; const { COL, CLOSE } = T;
+  const w = (y) => T.closeness(y);
+  assert.deepEqual([w(null), w(undefined), w(1), w(15), w(NaN)], [1, 1, 1, 1, 1], '分からない間・1年以上は、ふつうの幅');
+  assert.deepEqual([w(3 * day), w(day), w(0)], [CLOSE.min, CLOSE.min, CLOSE.min], '3日までは、いちばん狭く');
+  const steps = [3, 7, 14, 30, 90, 180, 364].map((d) => w(d * day));
+  steps.forEach((v, i) => { if (i) assert.ok(v > steps[i - 1], '長い間ほど広い'); });
+  assert.ok(steps[0] <= 0.8 && steps[1] < 0.82 && steps[3] < 0.9 && steps[6] < 1);
+  [138, 200].forEach((base) => {
+    const [d3, d7, y15] = T.colWidths(base, [3 * day, 7 * day, 15]);
+    assert.ok(d3 < d7 && d7 < y15 && y15 === base && d3 >= COL.slim, `${base}px：${d3} ${d7} ${y15}`);
+    // どの大きさでも：狭くするのは、字が横に書ける幅（slim）まで。縦書きになるほど小さいときは、全部同じ幅
+    for (let u = COL.min; u <= base * COL.max; u += 3) T.colWidths(u, [3 * day, 7 * day, 0.3, null]).forEach((v) => assert.ok(v <= u && v >= Math.min(u, COL.slim) - 0.01, `${u} → ${v}`));
+  });
+});
+
+test('短い間：同じ段の続いた2つと、となりの列との間から読む。日付のない「その三日後」も読む', () => {
+  const gaps = (ev, rows, months) => T.arrange(ev, rows || ROWS, months || []).gaps.map((y) => (y == null ? null : Math.round(y * 365)));
+  assert.deepEqual(gaps([E('now', '2026年7月20日', 'あ'), E('now', '2026年7月23日', 'い'), E('now', '2026年7月30日', 'う'), E('now', '2041年', 'え')]).slice(0, 2), [3, 7]);
+  // 「7日後」の矢印の間に、異世界の出来事が入っている：またいでいる列は、どれも7日より短い
+  const paced = [ROWS[0], Object.assign({}, ROWS[1], { pace: { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' } })];
+  const a = T.arrange([E('now', '2026年7月23日', '捜索', { sync: 's' }), E('other', '王国暦315年', '見習い', { sync: 's' }), E('other', '王国暦319年', '出会う'), E('now', '2026年7月30日', '戻る', { sync: 't' }), E('other', '王国暦322年', '扉', { sync: 't' })], paced, []);
+  assert.deepEqual(a.gaps.map((y) => (y == null ? null : Math.round(y * 365))), [4, 3, null], '進み方の違う段は、もとになる段の時間で数える');
+  // 年しか書いていない所は、日の単位では近いと分からないので、狭くしない（「2026年」と「2026年4月」）
+  assert.ok(gaps([E('now', '2026年', 'あ'), E('now', '2026年4月', 'い')])[0] >= 365);
+  assert.deepEqual(gaps([E('now', '2010年', 'あ'), E('now', '2026年', 'い')]), [16 * 365, null]);
+  // 日付のない時期
+  assert.deepEqual(gaps([E('now', '王国暦312年 春', 'あ'), E('now', 'その三日後', 'い'), E('now', '翌朝', 'う'), E('now', '一週間後', 'え'), E('now', '2か月後', 'お'), E('now', 'しばらくして', 'か')]), [3, 1, 7, 61, null, null]);
+  const by = (s) => { const y = T.laterBy(s); return y == null ? null : +(y * 365).toFixed(3); };
+  assert.deepEqual(['三日後', '第3話の十日後', '数日後', '半月後', '3週間後', '２時間後', '三十分後', 'その夜', '翌日', '翌週', '翌月', '3日ほどあと'].map(by), [3, 10, 5, 15.208, 21, 0.083, 0.021, 1, 1, 7, 30.417, 3]);
+  assert.deepEqual(['', null, '3年後', '三日前', '後日', '不明', '第3話', '王国暦312年', 'しばらくして'].map(by), Array(9).fill(null), '読めない・前に戻る・年の単位は、狭くする理由にしない');
+  // 間が分かる列の数は、列の数と同じ。段をまたいでも、暦が比べられなければ、分からないまま
+  const b = T.arrange([E('now', '2010年', 'あ'), E('other', '王国暦312年', 'い'), E('now', '', 'う')], ROWS, []);
+  assert.ok(b.gaps.length === b.units && b.gaps.every((y) => y === null));
 });
 
 test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以上、見出しの字と、帯の上のうすい字は 4.5:1 以上', () => {

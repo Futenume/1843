@@ -7,6 +7,8 @@
 // ・スマートフォンで、画面ごと横に動かない・押す所が 44px 以上・勝手にキーボードを出さない
 // ・保存して開き直しても同じ。書き出し・印刷・地図にも段が出る
 // ・大きさを、ボタン・指2本・Ctrl＋ホイール・キーで変えられる。小さくしても、出来事と並びは変わらない。決めた大きさは残る
+// ・間の短い所（3日後・7日後）は、列を狭くする。「3日後」などの札は、横に動かしても、矢印のまん中に置いたまま
+// ・開いた最初の表は、時間の進み方や大きさを変えて戻したあとの表と、まったく同じ
 // ・段ごとに色と印が違い、どの画面の色でも字が読める。全体の図で、見ている所が分かり、押した所へ動く
 // ・どの段も同じ1本の時間の軸。同じ時期は、段をまたぐ帯で囲む。札のない所には、その段でいつにあたるかを薄く書く
 // ・時間がまだそろっていない段は、知らせて、1組選べるようにする。段ごとに、時間の進み方（現代の1日＝異世界の1年など）を決められる
@@ -42,14 +44,13 @@ async function run(browser, name, dev) {
   const closed = () => page.waitForFunction(() => !document.querySelector('.modal-overlay'));
   /** 表の並び：段ごとの [題名, 左の場所] と、帯 */
   const board = () => page.evaluate(() => {
-    const u = parseFloat(getComputedStyle(document.querySelector('.tlb-box')).getPropertyValue('--u'));
-    const rows = [...document.querySelectorAll('.tlb-row')].map((r) => ({ name: r.querySelector('.tlb-name').textContent, cards: [...r.querySelectorAll('.tlb-card')].map((c) => ({ t: c.querySelector('.tlb-title').textContent, x: c.offsetLeft + c.closest('li').offsetLeft, same: c.closest('li').classList.contains('is-same'), sr: (c.querySelector('.visually-hidden') || {}).textContent || '', gap: (c.closest('li').querySelector(':scope > .visually-hidden') || {}).textContent || '' })) }));
-    return { u, rows, bands: document.querySelectorAll('.tlb-band').length };
+    const rows = [...document.querySelectorAll('.tlb-row')].map((r) => ({ name: r.querySelector('.tlb-name').textContent, cards: [...r.querySelectorAll('.tlb-card')].map((c) => ({ t: c.querySelector('.tlb-title').textContent, x: c.offsetLeft + c.closest('li').offsetLeft, col: parseInt(getComputedStyle(c.closest('li')).gridColumnStart, 10) - 1, same: c.closest('li').classList.contains('is-same'), sr: (c.querySelector('.visually-hidden') || {}).textContent || '', gap: (c.closest('li').querySelector(':scope > .visually-hidden') || {}).textContent || '' })) }));
+    return { rows, bands: document.querySelectorAll('.tlb-band').length };
   });
   /** 札のない所に薄く書いてある、その段での時期：段ごとの { 列の番号: 字 } */
   const light = () => page.evaluate(() => [...document.querySelectorAll('.tlb-row')].map((r) => Object.fromEntries([...r.querySelectorAll('.tlb-here')].map((e) => [parseInt(getComputedStyle(e).gridColumnStart, 10) - 1, e.textContent]))));
   /** ほかの段のその出来事のとき、段 r の所に薄く書いてある字 */
-  const lightAt = async (r, t) => { const b = await board(); const col = Math.round(x(b, t) / b.u - 0.2); return (await light())[r][col]; };
+  const lightAt = async (r, t) => { const b = await board(); const col = b.rows.flatMap((q) => q.cards).find((c) => c.t === t).col; return (await light())[r][col]; };
   const x = (b, t) => { for (const r of b.rows) for (const c of r.cards) if (c.t === t) return c.x; return null; };
 
   // ── これまでどおりの一覧 ──
@@ -257,8 +258,10 @@ async function run(browser, name, dev) {
     const R = (e) => e.getBoundingClientRect(); const w = document.querySelector('.tlb'); const n = document.querySelector('.tlb-name').offsetWidth; const u = parseFloat(getComputedStyle(document.querySelector('.tlb-box')).getPropertyValue('--u'));
     const over = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
     const rows = [...document.querySelectorAll('.tlb-row')]; const shown = (e) => R(e).width > 0;
+    const tracks = getComputedStyle(rows[0].querySelector('.tlb-line')).gridTemplateColumns.split(' ').map(parseFloat); // 列ごとの幅
+    const placeAt = (px) => { let k = 0; let from = 0; while (k < tracks.length - 1 && from + tracks[k] <= px) from += tracks[k++]; return k + (px - from) / tracks[k]; }; // 表の中の px → 列の場所（2.5 なら、3本目の列のまん中）
     return {
-      u, size: w.dataset.size, mid: (w.scrollLeft + (w.clientWidth - n) / 2) / u, left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, page: document.documentElement.scrollWidth <= innerWidth + 1 && Math.abs(visualViewport.scale - 1) < 0.01,
+      u, tracks, size: w.dataset.size, mid: placeAt(w.scrollLeft + (w.clientWidth - n) / 2), left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, page: document.documentElement.scrollWidth <= innerWidth + 1 && Math.abs(visualViewport.scale - 1) < 0.01,
       cols: rows.map((r) => [...r.querySelectorAll('.tlb-card')].map((c) => c.querySelector('.tlb-title').textContent + '@' + getComputedStyle(c.closest('li')).gridColumnStart).join('/')).join('|'),
       hit: rows.map((r) => { const l = [...r.querySelectorAll('.tlb-card, .tlb-here > span, .tlb-gap, .tlb-add')].filter(shown); return l.filter((a, i) => l.some((b, j) => j !== i && over(R(a), R(b)))).map((e) => e.textContent.slice(0, 10)); }).flat(),
       spill: [...document.querySelectorAll('.tlb-card')].flatMap((c) => [...c.querySelectorAll('.tlb-when, .tlb-title, .tlb-now')].filter((e) => { const a = R(e); const b = R(c); return a.left < b.left - 1 || a.right > b.right + 1 || a.bottom > b.bottom + 1; }).map((e) => e.textContent)).concat([...document.querySelectorAll('.tlb-here')].filter((e) => e.firstChild && (R(e.firstChild).right > R(e).right + 1 || R(e.firstChild).left < R(e).left - 1)).map((e) => e.textContent)),
@@ -283,7 +286,7 @@ async function run(browser, name, dev) {
   if (phone) {
     const cdp = await ctx.newCDPSession(page); const wb = await page.locator('.tlb').boundingBox(); const y = wb.y + 130;
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
-    const timeUnder = async (px) => { const q = await zoom(); return (q.left + px - wb.x - 44) / q.u; };
+    const timeUnder = async (px) => { const q = await zoom(); let at = q.left + px - wb.x - 44; let k = 0; while (k < q.tracks.length - 1 && q.tracks[k] <= at) at -= q.tracks[k++]; return k + at / q.tracks[k]; };
     const pinch = async (cx, from, to) => { await touch('touchStart', [[cx - from / 2, y]]); await touch('touchStart', [[cx - from / 2, y], [cx + from / 2, y]]); for (let i = 1; i <= 8; i++) { const d = from + ((to - from) * i) / 8; await touch('touchMove', [[cx - d / 2, y], [cx + d / 2, y]]); await page.waitForTimeout(17); } await touch('touchEnd', []); await page.waitForTimeout(110); };
     const t0 = await timeUnder(200); await pinch(200, 80, 128); z = await zoom();
     ok(near2(z.u, base * 1.6, 3) && near2(await timeUnder(200), t0, 0.06) && fine(z, z0), '指2本で広げると、大きくなる。指の間にあった時期は、指の間のまま（画面そのものは、拡大しない）', { z, t0, t1: await timeUnder(200) });
@@ -496,6 +499,47 @@ async function run(browser, name, dev) {
     return { band: [band.left >= name.right, band.right <= w.right + 1, band.top >= 0, band.bottom <= floor + 14], cards: same.length === 2 && same.every((r) => r.bottom <= floor && r.left > band.left && r.right < band.right), scroll: document.querySelector('.lore-detail').scrollTop + scrollY, area: [Math.round(band.width), Math.round(band.height)], names: [...document.querySelectorAll('.tlb-name')].every((e) => R(e).top < floor - 60) };
   });
   ok(v.band.every(Boolean) && v.cards && v.names && !v.scroll && v.area[1] > 200, '開いたらすぐ、2つの段と、そろった2つの出来事と、「同じ時期」の帯が、全部見える', v);
+
+  // ── 短い間・動かない札・最初から正しい表示 ──
+  await page.evaluate(async () => {
+    const q = Tsuzuri.Store.newProject('一日が一年の世界'); q.timelineRows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界', pace: { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' } }];
+    [['a', '2011年4月', '小学校に入る'], ['b', '王国暦305年', '王女が生まれる'], ['a', '2026年7月20日', '図書室で光に包まれる', 's1'], ['b', '王国暦312年', '王都の広場で目をさます', 's1'], ['a', '2026年7月23日', '家族の捜索がはじまる'], ['b', '王国暦315年', '騎士見習いになる'], ['b', '王国暦319年', '王女と出会う'], ['a', '2026年7月30日', '図書室に帰ってくる', 's2'], ['b', '王国暦322年', '元の世界への扉が開く', 's2'], ['a', 'その三日後', '日記を書きはじめる']].forEach(([row, when, title, sync], i) => q.timeline.push({ id: 'd' + i, row, when, title, desc: '', ...(sync ? { sync } : {}) }));
+    await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' });
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 10); await page.waitForTimeout(300);
+  /** いま見えている表の、字と場所の全部（表の中の場所で。比べるため） */
+  const picture = () => page.evaluate(() => {
+    const w = document.querySelector('.tlb'); const keep = w.scrollLeft; w.scrollLeft = 0; // 段の名前は、横に動かすと左に残るので、いちばん左で比べる
+    const o = document.querySelector('.tlb-in').getBoundingClientRect(); const at = (e) => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map(Math.round).join(); };
+    const all = [...document.querySelectorAll('.tlb-row, .tlb-name, .tlb-at, .tlb-card, .tlb-here > span, .tlb-hop, .tlb-gap, .tlb-pace, .tlb-band, .tlb-mini-dot, .tlb-mini-band')].map((e) => [e.className, e.closest('.tlb-mini') ? '' : at(e), e.textContent, getComputedStyle(e).backgroundColor].join('|'));
+    w.scrollLeft = keep; return all;
+  });
+  const first = await picture();
+  v = await page.evaluate(() => {
+    const R = (e) => e.getBoundingClientRect(); const hop = (t) => { const g = [...document.querySelectorAll('.tlb-row .tlb-gap')].find((e) => e.textContent === t); return g ? Math.round(R(g.closest('.tlb-hop')).width) : 0; };
+    const cards = [...document.querySelectorAll('.tlb-card')]; const line = getComputedStyle(document.querySelector('.tlb-line')).gridTemplateColumns.split(' ').map(parseFloat);
+    return { hops: { d3: hop('3日後'), d7: hop('7日後'), y15: hop('15年3か月後') }, line, u: parseFloat(getComputedStyle(document.querySelector('.tlb-box')).getPropertyValue('--u')), least: Math.min(...cards.map((c) => c.offsetWidth)), font: Math.min(...[...document.querySelectorAll('.tlb-when, .tlb-title')].map((e) => parseFloat(getComputedStyle(e).fontSize))), cut: [...document.querySelectorAll('.tlb-when, .tlb-title')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) };
+  });
+  ok(v.hops.d3 > 0 && v.hops.d3 <= v.u * 0.8 && v.hops.d7 > v.hops.d3 && v.hops.d7 <= v.u * 2 * 0.8 && v.hops.y15 >= v.u * 1.7, '「3日後」「7日後」の間は、年の離れた間より短い（列の幅が、時間の長さに合う）', v);
+  ok(v.least >= 92 && v.font >= 11 && !v.cut.length, '狭くした列でも、札の字は読める大きさ（11px 以上）で、切れない', v);
+  v = await zoom(); ok(!v.hit.length && !v.spill.length, '狭くした列でも、字が重ならない・はみ出さない', v);
+  // 「3日後」などの札は、横に動かしても、矢印のまん中に置いたまま
+  v = await page.evaluate(async () => {
+    const w = document.querySelector('.tlb'); const gaps = [...w.querySelectorAll('.tlb-gap')]; const out = []; const keep = w.scrollLeft;
+    const mid = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+    for (const x of [0, 37, 90, 171, 260, 1e5]) { w.scrollLeft = x; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); gaps.forEach((g) => { const d = mid(g) - mid(g.closest('.tlb-hop')); if (Math.abs(d) > 1) out.push([x, g.textContent, Math.round(d)]); }); }
+    w.scrollLeft = keep; return { n: gaps.length, out };
+  });
+  ok(v.n >= 6 && !v.out.length, '横に動かしても、「3日後」などの札は、矢印のまん中から動かない', v);
+  // 開いた最初から正しい：時間の進み方や大きさを変えて戻しても、まったく同じ表になる
+  const differ = (p, q) => (p.length !== q.length ? [p.length, q.length] : p.map((s, i) => (s === q[i] ? null : [s, q[i]])).filter(Boolean).slice(0, 3));
+  const setPace = async (label) => { await pressText('.tl-headbtns .btn', '時間の進み方'); await page.waitForSelector('.tl-pace'); await page.waitForTimeout(60); await page.locator('.tl-pace .chip', { hasText: label }).first().click(); await page.waitForTimeout(30); await pressText('.modal-footer .btn', '保存'); await closed(); await page.waitForTimeout(80); };
+  await setPace('と同じ速さ'); const other = await picture(); await setPace('ちがう速さ'); let again = await picture();
+  ok(differ(first, other).length > 0 && !differ(first, again).length, '開いた最初の表は、時間の進み方を変えて戻したあとの表と、まったく同じ', differ(first, again));
+  await tapZoom(2, 2); await tapZoom(0, 4); await tapZoom(1); if ((await zoom()).all === 'true') await tapZoom(1); await page.waitForTimeout(80); again = await picture();
+  ok(!differ(first, again).length, '大きさを変えて戻したあとの表とも、まったく同じ', differ(first, again));
+  await page.evaluate(() => { localStorage.removeItem('tsuzuri.timelineZoom'); Tsuzuri.App.navigate('plot'); }); await page.waitForTimeout(100); await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(200); again = await picture();
+  ok(!differ(first, again).length, 'ほかの画面から戻ったときの表とも、まったく同じ', differ(first, again));
 
   // ── 出来事がとても多い年表・長い名前 ──
   const longName = 'とても長い名前の、もう一つの世界で起きたことの、くわしい記録';
