@@ -21,7 +21,8 @@ const evil = JSON.parse(JSON.stringify({ app: 'tsuzuri', version: 1, project: {
   entries: [{ id: 'e1', type: 'character', name: X, aliases: [X, 3], color: 'red;background:url(https://evil.example/leak)', fields: { role: X, age: 17 }, relations: [{ targetId: 'e1', calls: X }], custom: [{ k: X, v: X }], art: { src: 'javascript:alert(1)', w: 5, h: 5 } }, { id: 'e2', type: 'creature', name: X, fields: { kind: X, length: X + '40m', looks: X }, figure: { preset: '<svg onload=alert(1)>', color: '"/><script>window.__xss=5</script>', belly: 'url(javascript:alert(1))', neck: 'x', horns: X, view: 'xray', source: '<b>' }, art: { src: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+', w: 10, h: 10 }, pins: [{ x: 0.5, y: '0.5', t: X }, { x: 'NaN', y: 1, t: 'x' }, 'bad', { x: 99, y: -99, t: { a: 1 } }] }, { id: 'e3', type: 'creature', name: 'b', fields: {}, art: { src: 'data:image/png;base64,AAAA" onerror="window.__xss=6', w: 1, h: 1 } }, 'bad'],
   ideas: [{ id: 'i1', body: X, kind: '読み方', word: X, reading: X, tags: [X], color: 'url(javascript:alert(1))' }],
   rules: { ng: [{ word: X, reason: X, suggestion: X, scope: 'evil' }, 'x'], style: 'nope', world: X, narrator: '<b>', setting: { kind: 'planet', name: X, gravity: 'x', moons: 1e9, atmosphere: '<svg>', water: 'none', elements: [{ name: X, desc: X }, 3], note: X } },
-  timeline: [{ when: X, title: X, desc: X, place: '"><img src=x onerror="window.__xss=7">' }, { when: X, title: X, desc: X, place: 'e2' }],
+  timeline: [{ when: X, title: X, desc: X, place: '"><img src=x onerror="window.__xss=7">', row: '"><svg onload=alert(1)>', sync: X }, { when: X, title: X, desc: X, place: 'e2', row: 'w2', sync: 's1' }],
+  timelineRows: [{ id: 'w1', name: X }, { id: 'w2', name: { toString: 'x' } }, { id: '"><svg onload=alert(1)>', name: 'x' }, 'bad', null], timelineRowsOld: 'not-an-array',
   plot: { columns: [{ id: 'col1', title: X }], cards: [{ id: 'k1', columnId: 'col1', title: X, body: X, color: 'expression(alert(1))' }] },
   maps: 'not-an-array', goal: { daily: 'abc', total: -5 }, log: [1, 2],
   mapImages: [{ id: 'm1', name: X, src: 'javascript:alert(1)', w: 5, h: 5 }, { id: 'm2', name: X, src: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+', w: 5, h: 5 }, { id: '"><b>', name: 'x', src: 'data:image/png;base64,AAAA', w: 1, h: 1 }, { id: 'm4', name: X, src: 'data:image/png;base64,iVBORw0KGgo=', w: 'x', h: 9e9 }, 'bad'],
@@ -128,6 +129,13 @@ fs.writeFileSync(evilPath, text);
   ok(await page.evaluate(() => { const L = Tsuzuri.App.project.mapImages; return L.length === 1 && L[0].id === 'm4' && L[0].w === 1 && L[0].h === 4000 && typeof L[0].name === 'string' && L[0].name.length <= 40; }), '地図の自分の素材：PNG・JPEG・WebP の画像だけ、id と大きさは決まった形に直す');
   ok(await page.evaluate(() => { const st = Tsuzuri.App.project.rules.setting; return st.kind === 'planet' && st.gravity === 1 && st.moons === 99 && st.atmosphere === 'earth' && st.elements.length === 1; }), '舞台：細工した値は、決まった範囲・選べる値に直す');
   ok(await page.evaluate(() => { const t = Tsuzuri.App.project.timeline; return !('place' in t[0]) && t[1].place === 'e2'; }), '年表：出来事の場所は設定資料の id の形だけを残す');
+  // 年表の段（細工した段の名前・id・同じ時期の印）
+  await page.locator('.lore-tab', { hasText: '年表' }).click();
+  await page.waitForSelector('.tlb');
+  const rowsNow = await page.evaluate(() => { const p = Tsuzuri.App.project; return { rows: p.timelineRows.map((r) => [/^[\w-]+$/.test(r.id), typeof r.name]), old: Array.isArray(p.timelineRowsOld), marks: p.timeline.map((t) => [t.row || '', t.sync || '']), cards: document.querySelectorAll('.tlb-card').length, img: document.querySelectorAll('.tlb img').length }; });
+  ok(rowsNow.rows.length >= 2 && rowsNow.rows.every((r) => r[0] && r[1] === 'string') && rowsNow.old && rowsNow.marks[0].join() === ',' && rowsNow.marks[1].join() === 'w2,s1' && rowsNow.cards === 2 && rowsNow.img === 0, '年表の段：段と「同じ時期」の印は id の形だけを残し、名前は文字のまま出す。出来事は減らない ' + JSON.stringify(rowsNow));
+  await page.locator('.tlb-card').first().click(); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.getByRole('button', { name: '段を編集' }).click(); await page.waitForSelector('.tl-rows-list'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   ok(art.pins.length === 2 && art.pins[0].y === 0.5 && art.pins[1].x === 1.25 && art.pins[1].y === -0.25 && typeof art.pins[1].t === 'string', '生物の書き込み：位置は範囲内に収め、文は文字にする');
   await page.evaluate(() => Tsuzuri.App.navigate('write'));
   await page.waitForTimeout(300);

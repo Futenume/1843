@@ -765,7 +765,7 @@
         e.preventDefault();
         toast('インターネットにつながっていないので、フォームを開けません。つながってから、もう一度押してください', 'error');
       },
-    }, icon('message'), h('span', null, '感想を送る'), icon('external', 14), h('span', { class: 'sr-only' }, '（Google フォームが新しいタブで開きます）'));
+    }, icon('message'), h('span', null, '感想を送る'), icon('external', 14), h('span', { class: 'visually-hidden' }, '（Google フォームが新しいタブで開きます）'));
   };
 
   App.importBackup = async function () {

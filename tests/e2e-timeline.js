@@ -1,0 +1,282 @@
+// 設定資料の「年表」：世界（時代）ごとの段に分けて、同じ時期の出来事を縦にそろえる。
+//   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-timeline.js
+// ・段に分けていない作品は、これまでどおりの縦の一覧（並べ替えを戻しても、あとで足した出来事が消えない）
+// ・段に分ける／段の名前・順番を変える／段を足す・なくす／分けるのをやめる。どれも、出来事は1つも消えない・元に戻せる
+// ・暦が違っていても「同じ時期」にすると縦にそろう。時期の書き方が同じなら自動でそろう。違う時期の札は、縦にそろわない
+// ・前へ・後ろへ、時期の順、書いた時期による並べ直し。動かせないときは、わけを知らせる
+// ・スマートフォンで、画面ごと横に動かない・押す所が 44px 以上・勝手にキーボードを出さない
+// ・保存して開き直しても同じ。書き出し・印刷・地図にも段が出る
+const { chromium, devices } = require('playwright');
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
+let ng = 0;
+const ok = (c, m, x) => { if (!c) ng++; console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || x === undefined ? '' : '　→ ' + JSON.stringify(x))); };
+
+async function run(browser, name, dev) {
+  console.log(name);
+  const phone = !!dev.isMobile;
+  const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, dev));
+  await ctx.addInitScript(() => { try { ['tourAutoStarted', 'tourOffered', 'renameNoticed'].forEach((k) => localStorage.setItem('tsuzuri.' + k, 'true')); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tips', 'false'); } catch (e) { /* なし */ } });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(BASE);
+  await page.waitForSelector('.home-feedback');
+  const pid = await page.evaluate(async () => {
+    const p = Tsuzuri.Store.newProject('星降る街の写本師');
+    p.entries.push({ id: 'pl1', type: 'place', name: '王都ルーネ', aliases: [], fields: {}, tags: [] }, { id: 'c1', type: 'character', name: 'リオ', aliases: [], fields: { age: '15', role: '主人公' }, tags: [] });
+    const E = (id, when, title, more) => p.timeline.push(Object.assign({ id, when, title, desc: '' }, more));
+    E('t1', '王国暦297年', '魔王が封じられる'); E('t3', '王国暦327年 秋', '王都の工房に弟子入り', { now: true, place: 'pl1' }); E('t2', '王国暦312年 春', '写本師の家に生まれ変わる', { desc: 'リオとして生まれる。' }); E('t4', 'その三日後', '封印がゆるむ');
+    await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' });
+    return p.id;
+  });
+  const press = (sel) => (phone ? page.locator(sel).first().tap() : page.locator(sel).first().click());
+  const byText = (sel, text) => page.locator(sel, { hasText: text }).first();
+  const pressText = (sel, text) => (phone ? byText(sel, text).tap() : byText(sel, text).click());
+  const titles = () => page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.title));
+  const count = async (n, where) => { const t = await titles(); ok(t.length === n && new Set(t).size === n, `出来事は${n}件のまま（${where}）`, t); };
+  const undo = async () => { await page.locator('#toast button').click(); await page.waitForTimeout(80); };
+  const closed = () => page.waitForFunction(() => !document.querySelector('.modal-overlay'));
+  /** 表の並び：段ごとの [題名, 左の場所] と、帯 */
+  const board = () => page.evaluate(() => {
+    const u = parseFloat(getComputedStyle(document.querySelector('.tlb')).getPropertyValue('--u'));
+    const rows = [...document.querySelectorAll('.tlb-row')].map((r) => ({ name: r.querySelector('.tlb-name').textContent, cards: [...r.querySelectorAll('.tlb-card')].map((c) => ({ t: c.querySelector('.tlb-title').textContent, x: c.offsetLeft + c.closest('li').offsetLeft, same: c.closest('li').classList.contains('is-same'), sr: (c.querySelector('.visually-hidden') || {}).textContent || '', gap: (c.closest('li').querySelector('.tlb-gap') || {}).textContent || '' })) }));
+    return { u, rows, bands: document.querySelectorAll('.tlb-band').length };
+  });
+  const x = (b, t) => { for (const r of b.rows) for (const c of r.cards) if (c.t === t) return c.x; return null; };
+
+  // ── これまでどおりの一覧 ──
+  await page.waitForSelector('.timeline .tl-item');
+  let v = await page.evaluate(() => ({ items: document.querySelectorAll('.tl-item').length, gaps: [...document.querySelectorAll('.tl-gap')].map((g) => g.textContent), rows: document.querySelectorAll('.tl-row-select, .tlb, .tl-tools').length, ages: document.querySelectorAll('.tl-ages')[2].textContent, order: Tsuzuri.App.project.timeline.map((t) => t.title).join('／') }));
+  ok(v.items === 4 && v.rows === 0 && /^30年後/.test(v.gaps[0]) && /前/.test(v.gaps[1]) && /順番を確かめて/.test(v.gaps[1]) && /リオ 0歳/.test(v.ages), '段に分けていない作品は、これまでどおりの縦の一覧', v);
+  await pressText('.btn', '時期の順に並べ替え');
+  ok((await titles()).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ', '「時期の順に並べ替え」：読めない時期の出来事は動かさない', await titles());
+  await pressText('.btn', '出来事を追加');
+  await page.evaluate(() => { const i = [...document.querySelectorAll('.tl-title')].pop(); i.value = '並べ替えのあとで足した'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await undo();
+  ok((await titles()).join() === '魔王が封じられる,王都の工房に弟子入り,写本師の家に生まれ変わる,封印がゆるむ,並べ替えのあとで足した', '並べ替えを元に戻しても、あとで足した出来事は消えない', await titles());
+  await page.evaluate(() => { [...document.querySelectorAll('.tl-item')].pop().querySelector('.tl-actions .btn:last-child').click(); });
+  await count(4, '1つ足して、消したあと');
+
+  // ── 段に分ける ──
+  await press('.tl-split .btn');
+  await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(80);
+  v = await page.evaluate(() => ({ names: [...document.querySelectorAll('.tl-rows-item input')].map((i) => i.value), home: document.querySelector('.tl-dlg select').selectedOptions[0].textContent, focus: document.activeElement.tagName, inside: !!document.activeElement.closest('.modal'), rows: Tsuzuri.App.project.timelineRows.length }));
+  ok(v.names.join() === '現代,異世界' && v.home === '異世界' && v.rows === 0, 'はじめは「現代」「異世界」。いまある出来事（王国暦）は「異世界」に入れる案になる', v);
+  ok(v.inside && (phone ? v.focus !== 'INPUT' : v.focus === 'INPUT'), phone ? '画面を開いただけでは、キーボードを出さない' : '名前の欄から始まる', v);
+  await pressText('.tl-dlg .chip', '過去・現在');
+  v = await page.evaluate(() => ({ names: [...document.querySelectorAll('.tl-rows-item input')].map((i) => i.value).join(), home: document.querySelector('.tl-dlg select').selectedOptions[0].textContent }));
+  ok(v.names === '過去,現在' && v.home === '現在', '名前の例を押すと、名前が入る', v);
+  await pressText('.tl-dlg .chip', '現代・異世界');
+  await pressText('.modal-footer .btn', 'この段に分ける');
+  await page.waitForSelector('.tlb');
+  let b = await board();
+  ok(b.rows.length === 2 && b.rows[0].name === '現代' && b.rows[0].cards.length === 0 && b.rows[1].cards.length === 4, '上の段が現代、下の段が異世界になる。いまある出来事は、異世界の段に並ぶ', b);
+  await undo(); await page.waitForSelector('.timeline');
+  ok(await page.evaluate(() => { const p = Tsuzuri.App.project; return !p.timelineRows.length && p.timeline.length === 4 && p.timeline.every((t) => !t.row) && p.timeline[1].title === '王都の工房に弟子入り'; }), '「元に戻す」で、分ける前の一覧にそのまま戻る');
+  await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', 'この段に分ける'); await page.waitForSelector('.tlb');
+  await pressText('.btn', '時期の順に並べ替え');
+  b = await board();
+  ok(b.rows[1].cards.map((c) => c.t).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ' && b.rows[1].cards[1].gap === '15年後', '段の中で、時期の順に並べ替えられる。札の間に「15年後」と出る', b.rows[1]);
+
+  // ── 出来事を足す ──
+  const add = async (row, when, title) => {
+    await press(`.tlb-row >> nth=${row} >> .tlb-add`); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(60);
+    const f = await page.evaluate(() => document.activeElement === document.querySelector('.tl-dlg input[type=text]'));
+    if (when) await page.locator('.tl-dlg input[type=text]').nth(0).fill(when);
+    if (title) await page.locator('.tl-dlg input[type=text]').nth(1).fill(title);
+    return f;
+  };
+  const done = async () => { await pressText('.modal-footer .btn', '閉じる'); await closed(); await page.waitForTimeout(40); };
+  ok(await add(0, '2010年', '佐藤蓮、生まれる'), '段の終わりの「＋」で、書く画面が開き、「時期」の欄から始まる');
+  // 時期を書いたすぐあとに「閉じる」を押しても、ちゃんと閉じる（欄の下の高さが変わって、押す所がずれないこと）
+  await page.locator('.tl-dlg input[type=text]').nth(0).fill('2010年4月'); await done();
+  v = await page.evaluate(() => { const c = document.activeElement; const w = document.querySelector('.tlb').getBoundingClientRect(); const r = c.getBoundingClientRect(); return { t: (c.querySelector('.tlb-title') || {}).textContent, seen: r.left >= w.left && r.right <= w.right + 1 }; });
+  ok(v.t === '佐藤蓮、生まれる' && v.seen, '閉じると、足した札が見える所に出て、そこに戻る', v);
+  await add(0); await done();
+  await count(5, '何も書かずに閉じた出来事は残さない');
+  await add(0, '2026年4月', '交通事故にあう'); await done();
+  b = await board();
+  const all = (z) => z.rows.reduce((l, r) => l.concat(r.cards.map((c) => c.x)), []);
+  ok(b.bands === 0 && new Set(all(b)).size === 6, '同じ時期の出来事がないうちは、どの札も縦にそろわない（まぎらわしくない）', b);
+
+  // ── 同じ時期 ──
+  const open = async (t) => { await page.evaluate((s) => { const c = [...document.querySelectorAll('.tlb-card')].find((e) => e.querySelector('.tlb-title').textContent === s); c.scrollIntoView({ block: 'nearest', inline: 'center' }); c.setAttribute('data-hit', '1'); }, t); await press('.tlb-card[data-hit]'); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(60); };
+  await open('交通事故にあう');
+  v = await page.evaluate(() => ({ tag: document.activeElement.tagName, title: document.querySelector('.modal-header h2').textContent }));
+  ok(v.tag === 'BUTTON' && v.title === '出来事を書き直す', '札を押すと書き直せる。開いただけでは、字の欄に入らない（キーボードを出さない）', v);
+  await page.locator('.tl-mates-box select').selectOption({ label: '王国暦312年 春　写本師の家に生まれ変わる' }); await page.waitForTimeout(60);
+  v = await page.evaluate(() => ({ say: document.querySelector('.tl-say').textContent, hint: document.querySelector('.tl-mates-box .field-hint').textContent, focus: document.activeElement.tagName }));
+  ok(/同じ時期にしました/.test(v.say) && /異世界「写本師の家に生まれ変わる」と、縦にそろっています/.test(v.hint) && v.focus === 'SELECT', '別の暦の出来事を「同じ時期」にできる。できたことを知らせる', v);
+  await done(); b = await board();
+  const card = (z, t) => [].concat(...z.rows.map((r) => r.cards)).find((c) => c.t === t);
+  ok(x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる') && b.bands === 1 && new Set(all(b)).size === 5, '「同じ時期」にした2つだけが、段をまたいで縦にそろい、帯が付く', b);
+  ok(/同じ時期：異世界「写本師の家に生まれ変わる」/.test(card(b, '交通事故にあう').sr) && /同じ時期：現代「交通事故にあう」/.test(card(b, '写本師の家に生まれ変わる').sr), '読み上げでも、同じ時期の相手が分かる');
+  // 相手の段に、同じ時期の出来事を足す
+  await open('王都の工房に弟子入り');
+  await pressText('.tl-mates-box .btn', '「現代」に、同じ時期の出来事を足す');
+  await page.waitForFunction(() => { const h = document.querySelector('.modal-header h2'); return h && h.textContent === '出来事を足す'; }); await page.waitForTimeout(60);
+  await page.locator('.tl-dlg input[type=text]').nth(1).fill('友人たちが墓参りをする'); await done();
+  b = await board();
+  ok(b.rows[0].cards.length === 3 && x(b, '友人たちが墓参りをする') === x(b, '王都の工房に弟子入り') && b.bands === 2, '「現代」に、同じ時期の出来事を足せる（はじめからそろっている）', b);
+  // 時期の書き方が同じなら、自動でそろう
+  await add(0, 'その三日後', '自動ではそろわない'); await done();
+  await add(0, '王国暦 297年', '自動でそろう'); await done();
+  b = await board();
+  ok(x(b, '自動でそろう') === x(b, '魔王が封じられる') && x(b, '自動ではそろわない') !== x(b, '封印がゆるむ'), '時期の書き方が同じなら、選ばなくてもそろう。「その三日後」のような、はっきりしない書き方ではそろえない', b);
+  // 外す
+  await open('交通事故にあう'); await page.locator('.tl-mates-box select').selectOption(''); await page.waitForTimeout(50);
+  v = await page.evaluate(() => document.querySelector('.tl-say').textContent); await done(); b = await board();
+  ok(/外しました/.test(v) && x(b, '交通事故にあう') !== x(b, '写本師の家に生まれ変わる') && await page.evaluate(() => Tsuzuri.App.project.timeline.filter((t) => t.sync).length) === 2, '「同じ時期」を外せる（印も残らない）', v);
+  await open('写本師の家に生まれ変わる'); await page.locator('.tl-mates-box select').selectOption({ label: '2026年4月　交通事故にあう' }); await done();
+
+  // ── 順番 ──
+  await open('交通事故にあう');
+  const say = () => page.evaluate(() => ({ t: document.querySelector('.tl-say').textContent, bad: document.querySelector('.tl-say').classList.contains('error-text') }));
+  await pressText('.tl-dlg .btn', '後ろへ'); await page.waitForTimeout(40); await pressText('.tl-dlg .btn', '後ろへ'); await page.waitForTimeout(40);
+  for (let i = 0; i < 6 && !(await say()).bad; i++) { await pressText('.tl-dlg .btn', '後ろへ'); await page.waitForTimeout(40); }
+  v = await say();
+  ok(v.bad && /より後ろへは動かせません/.test(v.t), '決まりで順番が決まっているときは動かさず、わけを知らせる', v);
+  await done(); b = await board();
+  ok(x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる'), '順番を動かしても、同じ時期の相手とは、そろったまま', b);
+  // 書き直した時期で、年の順の所へ
+  await open('佐藤蓮、生まれる'); await page.locator('.tl-dlg input[type=text]').nth(0).fill('2009年'); await page.locator('.tl-dlg input[type=text]').nth(1).focus(); await page.waitForTimeout(80); await done();
+  await add(0, '2015年', '小学校に入る'); await done(); b = await board();
+  const now0 = b.rows[0].cards.map((c) => c.t);
+  ok(now0.indexOf('佐藤蓮、生まれる') < now0.indexOf('小学校に入る') && now0.indexOf('小学校に入る') < now0.indexOf('交通事故にあう'), '年を書いて足すと、その段の、年の順の所に入る', now0);
+  await open('小学校に入る'); await page.locator('.tl-dlg input[type=text]').nth(0).fill('2005年'); await page.locator('.tl-dlg input[type=text]').nth(1).focus(); await page.waitForTimeout(80);
+  v = await say(); await done(); b = await board();
+  ok(/時期の順の所へ動かしました/.test(v.t) && b.rows[0].cards.findIndex((c) => c.t === '小学校に入る') < b.rows[0].cards.findIndex((c) => c.t === '佐藤蓮、生まれる'), '時期を書き直すと、年の順の所へ動く（知らせる）', { v, r: b.rows[0].cards.map((c) => c.t) });
+  await count(10, 'ここまでの全部のあと');
+  // 消す・元に戻す
+  await open('小学校に入る'); await pressText('.modal-footer .btn', 'この出来事を削除'); await closed();
+  await count(9, '1つ消したあと'); await undo(); await count(10, '「元に戻す」のあと');
+
+  // ── 画面の大きさ ──
+  v = await page.evaluate(() => {
+    const w = document.querySelector('.tlb'); w.scrollLeft = 0; const n0 = document.querySelector('.tlb-name').getBoundingClientRect().left; w.scrollLeft = 300; const n1 = document.querySelector('.tlb-name').getBoundingClientRect().left;
+    const small = [...document.querySelectorAll('.tl-pane button')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), Math.round(r.width), Math.round(r.height)]; }).filter(([, a, c]) => a < 44 || c < 44);
+    return { page: document.documentElement.scrollWidth <= innerWidth + 1, pane: document.querySelector('.lore-detail').scrollWidth <= document.querySelector('.lore-detail').clientWidth + 1, scrolls: w.scrollWidth > w.clientWidth, moved: w.scrollLeft, stick: Math.abs(n0 - n1) < 1, small, role: w.getAttribute('role'), tab: w.tabIndex };
+  });
+  ok(v.page && v.pane && v.scrolls && v.moved > 0 && v.stick && v.role === 'region' && v.tab === 0, '横に動くのは表だけ（画面ごとは動かない）。段の名前は、左に残る', v);
+  if (phone) ok(!v.small.length, '押す所は、どれも 44px 以上', v.small);
+  // ほかの画面へ行って戻っても、見ていた所から
+  const at0 = v.moved; await page.waitForTimeout(120);
+  await page.evaluate(() => Tsuzuri.App.navigate('plot')); await page.waitForTimeout(150);
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(200);
+  v = await page.evaluate(() => ({ left: document.querySelector('.tlb').scrollLeft, tab: document.querySelector('.lore-tab.active').textContent }));
+  ok(Math.abs(v.left - at0) < 2 && /年表/.test(v.tab), 'ほかの画面から戻っても、横の、見ていた所のまま', { v, at0 });
+
+  // ── 段を変える ──
+  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
+  await page.locator('.tl-rows-item input').nth(0).fill('現代の日本');
+  await pressText('.tl-dlg .btn', '段を足す'); await page.waitForTimeout(40);
+  ok(await page.evaluate(() => document.activeElement === [...document.querySelectorAll('.tl-rows-item input')].pop()), '段を足すと、その名前の欄に入る');
+  await page.locator('.tl-rows-item input').nth(2).fill('魔界');
+  await page.locator('.tl-rows-item').nth(2).locator('.btn').nth(0).click(); // 上へ
+  ok(await page.evaluate(() => Tsuzuri.App.project.timelineRows.map((r) => r.name).join()) === '現代,異世界', '「保存」を押すまでは変わらない');
+  await pressText('.modal-footer .btn', '保存'); await closed(); b = await board();
+  ok(b.rows.map((r) => r.name).join() === '現代の日本,魔界,異世界' && b.rows[1].cards.length === 0 && x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる'), '名前を変え、3つ目の段を足し、順番を入れ替えられる', b.rows.map((r) => r.name));
+  // 3つの段で、そろえる
+  await open('写本師の家に生まれ変わる'); await pressText('.tl-mates-box .btn', '「魔界」に、同じ時期の出来事を足す');
+  await page.waitForFunction(() => { const h = document.querySelector('.modal-header h2'); return h && h.textContent === '出来事を足す'; }); await page.waitForTimeout(60);
+  await page.locator('.tl-dlg input[type=text]').nth(1).fill('魔界の門が閉じる'); await done(); b = await board();
+  ok(x(b, '魔界の門が閉じる') === x(b, '交通事故にあう') && x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる'), '3つの段の出来事を、いっしょにそろえられる', b);
+  // 段を移す
+  await open('自動ではそろわない'); await pressText('.tl-dlg .chips .chip', '魔界'); await page.waitForTimeout(50); v = await say(); await done(); b = await board();
+  ok(/「魔界」の段へ移しました/.test(v.t) && b.rows[1].cards.some((c) => c.t === '自動ではそろわない'), '出来事を、別の段へ移せる', v);
+  // 段をなくす：出来事は、となりの段へ
+  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
+  await page.locator('.tl-rows-item').nth(1).locator('.btn').nth(2).click(); await page.waitForTimeout(40);
+  v = await page.evaluate(() => document.querySelector('.tl-dlg [role=status]').textContent);
+  ok(/「魔界」の出来事2件は、「現代の日本」の段に移ります（消えません）/.test(v), '段をなくす前に、出来事がどこへ移るかを知らせる', v);
+  await pressText('.modal-footer .btn', '保存'); await closed(); b = await board();
+  ok(b.rows.length === 2 && b.rows[0].cards.some((c) => c.t === '魔界の門が閉じる'), '段をなくすと、出来事はとなりの段に移る'); await count(11, '段をなくしたあと');
+  await undo(); b = await board();
+  ok(b.rows.length === 3 && b.rows[1].cards.length === 2, '「元に戻す」で、なくした段も、出来事のいた段も戻る', b.rows.map((r) => [r.name, r.cards.length]));
+
+  // ── 一覧で書く ──
+  await pressText('.tl-tools .chip', '一覧で書く'); await page.waitForSelector('.tl-row-select');
+  v = await page.evaluate(() => ({ n: document.querySelectorAll('.tl-item').length, mates: [...document.querySelectorAll('.tl-mates')].map((e) => e.textContent).filter(Boolean).length, pressed: document.querySelector('.tl-tools .chip[aria-pressed=true]').textContent, gaps: [...document.querySelectorAll('.tl-gap')].map((g) => g.textContent).filter(Boolean) }));
+  ok(v.n === 11 && v.mates >= 5 && v.pressed === '一覧で書く' && v.gaps.some((g) => /^「.+」から\d+年.*後$/.test(g)), '縦の一覧でも書ける。同じ時期の相手と、どの出来事から数えた間かが分かる', v);
+  await page.evaluate(() => { const i = Tsuzuri.App.project.timeline.findIndex((t) => t.title === '自動ではそろわない'); document.querySelectorAll('.tl-row-select')[i].setAttribute('data-hit', '1'); });
+  await page.locator('.tl-row-select[data-hit]').selectOption({ label: '異世界' }); await page.waitForTimeout(50);
+  ok(await page.evaluate(() => { const p = Tsuzuri.App.project; const t = p.timeline.find((e) => e.title === '自動ではそろわない'); return p.timelineRows.find((r) => r.id === t.row).name === '異世界' && document.activeElement.matches('.tl-row-select') && document.querySelectorAll('.tl-row-select')[p.timeline.indexOf(t)] === document.activeElement; }), '一覧でも、段を選び直せる（選んだ欄に残る）');
+  await count(11, '一覧で書いたあと');
+  await page.evaluate(() => { Tsuzuri.App.navigate('home'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
+  ok(await page.evaluate(() => !!document.querySelector('.tl-row-select')), '見方は、次に開いたときも同じ');
+  await pressText('.tl-tools .chip', '段で見る'); await page.waitForSelector('.tlb');
+
+  // ── 分けるのをやめる・また分ける ──
+  const before = await page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.title + ':' + t.row).sort().join());
+  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', '段に分けるのをやめる'); await page.waitForSelector('.timeline .tl-item');
+  await count(11, '段に分けるのをやめたあと');
+  ok(await page.evaluate(() => !document.querySelector('.tl-row-select') && document.querySelectorAll('.tl-item').length === 11), '1本の年表に戻る');
+  await page.evaluate(async () => { await Tsuzuri.App.saveNow(); });
+  await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item');
+  v = await page.evaluate(() => ({ names: [...document.querySelectorAll('.tl-rows-item input')].map((i) => i.value).join(), lead: document.querySelector('.tl-lead').textContent, sel: !!document.querySelector('.tl-dlg select') }));
+  await pressText('.modal-footer .btn', 'この段に分ける'); await page.waitForSelector('.tlb');
+  ok(v.names === '現代の日本,魔界,異世界' && /前に分けていた段/.test(v.lead) && !v.sel && await page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.title + ':' + t.row).sort().join()) === before, 'もう一度分けると、前の段の名前で、出来事も前の段に戻る', v);
+
+  // ── 書く画面を開いたまま「元に戻す」 ──
+  await add(0, '', '書きかけの出来事'); await undo(); await closed(); await page.waitForSelector('.timeline');
+  ok((await titles()).includes('書きかけの出来事') && !(await page.evaluate(() => Tsuzuri.App.project.timelineRows.length)), '書く画面を開いたまま「元に戻す」を押しても、書いたものは残る');
+  await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item');
+  v = await page.evaluate(() => document.querySelector('.tl-dlg').textContent);
+  ok(/あとから足した出来事（1件）を入れる段|「?前に分けていた段/.test(v), '前に分けていた段が、また出る', v.slice(0, 80));
+  await pressText('.modal-footer .btn', 'この段に分ける'); await page.waitForSelector('.tlb'); await count(12, 'また分けたあと');
+
+  // ── 保存・開き直し ──
+  const snap = () => page.evaluate(() => { const p = Tsuzuri.App.project; return JSON.stringify([p.timelineRows, p.timeline.map((t) => [t.title, t.when, t.row, t.sync])]); });
+  const s0 = await snap(); const b0 = JSON.stringify((await board()).rows);
+  await page.evaluate(() => Tsuzuri.App.saveNow()); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && (Tsuzuri.App.project || document.querySelector('.home-feedback')));
+  await page.evaluate(async (id) => { await Tsuzuri.App.openProject(id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); }, pid); await page.waitForSelector('.tlb');
+  ok(await snap() === s0 && JSON.stringify((await board()).rows) === b0, '保存して開き直しても、段・同じ時期・並びが同じ');
+
+  // ── 書き出し・印刷 ──
+  v = await page.evaluate(() => {
+    const p = Tsuzuri.App.project; const md = Tsuzuri.LoreFormat.toMarkdown(p); const part = md.slice(md.indexOf('## 年表'));
+    const root = Tsuzuri.Lore.bookRoot(p, { timeline: true }); const t = root.querySelector('.book-rows');
+    const line = [...t.querySelectorAll('tbody tr')].find((r) => /交通事故/.test(r.textContent));
+    const n = (s) => (root.textContent.match(new RegExp(s, 'g')) || []).length;
+    return { heads: part.match(/^### .+$/gm), line: part.split('\n').find((l) => /交通事故/.test(l)), th: [...t.querySelectorAll('thead th')].map((e) => [e.textContent, e.scope].join(':')).join(), cells: [...line.children].map((c) => c.textContent), once: p.timeline.every((e) => part.split('\n').filter((l) => l.startsWith('- ') && l.split('［')[0].split('：')[0].includes(e.title)).length >= 1 && n(e.title) >= 1) };
+  });
+  ok(v.heads.join() === '### 現代の日本,### 魔界,### 異世界' && /同じ時期：.*異世界「写本師の家に生まれ変わる」/.test(v.line) && v.once, '書き出し（Markdown）は、段ごとの見出しと「同じ時期」付き。どの出来事も入る', v);
+  ok(v.th === '現代の日本:col,魔界:col,異世界:col' && /交通事故/.test(v.cells[0]) && /魔界の門/.test(v.cells[1]) && /写本師の家/.test(v.cells[2]), '印刷は、段を横に並べた表。同じ行が同じ時期', v);
+
+  // ── 地図 ──（PC だけ。番号は、段の表の、左から右の順）
+  if (!phone) {
+    const want = await page.evaluate(() => {
+      const p = Tsuzuri.App.project; const m = Tsuzuri.MapEngine.newMap('試しの地図', { preset: 'continent', size: 's', seed: 7, land: 0.45 });
+      m.stamps.push({ id: 'st1', a: 'castle', x: m.w / 2, y: m.h / 2, s: 1, name: '王都ルーネ', entryId: 'pl1' }); p.maps.push(m);
+      Tsuzuri.App.navigate('map'); return p.timeline.findIndex((t) => t.title === '王都の工房に弟子入り') + 1;
+    });
+    await page.waitForSelector('.map-canvas'); await page.locator('label.check', { hasText: '年表の出来事' }).locator('input').check(); await page.waitForTimeout(400);
+    v = await page.evaluate(() => [...document.querySelectorAll('.journey-list .journey-row')].map((r) => r.textContent.replace(/\s+/g, ' ')).join('｜'));
+    ok(v.startsWith(want + '異世界') && /王国暦327年 秋 王都の工房に弟子入り 王都ルーネ/.test(v), '地図の「年表の出来事」に、段の名前も出る（番号は、段の表の左から右の順）', { want, v });
+    await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb');
+  }
+
+  // ── こわれたデータ ──
+  v = await page.evaluate(() => {
+    const p = Tsuzuri.Store.normalize({ id: 'bad', title: 'x', timeline: [{ title: 'あ', row: 'ない段' }, { title: 'い', row: { a: 1 }, sync: '<img>' }, null, 'う', { title: 'え', row: 'r1', sync: 's1' }], timelineRows: [{ id: 'r1', name: 5 }, { id: 'r1', name: '同じid' }, null, 'x', { id: '<b>', name: null }] });
+    const a = Tsuzuri.Timeline.arrange(p.timeline, p.timelineRows, []);
+    const old = Tsuzuri.Store.normalize({ id: 'old', title: 'むかしの作品', timeline: [{ title: 'あ', when: '1年' }] });
+    return { rows: p.timelineRows.map((r) => r.name), ids: new Set(p.timelineRows.map((r) => r.id)).size, n: a.order.length, sync: p.timeline.map((t) => t.sync), old: [old.timelineRows.length, old.timeline.length, 'row' in old.timeline[0]] };
+  });
+  ok(v.rows.join('|') === '5|同じid|' && v.ids === 3 && v.n === 3 && !v.sync[1] && v.sync[2] === 's1' && v.old.join() === '0,1,false', 'こわれた段のデータは直して読み、出来事は全部出す。段のない前の作品は、そのまま', v);
+  // 名前に書いた記号は、文字として出す
+  await page.evaluate(async () => { window.__hit = 0; const p = Tsuzuri.App.project; p.timelineRows[0].name = '<img src=x onerror="window.__hit=1">'; p.timeline[0].title = '<img src=x onerror="window.__hit=1">'; Tsuzuri.App.navigate('home'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
+  await page.waitForSelector('.tlb'); await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(80);
+  ok(await page.evaluate(() => window.__hit === 0 && !document.querySelector('.tlb img') && document.querySelector('.tlb-name').textContent.startsWith('<img')), '段や出来事の名前に書いた記号は、文字のまま出る');
+  ok(!errs.length, '途中でエラーが出ていない', errs);
+  await ctx.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  await run(browser, '【PC】', { viewport: { width: 1280, height: 800 } });
+  await run(browser, '【スマートフォン】', { ...devices['Galaxy S9+'], viewport: { width: 360, height: 740 } });
+  await browser.close();
+  console.log(ng ? `\n${ng} 件失敗` : '\nすべて成功');
+  process.exit(ng ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
