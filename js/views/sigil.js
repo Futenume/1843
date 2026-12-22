@@ -25,8 +25,8 @@
   let V = null;
 
   // この端末で覚えておく好み：整える強さ・描くたびに整えるか・書き順の番号を出すか・言葉を書いてみる所の字の大きさ
-  const pref = Object.assign({ level: 1, auto: false, order: false, size: 1 }, UI.lsGet('glyphPad', null));
-  const savePref = () => UI.lsSet('glyphPad', pref);
+  const pref = Object.assign({ level: 1, auto: false, order: false, size: 1 }, UI.lsGet('tsuzuri.glyphPad', null));
+  const savePref = () => UI.lsSet('tsuzuri.glyphPad', pref);
   const WORD_SIZE = [[22, '小'], [32, '中'], [56, '大']]; // 1文字の大きさ（画面の px）
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 

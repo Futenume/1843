@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '1f00dde6d231';
+const VERSION = 'f6821c9003c1';
 const DATE = '2026-12-23';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "1d78dc4c392382ec",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "3e7c4c0a27037e79",
-  "js/version.js": "b1bbab25e7b30c9f",
+  "js/version.js": "0624a9bcb00a0e70",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -59,7 +59,7 @@ const FILES = {
   "js/views/editor.js": "4216a5bc5eaaf457",
   "js/views/lore.js": "f79de2d79f29b508",
   "js/views/relmap.js": "cb0122aed0395490",
-  "js/views/sigil.js": "20b761f636d28bdd",
+  "js/views/sigil.js": "9022499eadf4efd7",
   "js/views/ideas.js": "c3833d612a8197cb",
   "js/views/map.js": "b06c3127c0703d02",
   "js/views/preview.js": "99a00f1ad6071f5b",
