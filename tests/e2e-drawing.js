@@ -679,6 +679,12 @@ const frameSeen = (page) => page.evaluate(() => {
     await page.locator('.sg-tabs [data-pane=tidy]').tap();
     await page.waitForTimeout(700);
     ok(await frameSeen(page) && await frameH() === h0, '「整える」を押すと、書く所と道具が、いっしょに見える所まで動く（枠の高さは同じ）');
+    const pulled = await page.evaluate(async () => {
+      const v = document.querySelector('.view-lore'); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const s0 = v.scrollTop;
+      document.querySelector('.sg-tabs [data-pane=tidy]').click(); await wait(60); // 押した直後に、指を置いて送り始める
+      document.querySelector('.sg-glyph').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); v.scrollTop = s0 + 220; await wait(50); const a = v.scrollTop; await wait(600); const b = v.scrollTop; v.scrollTop = s0; return { s0, a, b };
+    });
+    ok(pulled.a - pulled.s0 > 100 && Math.abs(pulled.b - pulled.a) <= 1, '道具を押してすぐに画面を送っても、引きもどされない', pulled);
     await page.locator('.sg-tidy-go').tap();
     await page.waitForTimeout(900);
     ok(await frameSeen(page), '「きれいに整える」を押しても、描いた文字と、強さのボタンが、いっしょに見えたまま');

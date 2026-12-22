@@ -299,7 +299,8 @@
       ? 'この世界の文字を描いて、読みと意味を付けます。読みを付けた文字は、言葉や魔法陣の文字に使われます。'
       : '属性の並びと関係（設定の理論）から魔法陣を組み立て、層を直したり、上から描き足したりできます。');
     V.body = h('div', { class: 'sg-body' });
-    const root = h('div', { class: 'sigil' }, h('div', { class: 'sg-top' }, tabs, hint), V.body);
+    // 押したら、そのあとの自動の位置合わせはやめる（すぐに送り始めた画面を、引きもどさないように）
+    const root = h('div', { class: 'sigil', onpointerdown: () => clearTimeout(V.showing) }, h('div', { class: 'sg-top' }, tabs, hint), V.body);
     V.container.appendChild(root);
     V.root = root;
     stick();
