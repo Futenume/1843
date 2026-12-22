@@ -437,9 +437,9 @@ test('段の色：上から順に決まり、選んだ色は段に付いてい�
   const rows = Array.from({ length: 8 }, (_, i) => ({ id: 'r' + i, name: '段' + i }));
   assert.deepEqual(T.tones(rows), keys, '選んでいなければ、上から順');
   assert.equal(new Set(T.tones(rows)).size, 8, '8段までは、同じ色にならない');
-  assert.deepEqual(T.tones([{ name: 'a' }, { name: 'b', tone: 'ai' }, { name: 'c' }]), ['kaki', 'ai', 'asagi'], '選んである色は、ほかの段に使わない');
+  assert.deepEqual(T.tones([{ name: 'a' }, { name: 'b', tone: 'ai' }, { name: 'c' }]), ['matsu', 'ai', 'fuji'], '選んである色は、ほかの段に使わない');
   assert.deepEqual(T.tones([{ name: 'b', tone: 'beni' }, { name: 'a', tone: 'ai' }]), ['beni', 'ai'], '順番を入れ替えても、色は段に付いていく');
-  assert.deepEqual(T.tones([{ name: 'a', tone: 'なぞ' }, { name: 'b', tone: 'なぞ' }]), ['ai', 'kaki']);
+  assert.deepEqual(T.tones([{ name: 'a', tone: 'なぞ' }, { name: 'b', tone: 'なぞ' }]), ['ai', 'matsu']);
   const many = T.tones(rows.concat(rows, [{ name: 'x', tone: 'fuji' }]));
   assert.ok(many.length === 17 && many.every((k) => keys.includes(k)) && many[16] === 'fuji');
   assert.deepEqual(T.tones([]), []);
@@ -459,7 +459,7 @@ test('段の印：選んでいなければ名前から決め、「なし」を�
 // 段の色が、どの画面の色でも読めて、となりの段と見分けやすいこと。
 // 色の比は WCAG の式（文字 4.5:1、図の線 3:1）。色覚の違う人の見え方は Machado (2010) の表（colour-science の colour に入っている値）でまね、
 // 離れ具合は OKLab（Björn Ottosson の式）の距離を 100 倍して測る
-test('段の色：札の字は 4.5:1 以上、線と点は 3:1 以上。となりの段とは、色覚が違っても見分けやすい', () => {
+test('段の色：くすませた色。札の字は 4.5:1 以上、線と点は 3:1 以上。となりの段とは、色覚が違っても見分けやすい', () => {
   const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
   const blocks = (css.match(/--tone-ai:.*--tile-mix: \d+%;/g) || []);
   assert.equal(blocks.length, 3, '明るい画面（セピアも同じ）・暗い画面（端末の設定）・暗い画面（この作品の設定）');
@@ -486,11 +486,30 @@ test('段の色：札の字は 4.5:1 以上、線と点は 3:1 以上。とな�
     const part = parseFloat(get(b, 'tile-mix')) / 100;
     colors.forEach((c, i) => {
       const name = `${where}・${T.TONES[i][1]}`;
-      assert.ok(ratio(c, mix(c, ground, 0.07)) >= 3, `${name}：線と点 ${ratio(c, mix(c, ground, 0.07)).toFixed(2)}`);
+      assert.ok(ratio(c, mix(c, ground, 0.09)) >= 3, `${name}：線と点 ${ratio(c, mix(c, ground, 0.09)).toFixed(2)}`);
       assert.ok(ratio(get(b, 'tone-on'), mix(c, ground, part)) >= 4.5, `${name}：札の字 ${ratio(get(b, 'tone-on'), mix(c, ground, part)).toFixed(2)}`);
+      // 長く見ても疲れにくいように、くすませた色だけ（鮮やかさは OKLCH の C。前の赤と青は 0.13〜0.15 だった）
+      const [, a, bb] = oklab(lin(c)); assert.ok(Math.hypot(a, bb) <= 0.08, `${name}：鮮やかさ ${Math.hypot(a, bb).toFixed(3)}`);
       if (i) Object.entries(SEE).forEach(([who, m]) => { const d = far(colors[i - 1], c, m); assert.ok(d >= (who === 'ふつう' ? 15 : 8), `${name}と${T.TONES[i - 1][1]}（${who}）：${d.toFixed(1)}`); });
     });
   });
+});
+
+test('年表の大きさ：いちばん小さい・大きいときの幅、幅ごとの札の書き方、全体が入る大きさ', () => {
+  const { COL } = T;
+  assert.deepEqual([T.colWidth(138, 1), T.colWidth(138, 0.01), T.colWidth(138, 99)], [138, COL.min, 138 * COL.max]);
+  assert.deepEqual([undefined, null, 'なぞ', -2, NaN].map((z) => T.colWidth(200, z)), [200, 200, 200, 200, 200], 'こわれた値は、ふつうの大きさに');
+  [138, 200].forEach((base) => {
+    assert.equal(T.colSize(base, base), 'usual', base + 'px は、ふつう');
+    assert.deepEqual([COL.min, COL.slim - 1, COL.slim, COL.mid - 1, COL.mid, base * COL.big, base * COL.big + 1, base * COL.max].map((u) => T.colSize(base, u)), ['slim', 'slim', 'mid', 'mid', 'usual', 'usual', 'big', 'big']);
+    // 「全体」：どの列の数でも、入るときは必ず入る。ふつうより大きくはしない
+    for (let cols = 1; cols <= 60; cols++) for (const room of [240, 306, 480, 900, 1400]) {
+      const z = T.fitZoom(base, cols, room); const u = base * z;
+      assert.ok(z <= 1 && u >= COL.min - 1e-9 && (cols * u <= room + 1e-6 || Math.abs(u - COL.min) < 1e-9), `${base}・${cols}列・${room}px → ${u}`);
+      if (cols * base <= room) assert.ok(z > 0.99, 'もともと入るなら、ふつうの大きさのまま');
+    }
+  });
+  assert.ok(T.textEms('16年後') > 3 && T.textEms('16年後') < 3.5 && T.textEms('') === 0);
 });
 
 test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以上、見出しの字と、帯の上のうすい字は 4.5:1 以上', () => {
