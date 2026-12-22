@@ -2121,15 +2121,21 @@
       const el = h('div', { class: 'tlb-box' }, h('div', { class: 'tlb-top', 'aria-hidden': 'true' }, h('span', null, '古い'), mini, h('span', null, '新しい')), wrap);
       const view = h('div', { class: 'tlb-mini-view' });
       const spots = new Map(); // 出来事 → 札
-      let nameW = 44; let ratio = 0; // 段の名前の幅と、表の1pxが全体の図の何pxか（0 … 入りきっている）
+      let nameW = 44; // 段の名前の幅
+      let span = 0; let max = 0; // 全体の図の枠が動ける幅と、表を横に動かせる幅（max が 0 … 入りきっている）
       /** 全体の図の枠を、いま見えている所に合わせる */
-      const follow = () => { if (ratio) view.style.transform = `translateX(${(wrap.scrollLeft * ratio).toFixed(1)}px)`; };
+      const follow = () => { if (max) view.style.transform = `translateX(${((wrap.scrollLeft / max) * span).toFixed(1)}px)`; };
       const measure = () => {
         const n = wrap.querySelector('.tlb-name'); if (n) nameW = n.offsetWidth;
-        const fits = wrap.scrollWidth - wrap.clientWidth <= 4;
-        el.classList.toggle('fits', fits);
-        ratio = fits ? 0 : mini.clientWidth / (wrap.scrollWidth - nameW);
-        view.style.width = ((wrap.clientWidth - nameW) * ratio).toFixed(1) + 'px';
+        const all = wrap.scrollWidth - nameW;
+        max = wrap.scrollWidth - wrap.clientWidth;
+        if (max <= 4) max = 0;
+        el.classList.toggle('fits', !max);
+        const w = Math.max(16, ((wrap.clientWidth - nameW) / all) * mini.clientWidth); // 出来事がとても多くても、つかめる幅を残す
+        span = mini.clientWidth - w;
+        view.style.width = w.toFixed(1) + 'px';
+        const c = wrap.querySelector('.tlb-card');
+        mini.classList.toggle('dense', !!c && (c.offsetWidth / all) * mini.clientWidth < 11); // 多くて点が重なるときは、点を小さくする
         follow();
       };
       show = () => {
@@ -2172,8 +2178,9 @@
           line.appendChild(h('li', { class: 'tlb-more', style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } },
             h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? '出来事を足す' : null)));
           const mark = TL.markOf(r);
+          const chars = Array.from(name); // 長い名前は、小さくして2列に。それでも入らなければ「…」（読み上げと吹き出しには、全部出す）
           inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k], 'aria-label': name },
-            h('button', { type: 'button', class: 'tlb-name', title: `段「${name}」の名前・色・順番を変える`, onclick: () => rowsDialog(k) }, mark ? icon(mark, 18) : null, h('span', null, name)),
+            h('button', { type: 'button', class: 'tlb-name' + (chars.length > 9 ? ' is-long' : ''), title: `段「${name}」の名前・色・順番を変える`, 'aria-label': chars.length > 24 ? name : null, onclick: () => rowsDialog(k) }, mark ? icon(mark, 18) : null, h('span', null, chars.length > 24 ? chars.slice(0, 23).join('') + '…' : name)),
             h('div', { class: 'tlb-links', 'aria-hidden': 'true' }, links[k].map((l) => h('i', { class: (l.from ? 'from' : '') + (l.to ? 'to' : ''), style: { '--x': String(l.x) } }, l.to ? h('b', null, '同じ時期') : null))),
             line));
         });
@@ -2185,9 +2192,9 @@
       show();
       // 全体の図：枠の外を押すと、そこが真ん中に来る。枠をつかんだら、つかんだ所のまま動かす
       let grab = null;
-      const drag = (ev) => { wrap.scrollLeft = (ev.clientX - grab - mini.getBoundingClientRect().left) / ratio; };
+      const drag = (ev) => { wrap.scrollLeft = ((ev.clientX - grab - mini.getBoundingClientRect().left) / span) * max; };
       mini.addEventListener('pointerdown', (ev) => {
-        if (ev.button || !ratio) return;
+        if (ev.button || !max) return;
         const v = view.getBoundingClientRect();
         grab = ev.clientX >= v.left && ev.clientX <= v.right ? ev.clientX - v.left : v.width / 2;
         try { mini.setPointerCapture(ev.pointerId); } catch (e) { /* なし */ }

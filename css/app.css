@@ -844,7 +844,9 @@ ruby rt { font-size: 0.5em; }
 .tlb-mini > * { position: absolute; }
 .tlb-mini-line { left: 0; right: 0; top: calc(4.5px + var(--r) * (100% - 12px)); height: 3px; border-radius: 2px; background: var(--t); opacity: 0.55; }
 .tlb-mini-dot { left: calc((var(--x) + 0.14) / (var(--cols) + 0.1) * 100%); top: calc(1.5px + var(--r) * (100% - 12px)); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px var(--surface); }
-.tlb-mini-dot.now { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3.5px var(--t); }
+.tlb-mini.dense .tlb-mini-link { width: 1px; margin-left: -0.5px; opacity: 0.5; }
+.tlb-mini.dense .tlb-mini-dot { width: 5px; height: 5px; margin: 2px 0 0 -2.5px; box-shadow: none; }
+.tlb-mini-dot.now, .tlb-mini.dense .tlb-mini-dot.now { width: 9px; height: 9px; margin: 0 0 0 -4.5px; box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3.5px var(--t); z-index: 1; }
 .tlb-mini-link { left: calc((var(--x) + 0.14) / (var(--cols) + 0.1) * 100%); top: calc(6px + var(--r) * (100% - 12px)); width: 3px; height: calc(var(--h) * (100% - 12px)); margin-left: -1.5px; background: var(--ink-2); }
 .tlb-mini-view { left: 0; top: 0; bottom: 0; border: 2px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); cursor: grab; }
 .tlb-box.fits .tlb-mini { height: 14px; cursor: default; }
@@ -869,6 +871,7 @@ ruby rt { font-size: 0.5em; }
 }
 .tlb-name > .icon { flex: none; }
 .tlb-name > span { writing-mode: vertical-rl; line-height: 1.25; max-height: 9.5em; overflow: hidden; overflow-wrap: anywhere; letter-spacing: 0.12em; }
+.tlb-name.is-long > span { font-size: 12px; letter-spacing: 0.04em; max-height: 12.6em; }
 /* 同じ時期どうしをつなぐ線：上の段の点から、札の後ろを通って、下の段の点まで。段の境目に「同じ時期」と書く */
 .tlb-links { position: absolute; inset: 0 0 0 var(--name); pointer-events: none; }
 .tlb-links > i { position: absolute; left: calc(24px + var(--x) * var(--u)); top: 0; bottom: 0; width: 4px; background: var(--ink-2); }

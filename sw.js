@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '82e257dc0493';
+const VERSION = '0017f6e1db86';
 const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "9b6a9d8c6e028d9e",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "24f39c7575316e4c",
-  "js/version.js": "32871d2bf1f43f81",
+  "css/app.css": "4b340723a0d97862",
+  "js/version.js": "428b4a41c3bc2e1d",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -33,7 +33,7 @@ const FILES = {
   "js/genko.js": "feed50ffd43a5a19",
   "js/names.js": "cbac57c0572a5167",
   "js/worldrules.js": "1035b54238cbbb76",
-  "js/timeline.js": "d13a4957bc103c32",
+  "js/timeline.js": "43a89b7041fc2460",
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "1a4413c5108ed23e",
   "js/proofread.js": "e8e1b24a8c28f5bb",
@@ -43,23 +43,23 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "78083c65e2c3d919",
+  "js/util.js": "d763e4554e24a675",
   "js/keyboard.js": "60be03b59583ec33",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "03d1ce209d1161bf",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "8ac4cb0df1688c49",
+  "js/store.js": "76342c8c1ee6fa26",
   "js/lock.js": "18f57ad82dbf14b2",
   "js/app.js": "1b8b421bb1e67a2a",
   "js/update.js": "a6aa57abaa252a34",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "4216a5bc5eaaf457",
-  "js/views/lore.js": "f79de2d79f29b508",
+  "js/views/lore.js": "03fcd6da9a915d7a",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "2208d06baba01438",
   "js/views/ideas.js": "c3833d612a8197cb",
-  "js/views/map.js": "b06c3127c0703d02",
+  "js/views/map.js": "c4ad1b141723605e",
   "js/views/preview.js": "99a00f1ad6071f5b",
   "js/views/dict.js": "046fb9bdd876acee",
   "js/views/publish-dialog.js": "51a70ff82d461d5b",

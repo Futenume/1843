@@ -346,6 +346,27 @@ async function run(browser, name, dev) {
   await page.evaluate(async () => { window.__hit = 0; const p = Tsuzuri.App.project; p.timelineRows[0].name = '<img src=x onerror="window.__hit=1">'; p.timeline[0].title = '<img src=x onerror="window.__hit=1">'; Tsuzuri.App.navigate('home'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
   await page.waitForSelector('.tlb'); await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(80);
   ok(await page.evaluate(() => window.__hit === 0 && !document.querySelector('.tlb img') && document.querySelector('.tlb-name').textContent.startsWith('<img')), '段や出来事の名前に書いた記号は、文字のまま出る');
+
+  // ── 出来事がとても多い年表・長い名前 ──
+  const longName = 'とても長い名前の、もう一つの世界で起きたことの、くわしい記録';
+  await page.keyboard.press('Escape'); await page.waitForSelector('.modal', { state: 'detached' });
+  await page.evaluate(async (name) => {
+    const q = Tsuzuri.Store.newProject('大きな年表');
+    q.timelineRows = ['現代', name, '主人公の一族の歴史', '魔界', '天界', '過去', '敵の国'].map((n, i) => ({ id: 'r' + i, name: n }));
+    for (let i = 0; i < 210; i++) q.timeline.push({ id: 't' + i, when: i % 5 ? `王国暦${100 + Math.floor(i / 2)}年` : '', title: '出来事' + i, row: 'r' + ((i * 5) % 7), ...(i % 11 === 0 ? { sync: 's' + Math.floor(i / 22) } : {}) });
+    await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' });
+  }, longName);
+  await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 210); await page.waitForTimeout(150);
+  v = await page.evaluate(() => [...document.querySelectorAll('.tlb-name')].map((b) => { const s = b.querySelector('span'); const o = b.getBoundingClientRect(); const i = s.getBoundingClientRect(); const c = getComputedStyle(s); return { in: i.left >= o.left && i.right <= o.right && i.top >= o.top && i.bottom <= o.bottom, cut: s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1, fs: parseFloat(c.fontSize), t: s.textContent, say: b.getAttribute('aria-label'), title: b.title }; }));
+  ok(v.length === 7 && v.every((x) => x.in && !x.cut && x.fs >= 12), '長い段の名前も、名前の札からはみ出さない・切れない（12px 以上）', v);
+  ok(v[1].t === Array.from(longName).slice(0, 23).join('') + '…' && v[1].say === longName && v[1].title.includes(longName) && !v[0].say, '長すぎる名前は「…」で短くし、読み上げと吹き出しには全部出す', v[1]);
+  const big = () => page.evaluate(() => { const w = document.querySelector('.tlb'); const m = document.querySelector('.tlb-mini').getBoundingClientRect(); const f = document.querySelector('.tlb-mini-view').getBoundingClientRect(); return { dense: document.querySelector('.tlb-mini').classList.contains('dense'), w: f.width, l: f.left - m.left, r: m.right - f.right, at: w.scrollLeft, max: w.scrollWidth - w.clientWidth, page: document.documentElement.scrollWidth <= innerWidth + 1, x: m.left, y: m.top + m.height / 2, mw: m.width }; });
+  await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 0; }); await page.waitForTimeout(80); v = await big();
+  ok(v.dense && v.w >= 16 && Math.abs(v.l) <= 1.5 && v.page, '出来事が多いと、全体の図の点を小さくし、枠はつかめる幅（16px 以上）を残す', v);
+  await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 1e6; }); await page.waitForTimeout(80); v = await big();
+  ok(v.at > 0 && Math.abs(v.r) <= 1.5, 'いちばん右まで動かすと、枠も右の端に着く', v);
+  await page.mouse.click(v.x + v.mw / 2, v.y); await page.waitForTimeout(80); v = await big();
+  ok(near2(v.at / v.max, 0.5, 0.03) && near2((v.l + v.w / 2) / v.mw, 0.5, 0.03), '全体の図の真ん中を押すと、真ん中の時期へ動く', v);
   ok(!errs.length, '途中でエラーが出ていない', errs);
   await ctx.close();
 }
