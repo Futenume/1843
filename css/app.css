@@ -2321,7 +2321,32 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-guide-line { stroke: var(--line); stroke-width: 3; stroke-dasharray: 14 12; }
 .sg-guide-mirror { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 10 10; opacity: 0.6; }
 .sg-pad-live { opacity: 0.85; }
+.sg-pad.selecting { cursor: pointer; }
+.sg-pad-ink.faint { opacity: 0.28; }
+.sg-sel-halo { stroke: var(--accent); opacity: 0.22; }
+.sg-sel-ink { stroke: var(--accent); }
+.sg-picked { opacity: 0.55; }
+.sg-arrow { stroke: var(--accent); stroke-width: 8; }
+.sg-num { fill: var(--accent); stroke: var(--paper); stroke-width: 13; paint-order: stroke; font: 700 66px/1 system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; text-anchor: middle; dominant-baseline: central; }
+.sg-now { stroke: var(--accent); }
+.sg-tip { fill: var(--paper); stroke: none; }
+/* 整える・書き順・選んだ線の、ボタンのまとまり */
+.sg-part { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.sg-part[hidden] { display: none; }
+.sg-part p { margin: 0; }
+.sg-part-title { font-weight: 600; color: var(--ink); }
+.sg-part-title .muted { font-weight: 400; }
+.sg-part-row { gap: 6px; align-items: center; }
+.sg-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sg-levels[hidden] { display: none; }
+.sg-sel-row { display: grid; grid-template-columns: 1.15fr 1.15fr 1.15fr 0.75fr; gap: 6px; }
+.sg-sel-row .btn { justify-content: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.sg-sel-del { color: var(--danger); }
+.sg-levels .sg-width { justify-content: center; padding-left: 4px; padding-right: 4px; }
+.sg-pickbox { border-color: var(--accent); background: var(--accent-soft); }
+.sg-pickbox .muted { color: var(--ink-2); }
 .sg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sg-tools[hidden] { display: none; }
 .sg-toolgroup { display: inline-flex; gap: 4px; align-items: center; }
 .sg-tool { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
 .sg-tool.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
@@ -2336,7 +2361,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-word p { margin: 0; }
 .sg-word-view { min-height: 90px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); overflow-x: auto; }
 .sg-word-view.vertical { max-height: 600px; overflow-y: auto; }
+.sg-word-opts { gap: 8px 14px; align-items: center; }
+.sg-word-size { align-items: center; }
 .sg-word-svg { display: block; max-width: none; }
+.sg-word-view.vertical .sg-word-svg { margin-left: auto; }
 .sg-missing { fill: var(--muted); }
 .sg-empty { padding: 30px 10px; }
 .sg-del { color: var(--danger); }
@@ -2426,17 +2454,33 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sg-glyph { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .sg-gallery { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; }
   .sg-card { flex: 0 0 68px; scroll-snap-align: start; }
-  .sg-pad-wrap, .sg-fields { max-width: none; }
+  .sg-fields { max-width: none; }
+  .sg-pad-wrap { max-width: none; }
+  .sg-pad { max-width: 58vh; max-width: 58svh; margin: 0 auto; }
+  .sg-pad, .sg-pad-col { scroll-margin-top: calc(var(--stick, 61px) + 8px); }
+  .sg-part, .sg-level-note { scroll-margin-bottom: 14px; }
   .sc { grid-template-columns: minmax(0, 1fr); }
   .sc-main { position: static; }
   .sc-stage { width: 100%; min-width: 0; scroll-margin-top: 120px; }
   .sc-tools { justify-content: flex-start; }
 }
+@media (max-width: 420px) {
+  .sg-tools:not(.sc-tools) { gap: 8px 6px; }
+  .sg-tools:not(.sc-tools) .sg-tool { padding-left: 8px; padding-right: 8px; gap: 4px; }
+}
+/* 描く枠を上に留めておき、下のボタン（整える・書き順など）を押しながら、文字の変わり方を見られるようにする（高さが足りない画面では、しない） */
+@media (min-width: 900px) and (min-height: 700px) {
+  .sg-pad-wrap { position: sticky; top: 0; z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
+  .sg-pad { max-width: 58vh; margin: 0 auto; }
+}
+@media (max-width: 899px) and (min-height: 660px) and (orientation: portrait) {
+  .sg-pad-wrap { position: sticky; top: var(--stick, 61px); z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
+}
 /* 指で押すボタンは 44×44 以上（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
 @media (pointer: coarse) {
   .sg-seg-btn, .sg-tool, .sg-width, .sc-chip, .sg-card, .term-circle, .sc-choice { min-height: 44px; }
   .sg-tool, .sg-width { min-width: 44px; justify-content: center; }
-  .sg-tools .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-list .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
+  .sg-tools .btn, .sg-part .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-list .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
   .sc-sec > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; }
   .sc-layer-head { min-height: 44px; }
   .sc-rel, .sg-check { min-height: 44px; }

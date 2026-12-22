@@ -4,6 +4,10 @@
 // ・造語の文字：マウスでも指でも描ける（指で描いても画面は動かない）。消しゴムは線ごと消す。左右対称に描ける。
 //   元に戻す・やり直す（ボタンと Ctrl+Z・Ctrl+Y）。全部消す・文字を削除しても「元に戻す」で戻せる
 // ・読みを付けた文字で言葉を書ける（まだ文字がない字は、うすいふつうの字）。同じ読みが2つあると知らせる。PNG・SVG・文字表を書き出せる
+// ・整える：手ぶれのある線が、まっすぐ・丸・直角になる。強さを選び直せる・元のままに戻せる・元に戻す。描くたびに整えることもできる
+// ・選ぶ：線を押して、動かす・まっすぐに・なめらかに・向きを逆に・消す（ボタンとキー）。まん中に置く
+// ・書き順：番号と矢印・動かして見る・順番の決め直し（なぞると向きも変わる）・書き順の図を書き出す
+// ・言葉の文字の大きさを、小・中・大から選べる（覚えておく）。長い言葉は折り返して、はみ出さない
 // ・魔法陣：五行のひな形から組み立てる（点の円5つ・星形 {5/2} の矢印・外周の矢印）。理論を変えると組み変わる。
 //   層を直すと自動の組み立てが止まり、「理論に合わせて組み立て直す」で戻る。設定（世界観メモ）から属性を読み込み、食い違いを知らせる
 // ・上から描き足す：まわして対称に描ける・消しゴム・全部消す（元に戻せる）
@@ -74,7 +78,7 @@ async function touchStroke(page, cdp, sel, pts) {
     }
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(400); // 指で払った直後（0.2 秒ほど）の「押す」は、ブラウザが無視する。人の間に合わせる
 }
 /** 書き出した SVG が、正しい SVG として読めるか（アプリのページは Trusted Types で DOMParser を使えないので、空のページで読む） */
 async function svgOk(ctx, text) {
@@ -397,6 +401,188 @@ const overflowX = (page) => page.evaluate(() => {
     await ctx.close();
   }
 
+  console.log('整える・選ぶ・書き順（パソコン）');
+  {
+    const { ctx, page, errs } = await open(browser, { viewport: { width: 1280, height: 860 } });
+    await openSigil(page);
+    await page.getByRole('button', { name: '最初の文字を描く' }).click();
+    await page.waitForSelector('.sg-pad');
+    await page.waitForTimeout(150);
+    const strokes = async () => (await proj(page)).glyphs[0].strokes;
+    const pressed = (sel) => page.evaluate((x) => [...document.querySelectorAll(x)].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent).join(), sel);
+    const settle = () => page.waitForTimeout(380); // 線が動いて見える間（約0.25秒）を待つ
+    ok(await page.locator('.sg-levels').isHidden(), 'はじめは、強さのボタンは出ない（まだ整えていないので）');
+    await page.locator('.sg-tidy-go').click();
+    ok(/先に、上の枠に文字を描いてください/.test(await page.locator('#toast').textContent()), '線がないときに押すと、そう知らせる');
+    // 手ぶれのある横線・そのすぐ下から始まる縦線・ゆがんだ丸
+    await mouseStroke(page, '.sg-pad', [180, 300, 300, 316, 430, 292, 560, 312, 690, 290, 820, 308]);
+    await mouseStroke(page, '.sg-pad', [404, 326, 416, 450, 396, 560, 414, 680, 400, 820]);
+    await mouseStroke(page, '.sg-pad', Array.from({ length: 19 }, (_, i) => { const t = (i / 18) * Math.PI * 2; const r = 100 + (i % 3) * 7; return [660 + Math.cos(t) * r, 620 + Math.sin(t) * r]; }).flat());
+    const raw = await strokes();
+    ok(raw.length === 3 && raw[0].d.length > 6, '手ぶれのある線を3本描いた（' + raw.map((x) => x.d.length / 2).join('・') + '点）');
+    await page.locator('.sg-tidy-go').click();
+    await settle();
+    const usual = await strokes();
+    ok(usual[0].d.length === 4 && usual[0].d[1] === usual[0].d[3], '「きれいに整える」で、横線がまっすぐ横になる（' + JSON.stringify(usual[0].d) + '）');
+    ok(usual[1].d.length === 4 && usual[1].d[0] === usual[1].d[2] && Math.abs(usual[1].d[1] - usual[0].d[1]) <= 1, '縦線もまっすぐになり、上の端が横線に届く（' + JSON.stringify(usual[1].d) + '）');
+    const ring = (() => { const p = []; for (let i = 0; i < usual[2].d.length; i += 2) p.push([usual[2].d[i], usual[2].d[i + 1]]); const cx = (Math.max(...p.map((q) => q[0])) + Math.min(...p.map((q) => q[0]))) / 2; const cy = (Math.max(...p.map((q) => q[1])) + Math.min(...p.map((q) => q[1]))) / 2; const r = p.map((q) => Math.hypot(q[0] - cx, q[1] - cy)); return Math.max(...r) - Math.min(...r); })();
+    ok(ring < 5, 'ゆがんだ丸が、きれいな丸になる（半径の差 ' + ring.toFixed(1) + '）');
+    ok(await page.locator('.sg-levels').isVisible() && await pressed('.sg-levels button') === 'ふつう', '整えたあとに、強さ（元のまま・弱め・ふつう・強め）を選べる');
+    await page.locator('.sg-levels [data-level="-1"]').click();
+    await settle();
+    ok(stable(await strokes()) === stable(raw), '「元のまま」で、描いた線にそのまま戻る');
+    await page.locator('.sg-levels [data-level="2"]').click();
+    await settle();
+    ok(stable(await strokes()) !== stable(raw), '「強め」を選べる');
+    await page.locator('.sg-levels [data-level="1"]').click();
+    await settle();
+    ok(stable(await strokes()) === stable(usual), 'どの順に押しても、同じ強さなら同じ形になる（いつも、描いた線から作る）');
+    await page.locator('.sg-tidy-go').click();
+    ok(/もう整っています/.test(await page.locator('#toast').textContent()), '続けて押すと「もう整っています」と知らせる（形は変わらない）');
+    await page.locator('.sg-tools .sg-undo').click();
+    ok(stable(await strokes()) === stable(raw) && await page.locator('.sg-levels').isHidden(), '元に戻すで、整える前の線に戻る');
+    await page.locator('.sg-tools .sg-redo').click();
+    ok(stable(await strokes()) === stable(usual), 'やり直すで、整えた線に進む');
+
+    // 描くたびに整える
+    await page.locator('.sg-auto').check();
+    await mouseStroke(page, '.sg-pad', [200, 900, 340, 912, 500, 890, 640, 908, 800, 896]);
+    await settle();
+    let st = await strokes();
+    ok(st.length === 4 && st[3].d.length === 4 && st[3].d[1] === st[3].d[3] && stable(st.slice(0, 3)) === stable(usual), '「描くたびに整える」を付けると、描いた線だけが、すぐまっすぐになる（ほかの線は動かない）');
+    await page.locator('.sg-tools .sg-undo').click();
+    st = await strokes();
+    ok(st.length === 4 && st[3].d.length > 4, '1回戻すと、整える前の線になる');
+    await page.locator('.sg-tools .sg-undo').click();
+    ok((await strokes()).length === 3, 'もう1回戻すと、その線がなくなる');
+    await page.locator('.sg-auto').uncheck();
+
+    // 選ぶ：動かす・直す・消す
+    await page.locator('.sg-tool[data-tool=select]').click();
+    ok(/直したい線を押してください/.test(await page.locator('.sg-selbox').textContent()), '「選ぶ」にすると、何をするかを書いて待つ');
+    await mouseStroke(page, '.sg-pad', [402, 600, 402, 600]);
+    ok(/選んだ線（2画目）/.test(await page.locator('.sg-selbox').textContent()) && await page.locator('.sg-pad .sg-sel-ink').count() === 1, '線を押すと、選ばれて色が付く（何画目かも出る）');
+    await mouseStroke(page, '.sg-pad', [402, 600, 502, 640]);
+    st = await strokes();
+    ok(Math.abs(st[1].d[0] - usual[1].d[0] - 100) <= 3 && Math.abs(st[1].d[1] - usual[1].d[1] - 40) <= 3 && st[1].d[2] - st[1].d[0] === 0 && stable(st[0]) === stable(usual[0]), '押したまま動かすと、その線だけが動く（' + JSON.stringify(st[1].d) + '）');
+    await page.locator('.sg-tools .sg-undo').click();
+    ok(stable(await strokes()) === stable(usual), '動かしたのも、元に戻せる');
+    await mouseStroke(page, '.sg-pad', [402, 600, 402, 600]);
+    await page.locator('.sg-sel-flip').click();
+    st = await strokes();
+    ok(st[1].d[1] === usual[1].d[3] && st[1].d[3] === usual[1].d[1], '「向きを逆に」で、書く向きが逆になる');
+    await page.keyboard.press('ArrowRight');
+    ok((await strokes())[1].d[0] === usual[1].d[0] + 5, '矢印のキーで、少しずつ動かせる');
+    await page.locator('.sg-width', { hasText: '太' }).first().click();
+    ok((await strokes())[1].w === 72 && (await strokes())[0].w === usual[0].w, '太さのボタンで、選んだ線の太さだけが変わる');
+    await page.locator('.sg-reading').fill('キ');
+    await page.locator('.sg-reading').press('Backspace');
+    ok((await strokes()).length === 3, '読みの欄で Backspace を押しても、選んだ線は消えない');
+    await page.locator('.sg-reading').fill('キ');
+    await page.locator('.sg-order-num').focus();
+    await page.keyboard.press('Delete');
+    ok((await strokes()).length === 2, 'Delete キーで、選んだ線が消える');
+    await page.locator('.sg-tools .sg-undo').click();
+    // 曲がった線を、まっすぐに・なめらかに
+    await mouseStroke(page, '.sg-pad', [760, 620, 760, 620]);
+    await page.locator('.sg-sel-del').click();
+    ok((await strokes()).length === 2, '「消す」で、選んだ線だけが消える');
+    await page.locator('.sg-tool[data-tool=pen]').click();
+    await mouseStroke(page, '.sg-pad', [600, 500, 640, 560, 700, 590, 760, 560, 800, 500]);
+    await page.locator('.sg-tool[data-tool=select]').click();
+    await mouseStroke(page, '.sg-pad', [700, 590, 700, 590]);
+    await page.locator('.sg-sel-curve').click();
+    await settle();
+    const soft = (await strokes())[2].d;
+    ok(soft.length > 6, '「なめらかに」で、曲がりは残る（' + soft.length / 2 + '点）');
+    await page.locator('.sg-sel-line').click();
+    await settle();
+    ok((await strokes())[2].d.length === 4, '「まっすぐに」で、端から端までまっすぐになる');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('.sg-pad .sg-sel-ink').count() === 0, 'Esc で、選ぶのをやめられる');
+    // まん中に置く
+    await page.locator('.sg-center').click();
+    await settle();
+    const mid = await page.evaluate(() => { const b = window.Tsuzuri.Tidy.bounds(window.Tsuzuri.App.project.glyphs[0].strokes); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; });
+    ok(Math.abs(mid[0] - 500) <= 1 && Math.abs(mid[1] - 500) <= 1, '「まん中に置く」で、文字が枠のまん中に来る（' + mid.join('・') + '）');
+
+    // 書き順
+    ok(/（3画）/.test(await page.locator('.sg-order').textContent()), '何画かが出る');
+    ok(await page.locator('.sg-pad .sg-num').count() === 0, 'はじめは、番号は出ない');
+    await page.locator('.sg-order-num').click();
+    ok((await page.locator('.sg-pad .sg-num').allTextContents()).join() === '1,2,3' && await page.locator('.sg-pad .sg-arrow').count() >= 6, '「番号を出す」で、描いた順の番号と、向きの矢印が出る');
+    const before = await strokes();
+    await page.locator('.sg-order-play').click();
+    await page.waitForTimeout(250);
+    ok(/止める/.test(await page.locator('.sg-order-play').textContent()) && await page.locator('.sg-pad .sg-now').count() >= 1, '「動かして見る」で、1画ずつ線がのびる（ボタンは「止める」になる）');
+    await page.waitForFunction(() => /動かして見る/.test(document.querySelector('.sg-order-play').textContent), null, { timeout: 12000 });
+    ok(await page.locator('.sg-pad .sg-now').count() === 0 && stable(await strokes()) === stable(before), '最後まで動くと、ひとりでに元の表示に戻る（線は変わらない）');
+    await page.locator('.sg-order-play').click();
+    await page.waitForTimeout(150);
+    await page.locator('.sg-order-play').click();
+    ok(/動かして見る/.test(await page.locator('.sg-order-play').textContent()), '途中で止められる');
+    // 順番を決め直す：3番目の線 → 1番目の線を右から左になぞる → 残りは後ろに続く
+    const at = (d, t) => [d[0] + (d[d.length - 2] - d[0]) * t, d[1] + (d[d.length - 1] - d[1]) * t];
+    await page.locator('.sg-order-set').click();
+    ok(await page.locator('.sg-pickbox').isVisible() && await page.locator('.sg-tidy').isHidden() && /1番目に書く線/.test(await page.locator('.sg-pickbox').textContent()), '「順番を決め直す」で、何番目の線を押すかだけが出る');
+    const p3 = at(before[2].d, 0.5);
+    await mouseStroke(page, '.sg-pad', [...p3, ...p3]);
+    ok(/2番目に書く線/.test(await page.locator('.sg-pickbox').textContent()), '線を押すと、次の番号へ進む');
+    await page.locator('.sg-pick-no').click();
+    ok(stable(await strokes()) === stable(before), '「やめる」で、順番は変わらない');
+    await page.locator('.sg-order-set').click();
+    await mouseStroke(page, '.sg-pad', [...p3, ...p3]);
+    await mouseStroke(page, '.sg-pad', [...at(before[0].d, 0.9), ...at(before[0].d, 0.6)]);
+    await page.locator('.sg-pick-ok').click();
+    st = await strokes();
+    ok(stable(st[0]) === stable(before[2]) && st[1].d[0] === before[0].d[2] && st[1].d[2] === before[0].d[0] && stable(st[2]) === stable(before[1]), '押した順が、書き順になる（なぞった向きに変わる・押さなかった線は後ろに続く）');
+    await page.locator('.sg-tools .sg-undo').click();
+    ok(stable(await strokes()) === stable(before), '決め直した順番も、元に戻せる');
+    // 左右対称の線は2画
+    await page.locator('.sg-tool[data-tool=pen]').click();
+    await page.locator('.sg-check', { hasText: '左右対称に描く' }).locator('input').check();
+    await mouseStroke(page, '.sg-pad', [120, 120, 240, 200]);
+    await page.locator('.sg-check', { hasText: '左右対称に描く' }).locator('input').uncheck();
+    ok((await page.locator('.sg-pad .sg-num').allTextContents()).join() === '1,2,3,4,5', '左右対称に描いた線は、2画と数える');
+    await page.locator('.sg-tools .sg-undo').click();
+    // 書き順の図
+    const dlp = page.waitForEvent('download', { timeout: 15000 });
+    await page.locator('.sg-order-out').click();
+    const png = fs.readFileSync(await (await dlp).path());
+    ok(png[0] === 0x89 && png.length > 8000, '書き順の図を、画像（PNG）で書き出せる（' + Math.round(png.length / 1024) + 'KB）');
+
+    // 言葉の文字の大きさ
+    await page.locator('.sg-word-input').fill('キキキキキキ キキキキキキキキキキキキキキキキキキ');
+    await page.waitForTimeout(120);
+    const wordNow = () => page.evaluate(() => { const v = document.querySelector('.sg-word-view'); const s = v.querySelector('svg'); const g = s.querySelector('g > g').getBoundingClientRect(); return { w: s.getBoundingClientRect().width, h: s.getBoundingClientRect().height, room: v.clientWidth, over: v.scrollWidth - v.clientWidth, px: s.getBoundingClientRect().width / s.viewBox.baseVal.width * 100, g: g.width }; });
+    const mdl = await wordNow();
+    ok(Math.abs(mdl.px - 32) < 1 && mdl.over <= 1 && mdl.w <= mdl.room, 'はじめは「中」（1文字 32px。前は56px）。長い言葉は折り返して、はみ出さない（' + mdl.px.toFixed(0) + 'px・幅' + Math.round(mdl.w) + '／' + mdl.room + '）');
+    await page.locator('.sg-word-size .sg-width', { hasText: '小' }).click();
+    const sml = await wordNow();
+    await page.locator('.sg-word-size .sg-width', { hasText: '大' }).click();
+    const big = await wordNow();
+    ok(Math.abs(sml.px - 22) < 1 && Math.abs(big.px - 56) < 1 && big.over <= 1, '文字の大きさを、小・中・大から選べる（' + [sml.px, mdl.px, big.px].map((v) => v.toFixed(0)).join('・') + 'px）');
+    await page.locator('.sg-word-size .sg-width', { hasText: '小' }).click();
+    await page.locator('.sg-word .sg-tool', { hasText: '縦書き' }).click();
+    const ver = await wordNow();
+    ok(ver.over <= 1 && ver.h < 420, '縦書きも、長い言葉は折り返す（高さ ' + Math.round(ver.h) + 'px）');
+    await page.locator('.sg-word .sg-tool', { hasText: '横書き' }).click();
+
+    // 読み込み直しても、線・順番・設定が残る
+    const kept = await strokes();
+    await page.evaluate(() => window.Tsuzuri.App.flush && window.Tsuzuri.App.flush());
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project, null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    await openSigil(page);
+    await page.waitForTimeout(200);
+    ok(stable(await strokes()) === stable(kept), '読み込み直しても、整えた線と書き順が残る');
+    ok(await page.locator('.sg-pad .sg-num').count() === 3 && await pressed('.sg-word-size button') === '小', '「番号を出す」と、文字の大きさの選び方も覚えている');
+    ok(errs.length === 0, 'エラーが出ない' + (errs.length ? '：' + errs.join(' / ') : ''));
+    await ctx.close();
+  }
+
   console.log('スマートフォン（指で描く）');
   {
     const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] });
@@ -428,6 +614,40 @@ const overflowX = (page) => page.evaluate(() => {
     let small = await smallTargets(page, '.sigil');
     ok(!small.length, '造語の文字：押す所はどれも 44px 以上' + (small.length ? '（' + small.slice(0, 6).join('、') + '）' : ''));
     ok(!(await overflowX(page)).length, '造語の文字：横にはみ出さない ' + (await overflowX(page)).join(' '));
+    // 整える・書き順：下のボタンを押しても、描く枠が見えたまま・押したあとに出るものが下の帯に隠れない
+    const seen = (sel) => page.evaluate((x) => { const e = document.querySelector(x); const r = e.getBoundingClientRect(); const nav = document.querySelector('.view-lore').getBoundingClientRect(); return r.height > 0 && r.top >= nav.top - 1 && r.bottom <= Math.min(window.innerHeight, nav.bottom) + 1; }, sel);
+    await page.locator('.sg-tidy-go').tap();
+    await page.waitForTimeout(900);
+    ok(await seen('.sg-pad') && await seen('.sg-levels'), '「きれいに整える」を押すと、描いた文字と、強さのボタンが、いっしょに見える');
+    ok((await proj(page)).glyphs[0].strokes[1].d.length === 4, '指で描いた線が、まっすぐになる');
+    small = await smallTargets(page, '.sigil');
+    ok(!small.length, '整える・強さ：押す所はどれも 44px 以上' + (small.length ? '（' + small.slice(0, 6).join('、') + '）' : ''));
+    await page.locator('.sg-order-num').tap();
+    await page.waitForTimeout(500);
+    ok(await seen('.sg-pad') && await page.locator('.sg-pad .sg-num').count() === 2, '「番号を出す」を押しても、描いた文字が見えている');
+    await page.locator('.sg-order-set').tap();
+    await page.waitForTimeout(700);
+    ok(await seen('.sg-pad') && await seen('.sg-pickbox'), '「順番を決め直す」を押すと、文字と説明が、いっしょに見える');
+    const s2 = await scrollTop();
+    await touchStroke(page, cdp, '.sg-pad', [700, 500, 480, 500]);
+    ok(/2番目/.test(await page.locator('.sg-pickbox').textContent()) && s2 === (await scrollTop()), '指で線をなぞって選べる（画面は動かない）');
+    small = await smallTargets(page, '.sigil');
+    ok(!small.length, '順番を決め直す：押す所はどれも 44px 以上' + (small.length ? '（' + small.slice(0, 6).join('、') + '）' : ''));
+    await page.locator('.sg-pick-ok').tap();
+    pr = await proj(page);
+    ok(pr.glyphs[0].strokes[0].d[0] > pr.glyphs[0].strokes[0].d[2], 'なぞった向き（右から左）が、書く向きになる');
+    await page.waitForTimeout(400);
+    await page.locator('.sg-tool[data-tool=select]').tap();
+    await touchStroke(page, cdp, '.sg-pad', [600, 500, 600, 600]);
+    pr = await proj(page);
+    ok(pr.glyphs[0].strokes[0].d[1] > 560 && await seen('.sg-selbox'), '「選ぶ」で、線を指で動かせる（直すボタンも見えている）');
+    small = await smallTargets(page, '.sigil');
+    ok(!small.length, '選ぶ：押す所はどれも 44px 以上' + (small.length ? '（' + small.slice(0, 6).join('、') + '）' : ''));
+    await page.locator('.sg-tool[data-tool=pen]').tap();
+    await page.locator('.sg-word-input').fill('アアアアアアアアアアアアアアアアアアアアアアアア');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    for (const size of ['大', '中', '小']) await page.locator('.sg-word-size .sg-width', { hasText: size }).tap();
+    ok(!(await overflowX(page)).length && await page.evaluate(() => { const v = document.querySelector('.sg-word-view'); return v.scrollWidth <= v.clientWidth + 1; }), '長い言葉も、横にはみ出さない');
 
     // 魔法陣
     await page.locator('.sg-seg-btn', { hasText: '魔法陣' }).click();
