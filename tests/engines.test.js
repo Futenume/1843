@@ -1293,6 +1293,10 @@ test('年表の時期：暦・年・月・季節・日を読み、出来事の�
   assert.deepEqual(W.parseWhen('三百二十八年五月三日'), { era: '', y: 328, m: 5, d: 3 });
   assert.deepEqual(W.parseWhen('聖暦１２０年 霜月十日', months), { era: '聖暦', y: 120, m: 11, d: 10 });
   assert.equal(W.parseWhen('第3話の三日後'), null, '年のない書き方は読まない');
+  // 元号と紀元前は、西暦の年の数にそろえる（「令和8年」と「2026年」を比べられるように）
+  assert.deepEqual(['令和8年4月', '平成元年', '昭和20年', '大正12年 秋', '明治元年', '紀元前44年', '紀元前1年', 'BC 3年', '紀元後10年', '西暦2026年', '王国暦元年'].map((s) => { const w = W.parseWhen(s); return `${w.era}${w.y}/${w.m}`; }),
+    ['2026/4', '1989/0', '1945/0', '1923/9', '1868/0', '-43/0', '0/0', '-2/0', '10/0', '2026/0', '王国暦1/0']);
+  assert.equal(W.parseWhen('constructor3年').era, 'constructor', '暦の名前が何でも、こわれない');
   const g = (a, b, n) => W.whenGap(W.parseWhen(a, months), W.parseWhen(b, months), n);
   assert.equal(g('王国暦312年', '王国暦327年 春').text, '15年後');
   assert.equal(g('王国暦327年 春', '王国暦328年 秋').text, '1年6か月後');

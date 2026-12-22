@@ -6,7 +6,9 @@
 // ・前へ・後ろへ、時期の順、書いた時期による並べ直し。動かせないときは、わけを知らせる
 // ・スマートフォンで、画面ごと横に動かない・押す所が 44px 以上・勝手にキーボードを出さない
 // ・保存して開き直しても同じ。書き出し・印刷・地図にも段が出る
-// ・段ごとに色と印が違い、どの画面の色でも字が読める。同じ時期どうしは線でつながり、線は札の字にかからない。全体の図で、見ている所が分かり、押した所へ動く
+// ・段ごとに色と印が違い、どの画面の色でも字が読める。全体の図で、見ている所が分かり、押した所へ動く
+// ・どの段も同じ1本の時間の軸。同じ時期は、段をまたぐ帯で囲む。札のない所には、その段でいつにあたるかを薄く書く
+// ・時間がまだそろっていない段は、知らせて、1組選べるようにする。段ごとに、時間の進み方（現代の1日＝異世界の1年など）を決められる
 const { chromium, devices } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 let ng = 0;
@@ -43,6 +45,10 @@ async function run(browser, name, dev) {
     const rows = [...document.querySelectorAll('.tlb-row')].map((r) => ({ name: r.querySelector('.tlb-name').textContent, cards: [...r.querySelectorAll('.tlb-card')].map((c) => ({ t: c.querySelector('.tlb-title').textContent, x: c.offsetLeft + c.closest('li').offsetLeft, same: c.closest('li').classList.contains('is-same'), sr: (c.querySelector('.visually-hidden') || {}).textContent || '', gap: (c.closest('li').querySelector('.tlb-gap') || {}).textContent || '' })) }));
     return { u, rows, bands: document.querySelectorAll('.tlb-band').length };
   });
+  /** 札のない所に薄く書いてある、その段での時期：段ごとの { 列の番号: 字 } */
+  const light = () => page.evaluate(() => [...document.querySelectorAll('.tlb-row')].map((r) => Object.fromEntries([...r.querySelectorAll('.tlb-here')].map((e) => [parseInt(getComputedStyle(e).gridColumnStart, 10) - 1, e.textContent]))));
+  /** ほかの段のその出来事のとき、段 r の所に薄く書いてある字 */
+  const lightAt = async (r, t) => { const b = await board(); const col = Math.round(x(b, t) / b.u - 0.2); return (await light())[r][col]; };
   const x = (b, t) => { for (const r of b.rows) for (const c of r.cards) if (c.t === t) return c.x; return null; };
 
   // ── これまでどおりの一覧 ──
@@ -100,6 +106,27 @@ async function run(browser, name, dev) {
   const all = (z) => z.rows.reduce((l, r) => l.concat(r.cards.map((c) => c.x)), []);
   ok(b.bands === 0 && new Set(all(b)).size === 6, '同じ時期の出来事がないうちは、どの札も縦にそろわない（まぎらわしくない）', b);
 
+  // ── 時間がまだそろっていない段 ──
+  v = await page.evaluate(() => ({ t: [...document.querySelectorAll('.tlb-guide-item > p')].map((e) => e.textContent), light: [...document.querySelectorAll('.tlb-here')].map((e) => e.textContent).join('') }));
+  ok(v.t.length === 1 && /「異世界」の年が、「現代」のいつにあたるか、まだ分かりません/.test(v.t[0]) && !v.light, '暦が違い、「同じ時期」が1組もないときは、まだそろわないことを知らせる。いつにあたるかは、当てずっぽうで書かない', v);
+  const t0 = JSON.stringify(await titles());
+  await pressText('.tlb-guide .btn', '同じ時期を選ぶ'); await page.waitForSelector('.tl-dlg select[data-row="1"]'); await page.waitForTimeout(60);
+  ok(await page.evaluate(() => document.activeElement.matches('select[data-row="0"]')), '「同じ時期を選ぶ」で、それぞれの段から1つずつ選ぶ画面が開く');
+  await page.locator('.tl-dlg select[data-row="0"]').selectOption({ label: '2026年4月　交通事故にあう' });
+  await pressText('.modal-footer .btn', '同じ時期にする'); await page.waitForTimeout(40);
+  v = await page.evaluate(() => ({ t: document.querySelector('.tl-dlg .tl-say').textContent, f: document.activeElement.getAttribute('data-row') }));
+  ok(v.t === '「異世界」の出来事を選んでください。' && v.f === '1', '片方しか選んでいないときは、閉じずに、足りないほうを知らせる', v);
+  await page.locator('.tl-dlg select[data-row="1"]').selectOption({ label: '王国暦312年 春　写本師の家に生まれ変わる' });
+  await pressText('.modal-footer .btn', '同じ時期にする'); await closed(); await page.waitForTimeout(120); b = await board();
+  v = await page.evaluate(() => { const c = document.activeElement; const w = document.querySelector('.tlb').getBoundingClientRect(); const r = c.getBoundingClientRect(); return { guide: document.querySelectorAll('.tlb-guide-item').length, t: (c.querySelector('.tlb-title') || {}).textContent, seen: r.left >= w.left && r.right <= w.right + 1, toast: document.querySelector('#toast').textContent }; });
+  ok(b.bands === 1 && x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる') && !v.guide && v.seen && v.t === '写本師の家に生まれ変わる' && /「交通事故にあう」と「写本師の家に生まれ変わる」を、同じ時期にしました/.test(v.toast), '1組選ぶと、2つが縦にそろって帯が付き、案内が消える。そろった所が見える', { v, b });
+  // 何も決めていなければ、どの段も同じ速さ：現代の1年＝異世界の1年
+  v = [await lightAt(1, '佐藤蓮、生まれる'), await lightAt(0, '魔王が封じられる'), await lightAt(0, '王都の工房に弟子入り')];
+  ok(v.join() === '王国暦296年ごろ,2011年ごろ,2041年ごろ', 'どの段も同じ時間の軸。札のない所には、その段でいつにあたるかを薄く書く（現代の1年＝異世界の1年）', v);
+  await undo(); b = await board();
+  ok(b.bands === 0 && await page.evaluate(() => document.querySelectorAll('.tlb-guide-item').length === 1 && !Tsuzuri.App.project.timeline.some((t) => t.sync)) && JSON.stringify(await titles()) === t0, '「元に戻す」で、そろえる前に戻る（並びも、印も）', b);
+  await count(6, '1組選んで、元に戻したあと');
+
   // ── 同じ時期 ──
   const open = async (t) => { await page.evaluate((s) => { const c = [...document.querySelectorAll('.tlb-card')].find((e) => e.querySelector('.tlb-title').textContent === s); c.scrollIntoView({ block: 'nearest', inline: 'center' }); c.setAttribute('data-hit', '1'); }, t); await press('.tlb-card[data-hit]'); await page.waitForSelector('.tl-dlg'); await page.waitForTimeout(60); };
   await open('交通事故にあう');
@@ -124,27 +151,39 @@ async function run(browser, name, dev) {
   await add(0, '王国暦 297年', '自動でそろう'); await done();
   b = await board();
   ok(x(b, '自動でそろう') === x(b, '魔王が封じられる') && x(b, '自動ではそろわない') !== x(b, '封印がゆるむ'), '時期の書き方が同じなら、選ばなくてもそろう。「その三日後」のような、はっきりしない書き方ではそろえない', b);
-  // 同じ時期の線：上の段の点から、札の後ろを通って、下の段の点まで。段の境目に「同じ時期」
+  // 同じ時期の帯：上の見出しから、いちばん下の段まで、そろった札を全部囲む。見出しは字にかからない。帯は札の後ろ
   v = await page.evaluate(() => {
-    const wrap = document.querySelector('.tlb'); const R = (e) => e.getBoundingClientRect();
+    const R = (e) => e.getBoundingClientRect(); const near = (p, q, d) => Math.abs(p - q) <= d;
     const dot = (li) => { const s = getComputedStyle(li, '::before'); const r = R(li); return { x: r.left + parseFloat(s.left) + parseFloat(s.width) / 2, y: r.top + parseFloat(s.top) + parseFloat(s.height) / 2 }; };
     const rows = [...document.querySelectorAll('.tlb-row')]; const axis = (r) => { const s = getComputedStyle(r.querySelector('.tlb-line'), '::before'); return R(r.querySelector('.tlb-line')).top + parseFloat(s.top) + parseFloat(s.height) / 2; };
-    const pairs = [...rows[0].querySelectorAll('li.is-same')].map((li) => { const a = dot(li); const other = [...rows[1].querySelectorAll('li.is-same')].find((o) => Math.abs(dot(o).x - a.x) < 1); return { a, b: other && dot(other), li, other }; });
-    const from = [...rows[0].querySelectorAll('.tlb-links .from')]; const to = [...rows[1].querySelectorAll('.tlb-links .to')];
-    const cards = [...document.querySelectorAll('.tlb-card')].map(R); const hit = (r) => cards.some((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
-    const lines = pairs.map((q) => { const f = from.map(R).find((r) => Math.abs((r.left + r.right) / 2 - q.a.x) < 1.5); const t = to.map(R).find((r) => Math.abs((r.left + r.right) / 2 - q.a.x) < 1.5); return !!(f && t && q.b && Math.abs(f.top - q.a.y) < 1.5 && Math.abs(t.bottom - q.b.y) < 1.5 && Math.abs(f.bottom - t.top) < 2.5); });
-    const labels = [...document.querySelectorAll('.tlb-links b')].map((b) => [b.textContent, hit(R(b))]);
-    // 線は札の後ろ：線の上にある札の、まん中を指すと、札が出る
-    const layer = [...document.querySelectorAll('.tlb-links')]; layer.forEach((l) => { l.style.pointerEvents = 'auto'; });
-    const li = pairs[0].li; li.scrollIntoView({ block: 'center', inline: 'center' }); const c = R(li.querySelector('.tlb-card')); const top = document.elementFromPoint(dot(li).x, (c.top + c.bottom) / 2);
-    layer.forEach((l) => { l.style.pointerEvents = ''; });
-    const onAxis = [...document.querySelectorAll('.tlb-line > li:not(.tlb-more)')].every((e) => Math.abs(dot(e).y - axis(e.closest('.tlb-row'))) < 1);
-    const gaps = [...document.querySelectorAll('.tlb-gap')].map((g) => { const r = R(g); const me = dot(g.closest('li')); return r.right <= me.x - 7 && Math.abs((r.top + r.bottom) / 2 - me.y) < 2; });
-    return { pairs: pairs.length, bands: document.querySelectorAll('.tlb-band').length, lines, labels, front: !!top && !!top.closest('.tlb-card'), onAxis, gaps };
+    const cards = [...document.querySelectorAll('.tlb-card')]; const hit = (r) => cards.map(R).some((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
+    const bands = [...document.querySelectorAll('.tlb-band')].map((b) => {
+      const o = R(b); const inside = cards.filter((c) => { const r = R(c); return r.left > o.left && r.right < o.right; });
+      return { t: b.textContent, all: o.top < R(rows[0]).top && o.bottom >= R(rows[rows.length - 1]).bottom - 8, same: inside.length >= 2 && inside.every((c) => c.closest('li').classList.contains('is-same')), rows: new Set(inside.map((c) => c.closest('.tlb-row'))).size, hit: hit(R(b.querySelector('b'))), seen: parseFloat(getComputedStyle(b).borderLeftWidth) >= 2 && getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)' };
+    });
+    // 帯は札の後ろ・段の色の前：札のまん中を指すと、札が出る
+    document.querySelectorAll('.tlb-band').forEach((l) => { l.style.pointerEvents = 'auto'; });
+    const li = document.querySelector('li.is-same'); li.scrollIntoView({ block: 'center', inline: 'center' }); const c = R(li.querySelector('.tlb-card')); const top = document.elementFromPoint((c.left + c.right) / 2, (c.top + c.bottom) / 2);
+    document.querySelectorAll('.tlb-band').forEach((l) => { l.style.pointerEvents = ''; });
+    // 帯の外にいる札は、「同じ時期」ではない。同じ列の点は、どの段でも縦にまっすぐ
+    const out = cards.filter((k) => !k.closest('li').classList.contains('is-same')).every((k) => { const r = R(k); return ![...document.querySelectorAll('.tlb-band')].map(R).some((o) => r.left < o.right - 2 && r.right > o.left + 2); });
+    const cells = [...document.querySelectorAll('.tlb-line > li:not(.tlb-more)')];
+    const cols = {}; cells.forEach((e) => { const k = getComputedStyle(e).gridColumnStart; (cols[k] = cols[k] || []).push(dot(e).x); });
+    const straight = Object.values(cols).every((l) => Math.max(...l) - Math.min(...l) < 1);
+    const full = Object.values(cols).every((l) => l.length >= rows.length); // どの列にも、どの段にも、札か、いつにあたるかがある
+    const onAxis = cells.every((e) => near(dot(e).y, axis(e.closest('.tlb-row')), 1));
+    const gaps = [...document.querySelectorAll('.tlb-gap')].map((g) => { const r = R(g); const me = dot(g.closest('li')); return r.right <= me.x - 7 && near((r.top + r.bottom) / 2, me.y, 2); });
+    return { bands, front: !!top && !!top.closest('.tlb-card'), out, straight, full, onAxis, gaps };
   });
-  ok(v.pairs === 3 && v.bands === 3 && v.lines.length === 3 && v.lines.every(Boolean) && v.onAxis, '同じ時期の出来事は、上の段の点から下の段の点まで、線でつながる。点は、段の線の上にある', v);
-  ok(v.labels.length === 3 && v.labels.every(([t, h]) => t === '同じ時期' && !h) && v.front, '線には「同じ時期」と書く。線も札も、出来事の字にかからない', v);
-  ok(v.gaps.length >= 3 && v.gaps.every(Boolean), '「15年後」は、点のすぐ手前の、線の上に出る', v.gaps);
+  ok(v.bands.length === 3 && v.bands.every((o) => o.all && o.same && o.rows === 2 && o.seen) && v.out, '「同じ時期」は、色の付いた帯で、段をまたいで囲む。帯の中は、そろった出来事だけ', v);
+  ok(v.bands.every((o) => o.t === '同じ時期' && !o.hit) && v.front, '帯には「同じ時期」と書く。見出しも帯も、出来事の字にかからない', v);
+  ok(v.straight && v.full && v.onAxis, 'どの列も、上の段から下の段まで、まっすぐ同じ時期。札のない段にも、点がある', v);
+  ok(v.gaps.length >= 2 && v.gaps.every(Boolean), '「15年後」は、点のすぐ手前の、線の上に出る', v.gaps);
+  // 出来事を書く画面でも、そろっていない段では、いつにあたるかが分かる
+  await open('佐藤蓮、生まれる');
+  v = await page.evaluate(() => [...document.querySelectorAll('.tl-then')].map((e) => e.textContent)); await done();
+  ok(v.length === 1 && v[0] === 'このとき、「異世界」では：王国暦296年ごろ', '書く画面にも、「このとき、異世界では：…」と出る', v);
+  ok(/このとき：異世界では王国暦296年ごろ/.test(card(await board(), '佐藤蓮、生まれる').sr), '読み上げでも、ほかの段ではいつかが分かる', card(await board(), '佐藤蓮、生まれる').sr);
   // 外す
   await open('交通事故にあう'); await page.locator('.tl-mates-box select').selectOption(''); await page.waitForTimeout(50);
   v = await page.evaluate(() => document.querySelector('.tl-say').textContent); await done(); b = await board();
@@ -184,11 +223,11 @@ async function run(browser, name, dev) {
   // 全体の図：入りきらないときに出て、見ている所を枠で示す。押した所・動かした所へ、表が動く
   const mini = () => page.evaluate(() => {
     const w = document.querySelector('.tlb'); const m = document.querySelector('.tlb-mini'); const f = document.querySelector('.tlb-mini-view'); const a = m.getBoundingClientRect(); const b = f.getBoundingClientRect(); const n = document.querySelector('.tlb-name').offsetWidth;
-    return { fits: document.querySelector('.tlb-box').classList.contains('fits'), dots: m.querySelectorAll('.tlb-mini-dot').length, links: m.querySelectorAll('.tlb-mini-link').length, now: m.querySelectorAll('.tlb-mini-dot.now').length, seen: [w.scrollLeft / (w.scrollWidth - n), (w.clientWidth - n) / (w.scrollWidth - n)], box: [(b.left - a.left) / a.width, b.width / a.width], left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, r: [a.left, a.top, a.width, a.height], view: [b.left, b.width], hidden: !!m.closest('[aria-hidden=true]'), ends: document.querySelector('.tlb-top').textContent };
+    return { fits: document.querySelector('.tlb-box').classList.contains('fits'), dots: m.querySelectorAll('.tlb-mini-dot').length, links: m.querySelectorAll('.tlb-mini-band').length, now: m.querySelectorAll('.tlb-mini-dot.now').length, seen: [w.scrollLeft / (w.scrollWidth - n), (w.clientWidth - n) / (w.scrollWidth - n)], box: [(b.left - a.left) / a.width, b.width / a.width], left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, r: [a.left, a.top, a.width, a.height], view: [b.left, b.width], hidden: !!m.closest('[aria-hidden=true]'), ends: document.querySelector('.tlb-top').textContent };
   });
   const near2 = (p, q, d) => Math.abs(p - q) < d;
   await page.waitForTimeout(80); v = await mini(); // 枠は、表が動いた次の画面で追いつく
-  ok(!v.fits && v.dots === 10 && v.links === 3 && v.now === 1 && near2(v.box[0], v.seen[0], 0.02) && near2(v.box[1], v.seen[1], 0.02) && v.ends === '古い新しい' && v.hidden && v.r[3] >= 44, '全体の図に、出来事の数だけの点と、同じ時期の線。いま見えている所を、枠で示す', v);
+  ok(!v.fits && v.dots === 10 && v.links === 3 && v.now === 1 && near2(v.box[0], v.seen[0], 0.02) && near2(v.box[1], v.seen[1], 0.02) && v.ends === '古い新しい' && v.hidden && v.r[3] >= 44, '全体の図に、出来事の数だけの点と、同じ時期の帯。いま見えている所を、枠で示す', v);
   const tapAt = (px, py) => (phone ? page.touchscreen.tap(px, py) : page.mouse.click(px, py));
   await tapAt(v.r[0] + v.r[2] - 4, v.r[1] + 20); await page.waitForTimeout(80); v = await mini();
   ok(near2(v.left, v.max, 2) && near2(v.box[0] + v.box[1], 1, 0.02), '全体の図の右の端を押すと、いちばん新しい所へ動く', v);
@@ -197,7 +236,7 @@ async function run(browser, name, dev) {
     ok(near2(mid, v.left, 2) && near2(v.view[0] - w.view[0], 60, 3), '枠をつかんで動かすと、その分だけ動く（つかんだだけでは、動かない）', [v.left, mid, v.view[0], w.view[0]]);
   }
   await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 300; });
-  if (phone) ok(/指で横に動かせます/.test(await page.locator('.tl-pane > p').first().textContent()), 'スマートフォンでは、表を横に動かせることを書く');
+  if (phone) ok(/指で横に動かせます/.test(await page.locator('.tl-pane > p').last().textContent()), 'スマートフォンでは、表を横に動かせることを書く');
   // ほかの画面へ行って戻っても、見ていた所から
   await page.waitForTimeout(120); const at0 = (await mini()).left;
   await page.evaluate(() => Tsuzuri.App.navigate('plot')); await page.waitForTimeout(150);
@@ -206,7 +245,7 @@ async function run(browser, name, dev) {
   ok(Math.abs(v.left - at0) < 2 && /年表/.test(v.tab), 'ほかの画面から戻っても、横の、見ていた所のまま', { v, at0 });
 
   // ── 段を変える ──
-  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
+  await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
   await page.locator('.tl-rows-item input').nth(0).fill('現代の日本');
   await pressText('.tl-dlg .btn', '段を足す'); await page.waitForTimeout(40);
   ok(await page.evaluate(() => document.activeElement === [...document.querySelectorAll('.tl-rows-item input')].pop()), '段を足すと、その名前の欄に入る');
@@ -219,7 +258,7 @@ async function run(browser, name, dev) {
   const looks = () => page.evaluate(() => [...document.querySelectorAll('.tlb-row')].map((r) => [r.querySelector('.tlb-name').textContent, r.className.match(/tone-(\w+)/)[1], !!r.querySelector('.tlb-name svg'), getComputedStyle(r.querySelector('.tlb-line'), '::before').backgroundColor]));
   v = await looks();
   ok(v.map((r) => r[1]).join() === 'ai,asagi,kaki' && v.every((r) => r[2]) && new Set(v.map((r) => r[3])).size === 3, '段ごとに、違う色と、名前に合う印が付く。3つ目に足した段を上へ動かしても、ほかの段の色は変わらない', v);
-  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(60);
+  await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(60);
   await press('.tl-rows-item >> nth=1 >> .tl-look'); await page.waitForSelector('.tl-looks');
   v = await page.evaluate(() => ({ tones: [...document.querySelectorAll('[data-pick=tone] .tl-pick')].map((b) => b.getAttribute('aria-label')), on: [...document.querySelectorAll('.tl-pick[aria-pressed=true]')].map((b) => b.getAttribute('aria-label')), focus: document.activeElement.className, open: document.activeElement.getAttribute('aria-expanded'), small: [...document.querySelectorAll('.tl-dlg button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width < 43.9 || r.height < 43.9).length, wide: document.querySelector('.modal-body').scrollWidth <= document.querySelector('.modal-body').clientWidth + 1 }));
   ok(v.tones.join() === '藍,柿,浅葱,紅,松葉,藤,山吹,墨' && v.on.join() === '浅葱,炎' && /tl-look/.test(v.focus) && v.open === 'true' && v.wide && (!phone || !v.small), '名前の左を押すと、色と印を選べる。いまの色と印に、しるしが付いている', v);
@@ -234,7 +273,7 @@ async function run(browser, name, dev) {
   const rowsNow = () => page.evaluate(() => Tsuzuri.App.project.timelineRows.map((r) => [r.name, r.tone, r.mark === undefined ? '（名前から）' : r.mark].join(':')).join());
   ok(v.map((r) => r[1]).join() === 'ai,fuji,kaki' && await rowsNow() === '現代の日本:ai:（名前から）,魔界:fuji:sword,異世界:kaki:（名前から）', '選んだ色と印になる', [v, await rowsNow()]);
   await undo(); ok(/魔界:asagi:（名前から）/.test(await rowsNow()) && (await looks())[1][1] === 'asagi', '「元に戻す」で、前の色と印に戻る', await rowsNow());
-  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(60); await press('.tl-rows-item >> nth=1 >> .tl-look'); await press('.tl-pick[aria-label="藤"]'); await press('.tl-pick[aria-label="印を付けない"]'); await pressText('.modal-footer .btn', '保存'); await closed();
+  await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(60); await press('.tl-rows-item >> nth=1 >> .tl-look'); await press('.tl-pick[aria-label="藤"]'); await press('.tl-pick[aria-label="印を付けない"]'); await pressText('.modal-footer .btn', '保存'); await closed();
   ok(/魔界:fuji:,/.test(await rowsNow()) && !(await looks())[1][2], '印を付けないこともできる', await rowsNow());
   // どの画面の色でも、段の名前・時期・「同じ時期」・「物語の今」が読める（4.5:1 以上）
   v = await page.evaluate(() => {
@@ -244,7 +283,7 @@ async function run(browser, name, dev) {
     const lum = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     let n = 0;
-    ['light', 'sepia', 'dark'].forEach((th) => { root.dataset.theme = th; document.querySelectorAll('.tlb-name, .tlb-when, .tlb-now, .tlb-title, .tlb-desc, .tlb-gap, .tlb-links b, .tlb-top > span').forEach((e) => { if (!e.textContent) return; n++; const g = ground(e); const r = ratio(over(getComputedStyle(e).color, g), g); if (r < 4.5) bad.push([th, e.className || e.tagName, e.textContent.slice(0, 8), +r.toFixed(2)]); }); });
+    ['light', 'sepia', 'dark'].forEach((th) => { root.dataset.theme = th; document.querySelectorAll('.tlb-name, .tlb-when, .tlb-now, .tlb-title, .tlb-desc, .tlb-gap, .tlb-band b, .tlb-here > span, .tlb-pace, .tlb-top > span').forEach((e) => { if (!e.textContent) return; n++; const g = ground(e); const r = ratio(over(getComputedStyle(e).color, g), g); if (r < 4.5) bad.push([th, e.className || e.tagName, e.textContent.slice(0, 8), +r.toFixed(2)]); }); });
     if (was) root.dataset.theme = was; else delete root.dataset.theme;
     return { n, bad };
   });
@@ -256,11 +295,11 @@ async function run(browser, name, dev) {
   ok(x(b, '魔界の門が閉じる') === x(b, '交通事故にあう') && x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる'), '3つの段の出来事を、いっしょにそろえられる', b);
   // 段を移す
   await open('自動ではそろわない'); await pressText('.tl-dlg .chips .chip', '魔界'); await page.waitForTimeout(50); v = await say(); await done(); b = await board();
-  const pass = await page.evaluate(() => [...document.querySelectorAll('.tlb-links')].map((e) => { const i = [...e.children]; const through = i.filter((x) => !x.className); return [e.querySelectorAll('.from').length, e.querySelectorAll('.to').length, through.length, through.every((x) => Math.abs(x.offsetHeight - e.closest('.tlb-row').clientHeight) < 2)].join('/'); }));
-  ok(pass.join() === '3/0/0/true,1/1/2/true,0/3/0/true', '間の段に相手がいないときは、線がその段を通り抜けて、次の段とつながる', pass);
+  const pass = await page.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const rows = [...document.querySelectorAll('.tlb-row')].map(R); return [...document.querySelectorAll('.tlb-band')].map(R).every((o) => o.top < rows[0].top && o.bottom >= rows[2].bottom - 8) && document.querySelectorAll('.tlb-band').length === 3; });
+  ok(pass && b.rows.filter((r) => r.cards.some((c) => c.t === '王都の工房に弟子入り' || c.t === '友人たちが墓参りをする')).length === 2 && await lightAt(1, '王都の工房に弟子入り') === '', '間の段に相手がいないときも、帯はその段を通る（年の書いていない段には、いつにあたるかは書かず、点だけ）', { pass, t: await lightAt(1, '王都の工房に弟子入り') });
   ok(/「魔界」の段へ移しました/.test(v.t) && b.rows[1].cards.some((c) => c.t === '自動ではそろわない'), '出来事を、別の段へ移せる', v);
   // 段をなくす：出来事は、となりの段へ
-  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
+  await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
   await page.locator('.tl-rows-item').nth(1).locator('.btn').nth(2).click(); await page.waitForTimeout(40);
   v = await page.evaluate(() => document.querySelector('.tl-dlg [role=status]').textContent);
   ok(/「魔界」の出来事2件は、「現代の日本」の段に移ります（消えません）/.test(v), '段をなくす前に、出来事がどこへ移るかを知らせる', v);
@@ -269,11 +308,42 @@ async function run(browser, name, dev) {
   await undo(); b = await board();
   ok(b.rows.length === 3 && b.rows[1].cards.length === 2, '「元に戻す」で、なくした段も、出来事のいた段も戻る', b.rows.map((r) => [r.name, r.cards.length]));
 
+  // ── 時間の進み方 ──
+  const words = () => page.evaluate(() => [...document.querySelectorAll('.tl-pace')].map((e) => ({ name: e.querySelector('.tl-pace-name').textContent, on: e.querySelector('.chips [aria-pressed=true]').textContent, say: (e.querySelector('.tl-say') || {}).textContent || '', bad: !!e.querySelector('.tl-say.error-text'), nums: [...e.querySelectorAll('.tl-pace-part input')].map((i) => i.value).join('＝'), units: [...e.querySelectorAll('.tl-pace-part select')].map((i) => i.selectedOptions[0].textContent).join('＝') })));
+  const badge = () => page.evaluate(() => [...document.querySelectorAll('.tlb-row')].map((r) => (r.querySelector('.tlb-pace') || {}).textContent || ''));
+  const wasLight = JSON.stringify(await light()); const n0 = (await titles()).length;
+  await pressText('.tl-headbtns .btn', '時間の進み方'); await page.waitForSelector('.tl-pace'); await page.waitForTimeout(80);
+  v = await words(); let f = await page.evaluate(() => [document.activeElement.tagName, document.activeElement.textContent]);
+  ok(v.map((o) => o.name).join() === '魔界,異世界' && v.every((o) => o.on === '「現代の日本」と同じ速さ' && !o.say) && f[0] === 'BUTTON', '「時間の進み方」：いちばん上の段をもとに、ほかの段の速さを決める。はじめは、どれも同じ速さ（キーボードは出ない）', { v, f });
+  await page.locator('.tl-pace').nth(1).locator('.chip', { hasText: 'ちがう速さ' }).click(); await page.waitForTimeout(40); v = (await words())[1];
+  ok(v.nums === '1＝1' && v.units === '日＝年' && /「異世界」で10年すごすと、「現代の日本」では10日たっています。/.test(v.say) && /「現代の日本」で1年たつと、「異世界」では365年たっています。/.test(v.say), '「ちがう速さ」を選ぶと、1日＝1年から始まる。どういう意味かを、両方の側から言葉で書く', v);
+  await page.locator('.tl-pace').nth(1).locator('input').nth(1).fill('0'); await pressText('.modal-footer .btn', '保存'); await page.waitForTimeout(40);
+  v = (await words())[1];
+  ok(v.bad && /0より大きく/.test(v.say) && await page.evaluate(() => document.activeElement.value === '0' && document.activeElement.tagName === 'INPUT') && !(await badge())[2], '数がおかしいときは、わけを書いて、閉じない', v);
+  await page.locator('.tl-pace').nth(1).locator('input').nth(1).fill('１０'); v = (await words())[1];
+  ok(!v.bad && /「異世界」で100年すごすと、「現代の日本」では10日/.test(v.say), '全角の数字でも読む', v);
+  await page.locator('.tl-pace').nth(1).locator('.chip', { hasText: /^1日＝1年$/ }).click(); await page.waitForTimeout(40);
+  v = await page.evaluate(() => { const m = document.querySelector('.modal .tl-dlg'); const small = [...m.querySelectorAll('button, input, select')].map((e) => [e.textContent.slice(0, 10) || e.value, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.9 || r.height < 43.9).map(([t, r]) => [t, Math.round(r.width), Math.round(r.height)]); const b = document.querySelector('.modal-body'); return { small, wide: b.scrollWidth <= b.clientWidth + 1 }; });
+  ok(v.wide && (!phone || !v.small.length), '画面からはみ出さない。スマートフォンでは、押す所がどれも 44px 以上', v);
+  await pressText('.modal-footer .btn', '保存'); await closed(); await page.waitForTimeout(80);
+  v = await badge(); b = await board(); const paced = [await lightAt(2, '佐藤蓮、生まれる'), await lightAt(2, '小学校に入る')];
+  ok(v.join() === ',,「現代の日本」の1日 ＝ この段の1年' && /時間の進み方を変えました/.test(await page.locator('#toast').textContent()), '決めた速さが、その段に書いてある', v);
+  ok(paced.join() === '約6200年前,約7700年前' && b.bands === 3 && x(b, '交通事故にあう') === x(b, '写本師の家に生まれ変わる'), '「同じ時期」を出発点にして、異世界の時間は、現代の365倍の速さで進む。そろえた出来事は、そろったまま', { paced, bands: b.bands });
+  ok((await titles()).length === n0, '時間の進み方を変えても、出来事は減らない');
+  await pressText('.tlb-pace', '1日'); await page.waitForSelector('.tl-pace'); await page.waitForTimeout(60); v = (await words())[1]; f = await page.evaluate(() => document.activeElement.closest('.tl-pace').textContent.slice(0, 3));
+  ok(v.on === 'ちがう速さ' && v.nums === '1＝1' && f === '異世界', '段に書いてある速さを押すと、その段の速さを変えられる', { v, f });
+  await page.keyboard.press('Escape'); await closed();
+  await undo(); await page.waitForTimeout(60);
+  ok(!(await badge()).join('') && JSON.stringify(await light()) === wasLight, '「元に戻す」で、同じ速さに戻る', await badge());
+  await pressText('.tl-headbtns .btn', '時間の進み方'); await page.waitForSelector('.tl-pace'); await page.locator('.tl-pace').nth(1).locator('.chip', { hasText: 'ちがう速さ' }).click(); await pressText('.modal-footer .btn', '保存'); await closed();
+  // もとになる段（いちばん上）を消しても、残りの段の速さは、つじつまが合う
+  ok((await badge())[2] === '「現代の日本」の1日 ＝ この段の1年', 'もう一度決める（このあとの、保存・書き出しで使う）', await badge());
+
   // ── 一覧で書く ──
   await pressText('.tl-tools .chip', '一覧で書く'); await page.waitForSelector('.tl-row-select');
   ok(await page.evaluate(() => { const p = Tsuzuri.App.project; const tone = Tsuzuri.Timeline.tones(p.timelineRows); return [...document.querySelectorAll('.tl-item')].every((e, i) => e.classList.contains('tone-' + tone[p.timelineRows.findIndex((r) => r.id === p.timeline[i].row)]) && getComputedStyle(e.querySelector('.tl-dot')).backgroundColor === getComputedStyle(e.querySelector('.tl-fields')).borderLeftColor); }), '一覧でも、どの段の出来事かが色で分かる');
-  v = await page.evaluate(() => ({ n: document.querySelectorAll('.tl-item').length, mates: [...document.querySelectorAll('.tl-mates')].map((e) => e.textContent).filter(Boolean).length, pressed: document.querySelector('.tl-tools .chip[aria-pressed=true]').textContent, gaps: [...document.querySelectorAll('.tl-gap')].map((g) => g.textContent).filter(Boolean) }));
-  ok(v.n === 11 && v.mates >= 5 && v.pressed === '一覧で書く' && v.gaps.some((g) => /^「.+」から\d+年.*後$/.test(g)), '縦の一覧でも書ける。同じ時期の相手と、どの出来事から数えた間かが分かる', v);
+  v = await page.evaluate(() => ({ n: document.querySelectorAll('.tl-item').length, mates: [...document.querySelectorAll('.tl-mates')].map((e) => e.textContent).filter(Boolean).length, pressed: document.querySelector('.tl-tools .chip[aria-pressed=true]').textContent, gaps: [...document.querySelectorAll('.tl-gap')].map((g) => g.textContent).filter(Boolean), then: [...document.querySelectorAll('.tl-mates')].map((e) => e.textContent) }));
+  ok(v.n === 11 && v.mates >= 5 && v.pressed === '一覧で書く' && v.gaps.some((g) => /^「.+」から\d+年.*後$/.test(g)) && v.then.some((g) => /異世界では「魔王が封じられる」の約6200年前/.test(g)), '縦の一覧でも書ける。同じ時期の相手と、ほかの段ではいつか、どの出来事から数えた間かが分かる', v);
   await page.evaluate(() => { const i = Tsuzuri.App.project.timeline.findIndex((t) => t.title === '自動ではそろわない'); document.querySelectorAll('.tl-row-select')[i].setAttribute('data-hit', '1'); });
   await page.locator('.tl-row-select[data-hit]').selectOption({ label: '異世界' }); await page.waitForTimeout(50);
   ok(await page.evaluate(() => { const p = Tsuzuri.App.project; const t = p.timeline.find((e) => e.title === '自動ではそろわない'); return p.timelineRows.find((r) => r.id === t.row).name === '異世界' && document.activeElement.matches('.tl-row-select') && document.querySelectorAll('.tl-row-select')[p.timeline.indexOf(t)] === document.activeElement; }), '一覧でも、段を選び直せる（選んだ欄に残る）');
@@ -284,7 +354,7 @@ async function run(browser, name, dev) {
 
   // ── 分けるのをやめる・また分ける ──
   const before = await page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.title + ':' + t.row).sort().join());
-  await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', '段に分けるのをやめる'); await page.waitForSelector('.timeline .tl-item');
+  await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', '段に分けるのをやめる'); await page.waitForSelector('.timeline .tl-item');
   await count(11, '段に分けるのをやめたあと');
   ok(await page.evaluate(() => !document.querySelector('.tl-row-select') && document.querySelectorAll('.tl-item').length === 11), '1本の年表に戻る');
   await page.evaluate(async () => { await Tsuzuri.App.saveNow(); });
@@ -314,10 +384,11 @@ async function run(browser, name, dev) {
     const root = Tsuzuri.Lore.bookRoot(p, { timeline: true }); const t = root.querySelector('.book-rows');
     const line = [...t.querySelectorAll('tbody tr')].find((r) => /交通事故/.test(r.textContent));
     const n = (s) => (root.textContent.match(new RegExp(s, 'g')) || []).length;
-    return { heads: part.match(/^### .+$/gm), line: part.split('\n').find((l) => /交通事故/.test(l)), th: [...t.querySelectorAll('thead th')].map((e) => [e.textContent, e.scope].join(':')).join(), tone: [...t.querySelectorAll('thead th')].map((e) => e.className).join(), cells: [...line.children].map((c) => c.textContent), once: p.timeline.every((e) => part.split('\n').filter((l) => l.startsWith('- ') && l.split('［')[0].split('：')[0].includes(e.title)).length >= 1 && n(e.title) >= 1) };
+    return { heads: part.match(/^### .+$/gm), line: part.split('\n').find((l) => /交通事故/.test(l)), th: [...t.querySelectorAll('thead th')].map((e) => [e.firstChild.textContent, e.scope].join(':')).join(), tone: [...t.querySelectorAll('thead th')].map((e) => e.className).join(), cells: [...line.children].map((c) => c.textContent), pace: [part.match(/^時間の進み方：.+$/gm), [...t.querySelectorAll('thead .book-then')].map((e) => e.textContent).join()], then: [part.split('\n').find((l) => /佐藤蓮、生まれる/.test(l)), [...t.querySelectorAll('tbody tr')].find((r) => /佐藤蓮、生まれる/.test(r.textContent)).lastElementChild.textContent, line.className, t.querySelectorAll('tr.is-same').length], once: p.timeline.every((e) => part.split('\n').filter((l) => l.startsWith('- ') && l.split('［')[0].split('：')[0].includes(e.title)).length >= 1 && n(e.title) >= 1) };
   });
   ok(v.heads.join() === '### 現代の日本,### 魔界,### 異世界' && /同じ時期：.*異世界「写本師の家に生まれ変わる」/.test(v.line) && v.once, '書き出し（Markdown）は、段ごとの見出しと「同じ時期」付き。どの出来事も入る', v);
   ok(v.th === '現代の日本:col,魔界:col,異世界:col' && /交通事故/.test(v.cells[0]) && /魔界の門/.test(v.cells[1]) && /写本師の家/.test(v.cells[2]) && v.tone === 'tone-ai,tone-fuji,tone-kaki', '印刷は、段を横に並べた表。同じ行が同じ時期', v);
+  ok(String(v.pace[0]) === '時間の進み方：「現代の日本」の1日 ＝ この段の1年' && v.pace[1] === '「現代の日本」の1日 ＝ この段の1年' && /［このとき：異世界では「魔王が封じられる」の約6200年前］/.test(v.then[0]) && v.then[1] === '約6200年前' && v.then[2] === 'is-same' && v.then[3] === 3, '書き出しと印刷にも、時間の進み方と、ほかの段ではいつかが入る。同じ時期の行には、色が付く', v);
 
   // ── 地図 ──（PC だけ。番号は、段の表の、左から右の順）
   if (!phone) {
@@ -335,21 +406,37 @@ async function run(browser, name, dev) {
 
   // ── こわれたデータ ──
   v = await page.evaluate(() => {
-    const p = Tsuzuri.Store.normalize({ id: 'bad', title: 'x', timeline: [{ title: 'あ', row: 'ない段' }, { title: 'い', row: { a: 1 }, sync: '<img>' }, null, 'う', { title: 'え', row: 'r1', sync: 's1' }], timelineRows: [{ id: 'r1', name: 5, tone: 'beni', mark: 'moon', more: 1 }, { id: 'r1', name: '同じid', tone: '"><b>', mark: { a: 1 } }, null, 'x', { id: '<b>', name: null, tone: 7, mark: '' }] });
+    const p = Tsuzuri.Store.normalize({ id: 'bad', title: 'x', timeline: [{ title: 'あ', row: 'ない段' }, { title: 'い', row: { a: 1 }, sync: '<img>' }, null, 'う', { title: 'え', row: 'r1', sync: 's1' }], timelineRows: [{ id: 'r1', name: 5, tone: 'beni', mark: 'moon', more: 1 }, { id: 'r1', name: '同じid', tone: '"><b>', mark: { a: 1 } }, null, 'x', { id: '<b>', name: null, tone: 7, mark: '', pace: { base: '1', baseUnit: 'd', own: 1, ownUnit: 'y' } }, { id: 'r4', name: '竜宮城', pace: { base: 1, baseUnit: 'y', own: 1, ownUnit: 'd', more: '<b>' } }] });
     const a = Tsuzuri.Timeline.arrange(p.timeline, p.timelineRows, []);
     const old = Tsuzuri.Store.normalize({ id: 'old', title: 'むかしの作品', timeline: [{ title: 'あ', when: '1年' }] });
-    return { look: JSON.stringify(p.timelineRows.map((r) => [r.tone, r.mark, r.more])), rows: p.timelineRows.map((r) => r.name), ids: new Set(p.timelineRows.map((r) => r.id)).size, n: a.order.length, sync: p.timeline.map((t) => t.sync), old: [old.timelineRows.length, old.timeline.length, 'row' in old.timeline[0]] };
+    return { pace: JSON.stringify(p.timelineRows.map((r) => r.pace || 0)), look: JSON.stringify(p.timelineRows.map((r) => [r.tone, r.mark, r.more])), rows: p.timelineRows.map((r) => r.name), ids: new Set(p.timelineRows.map((r) => r.id)).size, n: a.order.length, sync: p.timeline.map((t) => t.sync), old: [old.timelineRows.length, old.timeline.length, 'row' in old.timeline[0]] };
   });
-  ok(v.look === JSON.stringify([['beni', 'moon', undefined], [undefined, undefined, undefined], [undefined, '', undefined]]), '段の色と印は、決まった形のものだけを読む', v.look);
-  ok(v.rows.join('|') === '5|同じid|' && v.ids === 3 && v.n === 3 && !v.sync[1] && v.sync[2] === 's1' && v.old.join() === '0,1,false', 'こわれた段のデータは直して読み、出来事は全部出す。段のない前の作品は、そのまま', v);
+  ok(v.look === JSON.stringify([['beni', 'moon', undefined], [undefined, undefined, undefined], [undefined, '', undefined], [undefined, undefined, undefined]]), '段の色と印は、決まった形のものだけを読む', v.look);
+  ok(v.pace === JSON.stringify([0, 0, 0, { base: 1, baseUnit: 'y', own: 1, ownUnit: 'd' }]), '時間の進み方も、決まった形のものだけを読む', v.pace);
+  ok(v.rows.join('|') === '5|同じid||竜宮城' && v.ids === 4 && v.n === 3 && !v.sync[1] && v.sync[2] === 's1' && v.old.join() === '0,1,false', 'こわれた段のデータは直して読み、出来事は全部出す。段のない前の作品は、そのまま', v);
   // 名前に書いた記号は、文字として出す
   await page.evaluate(async () => { window.__hit = 0; const p = Tsuzuri.App.project; p.timelineRows[0].name = '<img src=x onerror="window.__hit=1">'; p.timeline[0].title = '<img src=x onerror="window.__hit=1">'; Tsuzuri.App.navigate('home'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
-  await page.waitForSelector('.tlb'); await pressText('.tl-tools .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(80);
+  await page.waitForSelector('.tlb'); await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item'); await page.waitForTimeout(80);
   ok(await page.evaluate(() => window.__hit === 0 && !document.querySelector('.tlb img') && document.querySelector('.tlb-name').textContent.startsWith('<img')), '段や出来事の名前に書いた記号は、文字のまま出る');
+
+  // ── 最初の画面で、分かること ──（いつもの大きさの年表。スマートフォンでは、横にも縦にも動かさずに）
+  await page.keyboard.press('Escape'); await page.waitForSelector('.modal', { state: 'detached' });
+  await page.evaluate(async () => {
+    const q = Tsuzuri.Store.newProject('はじめて見る年表'); q.timelineRows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界' }];
+    [['b', '王国暦297年', '魔王が封じられる'], ['a', '2010年', '佐藤蓮、生まれる'], ['a', '2026年4月', '交通事故にあう', 's'], ['b', '王国暦312年 春', '写本師の家に生まれ変わる', 's'], ['a', '2030年', '友人たちが墓参りをする'], ['b', '王国暦327年 秋', '王都の写本工房に弟子入り']].forEach(([row, when, title, sync], i) => q.timeline.push({ id: 'f' + i, when, title, desc: '', row, ...(sync ? { sync } : {}) }));
+    await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' });
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 6); await page.waitForTimeout(250);
+  v = await page.evaluate(() => {
+    const R = (e) => e.getBoundingClientRect(); const band = R(document.querySelector('.tlb-band')); const w = R(document.querySelector('.tlb')); const name = R(document.querySelector('.tlb-name'));
+    const nav = [...document.querySelectorAll('nav')].map(R).filter((r) => r.top > innerHeight / 2 && r.width > innerWidth / 2)[0]; const floor = nav ? nav.top : innerHeight;
+    const same = [...document.querySelectorAll('li.is-same .tlb-card')].map(R);
+    return { band: [band.left >= name.right, band.right <= w.right + 1, band.top >= 0, band.bottom <= floor + 14], cards: same.length === 2 && same.every((r) => r.bottom <= floor && r.left > band.left && r.right < band.right), scroll: document.querySelector('.lore-detail').scrollTop + scrollY, area: [Math.round(band.width), Math.round(band.height)], names: [...document.querySelectorAll('.tlb-name')].every((e) => R(e).top < floor - 60) };
+  });
+  ok(v.band.every(Boolean) && v.cards && v.names && !v.scroll && v.area[1] > 200, '開いたらすぐ、2つの段と、そろった2つの出来事と、「同じ時期」の帯が、全部見える', v);
 
   // ── 出来事がとても多い年表・長い名前 ──
   const longName = 'とても長い名前の、もう一つの世界で起きたことの、くわしい記録';
-  await page.keyboard.press('Escape'); await page.waitForSelector('.modal', { state: 'detached' });
   await page.evaluate(async (name) => {
     const q = Tsuzuri.Store.newProject('大きな年表');
     q.timelineRows = ['現代', name, '主人公の一族の歴史', '魔界', '天界', '過去', '敵の国'].map((n, i) => ({ id: 'r' + i, name: n }));

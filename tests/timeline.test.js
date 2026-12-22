@@ -64,9 +64,145 @@ test('同じ暦の年は、段をまたいで古い順に並ぶ。暦の名前�
 
 test('同じ段の同じ時期の出来事は、横に並べ、帯の中に入れる', () => {
   const a = T.arrange([E('now', '王国暦312年', 'か'), E('now', '王国暦312年', 'き'), E('other', '王国暦312年', 'さ'), E('other', '王国暦313年', 'し'), E('now', '王国暦314年', 'く')], ROWS, []);
-  assert.deepEqual(lay(a), ['か@0 き@2 く@5', 'さ@0 し@4']);
-  assert.deepEqual([a.periods[0].x, a.periods[0].w, a.periods[0].same], [0, 4, true]);
-  assert.equal(a.units, 7);
+  assert.deepEqual(lay(a), ['か@0 き@1 く@3', 'さ@0 し@2']);
+  assert.deepEqual([a.periods[0].x, a.periods[0].w, a.periods[0].same], [0, 2, true]);
+  assert.equal(a.units, 4);
+});
+
+/** 列ごとに、段の出来事か、その段ではいつにあたるか（かっこの中）。[ ] … 同じ時期の列 */
+const grid = (ev, rows, months) => {
+  const a = T.arrange(ev, rows, months || []);
+  return a.periods.map((q) => { const s = rows.map((_, r) => { const own = q.items.filter((m) => m.r === r).map((m) => m.t.title); return own.length ? own.join('・') : `（${(a.here(r, q) || {}).text || ''}）`; }).join('｜'); return q.same ? `[${s}]` : s; });
+};
+const TENSEI = (pace, tie) => {
+  const rows = [ROWS[0], Object.assign({}, ROWS[1], pace ? { pace } : {})];
+  const ev = [E('other', '王国暦297年', '魔王'), E('now', '2010年', '誕生'), E('now', '2026年4月', '事故', tie === false ? null : { sync: 's' }), E('other', '王国暦312年 春', '転生', tie === false ? null : { sync: 's' }), E('now', '2030年', '墓参り'), E('other', '王国暦327年 秋', '弟子入り')];
+  return [ev, rows];
+};
+const P = (base, baseUnit, own, ownUnit) => ({ base, baseUnit, own, ownUnit });
+
+test('時間の軸：何も決めていなければ、どの段も同じ速さ。「同じ時期」が1組あれば、暦の違う段も同じ1本の軸に並ぶ', () => {
+  assert.deepEqual(grid(...TENSEI()), ['誕生｜（王国暦296年ごろ）', '（2011年ごろ）｜魔王', '[事故｜転生]', '墓参り｜（王国暦316年ごろ）', '（2041年ごろ）｜弟子入り']);
+  // 年表に並べた順には、左右されない
+  const [ev, rows] = TENSEI();
+  assert.deepEqual(grid([1, 0, 3, 2, 5, 4].map((i) => ev[i]), rows), grid(ev, rows));
+  // 同じ年・同じ月にあたれば、そろう（2028年＝王国暦314年）
+  const near = [E('now', '2026年4月', '事故', { sync: 's' }), E('now', '2028年', 'か'), E('other', '王国暦312年 春', '転生', { sync: 's' }), E('other', '王国暦314年', 'さ')];
+  assert.deepEqual(grid(near, rows), ['[事故｜転生]', '[か｜さ]']);
+  // 年だけの出来事のとなりでは、「約10か月前」のような、分かるはずのない細かさでは書かない。月まで書いてある出来事のとなりなら、月で
+  assert.deepEqual(grid([E('now', '2010年4月', '誕生'), E('now', '2026年4月', '事故', { sync: 's' }), E('now', '2026年10月', '冬休み前'), E('other', '王国暦297年', '魔王'), E('other', '王国暦312年4月', '転生', { sync: 's' })], rows), ['誕生｜（王国暦296年ごろ）', '（2011年ごろ）｜魔王', '[事故｜転生]', '冬休み前｜（王国暦312年10月ごろ）']);
+  assert.deepEqual(grid([E('now', '2026年', '事故', { sync: 's' }), E('now', '2026年12月', '年末'), E('other', '王国暦312年', '転生', { sync: 's' })], rows), ['[事故｜転生]', '年末｜（王国暦312年ごろ）']);
+  // 片方が年だけなら、年どうしで合わせる
+  assert.deepEqual(grid([E('now', '2026年', '事故', { sync: 's' }), E('now', '2027年', 'か'), E('other', '王国暦312年 秋', '転生', { sync: 's' }), E('other', '王国暦313年', 'さ')], rows), ['[事故｜転生]', '[か｜さ]']);
+});
+
+test('時間の進み方：現代の1日＝異世界の1年。年の数え方が違うだけの段と、混ざらない', () => {
+  assert.deepEqual(grid(...TENSEI(P(1, 'd', 1, 'y'))), ['誕生｜（約5800年前）', '（2026年ごろ）｜魔王', '[事故｜転生]', '（約16日後）｜弟子入り', '墓参り｜（王国暦1682年ごろ）']);
+  // 逆：現代の1年＝異世界の1日
+  const g = grid(...TENSEI(P(1, 'y', 1, 'd')));
+  assert.deepEqual([g[2], g[3]], ['[事故｜転生]', '墓参り｜（約4日後）']);
+  // 上の段のほうの速さを変えても、同じこと（もとの段は、変えていない段）
+  const [ev, rows] = TENSEI();
+  const up = [Object.assign({}, rows[0], { pace: P(1, 'y', 1, 'd') }), rows[1]];
+  assert.equal(T.baseRow(up), 1);
+  assert.deepEqual(grid(ev, up), grid(...TENSEI(P(1, 'd', 1, 'y'))));
+});
+
+test('時間の進み方：「同じ時期」が2組以上あれば、その間は両方に合うように進む。そこから先は、段の進み方で', () => {
+  const rows = [{ id: 'a', name: '村' }, { id: 'b', name: '竜宮城', pace: P(1, 'y', 1, 'y') }];
+  const ev = [E('a', '478年', '出発', { sync: 'x' }), E('a', '628年', 'まん中'), E('a', '778年', '帰り', { sync: 'y' }), E('b', '竜宮暦1年', '着く', { sync: 'x' }), E('b', '竜宮暦3年', '宴'), E('b', '竜宮暦4年', '帰る', { sync: 'y' })];
+  assert.deepEqual(grid(ev, rows), ['[出発｜着く]', 'まん中｜（竜宮暦3年ごろ）', '（678年ごろ）｜宴', '[帰り｜帰る]']);
+  assert.deepEqual(T.paceFromTies(T.arrange(ev, rows, []), 1, 0, []), P(100, 'y', 1, 'y'), '300年＝3年と読める');
+  assert.equal(T.paceFromTies(T.arrange(TENSEI()[0], ROWS, []), 1, 0, []), null, '1組だけでは、分からない');
+  const same = [E('now', '2026年', 'か', { sync: 'x' }), E('now', '2036年', 'き', { sync: 'y' }), E('other', '王国暦312年 秋', 'さ', { sync: 'x' }), E('other', '王国暦321年 春', 'し', { sync: 'y' })];
+  assert.equal(T.paceFromTies(T.arrange(same, ROWS, []), 1, 0, []), null, '1割のずれは、書き方の細かさの違いとみなす');
+});
+
+test('時間がそろっていない段：「同じ時期」が1組もなければ知らせる。いつにあたるかは、書かない', () => {
+  const [ev, rows] = TENSEI(null, false);
+  const a = T.arrange(ev, rows, []);
+  assert.deepEqual(a.apart, [{ r: 1, to: 0 }]);
+  assert.ok(a.periods.every((q) => rows.every((_, r) => q.items.some((m) => m.r === r) || !a.here(r, q))));
+  assert.deepEqual(T.arrange(...TENSEI(), []).apart, []);
+  // 年の書いていない段・空の段は、知らせない。3段なら、つながっていない段だけ
+  const R3 = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const lost = (list) => T.arrange(list, R3, []).apart.map((o) => `${o.r}>${o.to}`).join(' ');
+  assert.equal(lost([E('a', '2026年', 'か'), E('b', '三日後', 'さ')]), '');
+  assert.equal(lost([E('a', '2026年', 'か', { sync: 'x' }), E('b', '王国暦3年', 'さ', { sync: 'x' }), E('c', '魔暦9年', 'た')]), '2>0');
+  assert.equal(lost([E('a', '2026年', 'か', { sync: 'x' }), E('b', '王国暦3年', 'さ', { sync: 'x' }), E('b', '王国暦5年', 'し', { sync: 'y' }), E('c', '魔暦9年', 'た', { sync: 'y' })]), '', '真ん中の段を通って、つながる');
+  assert.equal(lost([E('a', '2026年', 'か'), E('b', '令和8年', 'さ'), E('c', '平成30年', 'た')]), '', '元号は、西暦と比べられる');
+});
+
+test('進み方の決まり：こわれた値は使わない。もとの段が消えたら、残りの段のいちばん上をもとにする', () => {
+  [null, 1, {}, P(0, 'd', 1, 'y'), P(-1, 'd', 1, 'y'), P('1', 'd', 1, 'y'), P(1, 'x', 1, 'y'), P(1, 'd', 1, 'constructor'), P(1, 'd', 1e9, 'y'), P(NaN, 'd', 1, 'y')].forEach((pace) => { assert.equal(T.paceOf({ pace }), null, JSON.stringify(pace)); assert.equal(T.speedOf({ pace }), 1); });
+  assert.ok(Math.abs(T.speedOf({ pace: P(1, 'd', 1, 'y') }) * 365 - 1) < 1e-9);
+  assert.equal(T.speedOf({ pace: P(10, 'y', 1, 'y') }), 10);
+  const say = (q) => (q ? `${T.amount(q.base, q.baseUnit)}＝${T.amount(q.own, q.ownUnit)}` : '同じ');
+  assert.deepEqual([1, 1.005, 365, 1 / 365, 8760, 100, 10, 0.1, 12, 3650, 37.4, 0, -1, NaN].map((k) => say(T.nicePace(k))), ['同じ', '同じ', '1日＝1年', '1年＝1日', '1時間＝1年', '1年＝100年', '1年＝10年', '10年＝1年', '1か月＝1年', '1日＝10年', '10日＝1年', '同じ', '同じ', '同じ']);
+  const left = T.rebase([{ id: 'b', name: '異世界', pace: P(1, 'd', 1, 'y') }, { id: 'c', name: '魔界', pace: P(1, 'd', 1, 'y') }, { id: 'd', name: '天界', pace: P(1, 'd', 100, 'y') }]);
+  assert.deepEqual(left.map((r) => say(T.paceOf(r))), ['同じ', '同じ', '1年＝100年']);
+  const keep = [{ id: 'a' }, { id: 'b', pace: P(1, 'd', 1, 'y') }];
+  assert.equal(T.rebase(keep), keep, 'もとの段があれば、そのまま');
+});
+
+test('長さの言葉：年・か月・日・時間・分から、いちばん分かりやすいものを選ぶ', () => {
+  assert.deepEqual([16, -16, 5840, 123456, 1.25, 1, 1.99, 0.5, 40 / 365, 15 / 365, 1 / 365, 3 / 8760, 20 / 525600, 0].map(T.spanText), ['16年', '16年', '5800年', '120000年', '1年3か月', '1年', '2年', '6か月', '40日', '15日', '1日', '3時間', '20分', '1分']);
+});
+
+test('暦の書き方：月の名前・紀元前・「転生から3年後」も、その段の書き方で出す', () => {
+  const months = ['睦月', '如月', '弥生', '卯月', '皐月', '水無月', '文月', '葉月', '長月', '神無月', '霜月', '師走'];
+  assert.deepEqual(grid([E('now', '2026年4月', '事故', { sync: 's' }), E('now', '2026年9月', '五か月後'), E('other', '聖暦5年 霜月', '転生', { sync: 's' })], ROWS, months), ['[事故｜転生]', '五か月後｜（聖暦6年 卯月ごろ）']);
+  assert.deepEqual(grid([E('now', '2026年', '事故', { sync: 's' }), E('other', '王国暦3000年', '転生', { sync: 's' }), E('other', '王国暦100年', '建国')].sort((a, b) => (a.title === '建国' ? -1 : b.title === '建国' ? 1 : 0)), ROWS), ['（紀元前875年ごろ）｜建国', '[事故｜転生]']);
+  assert.deepEqual(grid([E('now', '2026年4月', '事故', { sync: 's' }), E('now', '2030年', '墓参り'), E('other', '転生から0年後', '生まれる', { sync: 's' }), E('other', '転生から15年後', '旅立ち')], ROWS), ['[事故｜生まれる]', '墓参り｜（転生から4年後ごろ）', '（2041年ごろ）｜旅立ち']);
+});
+
+// 本当の時刻を先に決めて、段ごとの暦（始まりの年も、進む速さも違う）で日付を書き、1組だけ「同じ時期」にする。並びが、本当の順になること
+test('本当の時刻から作った年表600通り：暦と速さが違っても、本当の古い順に並び、いつにあたるかも合う', () => {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const PACE = [null, null, P(1, 'd', 1, 'y'), P(1, 'y', 1, 'd'), P(1, 'd', 10, 'd'), P(1, 'y', 100, 'y'), P(3, 'y', 1, 'y'), P(1, 'h', 1, 'd')];
+  const UNIT = { 年: 1, か月: 1 / 12, 日: 1 / 365, 時間: 1 / 8760, 分: 1 / 525600 };
+  const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+  let compared = 0; let read = 0;
+  for (let round = 0; round < 600; round++) {
+    const rows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界' }, { id: 'c', name: '魔界' }].slice(0, 2 + (round % 2));
+    rows.slice(1).forEach((r) => { const q = PACE[Math.floor(rnd() * PACE.length)]; if (q) r.pace = q; });
+    const speed = rows.map(T.speedOf); const era = ['', '王国暦', '魔暦']; const start = [2000, 5000, 9000]; // 時刻 0（ふつうの段の年で数える）の年
+    /** 時刻 t の、その段の日付（月まで） */
+    const date = (r, t) => { const u = start[r] + t / speed[r]; const y = Math.floor(u); const d = (u - y) * 365; let m = 1; while (m < 12 && DAYS[m] <= d) m++; return `${era[r]}${y}年${m}月`; };
+    const span = Math.min(30, ...speed.map((v) => v * 3000)); // どの段でも、年が 0 より大きい範囲
+    const truth = new Map(); const ev = [];
+    const t0 = (rnd() - 0.5) * span;
+    rows.forEach((r, k) => {
+      const ts = Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => (rnd() - 0.5) * 2 * span).concat([t0]).sort((x, y) => x - y);
+      ts.forEach((t, i) => { const o = E(r.id, date(k, t), r.id + i, t === t0 ? { sync: 's' } : null); truth.set(o, t); ev.push(o); });
+    });
+    const a = T.arrange(ev, rows, []);
+    const where = () => `round ${round} ${JSON.stringify(rows)} ${JSON.stringify(ev.map((o) => [o.row, o.when, +truth.get(o).toFixed(3)]))} → ${a.order.map((o) => o.title).join(' ')}`;
+    assert.deepEqual(a.apart, [], where());
+    const col = new Map(); a.periods.forEach((q, k) => q.items.forEach((m) => col.set(m.t, k)));
+    ev.forEach((x) => ev.forEach((y) => {
+      const [r, s] = [x, y].map((o) => T.rowIndex(rows, o));
+      const blur = (speed[r] + speed[s]) * (2 / 12) + 0.02; // 「月まで」で書いた分の、ぼやけ（出来事と「同じ時期」の両方）
+      if (r === s || truth.get(y) - truth.get(x) <= blur) return;
+      compared++;
+      assert.ok(col.get(x) < col.get(y), `${x.title} は ${y.title} より前のはず ${where()}`);
+    }));
+    a.periods.forEach((q) => rows.forEach((_, r) => {
+      if (q.items.some((m) => m.r === r)) return;
+      const o = a.here(r, q); assert.ok(o && o.text, where());
+      const src = q.items[0]; const t = truth.get(src.t); const real = start[r] + t / speed[r];
+      const blur = ((speed[src.r] + speed[r]) * (3 / 12)) / speed[r] + 1.6;
+      const abs = /(\d+)年(?:\d+月)?ごろ$/.exec(o.text); const rel = /^約(\d+)(年|か月|日|時間|分)(\d+か月)?(後|前)$/.exec(o.text);
+      read++;
+      if (abs) assert.ok(!o.from && Math.abs(+abs[1] + 0.5 - real) <= blur, `${o.text} 本当は ${real.toFixed(2)} ${where()}`);
+      else if (rel) {
+        const long = (+rel[1] * UNIT[rel[2]] + (rel[3] ? parseInt(rel[3], 10) / 12 : 0)) * (rel[4] === '後' ? 1 : -1); const from = truth.get(o.from);
+        assert.ok(T.rowIndex(rows, o.from) === r && Math.abs(long - (t - from) / speed[r]) <= blur + Math.abs(long) * 0.06, `${o.text} 本当は ${((t - from) / speed[r]).toFixed(3)}年 ${where()}`);
+      } else assert.equal(o.text, 'ほぼ同じころ', where());
+    }));
+  }
+  assert.ok(compared > 5000 && read > 1500, `${compared} ${read}`);
 });
 
 test('順番が入れ違う「同じ時期」は、片方だけそろえ、もう片方を知らせる。出来事は消えない', () => {
@@ -102,6 +238,10 @@ test('入れる所：同じ暦の年の順。読めない時期は段の後ろ�
   let list = ev;
   for (const n of ['か', 'き', 'く']) list = T.place(list, E('now', '', n), ROWS, []);
   assert.deepEqual(lay(T.arrange(list, ROWS, [])), ['か@1 き@3 く@5', 'さ@0 し@2 す@4']);
+  // 年の順の相手が「同じ時期」の列の途中にいて、間に入れないときは、その列の前へ
+  const inBand = [E('other', '', 'さ', { sync: 'z' }), E('other', '王国暦320年', 'し', { sync: 'z' }), E('now', '', 'か', { sync: 'z' })];
+  assert.deepEqual(lay(T.arrange(T.place(inBand, E('other', '王国暦310年', '新'), ROWS, []), ROWS, [])), ['か@1', '新@0 さ@1 し@2']);
+  assert.equal(T.place([E('other', '王国暦312年1月', 'さ')], E('other', '王国暦312年', '新'), ROWS, []).map((q) => q.title).join(''), '新さ', '年だけなら、同じ年の1月より前');
   // もう入っている出来事は、入れ直す（2つにならない）
   assert.equal(T.place(ev, ev[0], ROWS, []).length, 3);
 });
@@ -211,9 +351,11 @@ test('並べ替えを元に戻しても、あとで足した出来事は残り�
 test('でたらめな年表1500通り：出来事が減らない・札が重ならない・違う時期の札はそろわない・並べ直しても変わらない', () => {
   let seed = 20261222;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
-  const WHEN = ['', '三日後', '第3話', '事故の日', () => `王国暦${300 + rnd(8)}年`, () => `王国暦${300 + rnd(8)}年 ${'春夏秋冬'[rnd(4)]}`, () => `${2020 + rnd(6)}年`, () => `${2020 + rnd(6)}年${1 + rnd(12)}月`, () => `${310 + rnd(6)}年`, '3年後', '転生から5年後'];
+  const WHEN = ['', '三日後', '第3話', '事故の日', () => `王国暦${300 + rnd(8)}年`, () => `王国暦${300 + rnd(8)}年 ${'春夏秋冬'[rnd(4)]}`, () => `${2020 + rnd(6)}年`, () => `${2020 + rnd(6)}年${1 + rnd(12)}月`, () => `${310 + rnd(6)}年`, '3年後', '転生から5年後', '令和8年', '紀元前3年'];
+  const PACES = [P(1, 'd', 1, 'y'), P(1, 'y', 1, 'd'), P(1, 'h', 1, 'y'), P(2, 'w', 3, 'm'), P(1, 'y', 1, 'y')];
   for (let round = 0; round < 1500; round++) {
     const rows = Array.from({ length: 1 + rnd(4) }, (_, i) => ({ id: 'r' + i, name: '' }));
+    if (round % 3 === 0) rows.forEach((r) => { if (rnd(2)) r.pace = PACES[rnd(PACES.length)]; });
     const ev = Array.from({ length: rnd(14) }, (_, i) => {
       const w = WHEN[rnd(WHEN.length)];
       const t = E('r' + rnd(rows.length + 1), typeof w === 'function' ? w() : w, 'e' + i);
@@ -240,6 +382,9 @@ test('でたらめな年表1500通り：出来事が減らない・札が重な�
         }
       }
     }
+    // 札のないマスの、いつにあたるか：言葉か null。こわれた数は出ない
+    a.periods.forEach((q) => rows.forEach((_, r) => { const o = a.here(r, q); assert.ok(o === null || (o.text && !/NaN|Infinity|undefined|-/.test(o.text) && (!o.from || T.rowIndex(rows, o.from) === r)), (o && o.text) + ' ' + where); }));
+    a.apart.forEach((o) => assert.ok(o.r > o.to && rows[o.r], where));
     // 並べた順で並べ直しても、同じ並びになる
     assert.deepEqual(lay(T.arrange(a.order, rows, [])), lay(a), 'ゆれる ' + where);
     // 「同じ時期」の印は、そろうか、知らせるか
@@ -257,7 +402,8 @@ test('でたらめな年表1500通り：出来事が減らない・札が重な�
       rows.forEach((_, r) => { const only = (l) => l.filter((q) => q !== t && T.rowIndex(rows, q) === r); assert.deepEqual(only(put), only(ev), where); });
       // 段の年の順が正しければ、入れたあとも正しい（「同じ時期」の相手がいるときは、相手とそろえるほうが先）
       const mine = ev.filter((q) => q !== t && T.rowIndex(rows, q) === T.rowIndex(rows, t));
-      if (!t.sync && mine.every((q) => T.inOrder(mine, q, rows, []))) assert.ok(T.inOrder(T.arrange(put, rows, []).order, t, rows, []), '年の順がくずれた ' + where);
+      const torn = a.periods.some((q) => new Set(q.items.filter((m) => m.t !== t && m.r === T.rowIndex(rows, t)).map((m) => m.t.when)).size > 1); // 同じ段の、時期の違う出来事が、同じ列にいる（「同じ時期」の付け方がおかしい）
+      if (!t.sync && !torn && mine.every((q) => T.inOrder(mine, q, rows, []))) assert.ok(T.inOrder(T.arrange(put, rows, []).order, t, rows, []), '年の順がくずれた ' + where);
       const mate = ev[rnd(ev.length)];
       if (mate !== t) {
         const was = JSON.stringify(ev);
@@ -344,5 +490,26 @@ test('段の色：札の字は 4.5:1 以上、線と点は 3:1 以上。とな�
       assert.ok(ratio(get(b, 'tone-on'), mix(c, ground, part)) >= 4.5, `${name}：札の字 ${ratio(get(b, 'tone-on'), mix(c, ground, part)).toFixed(2)}`);
       if (i) Object.entries(SEE).forEach(([who, m]) => { const d = far(colors[i - 1], c, m); assert.ok(d >= (who === 'ふつう' ? 15 : 8), `${name}と${T.TONES[i - 1][1]}（${who}）：${d.toFixed(1)}`); });
     });
+  });
+});
+
+test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以上、見出しの字と、帯の上のうすい字は 4.5:1 以上', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  const all = (k) => [...css.matchAll(new RegExp(`--${k}:\\s*([^;]+);`, 'g'))].map((m) => m[1]);
+  const lin = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, g, b] = lin(c); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const over = (rgba, ground) => { const m = rgba.match(/[\d.]+/g).map(Number); return ground.map((g, i) => m[i] * m[3] + g * (1 - m[3])); };
+  const [line, fill, pill] = ['same', 'same-fill', 'same-pill'].map(all);
+  assert.deepEqual([line.length, fill.length, pill.length], [4, 4, 4], '明るい・暗い2つ・セピア');
+  assert.deepEqual([line[1], fill[1], pill[1]], [line[2], fill[2], pill[2]], '暗い画面の2つは同じ');
+  const ink = all('same-ink');
+  [['明るい画面', 0, '#fffdf8', '#5a5248', ink[0]], ['暗い画面', 1, '#1f1d1b', '#c3bbaf', ink[1]], ['セピア', 3, '#f6eedc', '#625240', ink[0]]].forEach(([where, i, ground, ink2, on]) => {
+    assert.ok(css.includes(`--surface: ${ground};`) && css.includes(`--ink-2: ${ink2};`), where);
+    const band = over(fill[i], hex(ground));
+    assert.ok(ratio(hex(line[i]), hex(ground)) >= 3 && ratio(hex(line[i]), band) >= 3, `${where}：ふち ${ratio(hex(line[i]), band).toFixed(2)}`);
+    assert.ok(ratio(hex(on), hex(pill[i])) >= 4.5, where + '：見出し');
+    assert.ok(ratio(hex(ink2), band) >= 4.5, where + '：帯の上のうすい字');
   });
 });
