@@ -564,7 +564,7 @@
       const io = new IntersectionObserver((ents) => {
         if (!V || V.io !== io) return; // 描き直したあとの、前の見張りの知らせは使わない
         const ent = ents[ents.length - 1];
-        V.miniShown = !ent.isIntersecting && ent.target.isConnected && window.matchMedia('(max-width: 899px)').matches && ent.boundingClientRect.bottom < 0;
+        V.miniShown = !ent.isIntersecting && ent.target.isConnected && NS.Shape.drawers() && ent.boundingClientRect.bottom < 0;
         mini.hidden = !V.miniShown;
         if (V.miniShown) renderMini();
       }, { threshold: 0 });

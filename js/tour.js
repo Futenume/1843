@@ -104,8 +104,8 @@
 
   // ───── 機器と画面の幅（css の区切りと同じ）に合わせた言い方 ─────
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
-  const navBottom = () => mq('(max-width: 759px)'); // 画面を切り替える列が、いちばん下にある
-  const drawers = () => mq('(max-width: 899px)'); // 話の一覧・パネルは引き出し。地図の道具は下の列
+  const navBottom = () => NS.Shape.navBottom(); // 画面を切り替える列が、いちばん下にある
+  const drawers = () => NS.Shape.drawers(); // 話の一覧・パネルは引き出し。地図の道具は下の列
   const touch = () => mq('(pointer: coarse)'); // 指で操作する
   const pick = (v, c) => (typeof v === 'function' ? v(c) : v);
   const navWhere = () => (navBottom() ? 'いちばん下の列' : '左の列');

@@ -43,7 +43,7 @@
 
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
   const touch = () => mq('(pointer: coarse)');
-  const drawers = () => mq('(max-width: 899px)');
+  const drawers = () => NS.Shape.drawers();
   const vis = (el) => (el && el.isConnected && el.getClientRects().length ? el : null);
   const q = (sel, root) => vis((root || document).querySelector(sel));
   const qa = (sel, root) => Array.from((root || document).querySelectorAll(sel)).filter((el) => vis(el));

@@ -7,10 +7,11 @@
 // 写真で分かるように、キーボードの所に灰色の板を出す（板は押せない）。
 (() => {
   if (window.__kbd) return;
-  const RATIO = 0.42; // キーボードの高さ（画面の高さに対する割合。予測変換の段を含めて、おおよそ 4 割）
+  // キーボードの高さ（画面の高さに対する割合。予測変換の段を含めて、縦向きではおおよそ 4 割、横向きでは半分より少し多い）
+  const ratio = () => (window.innerWidth > window.innerHeight && window.innerHeight <= 500 ? 0.55 : 0.42);
   let open = false;
   let pan = 0; // 見えている所の上端が、ページの並びの上端から何 px 下か
-  const kh = () => Math.round(window.innerHeight * RATIO);
+  const kh = () => Math.round(window.innerHeight * ratio());
   const seenH = () => window.innerHeight - (open ? kh() : 0);
   const fake = new EventTarget();
   Object.defineProperties(fake, {
