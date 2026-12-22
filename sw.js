@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '54da79730db7';
+const VERSION = 'e4e8380fe0fb';
 const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "02b27385f86273f8",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "f289b380c3361f63",
-  "js/version.js": "b1cc0f30c8ad5a1a",
+  "css/app.css": "b57660da900928db",
+  "js/version.js": "07dbb2f3d981417e",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -67,7 +67,7 @@ const FILES = {
   "js/views/score.js": "c83b6c8d0b009a29",
   "js/ai.js": "bfd131b8e0fc1919",
   "js/sample.js": "06bebca64ba303ff",
-  "js/tour.js": "ecdebc19154b0d55",
+  "js/tour.js": "a026fa6ff2c50955",
   "js/tips.js": "1986ef0c13ac28e6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "860fb2deb536771d",

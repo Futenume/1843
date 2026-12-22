@@ -1476,12 +1476,16 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-ok { color: var(--tour-ok); }
 .tour-check-sum { flex: none; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tour-check-sum:empty { display: none; }
+/* できた数が増えたとき：少しの間だけ緑にして知らせる（帯にたたんでいても、できたことがわかるように） */
+.tour-check-sum.got { animation: tourGot 1.8s ease-out; }
+@keyframes tourGot { 0%, 45% { background: var(--tour-ok); color: var(--surface, #fff); } 100% { background: var(--accent-soft); color: var(--accent); } }
 .tour-ok svg { flex: none; }
-/* 説明が欄に収まらず、欄の中で送って読むときは、上下に薄い影を出して、続きがあると分かるようにする（影は、送れる側にだけ出る） */
-.tour-pop .tour-text {
+/* 説明が欄に収まらず、欄の中で送って読むときは、上下に薄い影を出して、続きがあると分かるようにする（影は、送れる側にだけ出る）。
+   影をかくす帯は、欄の端より2px外から始める（画素の端数で、影が細い線になって残らないように） */
+.tour-pop .tour-text, .tour-pop .tour-body.capped {
   background:
-    linear-gradient(var(--surface, #fffdf8) 30%, transparent) center top / 100% 28px no-repeat local,
-    linear-gradient(transparent, var(--surface, #fffdf8) 70%) center bottom / 100% 28px no-repeat local,
+    linear-gradient(var(--surface, #fffdf8) 45%, transparent) center top -2px / 100% 30px no-repeat local,
+    linear-gradient(transparent, var(--surface, #fffdf8) 55%) center bottom -2px / 100% 30px no-repeat local,
     radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.2), transparent) center top / 100% 10px no-repeat scroll,
     radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.2), transparent) center bottom / 100% 10px no-repeat scroll;
 }
@@ -1525,6 +1529,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-steps { counter-reset: ts; }
 .tour-steps li, .tour-bullets li { font-size: 13.5px; line-height: 1.75; }
 .tour-steps li { counter-increment: ts; display: flex; gap: 8px; align-items: baseline; }
+.tour-step-body { flex: 1; min-width: 0; }
 .tour-steps li::before { content: counter(ts); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 1; }
 .tour-bullets li { position: relative; padding-left: 14px; }
 .tour-bullets li::before { content: ''; position: absolute; left: 3px; top: .8em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
@@ -1543,8 +1548,10 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-word dd { display: inline; margin: 0; line-height: 1.7; }
 /* 説明のすぐ下の1行：ことばの説明（左）と「困ったとき」（右）。ことばの説明を開くと、その行いっぱいに広げる */
 .tour-aids { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; margin: 2px 0 6px; }
-.tour-aids .tour-words { flex: 0 1 auto; min-width: 0; }
-.tour-aids .tour-words[open] { flex-basis: 100%; }
+/* 言葉が多くて長いときは、見出しを「…」で切り、「困ったとき」と同じ1行に収める（全部は、押すと読める） */
+.tour-aids .tour-words { flex: 1 1 0; min-width: 0; max-width: max-content; }
+.tour-aids .tour-words > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-aids .tour-words[open] { flex-basis: 100%; max-width: none; }
 @media (max-width: 359px) {
   .tour-aids { column-gap: 6px; }
   .tour-aids .tour-words > summary { padding-inline: 8px; }
@@ -1666,9 +1673,13 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tour-welcome-pop { width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .tour-welcome-pop .tour-welcome-h { margin: 10px 0 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
+/* ようこそは、カードごと送って読む（レッスンの吹き出しのように、説明の欄だけを低くしない） */
+.tour-welcome-pop .tour-text, .tour-welcome-pop.docked .tour-text { max-height: none; overflow: visible; background: none; }
 .tour-welcome-pop .tour-actions { margin-top: 10px; }
 /* 長くて動かして読むときも、「1分で試す」「あとで」は下にいつも見せておく */
 .tour-welcome-pop .tour-actions { position: sticky; bottom: -12px; z-index: 1; margin-bottom: -12px; padding: 8px 0 12px; background: var(--surface, #fffdf8); }
+/* 続きがあるときは、ボタンの上で文をだんだん薄くして、まだ下があると分かるようにする */
+.tour-welcome-pop .tour-actions::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; background: linear-gradient(transparent, var(--surface, #fffdf8)); pointer-events: none; }
 /* 名前を変えた知らせ（前から使っている人に、はじめの案内の中で一度だけ） */
 .tour-welcome-pop .tour-renamed { font-weight: 600; }
 .tour-welcome-list { margin: 6px 0 2px; padding: 0; list-style: none; counter-reset: tw; display: grid; gap: 3px; }

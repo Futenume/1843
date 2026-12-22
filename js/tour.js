@@ -269,7 +269,10 @@
       if (num || dot) {
         const tag = num ? 'ol' : 'ul';
         if (!list || list.tagName.toLowerCase() !== tag) { list = h(tag, { class: num ? 'tour-steps' : 'tour-bullets' }); out.push(list); }
-        list.appendChild(h('li', null, inline((num || dot)[1])));
+        // 番号つきの手順は、番号と文を横に並べる（li は flex）。文は1つの箱に入れる。
+        // 入れないと、ボタンの絵のところで文が別々の列に分かれてしまう
+        const body = inline((num || dot)[1]);
+        list.appendChild(num ? h('li', null, h('span', { class: 'tour-step-body' }, body)) : h('li', null, body));
         return;
       }
       list = null;
@@ -868,8 +871,7 @@
           kind: 'check', title: '案内なしで、やってみよう',
           // スマートフォンでは、操作を始めるとカードが細い帯にたたまれる（place()）。そのことも先に知らせる
           text: () => 'これまでのレッスンで覚えた操作です。どの順でもかまいません。\nできたものから、印が付きます。わからないときは、{{ヒント}} を押します。'
-            + (window.innerWidth < 640 ? '\nカードの外を押して始めると、このカードは下の細い帯になります。帯を押すと、また開きます。' : ''),
-          words: ['腕だめし'],
+            + (window.innerWidth < 640 ? '\n始めると、このカードは下の細い帯になります。帯を押すと、また開きます。' : ''),
           begin: (c) => {
             const p = P();
             c.ch = new Set(p.chapters.map((x) => x.id));
@@ -1752,7 +1754,8 @@
       const want = !min && !bar && !slim && over > 0 ? Math.max(96, Math.floor(bodyEl.scrollHeight - over)) : 0;
       if (want && Math.abs(want - bodyEl.offsetHeight) > 1) { bodyEl.style.maxHeight = want + 'px'; bodyEl.style.overflowY = 'auto'; }
       else if (!want && capped) { bodyEl.style.maxHeight = ''; bodyEl.style.overflowY = ''; }
-      if ((want && Math.abs(want - bodyEl.offsetHeight) > 1) || (!want && capped) || want) { ph = pop.offsetHeight; botY = floorY - EDGE - ph; }
+      bodyEl.classList.toggle('capped', want > 0);
+      if (want || capped) { ph = pop.offsetHeight; botY = floorY - EDGE - ph; }
     }
     let left; let top; let side = '';
     const r = el && !hidden ? rectOf(el) : null;
@@ -1898,7 +1901,7 @@
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); finish(true); }
       };
       const goBtn = btn('1分で試す', { primary: true, icon: 'play', class: 'tour-next', onClick: () => finish(true) });
-      const tipsLine = 'ほかの機能（添削・設定資料・地図など）は、はじめて開いたときに、短いヒントで使い方を知らせます。';
+      const tipsLine = 'ほかの機能（添削・設定資料・地図など）は、はじめて開いたときに、短いヒントを出します。';
       // 名前を変えたことも、前から使っている人にはここで知らせる（js/app.js の renameNotice。帯は出さない）
       const renamed = !!(NS.App && NS.App.renameNotice);
       // W3C「Set Expectations」：何を、どれくらいの時間でするかを、はじめに見せる。案内の見方（輪・お手本・やめ方）も先に見せる
@@ -1914,7 +1917,7 @@
             : [h('p', null, '小説を書くためのアプリです。まず1分だけ、実際に書いてみましょう。'), plan],
           sub('案内の見方'), legend(),
           again ? null : h('p', null, tipsLine),
-          h('p', { class: 'muted' }, '練習は、練習用の作品「練習帳」の中で行います。あなたの作品や設定は変わりません。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。')),
+          h('p', { class: 'muted' }, '練習は、練習用の作品「練習帳」の中で行います。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。')),
         h('div', { class: 'tour-actions' },
           btn('あとで', { ghost: true, class: 'tour-later', onClick: () => finish(false) }),
           goBtn));
@@ -1930,7 +1933,8 @@
       put();
       document.addEventListener('keydown', onKey, true);
       window.addEventListener('resize', put);
-      setTimeout(() => goBtn.focus(), 0);
+      // ボタンは下にいつも見えているので、フォーカスを移しても、カードを送らない（送ると、見出しが隠れたまま開く）
+      setTimeout(() => { goBtn.focus({ preventScroll: true }); pop.scrollTop = 0; }, 0);
     });
   }
 

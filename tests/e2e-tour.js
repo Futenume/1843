@@ -407,6 +407,8 @@ const ACTIONS = {
     '案内なしで、やってみよう': async (page, env) => {
       await press(env, page.locator('.nav-item[data-route="write"]'));
       await page.waitForSelector('.editor-input');
+      // スマートフォンでは、操作を始めると、カードが細い帯（できた数つき）にたたまれる
+      if (env.phone) { await page.waitForTimeout(400); env.foldBar = await checkCard(page); }
       if (!(await page.locator('[title="新しい話を追加"]').isVisible())) await press(env, page.locator('[title="話の一覧を表示/隠す"]'));
       await press(env, page.locator('[title="新しい話を追加"]'));
       await page.waitForTimeout(300);
@@ -420,7 +422,14 @@ const ACTIONS = {
       await press(env, page.locator('.nav-item[data-route="lore"]'));
       await press(env, page.locator('.lore-tab', { hasText: '場所' }));
       await press(env, page.locator('.lore-list-pane .btn', { hasText: '追加' }));
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(600);
+      if (env.phone && !env.kbd) {
+        env.foldDone = await checkCard(page);
+        // 帯を押すと開き、できたものに印が付いている。次に画面を押すと、またたたまれる
+        await page.locator('.tour-pop.fold .tour-title').tap();
+        await page.waitForTimeout(400);
+        env.foldOpen = await checkCard(page);
+      }
       await press(env, page.locator('.nav-item[data-route="ideas"]'));
       await press(env, page.locator('.quick-add textarea'));
       await typeIn(page, env, '帰り道に流れ星');
@@ -431,6 +440,17 @@ const ACTIONS = {
 
 // 1分の練習は、「本文を書いてみよう」と同じ手順（本文・「」・プレビュー）
 ACTIONS.first = Object.fromEntries(['本文を書いてみよう', '会話を「」で書く', '読者の見え方で読む', 'プレビューを閉じる'].map((k) => [k, ACTIONS.basics[k]]));
+
+/** 腕だめしのカード：たたんだ帯か・高さ・できた数・印の付いた項目の数 */
+function checkCard(page) {
+  return page.evaluate(() => {
+    const pop = document.querySelector('.tour-pop');
+    const r = pop.getBoundingClientRect();
+    const list = pop.querySelector('.tour-checks');
+    return { fold: pop.classList.contains('fold'), h: Math.round(r.height), inside: r.top >= 0 && r.bottom <= innerHeight, sum: (pop.querySelector('.tour-check-sum') || {}).textContent,
+      list: !!list && list.getClientRects().length > 0, ok: pop.querySelectorAll('.tour-checks li.ok').length };
+  });
+}
 
 /** 吹き出しの位置・大きさ・言い方を調べる */
 async function checkLayout(page, env, s) {
@@ -458,7 +478,17 @@ async function checkLayout(page, env, s) {
     const st = Tsuzuri.Tour.state();
     const L = st && Tsuzuri.Tour.LESSONS[st.id];
     const hasAt = !!(L && L.steps[st.i] && L.steps[st.i].at);
+    // 番号つきの手順の文は、1つの箱の中にふつうに流れる（ボタンの絵のところで、文が別々の列に分かれない）
+    const split = Array.from(pop.querySelectorAll('.tour-steps > li')).filter((li) => li.childNodes.length !== 1).length;
+    // ことばの説明（たたんでいるとき）と「困ったとき」は、同じ1行に並ぶ
+    const aw = pop.querySelector('.tour-aids .tour-words:not([open])'); const hb = pop.querySelector('.tour-aids .tour-help-btn');
+    let aidRow = true;
+    if (aw && hb && !hb.hidden && aw.getClientRects().length && hb.getClientRects().length) {
+      const x = aw.getBoundingClientRect(); const y = hb.getBoundingClientRect();
+      aidRow = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > Math.min(x.height, y.height) * 0.6;
+    }
     return {
+      split, aidRow,
       typing, hasAt,
       text: pop.textContent,
       inView: p.left >= -1 && p.top >= vt - 1 && p.right <= innerWidth + 1 && p.bottom <= vt + vh + 1,
@@ -472,6 +502,8 @@ async function checkLayout(page, env, s) {
   if (!info.ring && info.hasAt && !info.typing) env.noRing.push(tag);
   if (info.ring && !info.big && info.covered > 0.02) env.layout.push(`${tag}：吹き出しが囲んだ所を${Math.round(info.covered * 100)}%隠す`);
   if (!info.arrowOk) env.layout.push(`${tag}：矢印が囲んだ所を指していない`);
+  if (info.split) env.layout.push(`${tag}：番号つきの手順の文が、ボタンの絵で別々の列に分かれる（${info.split}つ）`);
+  if (!info.aidRow) env.layout.push(`${tag}：「ことばの説明」と「困ったとき」が2行に分かれる`);
   if (env.phone && info.minBtn < 44) env.layout.push(`${tag}：ボタンが小さい（${Math.round(info.minBtn)}px）`);
   for (const w of (env.phone ? PC_ONLY : PHONE_ONLY)) if (info.text.includes(w)) env.words.push(`${tag}「${w}」`);
   if (env.style) for (const t of await page.evaluate(longSentences, CARD_TEXT)) env.style.add(`${tag}「${t.slice(0, 30)}…」（${t.length}字・読点${(t.match(/、/g) || []).length}）`);
@@ -563,11 +595,16 @@ async function fullRun(browser, label, ctxOpts, opts) {
   const wl = await page.evaluate(() => {
     const pop = document.querySelector('.tour-welcome-pop');
     const go = pop.querySelector('.tour-next').getBoundingClientRect();
-    return { plan: pop.querySelectorAll('.tour-welcome-list li').length, legend: pop.querySelectorAll('.tour-legend li').length, goSeen: go.top >= 0 && go.bottom <= innerHeight + 1 };
+    const tx = pop.querySelector('.tour-text');
+    return { plan: pop.querySelectorAll('.tour-welcome-list li').length, legend: pop.querySelectorAll('.tour-legend li').length, goSeen: go.top >= 0 && go.bottom <= innerHeight + 1,
+      capped: tx.scrollHeight - tx.clientHeight, over: Math.max(0, pop.scrollHeight - pop.clientHeight), h: Math.round(pop.getBoundingClientRect().height),
+      titleSeen: pop.querySelector('.tour-title').getBoundingClientRect().top >= pop.getBoundingClientRect().top };
   });
   assert(wl.plan === 3 && wl.legend === 4 && /この1分でやること/.test(welcome) && /案内の見方/.test(welcome),
     '「ようこそ」に、この1分でやること（3つ）と、案内の見方（輪・困ったとき・できました・やめ方）を書く');
   assert(wl.goSeen, '「ようこそ」が長くても、「1分で試す」のボタンは画面の中に見えている');
+  assert(wl.titleSeen, '「ようこそ」は、見出しが見えるところから開く（はじめから下へ送られていない）');
+  assert(wl.capped <= 1, `「ようこそ」の説明の欄だけを低くして隠さない（カードごと送って読む。カード ${wl.h}px・はみ出し ${wl.over}px）`);
   for (const w of (env.phone ? PC_ONLY : PHONE_ONLY)) if (welcome.includes(w)) env.words.push(`ようこそ「${w}」`);
   if (env.phone) {
     const sz = await page.evaluate(() => Array.from(document.querySelectorAll('.tour-welcome-pop .tour-actions .btn')).map((b) => b.getBoundingClientRect().height));
@@ -680,6 +717,14 @@ async function fullRun(browser, label, ctxOpts, opts) {
   assert(env.rubyDlgTop < 0.35, 'スマートフォンでは、ルビの画面が上の方に出る（' + env.rubyDlgTop + '）');
   assert(env.nudgeOk && env.firstPress && env.firstPress.join() === 'stamp', '地図で、素材の上に重なった地名の文字を選ぶと、案内が「もう一度押すと下の素材を選べる」とその場で知らせ、もう一度押すと素材を選べる' + (env.phone ? '（文字の取っ手が素材に重なっていても）' : '') + `（知らせ：${!!env.nudgeOk}・最初に選べた物：${env.firstPress}）`);
   assert(env.stampSeen, '地図で「選択」の道具を指している間も、このあと押す素材を吹き出しで隠さない');
+  if (env.phone) {
+    const b = env.foldBar || {};
+    assert(b.fold && b.h <= 60 && b.inside && b.sum === '0 / 4', `腕だめし（スマートフォン）：操作を始めると、カードが、できた数を書いた細い帯にたたまれる（高さ ${b.h}px・${b.sum}）`);
+  }
+  if (env.phone && !env.kbd) {
+    const d = env.foldDone || {}; const o = env.foldOpen || {};
+    assert(d.fold && d.sum === '3 / 4' && !o.fold && o.list && o.ok === 3 && o.inside, `腕だめし：たたんだ帯の数が増え（${d.sum}）、帯を押すと、できたものに印の付いた一覧が開く（印 ${o.ok}つ）`);
+  }
   if (env.phone) assert(env.stampPx >= 34,`スマートフォンでは、置いた素材を指で押しやすい大きさ（36px）まで拡大して見せる（${env.stampPx}px）`);
   assert(!env.ringMiss.length, 'どの手順でも、輪で囲んだ所が、次に押す所（書く所）' + list(env.ringMiss));
   assert(!env.noRing.length, 'どの手順でも、操作する所を輪で囲む' + list(env.noRing));
