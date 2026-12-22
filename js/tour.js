@@ -733,7 +733,7 @@
         { route: 'lore', params: () => ({}), prep: () => click(byText('.lore-tab', '出番表')), at: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。退場したあとに名前が出る話は赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), at: () => q('.lore-detail'), title: '相関図', text: () => '人物どうしの関係を図にします。' + (touch() ? '人物を指で動かして配置を変え' : 'ドラッグで配置を変え') + '、PNG で保存できます。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), at: () => q('.lore-detail'), title: '世界観ルール', text: '舞台（日本・地球・別の惑星）や、通貨・単位・暦・文明の水準・この世界にない言葉などを決めると、本文の「円」「メートル」「月が二つ」や、設定どうしの食い違いに気づけます。' },
-        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.lore-detail'), title: '年表', text: '出来事を並べます。「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出し、時期の順に並べ替えられます。場所を選ぶと地図にも印が立ちます。' },
+        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を並べます。「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出し、時期の順に並べ替えられます。場所を選ぶと地図にも印が立ちます。「世界ごとの段に分ける」を押すと、上の段に現代、下の段に異世界、のように分けて見られます。' },
       ],
     },
     'tour-creature': {
