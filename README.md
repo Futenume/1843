@@ -837,6 +837,23 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
   - **すぐ試したいとき**：Chrome（ブラウザ）で `https://futenume.github.io/1843/` を開くと、新しい全画面をすぐに試せます（データはホーム画面のアプリと同じ Chrome の中にあるので、同じ作品が出ます）
 - 参考にした資料：[web.dev「Add a web app manifest」](https://web.dev/articles/add-manifest)・[MDN「display」](https://developer.mozilla.org/en-US/docs/Web/Manifest/display)（`fullscreen` は全画面、使えない端末では `standalone`（ふつうのアプリの窓）に下がる）、[Android Developers「Hide system bars for immersive mode」](https://developer.android.com/develop/ui/views/layout/immersive)（隠したバーは端からのスワイプで一時的に出る）、[WHATWG「Fullscreen API Standard」](https://fullscreen.spec.whatwg.org/)・[MDN「Element.requestFullscreen()」](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)（`navigationUI: "hide"`・操作の中でしか頼めない）、[HTML Standard「User activation」](https://html.spec.whatwg.org/multipage/interaction.html#tracking-user-activation)（どの操作で「操作の中」になるか）、[MDN「env()」](https://developer.mozilla.org/en-US/docs/Web/CSS/env)（`safe-area-inset-*`）、[web.dev「How Chrome handles updates to the web app manifest」](https://web.dev/articles/manifest-updates)（入れたアプリの manifest の更新）、[WebKit Bugzilla 280181](https://bugs.webkit.org/show_bug.cgi?id=280181)（iPhone の Safari は `fullscreen` に対応していない）
 
+### 横画面・パソコンの形・画面の向き（スマートフォン）
+スマートフォンを**横にしても**、全部の画面が使えます。設定（表示・入力 →「画面の形と向き」）で、**パソコンの形**にしたり、**向きを固定**したりもできます（`js/shape.js`・`css/app.css` の「横向きのスマートフォン」）。
+
+| | どうなるか |
+| --- | --- |
+| スマートフォンを横にする | 画面を切り替える列（作品・執筆・設定資料……）が、下から**左**へ移ります。上の帯も細くして、高さの 85〜89% を中身に使います。執筆では、本文が 6〜9 行見えます |
+| 「画面の形」→ パソコンの形 | スマートフォンでも、パソコンと同じ並べ方（話の一覧・本文・パネルが横に並ぶ、など）になります。ページの幅は Chrome の「PC版サイト」と同じ 980px です。字は小さくなるので、2本の指で広げて見ます。「スマホの形」で戻せます |
+| Chrome の「PC版サイト」 | 同じく、パソコンの並べ方で開きます。前は、画面に触れて全画面になったとたんに、スマートフォンの形に戻っていました |
+| 「画面の向き」→ 横のまま・縦のまま | 端末の自動回転を切っていても、その向きで使えます（全画面の間だけ。「端末に合わせる」で元に戻ります） |
+
+- **横画面の見分け方**：高さが 500px 以下・幅が 560px 以上・指で触れる画面のときです。縦のまま画面のキーボードが出て高さが減ったときや、パソコンの低い窓とは間違えません。縦向き・タブレット・パソコンの並べ方は、前と変わりません
+- **横画面で書く**：キーボードを出しても、打っている行が見えます（設定資料・年表・アイデア・構成表・設定の欄も。前は、縦でも横でも、下のほうの欄がキーボードに隠れることがありました）
+- **描く所**：造語の文字を書く枠と魔法陣は、作った直後に、画面にぜんぶ見える大きさで出ます。道具はその右に並びます。地図は、道具が左、詳細が右に開きます
+- **パソコンの形の間は、自動で全画面にしません**：全画面にすると、ブラウザがページの幅を端末の幅に戻し、指での拡大も止めるためです（Chromium の [fullscreen_controller.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/frame/fullscreen_controller.cc)）。同じ理由で、パソコンの形では向きを固定できません
+- **いっしょに直した不具合**：プロットの「構成表」が下まで動かせなかった／構成表の話の題・作品の一覧の締切のペース・「照合」などの一部の字が、地と同じ色で読めなかった／幅の広い画面で、話の一覧を隠したまま窓を広げたり端末を回したりすると、本文が見えなくなることがあった／「新しい魔法陣」の、選ぶ行の字が重なっていた／採点の「伸ばすとよい所」の行の頭がそろっていなかった
+- 参考にした資料：[W3C「Understanding SC 1.3.4: Orientation」](https://github.com/w3c/wcag/blob/main/understanding/21/orientation.html)（縦・横のどちらかに限らない）、[Material Components「Navigation rail」](https://github.com/material-components/material-components-android/blob/master/docs/components/NavigationRail.md)（横長の画面では、切り替えの列を横に立てる）、[MDN「ScreenOrientation: lock()」](https://github.com/mdn/content/blob/main/files/en-us/web/api/screenorientation/lock/index.md)、Chromium の [web_contents_impl.cc](https://github.com/chromium/chromium/blob/main/content/browser/web_contents/web_contents_impl.cc)・[viewport_style_resolver.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/viewport_style_resolver.cc)（「PC版サイト」の幅 980px）
+
 ### 戻るボタンとダイアログ（閉じ方）
 - **戻るボタンで、出ているダイアログ・メニューを閉じる**：Android の戻るボタン（スワイプで戻る操作も同じ）を押すと、いちばん上に出ているダイアログやメニューから 1 つずつ閉じます。裏の画面が替わったり、アプリが閉じたりしません。何も出ていないときは、今までどおり前の画面に戻ります。ブラウザの CloseWatcher を使っていて、Chrome は戻るボタンを「ページの CloseWatcher → 履歴を戻る → アプリを閉じる」の順に渡します（Chromium の [ChromeActivity.java](https://github.com/chromium/chromium/blob/main/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java) が `CloseListenerManager` を `BackPressHandler.Type.CLOSE_WATCHER` として登録。ホーム画面に入れたアプリも同じ）。全画面のときは、1 回目の戻るボタンで Chrome が全画面を解き、2 回目でダイアログが閉じます
 - **Esc は、いちばん上のダイアログだけを閉じる**：ダイアログが重なっているとき（設定の上の確認など）、前は Esc で下のダイアログまで一緒に閉じていました。今は上から 1 つずつ閉じます。日本語の変換中に Esc で変換を取り消したときは、ダイアログを閉じません
@@ -947,6 +964,7 @@ js/vendor/common-passwords.js よく使われるパスワードの一覧（SecLi
 js/store.js         保存（IndexedDB）・アプリのロック中の暗号化と、タブどうしの食い違いを防ぐ仕組み
 js/backupguide.js   バックアップの説明（どこに入るか・どこへも送らないこと・端末に合わせた見つけ方・作り方・戻し方。文はここに集める）
 js/lock.js          アプリのロック（ログイン）の画面・自動でロック・ほかのタブとの連絡・開くときに入れるものを選ぶ札（パスワードだけ／メールアドレスとパスワード）・かける／やめる／パスワードを変える／メールアドレスあり・なしに変える
+js/shape.js         画面の形（横向きのスマートフォン・パソコンの形）と、画面の向き（<head> で、画面を描く前に読み込む）
 js/immersive.js     全画面（スマホ・タブレットで、下のボタンや上のバーを隠す）
 js/scoring.js       作品の採点（面白さ・奇抜さ・売れるか。項目を細かい項目に分けて数える）
 js/scoring-works.js 採点の基準にした人気作134作のデータ（受賞歴・部数・出典つき）
@@ -976,6 +994,7 @@ node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・�
 node tests/e2e-update.js    # 読み込み画面と、新しい版への自動更新（開いたとき・戻ってきたとき・書いている途中・取り込みが遅い／失敗したとき・オフライン・複数の窓）。サイトを一時フォルダに写して版を作り変えるので、serve は不要（先に npm run build）
 node tests/e2e-tour.js      # 1分の練習と体験レッスンを、画面に出た指示のとおりに押す・書くだけで、全部最後まで行う（パソコン・スマートフォン・幅の狭いスマートフォン・横にしたスマートフォン〔画面のキーボードあり〕・タブレット）。大きな説明が画面いっぱいか・小さな説明が左の端に小さく出て、押す所や書いている行を隠さないか・できたら何も押さずに大きな説明へ戻るか。書く言葉の見分け方（短い言葉・消して書き直し・変換の途中・ひらがな・ちがう字）。「説明」と「続ける」・お手本・端末の「戻る」。その場のヒント。案内のリセットや「わかりやすくしました」で作品と設定が消えないか。説明の文（1文100字まで・読点3つまで・機器に合った言い方）。E2E_ONLY=words のように組を選べる。E2E_SHOTS=フォルダ で、説明が出るたびに写真を残す
 node tests/e2e-immersive.js # 全画面（スマホで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
+node tests/e2e-landscape.js # 横にしたスマートフォン（はみ出さない・切り替えの列が左に全部見える・キーボードを出しても打つ所が見える）・パソコンの形・「PC版サイト」・画面の向き・構成表を最後まで動かせる
 node tests/e2e-dialogs.js   # ダイアログの閉じ方（戻るボタンで上から 1 つずつ閉じる・Esc は上だけ・変換中の Esc では閉じない・字を打ったら外側で閉じない）
 node tests/e2e-keepawake.js # 書く画面で画面を暗くしない（開く・打つと画面をつける・触れないまま時間がたつと手放す・ほかの画面へ移ると手放す・裏から戻ると取り直す・ロックで手放す・設定で切る・断られてもエラーにしない）
 node tests/e2e-backup.js    # バックアップの説明（書き出す間に外へ何も送らない・入った所と見つけ方が端末に合う・読み込んでも今ある作品は消えない・設定／一覧／よくある質問）

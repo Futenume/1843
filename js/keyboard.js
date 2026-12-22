@@ -59,11 +59,24 @@
     m.remove();
     return { top: y, bottom: y + hh };
   }
-  function keepSeen() {
+  function keepSeen() { fit((line, top, bottom) => {
+    if (line.top >= top && line.bottom <= bottom - 4) return 0; // もう見えている
+    return (line.top + line.bottom) / 2 - (top + bottom) / 2; // 見える所の真ん中へ
+  }); }
+  /** 打っている行の上か下に、高さ h の空きを作る（小さな説明などを、行に重ねずに置けるように）。動かしたら true */
+  function makeRoom(h) {
+    return fit((line, top, bottom) => {
+      if (line.top - top >= h || bottom - line.bottom >= h) return 0; // もう空いている
+      return Math.min(line.top - top, line.bottom + h - bottom); // 下を空ける（行が上に隠れない所まで）
+    });
+  }
+  /** 打っている欄のある枠を送る。how(行, 見える上端, 見える下端) が、送る量（0 なら動かさない）を決める */
+  function fit(how) {
     const a = document.activeElement;
-    if (!up || !textEntry(a) || a.classList.contains('editor-input')) return;
+    if (!up || !textEntry(a) || a.classList.contains('editor-input')) return false;
     const vv = window.visualViewport;
     const seen = vv ? { top: vv.offsetTop, bottom: vv.offsetTop + vv.height } : { top: 0, bottom: window.innerHeight };
+    let moved = false;
     for (let p = a.parentElement; p && p !== document.body; p = p.parentElement) {
       if (p.scrollHeight <= p.clientHeight + 1) continue;
       const cs = getComputedStyle(p);
@@ -72,10 +85,13 @@
       const top = Math.max(seen.top, b.top) + (parseFloat(cs.getPropertyValue('--seen-top')) || 0); // 上に貼りついた帯（分類のタブなど）の下
       const bottom = Math.min(seen.bottom, b.bottom);
       if (bottom - top < 24) continue;
-      const line = lineOf(a, bottom - top);
-      if (line.top >= top && line.bottom <= bottom - 4) return; // もう見えている
-      p.scrollTop += (line.top + line.bottom) / 2 - (top + bottom) / 2; // 見える所の真ん中へ
+      const by = how(lineOf(a, bottom - top), top, bottom);
+      if (!by) return moved;
+      const was = p.scrollTop;
+      p.scrollTop += by;
+      if (Math.abs(p.scrollTop - was) > 1) moved = true;
     }
+    return moved; // 中の枠だけでは足りないときは、外の枠も送る
   }
   let seeRaf = 0;
   /** アプリの大きさが変わって、並び直したあとに */
@@ -128,6 +144,7 @@
     /** キーボードが出ていて、文字の欄にいる（アプリをキーボードの上に合わせている） */
     isUp: () => up,
     zoomOf,
+    makeRoom,
     update,
     textEntry,
   };

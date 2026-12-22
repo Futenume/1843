@@ -2355,7 +2355,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: center; position: sticky; top: 0; }
 .sc-mini { position: fixed; right: 10px; top: 124px; z-index: 20; padding: 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); cursor: pointer; }
 .sc-mini .sg-thumb { border-radius: 9px; }
-.sc-list { display: flex; flex-wrap: wrap; gap: 6px; align-self: stretch; align-items: center; }
+.sc-circles { display: flex; flex-wrap: wrap; gap: 6px; align-self: stretch; align-items: center; } /* 採点の .sc-list とは別（名前が同じだと、互いの書き方が混ざる） */
 .sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; max-width: 220px; }
 .sc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-chip .sg-thumb { border-radius: 50%; flex: none; }
@@ -2412,6 +2412,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-export { display: flex; gap: 8px; flex-wrap: wrap; }
 .sc-empty-wrap { display: flex; flex-direction: column; gap: 12px; }
 .sc-choices { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.sc-choices > *, .bulk-list > *, .import-list > *, .speaker-list > *, .marker-list > * { flex: none; } /* 高さに限りのある一覧で、行が縮んで字が重ならないように */
 .sc-choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .sc-choice.active { border-color: var(--accent); background: var(--accent-soft); }
 .sc-choice > span { display: flex; flex-direction: column; gap: 2px; }
@@ -2446,7 +2447,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 @media (pointer: coarse) {
   .sg-seg-btn, .sg-tool, .sg-width, .sc-chip, .sg-card, .term-circle, .sc-choice { min-height: 44px; }
   .sg-tool, .sg-width { min-width: 44px; justify-content: center; }
-  .sg-tools .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-list .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
+  .sg-tools .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-circles .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
   .sc-sec > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; }
   .sc-layer-head { min-height: 44px; }
   .sc-rel, .sg-check { min-height: 44px; }
@@ -2580,6 +2581,15 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .view-lore .custom-sugg .chip, .view-lore .form-toc-chip { min-height: 44px; }
 }
 
+/* 高さの少ない窓（「パソコンの形」のスマートフォンを横にしたときなど）：左の列を詰めて、いちばん下の「使い方」「設定」まで見えるようにする */
+@media (min-width: 760px) and (max-height: 540px) {
+  #sidebar { gap: 0; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .brand { padding: 0 0 4px; }
+  .brand-mark { width: 30px; height: 30px; }
+  .brand-name { display: none; }
+  .nav-item { padding: 4px 2px; gap: 1px; font-size: 11px; }
+}
+
 /* ───── 横向きのスマートフォン（js/shape.js の LOW と同じ条件）─────
    幅はあるが、高さがとても少ない（たとえば 740×336）。縦向きの並べ方のままだと、上の帯・分類のタブ・下の列だけで画面の半分が埋まる。
    ・画面を切り替える列は、左に立てる（Android「Postures and orientation」の navigation rail の考え方）
@@ -2606,6 +2616,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .modal { max-height: calc(100dvh - 12px); }
   .modal-header { padding-top: 6px; padding-bottom: 6px; }
   .modal-footer { padding-top: 6px; padding-bottom: 6px; }
+  .sc-choices, .bulk-list, .import-list { max-height: none; } /* 中の一覧だけが動く枠を作らず、ダイアログごと送る */
   /* 2列・3列の欄は、狭い画面でも横に並べる（幅はあるので） */
   .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -2650,7 +2661,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .map-topbar { flex-wrap: nowrap; padding: 2px 8px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .map-topbar > * { flex: none; }
   .map-layout { grid-template-columns: 60px minmax(0, 1fr) 0; grid-template-rows: minmax(0, 1fr); }
-  .map-layout.sheet-open { grid-template-columns: 60px minmax(0, 1fr) min(300px, 42vw); }
+  .map-layout.sheet-open { grid-template-columns: 60px minmax(0, 1fr) min(300px, 38vw); }
   .map-tools { grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); scrollbar-width: none; }
   .map-tool { flex: 0 0 44px; }
   .map-stage { grid-column: 2; }
@@ -2664,7 +2675,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .plot-head > .row:last-child { margin-left: auto; }
   .plot-mode { margin: 0; }
   .plot .plot-tools, .plot .plot-tools .chips { flex-wrap: nowrap; }
-  .plot-search { max-width: 200px; }
+  .plot .plot-tools { flex: 0 1 auto; min-width: 0; }
+  .plot-tools .chips { flex: none; }
+  .plot-tools .chip { flex: none; white-space: nowrap; }
+  .plot-search { flex: 1 1 110px; min-width: 96px; max-width: 200px; }
   /* 文字を書く所：左に書く枠（画面の高さに収まる大きさ）、右に道具。下へ送っても、枠は見えたまま */
   .sg-top { padding: 4px 12px; }
   .sg-body { padding-top: 6px; }
@@ -2676,6 +2690,14 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sg-pad-col > .sg-pad-wrap { grid-column: 1; grid-row: 1 / span 4; position: sticky; top: 6px; z-index: 3; margin: 0; padding: 0; background: none; }
   .sg-pad { max-width: none; }
   .sg-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
+  /* 魔法陣：左に魔法陣（画面の高さに収まる大きさ。下へ送っても見えたまま）、右に道具と設定 */
+  .sc { grid-template-columns: min(calc(100dvh - 60px), 46%) minmax(0, 1fr); gap: 8px 14px; align-items: start; }
+  .sc-main, .sc-side { display: contents; }
+  .sc-main > *, .sc-side > * { grid-column: 2; min-width: 0; }
+  .sc-main > .sc-stage { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 6px; width: 100%; min-width: 0; scroll-margin-top: 6px; }
+  .sc-circles { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sc-circles > * { flex: none; }
+  .sc-tools { justify-content: flex-start; }
   .sg-fields > :not(.field), .sg-fields > .field:nth-of-type(n + 3) { grid-column: 1 / -1; }
   /* プレビュー：題と道具を1段に（入りきらない幅では、道具を横に送る） */
   .pv-bar { flex-wrap: nowrap; padding: 3px 8px; gap: 6px; }
@@ -2692,6 +2714,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .modal-body { padding: 10px 16px; }
   .settings { gap: 6px; }
   .settings-pane { min-height: 0; }
+  /* その場のヒント：横に広く、低くする（ボタンは題の右。縦に長いと、説明している所に重なってしまう） */
+  .tip-pop { width: min(500px, calc(100vw - 60px - env(safe-area-inset-left) - 16px)); padding: 4px 10px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .tip-text { grid-area: 2 / 1 / 3 / 3; margin: 0; line-height: 1.6; }
+  .tip-actions { grid-area: 1 / 2; flex-wrap: nowrap; }
   /* キーボードが出ている間：左の列もしまい、幅をいっぱいに使う。地図では、左の道具の列の分も詰める */
   html.kbd-up #app { grid-template-columns: minmax(0, 1fr); }
   /* 横向きでは、キーボードの上に残る高さがとても少ない。書く画面でも上の帯（作品名）をしまい、道具の列と本文だけにする */
@@ -2702,6 +2728,6 @@ html.touring * { scroll-margin: 64px 0 72px; }
   html.kbd-up .modal-footer { padding-top: 3px; padding-bottom: 3px; }
   html.kbd-up .map-hint { display: none; }
   html.kbd-up .map-layout { grid-template-columns: 0 minmax(0, 1fr) 0; }
-  html.kbd-up .map-layout.sheet-open { grid-template-columns: 0 minmax(0, 1fr) min(300px, 42vw); }
+  html.kbd-up .map-layout.sheet-open { grid-template-columns: 0 minmax(0, 1fr) min(300px, 38vw); }
   html.kbd-up .map-inspector, html.kbd-up .map-inspector:not(.sheet-full) { max-height: none; }
 }
