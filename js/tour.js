@@ -2559,6 +2559,9 @@
     return h('figure', { class: 'tour-pic' + (vw < vh ? ' tall' : '') }, pic, h('figcaption', null, st.ops ? 'はじめに押す所' : 'この所です'));
   }
 
+  /** アプリの名前（ふりがな付き。ふりがなを出せない所や、字だけを写したときは「夢筆（ゆめふで）」と読める） */
+  const NAME = () => h('ruby', null, '夢筆', h('rp', null, '（'), h('rt', null, 'ゆめふで'), h('rp', null, '）'));
+
   // ───── レッスンの終わり ─────
   /** レッスンを終えたとき：できるようになったことを並べ、次のレッスンをすすめる（band：最後の手順ができたことの知らせ） */
   function finishLesson(band) {
@@ -2682,9 +2685,9 @@
       const list = (items, tag) => h(tag || 'ul', { class: tag === 'ol' ? 'tour-steps' : 'tour-bullets' }, items.map((t) => h('li', null, h('span', { class: 'tour-step-body' }, inline(t)))));
       UI.append(page, [
         h('div', { class: 'tour-page-body' },
-          h('h3', { class: 'tour-title', id: 'tour-welcome-title' }, renamed ? '名前と使い方の案内を新しくしました' : again ? '使い方の案内を、わかりやすくしました' : ['ようこそ「', h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), '」へ']),
+          h('h3', { class: 'tour-title', id: 'tour-welcome-title' }, renamed ? '名前と使い方の案内を新しくしました' : again ? '使い方の案内を、わかりやすくしました' : ['ようこそ「', NAME(), '」へ']),
           h('div', { class: 'tour-text' },
-            renamed ? h('p', { class: 'tour-renamed' }, 'アプリの名前を「', h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), '」に変えました（前の名前は「綴り」）。作品と設定は、そのままです。') : null,
+            renamed ? h('p', { class: 'tour-renamed' }, 'アプリの名前を「', NAME(), '」に変えました（前の名前は「綴り」）。作品と設定は、そのままです。') : null,
             again ? null : h('p', null, '小説を書くためのアプリです。まず1分だけ、実際に書いてみましょう。'),
             again
               ? [sub('新しくしたところ'), list(['はじめに大きな説明を読み、やってみる間は、説明が左の端に小さく残ります', 'できたら、大きな説明に戻ります', '書く練習では、書く言葉を決めました。書けた字から、色が付きます'])]

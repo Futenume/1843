@@ -444,6 +444,7 @@ async function runLesson(page, env, id) {
       const t0 = Date.now();
       if (t.kind === 'success') {
         await shot(page, env, 'done');
+        await page.waitForTimeout(80); // ダイアログが閉じて本文に戻ると、次のコマで置き直す（置き直す前の1コマは、目には見えない）
         const card = await page.evaluate(() => { const c = document.querySelector('.tour-card'); const r = c.getBoundingClientRect(); const a = window.__kbd ? window.__kbd.caret() : null; return { text: c.textContent, ok: c.classList.contains('tour-success'), over: !!a && window.__kbd.isOpen() && Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > 1 }; }).catch(() => null);
         if (card && card.ok && !/できました/.test(card.text)) env.layout.push(`${env.where}：小さな説明に「できました！」が出ない`);
         if (card && card.ok && card.over) env.layout.push(`${env.where}：「できました！」が、書いた行を隠す`);
