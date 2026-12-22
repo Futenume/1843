@@ -121,6 +121,7 @@ async function one(browser, name, options, want, more) {
       return !!p;
     });
     const notice = page.locator('.backup-notice', { hasText: 'バックアップ' });
+    await notice.waitFor({ timeout: 10000 }).catch(() => {}); // 一覧は、作品を読み終えてから出る
     if (await notice.count()) {
       await notice.getByRole('button', { name: 'くわしく' }).click();
       const g = await last(page).textContent();
