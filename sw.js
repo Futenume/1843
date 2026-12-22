@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '4f084f04b33f';
+const VERSION = 'e633429b7f9f';
 const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "02b27385f86273f8",
+  "index.html": "2ef06336fdd19fe4",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4dd16bb4f95ec1f9",
-  "js/version.js": "cf4f8934efae4416",
+  "css/app.css": "99187ba7ab6fa666",
+  "js/version.js": "d2b9531eb55ae291",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -42,7 +42,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "0e1ee42a0a0acd1d",
+  "js/util.js": "b8f1c9a880e4a7a5",
   "js/keyboard.js": "60be03b59583ec33",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -51,9 +51,9 @@ const FILES = {
   "js/store.js": "d0e139b4295f271b",
   "js/lock.js": "18f57ad82dbf14b2",
   "js/app.js": "1b8b421bb1e67a2a",
-  "js/update.js": "5fcd04f66f01553b",
+  "js/update.js": "a6aa57abaa252a34",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "67270dcef579f2db",
+  "js/views/editor.js": "4216a5bc5eaaf457",
   "js/views/lore.js": "d1f02b72a046c7d1",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "2208d06baba01438",
@@ -67,7 +67,8 @@ const FILES = {
   "js/views/score.js": "c83b6c8d0b009a29",
   "js/ai.js": "bfd131b8e0fc1919",
   "js/sample.js": "06bebca64ba303ff",
-  "js/tour.js": "457580a2a9f3062c",
+  "js/wordcheck.js": "412bc2c1227e706d",
+  "js/tour.js": "a8eec829cdf6fffa",
   "js/tips.js": "1986ef0c13ac28e6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "c266039b9f80fe0a",

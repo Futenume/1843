@@ -90,13 +90,15 @@
     try { return nativeFocus.apply(this, args); } finally { gestureFocus = prev; }
   };
   let closing = 0;
+  // inputmode="none" の欄では、キーボードを出さない（MDN「inputmode」none：No virtual keyboard.）
+  const quiet = (el) => el.getAttribute('inputmode') === 'none';
   document.addEventListener('focusin', (e) => {
-    if (!entry(e.target)) return;
+    if (!entry(e.target) || quiet(e.target)) return;
     // 指（や機器）で押して入った（sourceCapabilities がある）・押したときの処理の中で入った・キーボードが出たまま別の欄へ移った
     if (open || e.sourceCapabilities || gestureFocus) { clearTimeout(closing); set(true); }
   }, true);
   // すでに入っている欄（開いたときにプログラムが入れた欄）を指で押したときも、キーボードを出す
-  document.addEventListener('click', (e) => { if (e.isTrusted && entry(e.target) && e.target === document.activeElement) { clearTimeout(closing); set(true); } }, true);
+  document.addEventListener('click', (e) => { if (e.isTrusted && entry(e.target) && !quiet(e.target) && e.target === document.activeElement) { clearTimeout(closing); set(true); } }, true);
   // 欄から出たら、キーボードをしまう（ボタンを押したあと、その処理で欄に戻ったときは、しまわない）
   document.addEventListener('focusout', () => { clearTimeout(closing); closing = setTimeout(() => { if (!entry(document.activeElement)) set(false); }, 150); }, true);
   // 欄が作り直されて（画面から外れて）フォーカスが失われたときも、しまう
