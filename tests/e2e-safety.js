@@ -15,7 +15,7 @@ const PRIVACY = BASE.replace(/index\.html$/, '') + 'privacy.html';
 async function newCtx(browser, options) {
   const ctx = await browser.newContext(options);
   await ctx.addInitScript(() => {
-    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } // 初回のツアーは出さない
+    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } // 初回のツアーは出さない
     // テスト用：sessionStorage の印で、作品を開くところ（Store.loadProject）を止める・失敗させる
     // （app.js より先に DOMContentLoaded を待つので、アプリが開き始める前に差し替えられる）
     const mode = sessionStorage.getItem('test.loadProject');

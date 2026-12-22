@@ -20,7 +20,7 @@ const local = (u) => new URL(u).pathname.replace(/^\/1843\//, '') || 'index.html
 async function open(browser, url) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
   // はじめの案内は出さない（ここでは頭の情報だけを見る）
-  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
   const page = await ctx.newPage();
   const errors = [];
   const requests = [];

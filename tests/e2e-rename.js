@@ -102,7 +102,7 @@ async function names(browser) {
 async function existing(browser, phone) {
   console.log('前から作品がある端末' + (phone ? '（スマートフォン）' : '（パソコン）'));
   const { ctx, page, errors } = await open(browser, phone ? Object.assign({}, devices['Pixel 7']) : null, () => {
-    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ }
+    try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ }
   });
   await page.goto(BASE);
   await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route);
@@ -156,7 +156,7 @@ async function existing(browser, phone) {
 async function withWelcome(browser) {
   console.log('前の版の案内を使っていた端末（案内の中で知らせる）');
   const { ctx, page, errors } = await open(browser, null, () => {
-    if (!sessionStorage.getItem('seeded')) { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); } catch (e) { /* なし */ } }
+    if (!sessionStorage.getItem('seeded')) { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); } catch (e) { /* なし */ } }
   });
   await page.goto(BASE);
   await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route);

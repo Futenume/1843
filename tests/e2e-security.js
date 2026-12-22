@@ -38,7 +38,7 @@ fs.writeFileSync(evilPath, text);
   for (const url of [BASE, DIST]) {
     console.log(url.startsWith('file') ? '1ファイル版' : '通常版');
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' });
-    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
+    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sourceFile || '') + ':' + e.lineNumber)); });
@@ -101,7 +101,7 @@ fs.writeFileSync(evilPath, text);
   console.log('細工したバックアップの読み込み');
   {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' });
-  await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
+  await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('dialog', (d) => { errs.push('dialog ' + d.message()); d.dismiss(); });
@@ -155,7 +155,7 @@ fs.writeFileSync(evilPath, text);
   console.log('公開しているサイトとしての守り');
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' });
-    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
+    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
     const errs = [];
     const external = [];
     page.on('pageerror', (e) => errs.push(e.message));
@@ -198,7 +198,7 @@ fs.writeFileSync(evilPath, text);
     // ほかのサイトに埋め込まれたとき（テスト用のブラウザでは、ローカルのサーバーを別のサイトから埋め込めるよう Chrome の制限を外す）
     const b2 = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks'] });
     const fp = await b2.newPage({ serviceWorkers: 'block' });
-    await fp.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
+    await fp.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
     await fp.route('http://localhost:9/frame.html', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><iframe id="f" src="${BASE}" style="width:800px;height:600px"></iframe>` }));
     await fp.goto('http://localhost:9/frame.html');
     await fp.waitForTimeout(2000);
@@ -212,7 +212,7 @@ fs.writeFileSync(evilPath, text);
   console.log('細工したテキストの取り込み');
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block' });
-    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
+    await page.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } }); // 初回のツアーは出さない
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     page.on('dialog', (d) => { errs.push('dialog ' + d.message()); d.dismiss(); });
@@ -257,7 +257,7 @@ fs.writeFileSync(evilPath, text);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: 'block', acceptDownloads: true });
     const page = await ctx.newPage();
     await page.addInitScript(() => {
-      try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ }
+      try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ }
       window.__csp = [];
       document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + (e.sample || '')));
     });

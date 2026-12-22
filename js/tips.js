@@ -67,14 +67,14 @@
    *  route … 出す画面
    *  at()  … そばに出す所（見えていないときは出さない）
    *  used() … その機能をもう使ったか（使ったなら出さない。出ている間に使ったら閉じる）
-   *  text … 1〜2文（機器に合わせた言い方）
+   *  text … 1〜2文（機器に合わせた言い方）。押すボタンは {{絵:名前}} で、画面と同じ絵と名前で描く（js/tour.js の「説明の文の組み方」）
    */
   const TIPS = [
     {
       id: 'home-new', route: 'home', title: 'あなたの作品を作る',
       at: () => byText('.view-home .btn-primary', '新しい作品'),
       used: () => ownWorks().length > 0,
-      text: () => '「新しい作品」で、あなたの作品を作ります。書いたものは、この端末の中に自動で保存されます。',
+      text: () => '{{plus:新しい作品}} で、あなたの作品を作ります。書いたものは、この端末の中に自動で保存されます。',
     },
     {
       id: 'write-wavy', route: 'write', title: '波線は、直す所の印',
@@ -88,7 +88,7 @@
       when: () => !!document.querySelector('.editor-backdrop mark'),
       at: () => byTitle('添削パネルを表示/隠す'),
       used: () => !!q('.write-layout:not(.hide-panel) .side-panel'),
-      text: () => here('ボタン') + 'で、添削・設定チェックのパネルを開けます。この話の指摘が、まとめて並びます。',
+      text: () => here('{{panel:パネル}} ') + 'で、添削と設定チェックの一覧を開けます。この話の、直したほうがよい所が並びます。',
     },
     {
       // 少し書いてから（何も書いていない画面では出さない。書き始めるのを止めない）
@@ -96,7 +96,7 @@
       when: () => bodyLen() >= 200,
       at: () => byTitle('ルビを振る'),
       used: () => !!P() && P().chapters.some((ch) => RUBY_RE.test(ch.body || '')),
-      text: () => '漢字を選んで' + (narrow() ? '、輪で囲んだ' : '') + '「ルビ」を押すと、読みを振れます。傍点も、となりのボタンで付けられます。',
+      text: () => '漢字を選んで' + (narrow() ? '、輪で囲んだ' : '') + ' {{ルビ}} を押すと、読み方（ふりがな）を振れます。となりの {{傍点}} で、言葉に点も打てます。',
     },
     {
       // 話が長くなってから（HIG：only display a tip if someone might benefit from its use）
@@ -105,40 +105,40 @@
       at: () => byTitle('新しい話を追加') || byTitle('話の一覧を表示/隠す'),
       used: () => !!P() && P().chapters.length > 1,
       text: () => (drawers() && !byTitle('新しい話を追加')
-        ? here('ボタン') + 'で話の一覧を開き、＋で話を足せます。長い作品は、話に分けて書くと読み返しやすくなります。'
-        : '＋で話を足せます。長い作品は、話に分けて書くと読み返しやすくなります。'),
+        ? here('{{sidebar:話の一覧}} ') + 'で一覧を開き、{{plus:新しい話を追加}} で話を足せます。長い作品は、話に分けると読み返しやすくなります。'
+        : '{{plus:新しい話を追加}} で、話を足せます。長い作品は、話に分けると読み返しやすくなります。'),
     },
     {
       id: 'lore-add', route: 'lore', title: '設定を登録する',
       at: () => byText('.lore-list-pane .btn', '追加'),
       used: () => !!P() && (P().entries || []).length > 0,
-      text: () => '人物・場所・用語などは' + (narrow() ? '、輪で囲んだ' : '') + '「追加」で登録します。年齢や髪の色などを書いておくと、本文と食い違ったときに知らせます。',
+      text: () => '人物・場所・用語などは' + (narrow() ? '、輪で囲んだ' : '') + ' {{plus:追加}} で登録します。年齢や髪の色などを書いておくと、本文と食い違ったときに知らせます。',
     },
     {
       id: 'ideas-add', route: 'ideas', title: 'アイデアをメモする',
       at: () => q('.quick-add textarea'),
       used: () => !!P() && (P().ideas || []).length > 0,
-      text: () => '思いついたことは、' + (narrow() ? '輪で囲んだ欄' : 'ここ') + 'に書いて「メモする」を押します。「伏線」などの種類やタグを付けると、あとで探しやすくなります。',
+      text: () => '思いついたことは、' + (narrow() ? '輪で囲んだ欄' : 'ここ') + 'に書いて {{plus:メモする}} を押します。「伏線」などの種類やタグを付けると、あとで探しやすくなります。',
     },
     {
       id: 'plot-add', route: 'plot', title: '場面をカードに',
       at: () => qa('.plot-add')[0] || null,
       used: () => !!P() && (((P().plot || {}).cards) || []).length > 0,
-      text: () => '「カードを追加」で、場面をカードにして列に並べます。' + (touch() ? 'カードを押すと、中身や列を変えられます。' : 'カードはドラッグで別の列へ動かせます。'),
+      text: () => '{{plus:カードを追加}} で、場面をカードにして列に並べます。' + (touch() ? 'カードを押すと、中身や列を変えられます。' : 'カードは、ドラッグで別の列へ動かせます。'),
     },
     {
       id: 'map-new', route: 'map', title: '地図を作る',
       at: () => q('.map-empty .btn-primary'),
       used: () => !!P() && (P().maps || []).length > 0,
-      text: () => '「新しい地図」で、大陸や島を自動で作ります。地形・大きさ・気候は、あとから変えられます。',
+      text: () => '{{plus:新しい地図}} で、大陸や島を自動で作ります。地形・大きさ・気候は、あとから変えられます。',
     },
     {
       id: 'map-move', route: 'map', title: '地図を動かす',
       at: () => q('.map-tool[data-tool="pan"]'),
       used: () => false,
       text: () => (touch()
-        ? '地図は2本の指で動かし、つまんで拡大・縮小します。1本の指で動かしたいときは、' + (narrow() ? '輪で囲んだ' : 'この') + '「移動」を選びます。'
-        : 'ホイールで拡大・縮小、スペースキーを押しながらドラッグで地図を動かします。この「移動」でも動かせます。'),
+        ? '地図は2本の指で動かし、2本の指を広げる・すぼめると拡大・縮小します。1本の指で動かすときは、' + (narrow() ? '輪で囲んだ' : 'この') + ' {{hand:移動}} を選びます。'
+        : 'ホイールで拡大・縮小し、スペースキーを押したままドラッグで地図を動かします。この {{hand:移動}} でも動かせます。'),
     },
   ];
 
@@ -228,12 +228,14 @@
     UI.lsSet(LAST, Date.now());
     countShown(tip.id);
     const text = String(tip.text() || '');
+    const T = NS.Tour;
+    const said = T && T.plain ? T.plain(text) : text;
     const titleId = 'tip-title-' + tip.id;
     const arrow = h('div', { class: 'tip-arrow', 'aria-hidden': 'true' });
     const pop = h('div', { class: 'tip-pop', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': titleId, dataset: { tip: tip.id } },
       arrow,
       h('div', { class: 'tip-head' }, icon('bulb', 15), h('strong', { id: titleId }, tip.title)),
-      h('p', { class: 'tip-text' }, text),
+      h('p', { class: 'tip-text' }, T && T.inline ? T.inline(text) : said),
       h('div', { class: 'tip-actions' },
         btn('ヒントを出さない', { small: true, ghost: true, class: 'tip-off', title: 'ほかのヒントも出さなくなります（使い方の一覧から、また出せます）', onClick: () => { setEnabled(false); UI.toast('ヒントを止めました。「使い方」から、また出せます', 'info'); } }),
         btn('わかった', { small: true, primary: true, class: 'tip-ok', onClick: () => { markSeen(tip.id); hide(); } })));
@@ -258,7 +260,7 @@
     // 読み上げ：フォーカスは動かさず（書いている流れを止めない）、知らせるだけ
     if (!live) { live = h('div', { class: 'tip-live', 'aria-live': 'polite', role: 'status' }); document.body.appendChild(live); }
     live.textContent = '';
-    setTimeout(() => { if (cur && cur.pop === pop && live) live.textContent = `ヒント：${tip.title}。${text}`; }, 60);
+    setTimeout(() => { if (cur && cur.pop === pop && live) live.textContent = `ヒント：${tip.title}。${said}`; }, 60);
   }
 
   function hide() {

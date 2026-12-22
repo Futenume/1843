@@ -85,7 +85,7 @@ let browser = null;
   // 同じ版を入れ直したりする（ふだんの利用では起きない）ため
   browser = await chromium.launch({ args: ['--host-resolver-rules=MAP fonts.googleapis.com 127.0.0.1:9, MAP fonts.gstatic.com 127.0.0.1:9'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
   if (process.env.DEBUG) {
     await ctx.addInitScript(() => {
       const log = (...a) => console.log('[dbg]', Math.round(performance.now()), ...a);
@@ -264,7 +264,7 @@ let browser = null;
   const OLD = fs.mkdtempSync(path.join(os.tmpdir(), 'tsuzuri-legacy-'));
   execFileSync('sh', ['-c', `git -C "${REPO}" archive ${process.env.LEGACY || 'a763d04'} index.html manifest.webmanifest css js icons sw.js | tar -x -C "${OLD}"`]);
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 820 } });
-  await ctx2.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
+  await ctx2.addInitScript(() => { try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
   const p3 = await ctx2.newPage();
   watchErrors(p3, '[3]');
   root = OLD;
