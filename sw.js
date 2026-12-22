@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'e21a94b63b4b';
+const VERSION = 'a1f01c7d07a6';
 const DATE = '2026-12-22';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "9b6a9d8c6e028d9e",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "0e1938270d90dcf0",
-  "js/version.js": "f2bbae64b3c8a94b",
+  "js/version.js": "d49d388c0d8c5862",
   "js/boot.js": "6c3573c87891fd49",
   "js/textstats.js": "a9c5314691c4c89b",
   "js/readings.js": "5007565fc6aa9c49",
@@ -69,7 +69,7 @@ const FILES = {
   "js/ai.js": "bfd131b8e0fc1919",
   "js/sample.js": "06bebca64ba303ff",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "84c097f7d0a9b61a",
+  "js/tour.js": "0dc694eaebc08d63",
   "js/tips.js": "1986ef0c13ac28e6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "c266039b9f80fe0a",
