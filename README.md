@@ -328,6 +328,12 @@ Anthropic の APIキーを「設定 → AI」に入れると、Claude による�
 
 モデルは Claude Opus 5.5（標準）／Sonnet 5.5／Haiku 5.5 から選べます。利用料はAPIキーの持ち主に従量課金されます。APIキーはその端末のブラウザにだけ保存され、作品のバックアップには含まれません。AI機能を使ったときだけ、本文と設定資料が Anthropic の API に送信されます。
 
+**APIキーは、人に見せないでください。** キーを知っている人は、だれでも AI を使え、料金はキーの持ち主にかかります。キーを入れる画面（設定 → AI）の、欄のすぐ前に、次の3つを書いています。
+
+1. 人に送ったり、画面の写真に写したりしない（夢筆の作者が、キーを聞くこともありません）
+2. 1か月に使える金額の上限を、先に決めておく：Claude Console の [Spend limits](https://platform.claude.com/spending/spend-limits) を開き、「Monthly spend limit」の「Set limit」で金額を入れます（[利用上限の説明](https://platform.claude.com/docs/en/api/rate-limits)）。上限に達すると AI が止まります。夢筆は「Claude Console で決めた、今月の上限に達しました」と、また使えるようになる日を知らせます
+3. 人に知られたかもしれないときは、Claude Console の [API keys](https://platform.claude.com/settings/keys) で、すぐに消す
+
 APIキーの保存のしかたは、次の3つから選べます（設定 → AI）。
 
 | 保存のしかた | どこに | 向いている使い方 |
@@ -337,7 +343,7 @@ APIキーの保存のしかたは、次の3つから選べます（設定 → AI
 | そのまま保存 | この端末に、暗号化せずに | 自分しか触らない端末で、毎回パスワードを入れたくないとき（おすすめしません） |
 
 - 画面にはキーの先頭と末尾4文字だけを出します（`sk-ant-api03-…XyZ1`）。**管理用のキー**（Admin API key：`sk-ant-admin…`）や、ログインの情報は受け付けません
-- キーは、夢筆専用に [Claude Console の API keys](https://platform.claude.com/settings/keys) で作り、使う額の上限を決めた**ワークスペース**に入れておくと安心です（[ワークスペースと利用上限](https://support.claude.com/ja/articles/9796807)）。もれたかもしれないときは、Console でそのキーを削除して作り直してください（[APIキーのベストプラクティス](https://support.claude.com/ja/articles/9767949)）
+- キーは、夢筆専用に [Claude Console の API keys](https://platform.claude.com/settings/keys) で作ってください。ほかの用事でも Claude の API を使うなら、夢筆用の**ワークスペース**を作り、そこにも月の上限を決めておくと安心です（はじめからある「Default」のワークスペースには、上限を付けられません。[ワークスペースと利用上限](https://support.claude.com/ja/articles/9796807)）。もれたかもしれないときは、Console でそのキーを削除して作り直してください（[APIキーのベストプラクティス](https://support.claude.com/ja/articles/9767949)）
 - パスワードを忘れたときは元に戻せません。キーを消して、新しいキーを入れ直してください
 
 ### 作品の採点（面白さ・奇抜さ・売れるか）
