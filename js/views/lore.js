@@ -404,7 +404,7 @@
     layout.classList.toggle('no-list', !TYPE_LABEL[S.tab]);
     layout.classList.toggle('has-selection', !!(TYPE_LABEL[S.tab] && S.selected && P().entries.some((x) => x.id === S.selected)));
   }
-  const narrow = () => window.matchMedia('(max-width: 899px)').matches;
+  const narrow = () => NS.Shape.drawers();
   /** 指で操作する端末か（ドラッグで落とす・Ctrl+V の案内は出さない） */
   const touchUI = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches);
   function toTop() { if (narrow()) S.view.scrollTop = 0; }
