@@ -260,12 +260,13 @@ async function run(browser, name, dev) {
     return {
       u, size: w.dataset.size, mid: (w.scrollLeft + (w.clientWidth - n) / 2) / u, left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, page: document.documentElement.scrollWidth <= innerWidth + 1 && Math.abs(visualViewport.scale - 1) < 0.01,
       cols: rows.map((r) => [...r.querySelectorAll('.tlb-card')].map((c) => c.querySelector('.tlb-title').textContent + '@' + getComputedStyle(c.closest('li')).gridColumnStart).join('/')).join('|'),
-      hit: rows.map((r) => { const l = [...r.querySelectorAll('.tlb-card, .tlb-here > span, .tlb-gap')].filter(shown); return l.filter((a, i) => l.some((b, j) => j !== i && over(R(a), R(b)))).map((e) => e.textContent.slice(0, 10)); }).flat(),
+      hit: rows.map((r) => { const l = [...r.querySelectorAll('.tlb-card, .tlb-here > span, .tlb-gap, .tlb-add')].filter(shown); return l.filter((a, i) => l.some((b, j) => j !== i && over(R(a), R(b)))).map((e) => e.textContent.slice(0, 10)); }).flat(),
       spill: [...document.querySelectorAll('.tlb-card')].flatMap((c) => [...c.querySelectorAll('.tlb-when, .tlb-title, .tlb-now')].filter((e) => { const a = R(e); const b = R(c); return a.left < b.left - 1 || a.right > b.right + 1 || a.bottom > b.bottom + 1; }).map((e) => e.textContent)).concat([...document.querySelectorAll('.tlb-here')].filter((e) => e.firstChild && (R(e.firstChild).right > R(e).right + 1 || R(e.firstChild).left < R(e).left - 1)).map((e) => e.textContent)),
       least: Math.min(...[...document.querySelectorAll('.tlb-when, .tlb-title, .tlb-gap, .tlb-here > span')].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize))),
       off: [...document.querySelectorAll('.tlb-zoom')].map((b) => b.getAttribute('aria-disabled')).join(), all: document.querySelectorAll('.tlb-zoom')[1].getAttribute('aria-pressed'), keep: localStorage.getItem('tsuzuri.timelineZoom'),
     };
   });
+  ok(await page.evaluate(() => !document.querySelector('.tlb-box').classList.contains('none') && document.querySelector('.tlb-zooms').offsetWidth > 0), '出来事があるときは、大きさのボタンが見える');
   const tapZoom = async (i, times = 1) => { for (let k = 0; k < times; k++) await page.locator('.tlb-zoom').nth(i)[phone ? 'tap' : 'click']({ force: true }); await page.waitForTimeout(60); return zoom(); }; // 押せない見た目のときも、押してみる
   const fine = (z, was) => z.cols === was.cols && !z.hit.length && !z.spill.length && z.page && z.least >= 10;
   const z0 = await zoom(); const base = phone ? 138 : 200;

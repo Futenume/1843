@@ -850,6 +850,7 @@ ruby rt { font-size: 0.5em; }
 .tlb-zooms { flex: none; display: flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; }
 .tlb-zoom { display: grid; place-items: center; min-width: 38px; height: 34px; padding: 0 8px; border: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .tlb-zoom + .tlb-zoom { border-left: 1px solid var(--line-strong); }
+.tlb-box.none .tlb-zooms { display: none; }
 .tlb-zoom[aria-disabled=true] { color: var(--muted); cursor: default; }
 .tlb-zoom[aria-disabled=true] > .icon { opacity: 0.45; }
 .tlb-zoom[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
@@ -940,8 +941,8 @@ ruby rt { font-size: 0.5em; }
 .tlb-place .icon, .tlb-warn .icon { flex: none; }
 .tlb-warn { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; padding: 2px 5px; font-size: 11.5px; line-height: 1.4; border-radius: 5px; background: var(--mark-warning); }
 .tlb-warn .icon { margin-top: 2px; }
-.tlb-line > .tlb-more.under { padding-top: calc(var(--axis) + 52px); }
 .tlb-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 72px; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--ink-2); background: transparent; border: 1.5px dashed color-mix(in srgb, var(--t) 60%, var(--line-strong)); border-radius: 10px; cursor: pointer; }
+.tlb-here.has-add > .tlb-add { display: flex; margin-top: 8px; } /* 薄い年の下に */
 /* 大きさを変えたとき。小さくするほど、札の中身を減らす（出来事は減らさない）。いちばん小さいときは、題を縦書きに */
 .tlb[data-size=big] { --dot: 30px; }
 .tlb[data-size=big] .tlb-title { font-size: 16.5px; -webkit-line-clamp: 5; }
@@ -981,7 +982,6 @@ ruby rt { font-size: 0.5em; }
   .tlb-top { padding: 2px 12px; }
   .tlb { --name: 44px; --pad: 6px; --hop: 41px; --foot: 11px; }
   .tlb-line > li { padding-top: calc(var(--axis) + 12px); }
-  .tlb-line > .tlb-more.under { padding-top: calc(var(--axis) + 48px); }
   .tlb-mini { height: max(30px, calc(var(--rows, 2) * 12px)); }
   /* 画面の端まで使って、札が2枚は見えるようにする（.lore-detail の左右の余白 16px の分） */
   .tlb-box { --u: 138px; margin: 0 -16px; border-left: 0; border-right: 0; border-radius: 0; }

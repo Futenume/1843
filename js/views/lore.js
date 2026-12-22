@@ -2167,6 +2167,7 @@
         max = wrap.scrollWidth - wrap.clientWidth;
         if (max <= 4) max = 0;
         el.classList.toggle('fits', !max);
+        el.classList.toggle('none', !wrap.querySelector('.tlb-card')); // まだ出来事がないときは、大きさのボタンは出さない
         const w = Math.max(16, ((wrap.clientWidth - nameW) / all) * mini.clientWidth); // 出来事がとても多くても、つかめる幅を残す
         span = mini.clientWidth - w;
         view.style.width = w.toFixed(1) + 'px';
@@ -2226,9 +2227,14 @@
           const first = !line.childElementCount;
           // 札のないマス：ほかの段の出来事のとき、この段ではいつか
           const free = a.periods.filter((q) => q.items.every((m) => m.r !== k)).map((q) => ({ q, text: (a.here(k, q) || {}).text || '' }));
-          free.forEach(({ q, text }) => { if (text || !(lost.has(k) || q.items.every((m) => lost.has(m.r)))) line.appendChild(h('li', { class: 'tlb-at tlb-here', 'aria-hidden': 'true', style: { gridColumn: `${q.x + 1} / span ${q.w}` } }, text ? h('span', null, whenText(text)) : null)); });
-          line.appendChild(h('li', { class: 'tlb-more' + (free.some((o) => o.text && o.q.x === a.ends[k]) ? ' under' : ''), style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } },
-            h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? h('span', null, '出来事を足す') : null)));
+          const addBtn = h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? h('span', null, '出来事を足す') : null);
+          let put = false; // 「足す」の列に、薄い年もあるときは、同じマスの中で、年の下に置く（年が何行になっても、重ならない）
+          free.forEach(({ q, text }) => {
+            if (!text && (lost.has(k) || q.items.every((m) => lost.has(m.r)))) return;
+            const with1 = !!text && q.x === a.ends[k]; put = put || with1;
+            line.appendChild(h('li', { class: 'tlb-at tlb-here' + (with1 ? ' has-add' : ''), 'aria-hidden': with1 ? null : 'true', style: { gridColumn: `${q.x + 1} / span ${q.w}` } }, text ? h('span', { 'aria-hidden': with1 ? 'true' : null }, whenText(text)) : null, with1 ? addBtn : null));
+          });
+          if (!put) line.appendChild(h('li', { class: 'tlb-more', style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } }, addBtn));
           const mark = TL.markOf(r);
           const chars = Array.from(name); // 長い名前は、小さくして2列に。それでも入らなければ「…」（読み上げと吹き出しには、全部出す）
           inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k] + (line.querySelector('.tlb-hop') ? ' has-hops' : ''), 'aria-label': name },
