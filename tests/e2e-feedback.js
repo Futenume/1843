@@ -16,7 +16,7 @@ async function run(browser, name, dev) {
   console.log(name);
   const phone = !!dev.isMobile;
   const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, dev));
-  await ctx.addInitScript(() => { try { ['tourAutoStarted', 'tourOffered', 'renameNoticed'].forEach((k) => localStorage.setItem('tsuzuri.' + k, 'true')); localStorage.setItem('tsuzuri.tutorialVer', '3'); localStorage.setItem('tsuzuri.tips', 'false'); } catch (e) { /* なし */ } });
+  await ctx.addInitScript(() => { try { ['tourAutoStarted', 'tourOffered', 'renameNoticed'].forEach((k) => localStorage.setItem('tsuzuri.' + k, 'true')); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } });
   const google = [];
   await ctx.route(/docs\.google\.com/, (r) => { google.push({ url: r.request().url(), method: r.request().method(), ref: r.request().headers().referer || '' }); r.fulfill({ status: 200, contentType: 'text/html', body: '<title>フォーム（テスト用）</title>' }); });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
