@@ -33,7 +33,8 @@ export default class Anthropic {
         : { summary: 'テンポのよい導入です。', items: [{ quote: '違和感を感じたのは', suggestion: '違和感を覚えたのは', reason: '「違和感」と「感じる」が重複', category: '表現', severity: 'warning' }, { quote: '存在しない引用', suggestion: '', reason: 'テスト', category: 'その他', severity: 'info' }] });
       const handlers = {};
       return { on(ev, fn) { handlers[ev] = fn; return this; },
-        async finalMessage() { if (handlers.text) handlers.text(payload.slice(0, 10), payload); return { stop_reason: 'end_turn', content: [{ type: 'text', text: payload }] }; } };
+        async finalMessage() { if (window.__aiFail) { const f = window.__aiFail; window.__aiFail = null; const E = { 400: BadRequestError, 429: RateLimitError }[f.status]; throw Object.assign(new E(f.message), { status: f.status }, f.code ? { errorCode: f.code } : {}); }
+          if (handlers.text) handlers.text(payload.slice(0, 10), payload); return { stop_reason: 'end_turn', content: [{ type: 'text', text: payload }] }; } };
     } } };
   }
 }
@@ -155,6 +156,46 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(saved.log.some((x) => x.kind === 'ai') && saved.log.some((x) => x.kind === 'quick'), '採点の記録に、端末と AI の両方が残る');
   assert(await page.evaluate(() => !Tsuzuri.AI.busy()), '採点が終われば、忙しい状態は解ける');
   await page.keyboard.press('Escape');
+  // キーの注意書き（設定の「AI」）：キーが入っているときは題だけ、入れるときは中身まで開いておく
+  const care = page.locator('.modal .key-care');
+  await page.evaluate(() => Tsuzuri.App.openSettings('ai'));
+  assert((await care.locator('summary').textContent()).includes('人に見せないでください') && !(await care.locator('ol').isVisible()), 'キーの注意：キーを入れたあとも、題は見えている（中身はたたむ）');
+  await care.locator('summary').click();
+  assert(await care.locator('ol').isVisible(), 'キーの注意：押すと、中身が読める');
+  // 上限に達したとき：混み合っているときとは違う言い方で、いつまで・どうすればよいかを言う
+  const test = async (fail) => {
+    await page.evaluate((f) => { window.__aiFail = f; }, fail);
+    await page.locator('.modal').getByRole('button', { name: '接続テスト' }).click();
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('.modal .row .small.muted')].map((e) => e.textContent).join(''); return t && !t.includes('確認中'); });
+    return page.evaluate(() => [...document.querySelectorAll('.modal .row .small.muted')].map((e) => e.textContent).join(''));
+  };
+  const own = await test({ status: 400, message: '400 {"type":"error","error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}}' });
+  assert(own.includes('Claude Console で決めた、今月の上限に達しました') && own.includes('2027年1月1日ごろ') && own.includes('Spend limits'), '自分で決めた上限に達したとき：いつまた使えるか・どこで変えるかを言う（' + own + '）');
+  const ws = await test({ status: 400, message: 'You have reached your specified workspace API usage limits.' });
+  assert(ws.includes('今月の上限に達しました') && !ws.includes('ごろ'), 'ワークスペースの上限でも同じ。日付が分からなければ言わない');
+  const tier = await test({ status: 429, code: 'enforced_spend_limit_reached', message: 'monthly spend limit' });
+  assert(tier.includes('Anthropic が決めている枠') && !tier.includes('混み合って'), 'Anthropic の側の枠に達したとき：混み合っているときとは分けて言う');
+  const busy = await test({ status: 429, message: 'rate limited' });
+  assert(busy.includes('混み合っています'), '混み合っているだけのときは、これまでどおり');
+  const bad = await test({ status: 400, message: 'max_tokens: something' });
+  assert(bad.includes('受け付けられませんでした'), 'ほかの 400 は、これまでどおり');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { localStorage.removeItem('tsuzuri.apiKey'); });
+  await page.reload();
+  await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project);
+  for (const [name, w, hh] of [['パソコン', 1440, 900], ['スマートフォン', 360, 780]]) {
+    await page.setViewportSize({ width: w, height: hh });
+    await page.evaluate(() => Tsuzuri.App.openSettings('ai'));
+    await page.waitForTimeout(200);
+    const at = await page.evaluate(() => {
+      const c = document.querySelector('.modal .key-care'), k = document.querySelector('.modal input[aria-label="APIキー"]'), bd = document.querySelector('.modal .modal-body').getBoundingClientRect(), r = c.getBoundingClientRect();
+      return { open: c.open, before: !!(c.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING), top: r.top >= bd.top - 1 && r.top < bd.bottom - 60, typing: document.activeElement === k, side: document.querySelector('.modal .modal-body').scrollWidth - bd.width, text: c.textContent, links: [...c.querySelectorAll('a')].map((a) => a.href) };
+    });
+    assert(at.open && at.before && at.top && !at.typing, `${name}：キーを入れる前は、注意書きが開いていて、欄より先に目に入る（欄へは自動で移らない）`);
+    assert(/人に送ったり、画面の写真に写したりしない/.test(at.text) && /1か月に使える金額の上限/.test(at.text) && /すぐに消してください/.test(at.text) && at.side <= 0, `${name}：人に見せない・月の上限を決める・知られたら消す、の3つを書く`);
+    assert(at.links.join(' ') === 'https://platform.claude.com/spending/spend-limits https://platform.claude.com/settings/keys', `${name}：上限を決める所と、キーを消す所へ行ける`);
+    await page.keyboard.press('Escape');
+  }
   assert(errs.length === 0, 'エラーなし ' + errs.join('/'));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
