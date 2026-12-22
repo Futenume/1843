@@ -277,6 +277,12 @@ const ls = (page, k) => page.evaluate((key) => localStorage.getItem(key), k);
     }
     await page.waitForTimeout(200);
     ok((await page.locator('#rescue [role=status]').textContent()).includes('作品を書き出しました'), '書き出したことを知らせる');
+    // 入った所・見つけ方の画面も、この画面の上に出る（作品をうまく開けないときこそ、どこに入ったかが大事）
+    const done = page.locator('.modal', { hasText: 'バックアップを書き出しました' });
+    ok(await done.count() === 1 && (await done.textContent()).includes('「ダウンロード」フォルダ'), '入った所と見つけ方の画面が出る');
+    const close = done.getByRole('button', { name: '閉じる' }).last();
+    ok(await close.evaluate((el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)); }), 'その画面のボタンも押せる（この画面に隠れていない）');
+    await close.click();
     // 作品の一覧から開き直す（原因がなくなっていなくても、最後の作品を開かずに始める）
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: '作品の一覧から開き直す' }).click()]);
     await settle(page);
