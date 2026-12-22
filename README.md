@@ -837,6 +837,15 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
   - **すぐ試したいとき**：Chrome（ブラウザ）で `https://futenume.github.io/1843/` を開くと、新しい全画面をすぐに試せます（データはホーム画面のアプリと同じ Chrome の中にあるので、同じ作品が出ます）
 - 参考にした資料：[web.dev「Add a web app manifest」](https://web.dev/articles/add-manifest)・[MDN「display」](https://developer.mozilla.org/en-US/docs/Web/Manifest/display)（`fullscreen` は全画面、使えない端末では `standalone`（ふつうのアプリの窓）に下がる）、[Android Developers「Hide system bars for immersive mode」](https://developer.android.com/develop/ui/views/layout/immersive)（隠したバーは端からのスワイプで一時的に出る）、[WHATWG「Fullscreen API Standard」](https://fullscreen.spec.whatwg.org/)・[MDN「Element.requestFullscreen()」](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)（`navigationUI: "hide"`・操作の中でしか頼めない）、[HTML Standard「User activation」](https://html.spec.whatwg.org/multipage/interaction.html#tracking-user-activation)（どの操作で「操作の中」になるか）、[MDN「env()」](https://developer.mozilla.org/en-US/docs/Web/CSS/env)（`safe-area-inset-*`）、[web.dev「How Chrome handles updates to the web app manifest」](https://web.dev/articles/manifest-updates)（入れたアプリの manifest の更新）、[WebKit Bugzilla 280181](https://bugs.webkit.org/show_bug.cgi?id=280181)（iPhone の Safari は `fullscreen` に対応していない）
 
+### 見えるはずの物が見えるように（表示の不具合の直し）
+全部の画面を横向き・縦向き・パソコンで見直したときに見つけて直したものです。どれも `tests/e2e-visible.js` で、直す前に失敗し、直したあとに通ることを確かめています。
+
+- **プロットの「構成表」が、下まで動かせなかった**：話が多いと、画面より下の話が見られませんでした（26話の作品で、見えるのは 2〜6話）。最後の話まで動かせます
+- **字が、地とほとんど同じ色で読めなかった**：構成表の話の題・作品の一覧の締切のペース・「舞台」の食い違いと「物語の足どり」のリンクです（明るさの比 1.0〜1.3 → 5.0 以上。WCAG 1.4.3 の目安は 4.5）
+- **話の一覧を隠すと、本文まで消えた**：幅 900px 以上の画面（パソコン・タブレット）で、話の一覧を隠したり、隠したまま窓を広げたりすると、本文の幅が 0 になっていました（書いた文は消えていません）
+- **下のほうの欄を押すと、打つ所が画面のキーボードに隠れた**：設定資料・年表・アイデア・構成表などで、打っている行が見える所まで、自動で動かします（`js/keyboard.js`）
+- **行の字が重なる・ずれる**：「新しい魔法陣」の選ぶ行と、採点の「伸ばすとよい所」の一覧です
+
 ### 戻るボタンとダイアログ（閉じ方）
 - **戻るボタンで、出ているダイアログ・メニューを閉じる**：Android の戻るボタン（スワイプで戻る操作も同じ）を押すと、いちばん上に出ているダイアログやメニューから 1 つずつ閉じます。裏の画面が替わったり、アプリが閉じたりしません。何も出ていないときは、今までどおり前の画面に戻ります。ブラウザの CloseWatcher を使っていて、Chrome は戻るボタンを「ページの CloseWatcher → 履歴を戻る → アプリを閉じる」の順に渡します（Chromium の [ChromeActivity.java](https://github.com/chromium/chromium/blob/main/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java) が `CloseListenerManager` を `BackPressHandler.Type.CLOSE_WATCHER` として登録。ホーム画面に入れたアプリも同じ）。全画面のときは、1 回目の戻るボタンで Chrome が全画面を解き、2 回目でダイアログが閉じます
 - **Esc は、いちばん上のダイアログだけを閉じる**：ダイアログが重なっているとき（設定の上の確認など）、前は Esc で下のダイアログまで一緒に閉じていました。今は上から 1 つずつ閉じます。日本語の変換中に Esc で変換を取り消したときは、ダイアログを閉じません
@@ -976,6 +985,7 @@ node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・�
 node tests/e2e-update.js    # 読み込み画面と、新しい版への自動更新（開いたとき・戻ってきたとき・書いている途中・取り込みが遅い／失敗したとき・オフライン・複数の窓）。サイトを一時フォルダに写して版を作り変えるので、serve は不要（先に npm run build）
 node tests/e2e-tour.js      # 1分の練習と体験レッスンを、画面に出た指示のとおりに押す・書くだけで、全部最後まで行う（パソコン・スマートフォン・幅の狭いスマートフォン・横にしたスマートフォン〔画面のキーボードあり〕・タブレット）。大きな説明が画面いっぱいか・小さな説明が左の端に小さく出て、押す所や書いている行を隠さないか・できたら何も押さずに大きな説明へ戻るか。書く言葉の見分け方（短い言葉・消して書き直し・変換の途中・ひらがな・ちがう字）。「説明」と「続ける」・お手本・端末の「戻る」。その場のヒント。案内のリセットや「わかりやすくしました」で作品と設定が消えないか。説明の文（1文100字まで・読点3つまで・機器に合った言い方）。E2E_ONLY=words のように組を選べる。E2E_SHOTS=フォルダ で、説明が出るたびに写真を残す
 node tests/e2e-immersive.js # 全画面（スマホで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
+node tests/e2e-visible.js   # 見えるはずの物が見える（構成表を最後まで動かせる・字の色が読める・話の一覧を隠しても本文が見える・行の字が重ならない・打つ所がキーボードに隠れない）
 node tests/e2e-dialogs.js   # ダイアログの閉じ方（戻るボタンで上から 1 つずつ閉じる・Esc は上だけ・変換中の Esc では閉じない・字を打ったら外側で閉じない）
 node tests/e2e-keepawake.js # 書く画面で画面を暗くしない（開く・打つと画面をつける・触れないまま時間がたつと手放す・ほかの画面へ移ると手放す・裏から戻ると取り直す・ロックで手放す・設定で切る・断られてもエラーにしない）
 node tests/e2e-backup.js    # バックアップの説明（書き出す間に外へ何も送らない・入った所と見つけ方が端末に合う・読み込んでも今ある作品は消えない・設定／一覧／よくある質問）

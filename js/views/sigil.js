@@ -508,7 +508,7 @@
     V.restore = (s) => { const x = curCircle(); if (!x) return; const o = JSON.parse(s); x.ink = o.ink; x.layers = o.layers; x.theory = o.theory; x.rot = o.rot; if (o.manual) x.manual = true; else delete x.manual; };
     V.refresh = () => circleMode();
 
-    const list = h('div', { class: 'sc-list', role: 'list', 'aria-label': '魔法陣の一覧' });
+    const list = h('div', { class: 'sc-circles', role: 'list', 'aria-label': '魔法陣の一覧' });
     p.circles.forEach((x) => list.appendChild(h('button', {
       type: 'button', role: 'listitem', class: 'sc-chip' + (c && x.id === c.id ? ' active' : ''), 'aria-current': c && x.id === c.id ? 'true' : null,
       onclick: () => { if (c && x.id === c.id) return; mem.circle = x.id; resetUndo(); circleMode(); },
