@@ -845,12 +845,12 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 | スマートフォンを横にする | 画面を切り替える列（作品・執筆・設定資料……）が、下から**左**へ移ります。上の帯も細くして、高さの 85〜89% を中身に使います。執筆では、本文が 6〜9 行見えます |
 | 「画面の形」→ パソコンの形 | スマートフォンでも、パソコンと同じ並べ方（話の一覧・本文・パネルが横に並ぶ、など）になります。ページの幅は Chrome の「PC版サイト」と同じ 980px です。字は小さくなるので、2本の指で広げて見ます。「スマホの形」で戻せます |
 | Chrome の「PC版サイト」 | 同じく、パソコンの並べ方で開きます。前は、画面に触れて全画面になったとたんに、スマートフォンの形に戻っていました |
-| 「画面の向き」→ 横のまま・縦のまま | 端末の自動回転を切っていても、その向きで使えます（全画面の間だけ。「端末に合わせる」で元に戻ります） |
+| 「画面の向き」→ 横のまま・縦のまま | 選んだその場で画面が回り、端末の自動回転を切っていても、その向きで使えます。向きを決められるのは全画面の間だけなので、全画面でなければ、全画面にします。「端末に合わせる」で元に戻ります |
 
 - **横画面の見分け方**：高さが 500px 以下・幅が 560px 以上・指で触れる画面のときです。縦のまま画面のキーボードが出て高さが減ったときや、パソコンの低い窓とは間違えません。縦向き・タブレット・パソコンの並べ方は、前と変わりません
 - **横画面で書く**：キーボードを出しても、打っている行が見えます（設定資料・年表・アイデア・構成表・設定の欄も。前は、縦でも横でも、下のほうの欄がキーボードに隠れることがありました）
 - **描く所**：造語の文字を書く枠と魔法陣は、作った直後に、画面にぜんぶ見える大きさで出ます。道具はその右に並びます。地図は、道具が左、詳細が右に開きます
-- **パソコンの形の間は、自動で全画面にしません**：全画面にすると、ブラウザがページの幅を端末の幅に戻し、指での拡大も止めるためです（Chromium の [fullscreen_controller.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/frame/fullscreen_controller.cc)）。同じ理由で、パソコンの形では向きを固定できません
+- **パソコンの形の間は、自動で全画面にしません**：全画面にすると、ブラウザがページの幅を端末の幅に戻し、指での拡大も止めるためです（Chromium の [fullscreen_controller.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/frame/fullscreen_controller.cc)）。同じ理由で、パソコンの形のままでは向きを固定できません。「横のまま」を選ぶと、スマホの形に戻して横にし、そう知らせます。パソコンの形のまま横で見るときは、端末の自動回転を入れて、本体を横にします
 - 参考にした資料：[W3C「Understanding SC 1.3.4: Orientation」](https://github.com/w3c/wcag/blob/main/understanding/21/orientation.html)（縦・横のどちらかに限らない）、[Material Components「Navigation rail」](https://github.com/material-components/material-components-android/blob/master/docs/components/NavigationRail.md)（横長の画面では、切り替えの列を横に立てる）、[MDN「ScreenOrientation: lock()」](https://github.com/mdn/content/blob/main/files/en-us/web/api/screenorientation/lock/index.md)、Chromium の [web_contents_impl.cc](https://github.com/chromium/chromium/blob/main/content/browser/web_contents/web_contents_impl.cc)・[viewport_style_resolver.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/viewport_style_resolver.cc)（「PC版サイト」の幅 980px）
 
 ### 見えるはずの物が見えるように（表示の不具合の直し）

@@ -1474,6 +1474,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 @media (pointer: coarse) {
   #toast.show.has-action { padding-top: 4px; padding-bottom: 4px; }
   .toast-action { min-height: 44px; min-width: 44px; padding: 0 8px; margin-right: -8px; }
+  .shape-settings .chip { min-height: 44px; padding: 0 16px; } /* 設定の「画面の形」「画面の向き」 */
 }
 .trash-list { display: flex; flex-direction: column; gap: 6px; }
 .trash-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
