@@ -159,6 +159,7 @@ async function run(browser, name, dev) {
   });
   ok(v.page && v.pane && v.scrolls && v.moved > 0 && v.stick && v.role === 'region' && v.tab === 0, '横に動くのは表だけ（画面ごとは動かない）。段の名前は、左に残る', v);
   if (phone) ok(!v.small.length, '押す所は、どれも 44px 以上', v.small);
+  if (phone) ok(/指で横に動かせます/.test(await page.locator('.tl-pane > p').first().textContent()), 'スマートフォンでは、表を横に動かせることを書く');
   // ほかの画面へ行って戻っても、見ていた所から
   const at0 = v.moved; await page.waitForTimeout(120);
   await page.evaluate(() => Tsuzuri.App.navigate('plot')); await page.waitForTimeout(150);

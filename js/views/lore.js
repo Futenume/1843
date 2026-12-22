@@ -2387,7 +2387,7 @@
     tidy();
     box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
     box.appendChild(h('p', { class: 'muted small' }, inRows
-      ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : '左から右へ、時間が進みます。札を押すと、書き直せます。同じ時期の出来事は、段をまたいで縦にそろいます。')
+      ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : `左から右へ、時間が進みます${touchUI() ? '（表は、指で横に動かせます）' : ''}。札を押すと、書き直せます。同じ時期の出来事は、段をまたいで縦にそろいます。`)
       : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
     if (inRows) {
       const view = (id, label, ic) => h('button', { type: 'button', class: 'chip' + ((id === 'list') === asList ? ' active' : ''), 'aria-pressed': String((id === 'list') === asList), onclick: () => { UI.lsSet(TL_VIEW, id); renderDetail(); } }, icon(ic, 14), label);
