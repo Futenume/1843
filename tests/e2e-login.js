@@ -1,11 +1,12 @@
 // メールアドレスとパスワードのログイン（アプリのロックの一つの形）の確認（任意）。Playwright が必要です。
 //   python3 -m http.server 8765 &   （リポジトリ直下で）のあとに
 //   node tests/e2e-login.js
-// ・設定の「メールアドレスでログインする」：説明（サーバーがない・メールのパスワードは入れない）→ メールアドレス・パスワード・確認を1つの画面で決める
+// ・設定のセキュリティで「パスワードだけ」か「メールアドレスとパスワード」を選べる（同じ大きさの札・いらないほうが先・どこにも送らないと書く）
+// ・「メールアドレスとパスワード」：説明（サーバーがない・メールのパスワードは入れない）→ メールアドレス・パスワード・確認を1つの画面で決める
 // ・メールアドレスはそのままの形で保存しない（一部だけ）。作品は暗号化される
 // ・開き直すと、メールアドレスとパスワードの欄が並んだログインの画面。Tab 1回で移れる。改行キーでパスワードの欄へ進む
 // ・メールアドレスが違っても、パスワードが違っても、同じ知らせ（どちらが違うか言わない）。大文字・全角の違いでは開けなくならない
-// ・メールアドレス・パスワードを変える・ログインをやめる・パスワードだけのロックからログインに変える（ほかのタブのロックの画面も出し直す）
+// ・メールアドレス・パスワードを変える・ログインをやめる・メールアドレスありに変える・なしに変える（作品は暗号化し直さない。ほかのタブのロックの画面も出し直す）
 // ・スマートフォン：欄・ボタンが 44px 以上、横にはみ出さない、@ のあるキーボード
 const { chromium, devices } = require('playwright');
 const path = require('path');
@@ -84,14 +85,26 @@ async function waitErr(page, re) {
 
   console.log('ログインを設定する（同じ画面にメールアドレスとパスワード）');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));
-  ok(await page.getByRole('button', { name: 'メールアドレスでログインする' }).count() === 1 && await page.getByRole('button', { name: 'パスワードでロックする' }).count() === 1,
-    'セキュリティに「メールアドレスでログインする」と「パスワードでロックする」が並ぶ');
-  await page.getByRole('button', { name: 'メールアドレスでログインする' }).click();
-  const next = page.getByRole('button', { name: '次へ（メールアドレスとパスワードを決める）' });
+  await page.mouse.move(2, 2); // 札の上にマウスがあると、その札だけ色が変わるので、外しておく
+  await page.waitForTimeout(250);
+  const cards = page.locator('.lock-pick-card');
+  const pick = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.lock-pick-card')].map((x) => { const r = x.getBoundingClientRect(); const c = getComputedStyle(x); return { t: x.querySelector('strong').textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), look: [c.backgroundColor, c.borderColor, c.color, getComputedStyle(x.querySelector('strong')).fontSize].join(' ') }; });
+    const body = document.querySelector('.modal .modal-body');
+    return { b, group: document.querySelector('.lock-pick').getAttribute('role'), title: document.getElementById(document.querySelector('.lock-pick').getAttribute('aria-labelledby')).textContent, text: document.querySelector('.lock-pick').textContent, scroll: body.scrollTop, inside: body.contains(document.activeElement) && document.activeElement.matches('.sec-pane') };
+  });
+  ok(pick.b.length === 2 && pick.b[0].t === 'パスワードだけ' && pick.b[1].t === 'メールアドレスとパスワード' && pick.group === 'group' && /選んで/.test(pick.title),
+    'セキュリティで、「パスワードだけ」か「メールアドレスとパスワード」を選べる：' + pick.title);
+  ok(pick.b[0].w === pick.b[1].w && pick.b[0].left === pick.b[1].left && pick.b[0].look === pick.b[1].look && Math.abs(pick.b[0].h - pick.b[1].h) <= 1, '2つの札は、同じ大きさ・同じ色（どちらかだけを目立たせない）：' + JSON.stringify(pick.b.map((x) => [x.w, x.h, x.look])));
+  ok(/メールアドレスは使いません/.test(pick.text) && /メールアドレスは、どこにも送りません/.test(pick.text) && /サーバーがありません/.test(pick.text) && /作者にも/.test(pick.text) && /もう一方に変えられます/.test(pick.text),
+    '選ぶ前に、使わないこと・どこにも送らないこと・作者にも届かないこと・あとから変えられることが読める');
+  ok(pick.scroll === 0 && pick.inside, '開いたとき、下の方の入力欄まで画面が動かない（いちばん上から読める）');
+  await cards.nth(1).click();
+  const next = page.locator('.lock-explain .btn-primary');
   await next.waitFor();
   const explainText = await dlg().textContent();
-  ok(/サーバーがない/.test(explainText) && /どこにも送りません/.test(explainText) && /Gmail/.test(explainText) && /この端末の中だけ/.test(explainText),
-    '説明：サーバーがないのでメールアドレスはどこにも送らない・この端末の中だけ・メールのパスワードは入れない');
+  ok(/サーバーがない/.test(explainText) && /どこにも送りません/.test(explainText) && /作者にも届きません/.test(explainText) && /Gmail/.test(explainText) && /この端末の中だけ/.test(explainText) && /決め直すためのメールも届きません/.test(explainText),
+    '説明：サーバーがないのでメールアドレスはどこにも送らない・この端末の中だけ・確認や決め直しのメールは届かない・メールのパスワードは入れない');
   ok(await next.isDisabled(), '忘れたときのことに同意するまで、先へ進めない');
   await page.locator('.lock-explain input[type=checkbox]').check();
   await next.click();
@@ -201,7 +214,7 @@ async function waitErr(page, re) {
   await page.waitForSelector('.editor-input', { timeout: 20000 });
   ok(true, '新しいメールアドレスで開く');
 
-  console.log('ログインをやめる → パスワードだけのロック → ほかのタブで、ログインに変える');
+  console.log('ログインをやめる → パスワードだけのロック → メールアドレスありに変える → なしに変える');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));
   await page.getByRole('button', { name: 'ログインをやめる' }).click();
   await dlg().locator('input[type=email]').waitFor();
@@ -212,10 +225,12 @@ async function waitErr(page, re) {
   await waitToast(page, /ログインをやめました/);
   dump = await dumpAll(page);
   ok(!dump.idb.some((x) => x.sealed || x.meta) && dump.idb.some((x) => /セレナ/.test(x.text)), 'ログインをやめると、作品は暗号化していない形に戻る');
-  // パスワードだけのロック（これまでどおり）
-  await page.getByRole('button', { name: 'パスワードでロックする' }).click();
+  // パスワードだけのロック
+  await cards.nth(0).click();
+  const explainPw = await dlg().textContent();
+  ok(/メールアドレスは使いません/.test(explainPw) && /どこにも送らず、どこにも保存しません/.test(explainPw) && !/ログイン/.test(explainPw), '「パスワードだけ」の説明：メールアドレスは使わない・パスワードはどこにも送らず、保存もしない');
   await page.locator('.lock-explain input[type=checkbox]').check();
-  await page.getByRole('button', { name: '次へ（パスワードを決める）' }).click();
+  await page.locator('.lock-explain .btn-primary').click();
   await page.waitForSelector('.modal .pw-form input[autocomplete="new-password"]');
   ok(await dlg().locator('input[type=email]').count() === 0, 'パスワードだけのロックでは、メールアドレスの欄は出ない');
   await dlg().locator('input[autocomplete="new-password"]').nth(0).fill(PW);
@@ -229,7 +244,8 @@ async function waitErr(page, re) {
   await page2.waitForSelector('.lock-screen input[autocomplete="current-password"]', { timeout: 20000 });
   ok(await L(page2).email.count() === 0 && (await L(page2).title.textContent()).includes('ロック中'), 'ほかのタブ：パスワードだけのロックの画面（これまでどおり）');
   // こちらのタブで、ログインに変える
-  await page.getByRole('button', { name: 'メールアドレスでログインする' }).click();
+  ok(/メールアドレスは使っていません/.test(await page.locator('.sec-list').textContent()), '設定に「メールアドレスは使っていません」と出る');
+  await page.getByRole('button', { name: 'メールアドレスありに変える' }).click();
   await dlg().locator('input[autocomplete="current-password"]').waitFor();
   ok(await dlg().locator('input[type=email]').count() === 0, 'まず、いまのパスワードだけを入れる');
   await dlg().locator('input[autocomplete="current-password"]').fill(PW);
@@ -247,6 +263,43 @@ async function waitErr(page, re) {
   await login(page2, MAIL, PW);
   await page2.waitForFunction(() => !document.querySelector('.lock-screen'), null, { timeout: 20000 });
   ok(true, 'ほかのタブも、メールアドレスとパスワードで開く');
+  // 反対向き：メールアドレスを使わない形に変える（いまの2つを入れるだけ。パスワードは同じものを使う）
+  await page2.reload();
+  await L(page2).email.waitFor({ timeout: 20000 });
+  const sealed = async () => (await dumpAll(page)).idb.filter((x) => !x.meta && /^project:/.test(x.k)).map((x) => x.k + JSON.stringify([...(x.v.iv || [])])).sort().join('|');
+  const before = await sealed();
+  await page.getByRole('button', { name: 'メールアドレスなしに変える' }).click();
+  await dlg().locator('input[type=email]').waitFor();
+  const offText = await dlg().textContent();
+  ok(/パスワードは、いまと同じものを使います/.test(offText) && /t•••@e•••\.com/.test(offText) && /消します/.test(offText) && await dlg().locator('input[autocomplete="new-password"]').count() === 0,
+    'メールアドレスなしに変える画面は1つだけ：いまの2つを入れる。パスワードは同じもの・残していた一部も消す、と書いてある');
+  await dlg().locator('input[type=email]').fill(MAIL);
+  await dlg().locator('input[autocomplete="current-password"]').fill(PW2);
+  await dlg().locator('button[type=submit]').click();
+  await page.waitForFunction(() => /違います/.test([...document.querySelectorAll('.modal .error-text')].map((x) => x.textContent).join('')));
+  ok((await dumpAll(page)).idb.some((x) => x.meta && x.v.login) && await fails(page) === 1, '違うパスワードでは変わらない（間違えた回数に数える）');
+  await dlg().locator('input[autocomplete="current-password"]').fill(PW);
+  await clearToast(page);
+  await dlg().locator('button[type=submit]').click();
+  await waitToast(page, /これからは、パスワードだけで開きます/);
+  dump = await dumpAll(page);
+  const metaOff = dump.idb.find((x) => x.meta);
+  ok(metaOff && !metaOff.v.login && !/t•••|e•••/.test(dump.all) && !/taro|example\.com/.test(dump.all), 'メールアドレスの一部も、端末から消える');
+  ok(before && await sealed() === before, '作品は暗号化し直さない（鍵を包み直すだけ）');
+  ok(await page.getByText('アプリのロック：かけています').count() === 1 && await page.getByRole('button', { name: 'メールアドレスありに変える' }).count() === 1, '設定の表示も「パスワードだけ」に変わる');
+  await page2.waitForFunction(() => document.querySelector('.lock-screen') && !document.querySelector('.lock-screen input[type=email]'), null, { timeout: 10000 });
+  ok((await L(page2).title.textContent()).includes('ロック中'), 'ほかのタブのロックの画面からも、メールアドレスの欄がなくなる');
+  await L(page2).pw.fill(PW);
+  await L(page2).submit.click();
+  await page2.waitForFunction(() => !document.querySelector('.lock-screen'), null, { timeout: 20000 });
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await L(page).pw.waitFor({ timeout: 20000 });
+  ok(await L(page).email.count() === 0, '開き直しても、パスワードの欄だけ');
+  await L(page).pw.fill(PW);
+  await L(page).submit.click();
+  await page.waitForSelector('.editor-input', { timeout: 20000 });
+  ok(await page.evaluate(() => /セレナ|王都/.test(JSON.stringify(Tsuzuri.App.project))), '同じパスワードだけで開き、作品もそのまま');
   await page2.close();
   await ctx.close();
 
@@ -259,6 +312,33 @@ async function waitErr(page, re) {
   await p.goto(BASE);
   await p.getByRole('button', { name: 'サンプル作品を開く' }).click();
   await p.waitForSelector('.editor-input');
+  // 開き方を選ぶ札：スクロールしなくても2つとも見え、指で押せる大きさ
+  await p.evaluate(() => Tsuzuri.App.openSettings('security'));
+  await p.waitForTimeout(200);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'login-phone-pick.png') });
+  const pp = await p.evaluate(() => {
+    const body = document.querySelector('.modal .modal-body').getBoundingClientRect();
+    return { c: [...document.querySelectorAll('.lock-pick-card')].map((x) => { const r = x.getBoundingClientRect(); return { h: Math.round(r.height), seen: r.top >= body.top && r.bottom <= body.bottom, in: r.left >= 0 && r.right <= innerWidth }; }), tabs: document.querySelector('.settings .tabs').getBoundingClientRect().top >= body.top, over: document.documentElement.scrollWidth - innerWidth };
+  });
+  ok(pp.c.length === 2 && pp.c.every((x) => x.h >= 44 && x.seen && x.in) && pp.tabs && pp.over <= 0, 'スマートフォン：開いてすぐ、2つの札が見える（44px 以上・はみ出さない）：' + JSON.stringify(pp));
+  for (const [i, name] of [[0, 'パスワードだけ'], [1, 'メールアドレスとパスワード']]) {
+    await p.locator('.lock-pick-card').nth(i).tap();
+    await p.locator('.lock-explain').waitFor();
+    await p.waitForTimeout(150);
+    const ex = await p.evaluate(() => {
+      const m = [...document.querySelectorAll('.modal')].pop();
+      const b = m.querySelector('.modal-body');
+      const at = b.scrollTop;
+      b.scrollTop = b.scrollHeight;
+      const r = m.getBoundingClientRect();
+      const btns = [...m.querySelectorAll('.pw-actions .btn')].map((x) => { const q = x.getBoundingClientRect(); return { t: x.textContent, in: q.left >= r.left + 4 && q.right <= r.right - 4 }; });
+      return { at, btns };
+    });
+    ok(ex.at === 0 && ex.btns.length === 2 && ex.btns.every((x) => x.in), `スマートフォン：「${name}」の説明は上から読め、「やめる」「次へ」が画面の中にある：` + JSON.stringify(ex));
+    await p.locator('.lock-explain').getByRole('button', { name: 'やめる' }).tap();
+    await p.locator('.lock-explain').waitFor({ state: 'detached' });
+  }
+  await p.locator('.modal .modal-header button').tap();
   await p.evaluate(async ([m, pw]) => { await Tsuzuri.Store.vault.enable({ email: m, password: pw }); }, [MAIL, PW]);
   await p.reload();
   const pl = L(p);
@@ -284,8 +364,8 @@ async function waitErr(page, re) {
   ok(true, 'スマートフォン：指で押してログインできる');
   await p.evaluate(() => Tsuzuri.App.openSettings('security'));
   await p.getByRole('button', { name: 'メールアドレス・パスワードを変える' }).waitFor();
-  const secBtns = await p.evaluate(() => [...document.querySelectorAll('.sec-list .btn')].map((b) => Math.round(b.getBoundingClientRect().height)));
-  ok(secBtns.length >= 3 && secBtns.every((x) => x >= 44), 'スマートフォン：セキュリティのボタンが 44px 以上：' + secBtns.join(','));
+  const secBtns = await p.evaluate(() => [...document.querySelectorAll('.sec-list .btn, .sec-list .lock-row')].map((b) => Math.round(b.getBoundingClientRect().height)));
+  ok(secBtns.length >= 4 && secBtns.every((x) => x >= 44), 'スマートフォン：セキュリティのボタンが 44px 以上：' + secBtns.join(','));
   await p.getByRole('button', { name: 'メールアドレス・パスワードを変える' }).tap();
   await p.locator('.modal .pw-form input[type=email]').waitFor();
   const dsz = await p.evaluate(() => {
