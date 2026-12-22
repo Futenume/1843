@@ -1477,6 +1477,14 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-check-sum { flex: none; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tour-check-sum:empty { display: none; }
 .tour-ok svg { flex: none; }
+/* 説明が欄に収まらず、欄の中で送って読むときは、上下に薄い影を出して、続きがあると分かるようにする（影は、送れる側にだけ出る） */
+.tour-pop .tour-text {
+  background:
+    linear-gradient(var(--surface, #fffdf8) 30%, transparent) center top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--surface, #fffdf8) 70%) center bottom / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.2), transparent) center top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.2), transparent) center bottom / 100% 10px no-repeat scroll;
+}
 .tour-text p { margin: 0 0 6px; line-height: 1.75; font-size: 13.5px; white-space: pre-line; }
 /* しばらくできないときの助言・ちがう画面にいるときの案内 */
 .tour-hint { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 6px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--sev-warning) 14%, var(--surface)); font-size: 13px; line-height: 1.65; }
@@ -1509,6 +1517,59 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-recap li { display: flex; gap: 6px; align-items: flex-start; font-size: 13.5px; line-height: 1.6; }
 .tour-recap svg { flex: none; margin-top: 4px; color: var(--tour-ok); }
 .tour-live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 説明の文（js/tour.js「説明の文の組み方」）。
+   W3C「Separate Each Instruction」：手順は番号を付けて1つずつ。「Use Icons that Help the User」：押すボタンは、画面と同じ絵と名前で */
+.tour-chip { display: inline-flex; align-items: center; gap: 3px; margin: 0 1px; padding: 0 7px; min-height: 22px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); font-size: .92em; font-weight: 600; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
+.tour-chip svg { flex: none; width: 14px; height: 14px; color: var(--accent); }
+.tour-steps, .tour-bullets { margin: 0 0 6px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.tour-steps { counter-reset: ts; }
+.tour-steps li, .tour-bullets li { font-size: 13.5px; line-height: 1.75; }
+.tour-steps li { counter-increment: ts; display: flex; gap: 8px; align-items: baseline; }
+.tour-steps li::before { content: counter(ts); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 1; }
+.tour-bullets li { position: relative; padding-left: 14px; }
+.tour-bullets li::before { content: ''; position: absolute; left: 3px; top: .8em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.tour-text .tour-example { display: flex; gap: 8px; align-items: baseline; }
+.tour-example-label { flex: none; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
+/* ことばの説明（W3C「Use Clear Words」・WCAG 3.1.3）。スマートフォンでは、たたんでおき、押すと開く */
+.tour-words { margin: 0; border-radius: 8px; background: var(--accent-soft); font-size: 13px; }
+.tour-words > summary { display: flex; align-items: center; gap: 6px; padding: 5px 10px; cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; }
+.tour-words > summary::-webkit-details-marker { display: none; }
+.tour-words > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+.tour-words:not([open]) > summary::after { transform: rotate(-45deg); }
+.tour-words dl, .tour-words-all { margin: 0; display: grid; gap: 4px; }
+.tour-words dl { padding: 0 10px 8px; }
+.tour-word dt { display: inline; font-weight: 700; }
+.tour-word dt::after { content: '：'; }
+.tour-word dd { display: inline; margin: 0; line-height: 1.7; }
+/* 説明のすぐ下の1行：ことばの説明（左）と「困ったとき」（右）。ことばの説明を開くと、その行いっぱいに広げる */
+.tour-aids { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; margin: 2px 0 6px; }
+.tour-aids .tour-words { flex: 0 1 auto; min-width: 0; }
+.tour-aids .tour-words[open] { flex-basis: 100%; }
+@media (max-width: 359px) {
+  .tour-aids { column-gap: 6px; }
+  .tour-aids .tour-words > summary { padding-inline: 8px; }
+  .tour-aids .tour-words > summary > svg { display: none; }
+}
+.tour-help-btn { flex: none; margin-left: auto; }
+.tour-help-btn[hidden] { display: none; }
+/* 吹き出しの下の段：何番目か（点）。スマートフォンでは、見出しの「1 / 4」と同じなので省く（吹き出しを低く） */
+.tour-foot { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.tour-foot .tour-dots { flex: 1; min-width: 0; margin: 0; }
+.tour-pop.docked .tour-foot { display: none; }
+.tour-pop.compact .tour-foot, .tour-pop.min .tour-foot, .tour-pop.slim .tour-foot, .tour-pop.kbd .tour-foot,
+.tour-pop.compact .tour-aids, .tour-pop.min .tour-aids, .tour-pop.slim .tour-aids, .tour-pop.kbd .tour-aids { display: none; }
+/* 「できました」のあと：まもなく次へ進むこと（押すと止まる）を知らせる行 */
+.tour-auto { margin: 2px 0 6px; font-size: 12.5px; }
+.tour-pop.compact .tour-auto, .tour-pop.min .tour-auto, .tour-pop.slim .tour-auto, .tour-pop.kbd .tour-auto { display: none; }
+/* 案内の見方（ようこそ・使い方の一覧） */
+.tour-legend { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.tour-legend li { display: flex; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.6; }
+.tour-legend-mark { flex: none; width: 34px; display: inline-grid; place-items: center; color: var(--muted); }
+.tour-legend-ring { display: block; width: 28px; height: 18px; border: 2.5px solid var(--accent); border-radius: 6px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+@media (pointer: coarse) {
+  .tour-words > summary { min-height: 44px; }
+  .tour-help-btn { min-height: 44px; }
+}
 /* 指で押すボタンは 44×44 以上（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
 @media (pointer: coarse) {
   .tour-actions .btn, .tour-close, .tour-min-btn, .tour-away-btn { min-height: 44px; min-width: 44px; }
@@ -1520,6 +1581,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop.docked .tour-title { font-size: 17px; }
 .tour-pop.docked .tour-text { max-height: 34vh; overflow-y: auto; }
 .tour-pop.docked .tour-text p { font-size: 15px; line-height: 1.7; }
+.tour-pop.docked .tour-steps li, .tour-pop.docked .tour-bullets li { font-size: 15px; line-height: 1.7; }
+.tour-pop.docked .tour-words { font-size: 14px; }
 .tour-pop.docked .tour-actions .btn { min-height: 44px; padding-inline: 14px; font-size: 15px; }
 .tour-pop.docked .tour-close, .tour-pop.docked .tour-min-btn { min-height: 44px; min-width: 44px; }
 .tour-pop.docked .tour-arrow { width: 18px; height: 18px; }
@@ -1531,7 +1594,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-pop.compact { padding-top: 6px; padding-bottom: 8px; }
 .tour-pop.compact .tour-title { font-size: 15px; margin: 2px 0 4px; }
 .tour-pop.compact .tour-text { max-height: 20vh; }
-.tour-pop.compact .tour-text p { font-size: 14px; line-height: 1.6; }
+.tour-pop.compact .tour-text p, .tour-pop.compact .tour-steps li, .tour-pop.compact .tour-bullets li { font-size: 14px; line-height: 1.6; }
 .tour-pop.compact .tour-dots { display: none; }
 /* 小さくたたんだ吹き出し（押すと開く） */
 .tour-pop.min { width: auto; max-width: min(340px, calc(100vw - 16px)); padding: 2px 4px 2px 12px; cursor: pointer; border-top-width: 1px; }
@@ -1601,8 +1664,11 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 @media print { .tip-pop, .tip-ring { display: none; } }
 .tour-pop:focus { outline: none; }
 .tour-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tour-welcome-pop { width: min(440px, calc(100vw - 16px)); }
+.tour-welcome-pop { width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.tour-welcome-pop .tour-welcome-h { margin: 10px 0 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .tour-welcome-pop .tour-actions { margin-top: 10px; }
+/* 長くて動かして読むときも、「1分で試す」「あとで」は下にいつも見せておく */
+.tour-welcome-pop .tour-actions { position: sticky; bottom: -12px; z-index: 1; margin-bottom: -12px; padding: 8px 0 12px; background: var(--surface, #fffdf8); }
 /* 名前を変えた知らせ（前から使っている人に、はじめの案内の中で一度だけ） */
 .tour-welcome-pop .tour-renamed { font-weight: 600; }
 .tour-welcome-list { margin: 6px 0 2px; padding: 0; list-style: none; counter-reset: tw; display: grid; gap: 3px; }
@@ -1631,9 +1697,22 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .tour-item-badge { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .tour-item-badge.done { background: color-mix(in srgb, var(--tour-ok) 16%, var(--surface)); color: var(--tour-ok); }
 .tour-practice-row:empty { display: none; }
+/* 使い方の一覧：このアプリでできること・案内の見方・ことばの説明 */
+.tour-screens, .tour-howto, .tour-glossary { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface-2); }
+.tour-screens > summary, .tour-howto > summary, .tour-glossary > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.tour-screens dl { margin: 8px 0 2px; display: grid; gap: 6px; }
+.tour-screen { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; align-items: baseline; font-size: 13.5px; line-height: 1.7; }
+.tour-screen dt { margin: 0; }
+.tour-screen dd { margin: 0; }
+.tour-howto .tour-legend { margin-top: 8px; }
+.tour-glossary .tour-words-all { margin-top: 8px; font-size: 13.5px; }
+@media (max-width: 480px) { .tour-screen { grid-template-columns: 1fr; gap: 0; } }
 .tour-faq details { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .tour-faq summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .tour-faq p { margin: 6px 0 2px; line-height: 1.75; }
+.tour-faq-a { margin: 6px 0 2px; }
+.tour-faq .tour-faq-a p { margin: 0 0 4px; }
+.tour-faq-a .tour-steps li, .tour-faq-a .tour-bullets li { font-size: inherit; }
 .tour-keys-box > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 6px 0; }
 .tour-keys { margin-top: 8px; }
 .tour-welcome { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px; margin: 0 0 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }

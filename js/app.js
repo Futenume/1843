@@ -1228,6 +1228,12 @@
       renewed = !!NS.Tour && usedBefore;
       UI.lsSet('tsuzuri.tutorialVer', 3);
     }
+    // 説明の文を、だれにでもわかるように書き直した（版 4：押すボタンを絵で示す・番号つきの手順・ことばの説明・「困ったとき」）。
+    // 前の版で一度でも案内を出した端末には、開いたときに一度だけ「わかりやすくしました」と知らせる。何も消さない
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 4) {
+      renewed = renewed || (!!NS.Tour && usedBefore);
+      UI.lsSet('tsuzuri.tutorialVer', 4);
+    }
     // はじめて開いたときは、1分の練習をすすめる（この端末で一度だけ。「あとで」を選んでも、次からは出さない）
     // （読み込み画面が消えてから出す）
     const firstRun = !!NS.Tour && (renewed || (!UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length));

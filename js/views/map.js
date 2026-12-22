@@ -8255,6 +8255,21 @@
     const st = M.map.stamps.find((s) => s.id === id);
     const r = st && V.stampRect(id);
     if (!r) return;
+    // 画面の縦の範囲 zone（使い方の案内の吹き出しのない所）の中に見えるよう、地図を上下に動かす（入らないときは false）
+    const zone = opts && opts.zone;
+    if (zone) {
+      // 地図の見えている所（スマートフォンで下の「詳細」が開いているときは、その上まで）
+      const zr = M.canvas.getBoundingClientRect();
+      const seenBottom = Math.min(zr.bottom, zr.top + viewCenter().cy * 2);
+      const t = Math.max(zone.top, zr.top) + 8; const b = Math.min(zone.bottom, seenBottom) - 8;
+      if (b - t < r.bottom - r.top) return false;
+      if (r.top < t || r.bottom > b) {
+        M.oy += (t + b) / 2 - (r.top + r.bottom) / 2;
+        M.userMoved = true;
+        draw(true);
+      }
+      return true;
+    }
     // 指で押しにくいほど小さく描かれているときは、押しやすい大きさ（minPx）まで拡大して、真ん中に寄せる
     const minPx = (opts && opts.minPx) || 0;
     const size = Math.max(r.width, r.height);

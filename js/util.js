@@ -555,5 +555,7 @@
   NS.UI = {
     h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast,
+    /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
+    hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),
   };
 })(window.Tsuzuri = window.Tsuzuri || {});
