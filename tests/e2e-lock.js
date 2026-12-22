@@ -82,8 +82,8 @@ async function waitLock(page) { await page.waitForSelector('.lock-screen input[a
   ok(await page.evaluate(() => Tsuzuri.AI.keyWhere() === 'local'), '（はじめは APIキーをパスワードなしで保存している）');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));
   ok(await page.getByText('アプリのロック：かけていません').count() === 1, '設定のセキュリティに「かけていません」と出る');
-  await page.getByRole('button', { name: 'パスワードでロックする' }).click();
-  const next = page.getByRole('button', { name: '次へ（パスワードを決める）' });
+  await page.locator('.lock-pick-card', { hasText: 'パスワードだけ' }).click();
+  const next = page.locator('.lock-explain .btn-primary');
   ok(await next.isDisabled(), '忘れたときのことに同意するまで、先へ進めない');
   await page.locator('.lock-explain input[type=checkbox]').check();
   await next.click();
@@ -182,9 +182,9 @@ async function waitLock(page) { await page.waitForSelector('.lock-screen input[a
   await page2.locator('.editor-input').click();
   await page2.keyboard.press('Control+End');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));
-  await page.getByRole('button', { name: 'パスワードでロックする' }).click();
+  await page.locator('.lock-pick-card', { hasText: 'パスワードだけ' }).click();
   await page.locator('.lock-explain input[type=checkbox]').check();
-  await page.getByRole('button', { name: '次へ（パスワードを決める）' }).click();
+  await page.locator('.lock-explain .btn-primary').click();
   await page.waitForSelector('.pw-form input[autocomplete="new-password"]');
   await dlg().locator('input[autocomplete="new-password"]').nth(0).fill(PW);
   await dlg().locator('input[autocomplete="new-password"]').nth(1).fill(PW);

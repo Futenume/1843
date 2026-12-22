@@ -307,6 +307,44 @@ test('ログイン：パスワードだけのロックからメールアドレ�
   assert.ok(raw('project:p1').includes('前からの作品'));
 });
 
+test('ログイン：メールアドレスのログインから、同じパスワードだけのロックに変える（作品もAPIキーもそのまま・メールアドレスの一部も残さない）', async () => {
+  ls.clear();
+  const KEY = 'sk-ant-api03-' + 'Q7w_'.repeat(23) + 'Zx9K';
+  const A = newTab();
+  await A.init();
+  await A.set('project:p1', { id: 'p1', body: 'メールアドレスありで書いた作品' });
+  await A.vault.enable(LOGIN);
+  const id = A.vault.id;
+  const box = await A.vault.sealText('apikey', KEY);
+  const work = raw('project:p1');
+  const seen = [];
+  const B = newTab();
+  await B.init();
+  B.vault.listen((what) => seen.push(what));
+  await B.vault.unlock(LOGIN);
+  // 違うパスワードでは変わらない
+  assert.equal(await code(A.vault.changePassword({ email: LOGIN.email, password: PW2 }, PW2)), 'WRONG_PASSWORD');
+  assert.equal(A.vault.login.type, 'email');
+  await A.vault.changePassword(LOGIN, LOGIN.password);
+  assert.equal(A.vault.login, null, 'パスワードだけのロックになる');
+  assert.equal(A.vault.id, id);
+  assert.equal(raw('project:p1'), work, '作品は書き換えない（鍵を包み直すだけ）');
+  assert.ok(!/•|taro|yamada|example/i.test(raw('vault')), 'メールアドレスの一部も、ロックの情報に残らない');
+  // ほかのタブ：開けた鍵はそのまま使え、ログインのしかたが変わったことを知る
+  await B.vault.refresh();
+  assert.ok(seen.includes('login'));
+  assert.equal(B.vault.login, null);
+  assert.equal((await B.get('project:p1')).body, 'メールアドレスありで書いた作品');
+  assert.equal(await B.vault.openText('apikey', box), KEY);
+  // 開き直す：メールアドレスを入れても開かず（しかたが違うと知らせる）、パスワードだけで開く
+  const C = newTab();
+  await C.init();
+  assert.equal(await code(C.vault.unlock(LOGIN)), 'LOGIN_CHANGED');
+  await C.vault.unlock(LOGIN.password);
+  assert.equal((await C.get('project:p1')).body, 'メールアドレスありで書いた作品');
+  assert.equal(await C.vault.openText('apikey', box), KEY);
+});
+
 test('ログイン：壊れた・新しすぎるログインの情報は開かない', async () => {
   const made = await Secure.vault.create(LOGIN);
   assert.equal(made.meta.login.type, 'email');
