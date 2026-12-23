@@ -6,7 +6,7 @@
 // ・前へ・後ろへ、時期の順、書いた時期による並べ直し。動かせないときは、わけを知らせる
 // ・スマートフォンで、画面ごと横に動かない・押す所が 44px 以上・勝手にキーボードを出さない
 // ・保存して開き直しても同じ。書き出し・印刷・地図にも段が出る
-// ・開いた最初は、いちばん大きく、「物語の今」がまん中。大きさは、ボタン・指2本・Ctrl＋ホイール・キーで変えられる。どの大きさでも、出来事と並びは変わらない。決めた大きさは、アプリを開いている間は残る
+// ・開いた最初は、標準の大きさで、「物語の今」がまん中。そこから大きくも小さくもできて、「標準」でいつでも戻れる。大きさは、ボタン・指2本・Ctrl＋ホイール・キーで変えられる。どの大きさでも、出来事と並びは変わらない。決めた大きさは、アプリを開いている間は残る
 // ・線はものさし：線の長さが、時間の長さ（16年は15年より、ちょうど1年分だけ長い）。数えられる目もりと、年の数が付く。飛びぬけて長い間は、途中を切って、波の形のしるしを付ける
 // ・「3日後」のような、すぐあとの出来事は、大きめの丸の中に言葉を収めて、すぐとなりに置く。字は丸からはみ出さない・重ならない。押すと、中身が出る
 // ・時間の進み方が違う段には、砂時計だけが付く。押すと「「現代」の1日 ＝ この段の1年」が出る
@@ -257,8 +257,8 @@ async function run(browser, name, dev) {
     const placeAt = (px) => { let k = 0; while (k < xs.length - 2 && xs[k + 1] <= px) k++; return k + (px - xs[k]) / (xs[k + 1] - xs[k]); };
     const isBead = (e) => e.closest('li').classList.contains('is-bead');
     const ball = (e) => { if (isBead(e)) return R(e); const r = R(e.closest('li')); return { left: r.left - 8, right: r.left + 8, top: r.top - 8, bottom: r.top + 8 }; }; // 丸の見た目（16px。まわりの 4px は、押せるだけ。字を収めた丸は、押せる所と同じ大きさ）
-    /** 丸の中の字が、丸のふち（2.5px）の内側に収まっているか：字の四すみで見る */
-    const outside = (c) => { const o = R(c); const rad = o.height / 2; const cy = o.top + rad; return [...c.querySelectorAll('.tlb-bead > span')].filter((s) => { const q = R(s); const e = parseFloat(getComputedStyle(s).fontSize) * 0.1; return !q.width || [q.left, q.right].some((px) => [q.top + e, q.bottom - e].some((py) => Math.hypot(Math.max(o.left + rad - px, px - (o.right - rad), 0), py - cy) > rad - 2.5)); }).map((s) => s.textContent + '（丸からはみ出す）'); };
+    /** 丸の中の字が、丸のふち（2px）の内側に収まっているか：字の四すみで見る */
+    const outside = (c) => { const o = R(c); const rad = o.height / 2; const cy = o.top + rad; return [...c.querySelectorAll('.tlb-bead > span')].filter((s) => { const q = R(s); const e = parseFloat(getComputedStyle(s).fontSize) * 0.1; return !q.width || [q.left, q.right].some((px) => [q.top + e, q.bottom - e].some((py) => Math.hypot(Math.max(o.left + rad - px, px - (o.right - rad), 0), py - cy) > rad - 2)); }).map((s) => s.textContent + '（丸からはみ出す）'); };
     const beads = [...document.querySelectorAll('.is-bead > .tlb-card')];
     return {
       u: +w.dataset.zoom, xs, mid: placeAt(w.scrollLeft + (w.clientWidth - name) / 2), left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, page: document.documentElement.scrollWidth <= innerWidth + 1 && Math.abs(visualViewport.scale - 1) < 0.01,
@@ -269,13 +269,13 @@ async function run(browser, name, dev) {
       beads: beads.length, high: rows.map((r) => Math.round(R(r).height)).join(),
       tags: [...document.querySelectorAll('.tlb-tag')].filter(shown).length, dots: document.querySelectorAll('.tlb-card').length,
       least: Math.min(...[...document.querySelectorAll('.tlb-when, .tlb-title, .tlb-gap, .tlb-no, .tlb-bead > span')].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize))),
-      off: [...document.querySelectorAll('.tlb-zoom')].map((b) => b.getAttribute('aria-disabled')).join(), all: document.querySelectorAll('.tlb-zoom')[1].getAttribute('aria-pressed'), keep: localStorage.getItem('tsuzuri.timelineZoom'),
+      off: [...document.querySelectorAll('.tlb-zoom')].map((b) => b.getAttribute('aria-disabled')).join(), all: document.querySelectorAll('.tlb-zoom')[1].getAttribute('aria-pressed'), std: document.querySelectorAll('.tlb-zoom')[2].getAttribute('aria-pressed'), keep: localStorage.getItem('tsuzuri.timelineZoom'),
     };
   });
-  // ── 画面の大きさ ──（開いた最初は、いちばん大きい。「全体」で、端から端まで入る）
+  // ── 画面の大きさ ──（開いた最初は、標準の大きさ。「全体」で、端から端まで入る）。ボタンは、0「−」・1「全体」・2「標準」・3「＋」
   const tapZoom = async (i, times = 1) => { await page.evaluate((n) => { const e = document.querySelectorAll('.tlb-zoom')[n]; const r = e.getBoundingClientRect(); const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); if (!at || !e.contains(at)) e.scrollIntoView({ block: 'center' }); }, i); for (let k = 0; k < times; k++) await page.locator('.tlb-zoom').nth(i)[phone ? 'tap' : 'click']({ force: true }); await page.waitForTimeout(60); return zoom(); }; // 押せない見た目のときも、押してみる
   const frame = () => page.evaluate(() => { const w = document.querySelector('.tlb'); return { u: +w.dataset.zoom, over: w.scrollWidth - w.clientWidth, fits: document.querySelector('.tlb-box').classList.contains('fits'), mini: document.querySelector('.tlb-mini').offsetHeight }; });
-  v = await frame(); ok(v.u === 3 && v.over > 100 && !v.fits && v.mini > 0, '開いた最初は、いちばん大きい。入りきらないので、全体の図が出る', v);
+  v = await frame(); ok(v.u === 3 && v.over > 100 && !v.fits && v.mini > 0, '開いた最初は、標準の大きさ。入りきらないので、全体の図が出る', v);
   await tapZoom(1); v = await frame(); ok(v.over <= 1 && v.fits && !v.mini, '「全体」を押すと、出来事10件の年表が、端から端まで1つの画面に入る（全体の図は要らないので出さない）', v);
   await tapZoom(1); v = await frame(); ok(v.u === 3 && v.over > 100, '「全体」をもう一度押すと、前の大きさに戻る', v);
   v = await page.evaluate(() => {
@@ -290,7 +290,7 @@ async function run(browser, name, dev) {
     const w = document.querySelector('.tlb'); const m = document.querySelector('.tlb-mini'); const f = document.querySelector('.tlb-mini-view'); const a = m.getBoundingClientRect(); const b = f.getBoundingClientRect(); const n = document.querySelector('.tlb-name').offsetWidth;
     return { fits: document.querySelector('.tlb-box').classList.contains('fits'), dots: m.querySelectorAll('.tlb-mini-dot').length, links: m.querySelectorAll('.tlb-mini-band').length, now: m.querySelectorAll('.tlb-mini-dot.now').length, seen: [w.scrollLeft / (w.scrollWidth - n), (w.clientWidth - n) / (w.scrollWidth - n)], box: [(b.left - a.left) / a.width, b.width / a.width], left: w.scrollLeft, max: w.scrollWidth - w.clientWidth, r: [a.left, a.top, a.width, document.querySelector('.tlb-nav').getBoundingClientRect().height], view: [b.left, b.width], hidden: !!m.closest('[aria-hidden=true]'), ends: document.querySelector('.tlb-ends').textContent };
   });
-  await page.waitForTimeout(80); v = await mini(); // 枠は、表が動いた次の画面で追いつく
+  await page.evaluate(() => document.querySelector('.tlb-nav').scrollIntoView({ block: 'center' })); await page.waitForTimeout(80); v = await mini(); // 分類のタブの下に隠れていない所で押す。枠は、表が動いた次の画面で追いつく
   ok(!v.fits && v.dots === 10 && v.links === 3 && v.now === 1 && near2(v.box[0], v.seen[0], 0.02) && near2(v.box[1], v.seen[1], 0.02) && v.ends === '古い新しい' && v.hidden && v.r[3] >= 44, '全体の図に、出来事の数だけの点と、同じ時期の帯。いま見えている所を、枠で示す', v);
   const tapAt = (px, py) => (phone ? page.touchscreen.tap(px, py) : page.mouse.click(px, py));
   await tapAt(v.r[0] + v.r[2] - 4, v.r[1] + 20); await page.waitForTimeout(80); v = await mini();
@@ -317,19 +317,19 @@ async function run(browser, name, dev) {
   });
   await page.evaluate(async () => { window.__was = Tsuzuri.App.project.id; const q = Tsuzuri.Store.newProject('ものさし'); q.timelineRows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界' }]; [['a', '2010年', '生まれる'], ['a', '2026年', '事故', 's'], ['b', '王国暦297年', '封印'], ['b', '王国暦312年', '転生', 's'], ['b', '王国暦330年', '封印がゆるむ'], ['b', '3日後', '']].forEach(([row, when, title, sync], i) => q.timeline.push({ id: 'm' + i, row, when, title, desc: '', ...(sync ? { sync } : {}) })); await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
   await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 6); await page.waitForTimeout(250);
-  for (const n of [0, 1]) { // いちばん大きくしたとき（開いた最初）と、「全体」
+  for (const n of [0, 1]) { // 標準の大きさ（開いた最初）と、「全体」
     if (n) await tapZoom(1); else { await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 0; }); await page.waitForTimeout(60); }
     v = await ruler(); const at = (t) => v.flatMap((r) => r.cards).find((c) => c[0].includes(t))[1]; const y16 = at('2026年') - at('2010年'); const y15 = at('312年') - at('297年'); const y18 = at('330年') - at('312年'); const d3 = at('3日後') - at('330年'); const one = y16 - y15;
     ok(one > 4 && near2(y15 / 15, one, 0.35) && near2(y16 / 16, one, 0.35) && near2(y18 / 18, one, 0.35), `${n ? '「全体」でも、' : ''}線の長さが、時間の長さ：1年 ${one.toFixed(1)}px・15年 ${y15.toFixed(0)}px・16年 ${y16.toFixed(0)}px・18年 ${y18.toFixed(0)}px`, [one, y15, y16, y18]);
     const wide = await page.evaluate(() => { const c = document.querySelector('.is-bead > .tlb-card'); return c ? c.offsetWidth : 16; }); const slit = d3 - 8 - wide / 2; // 丸と丸の、すき間
-    ok(slit >= 1 && slit <= (wide > 16 ? 6 : phone ? 8 : 20) && d3 < y15 / 3 && (n || wide >= 40), `「3日後」の丸は、すぐとなり（丸の幅 ${wide}px・すき間 ${slit.toFixed(0)}px）`, { d3, wide, slit });
+    ok(slit >= 1 && slit <= (wide > 16 ? 6 : phone ? 8 : 20) && d3 < y15 / 3 && (n || wide === (phone ? 34 : 38)), `「3日後」の丸は、すぐとなり（丸の幅 ${wide}px・すき間 ${slit.toFixed(0)}px）`, { d3, wide, slit });
     const count = (r, a, b) => v[r].ticks.filter((t) => t > at(a) + 0.5 && t < at(b) - 0.5).length;
     if (!n) ok(count(0, '2010年', '2026年') === 15 && count(1, '297年', '312年') === 14 && /目もり1つ(＝|が、)1年/.test(await page.locator('.tlb-legend').textContent()), '目もりは1年ごと。16年の間には15本、15年の間には14本ある（数えれば、年の数になる）', [count(0, '2010年', '2026年'), count(1, '297年', '312年'), await page.locator('.tlb-legend').textContent()]);
     const no = v.flatMap((r, i) => r.nos.map(([t, l, q]) => [t, l, q, r.cards.some(([, c]) => c + 8 > l && c - 8 < q), v[i].ticks.some((k) => near2(k, l, 1.6) || near2(k, q, 2.8))]));
     ok(no.length >= 2 && no.every((q) => /^\d+年(\d+月)?$/.test(q[0]) && !q[3] && q[4]), '線の上に、年の数が付く。丸にはかからず、目もりのすぐ横にある', no);
     ok(v.every((r) => !r.cuts), '切った所はない', v.map((r) => r.cuts));
   }
-  await tapZoom(1); // 前の（いちばん大きい）大きさへ
+  await tapZoom(1); // 前の（標準の）大きさへ
   // 飛びぬけて長い間：途中を切って、しるしを付ける。ほかの間の長さは、そのまま比べられる
   await page.evaluate(async () => { const q = Tsuzuri.App.project; q.timeline.push({ id: 'm9', row: 'b', when: '王国暦1130年', title: '八百年のあと', desc: '' }); Tsuzuri.App.navigate('plot'); }); await page.waitForTimeout(100); await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 7); await page.waitForTimeout(250);
   v = await ruler(); { const at = (t) => v.flatMap((r) => r.cards).find((c) => c[0].includes(t))[1]; const y16 = at('2026年') - at('2010年'); const y15 = at('312年') - at('297年'); const y800 = at('1130年') - at('3日後'); const legend = await page.locator('.tlb-legend').textContent();
@@ -341,17 +341,26 @@ async function run(browser, name, dev) {
   const fine = (z, was) => z.cols === was.cols && z.high === was.high && !z.hit.length && !z.spill.length && z.page && z.least >= 10;
   const z9 = await zoom();
   v = await page.evaluate(() => { const g = document.querySelector('.tlb-zooms'); return { group: [g.getAttribute('role'), g.getAttribute('aria-label')], names: [...g.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')), small: [...g.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length }; });
-  ok(v.group.join() === 'group,年表の大きさ' && v.names.join() === '年表を小さくする,全体が入る大きさにする,年表を大きくする' && (!phone || !v.small) && z9.u === 3 && z9.off === 'false,,true' && z9.all === 'false' && fine(z9, z9), '表の上に「−」「全体」「＋」がある。はじめは、いちばん大きい（「＋」は押せない）。字は重ならない・はみ出さない', { v, z9 });
-  const z0 = await tapZoom(1); ok(z0.u === 1 && z0.max <= 1 && fine(z0, z9) && z0.off === 'true,,false' && z0.all === 'true', '「全体」で、端から端までが1つの画面に入る（「−」は、もう押せない）', z0);
-  let z = await tapZoom(2); ok(near2(z.u, 1.25, 0.01) && near2(z.mid, z0.mid, 0.06) && fine(z, z0) && z.off === 'false,,false' && z.all === 'false', '「＋」で大きくなる。まん中に見ていた時期は、そのまま', { z, z0 });
-  for (let i = 0; i < 6 && !/true$/.test(z.off); i++) { const m = z.mid; z = await tapZoom(2); ok(near2(z.mid, m, 0.06) && fine(z, z0), `大きくする途中（${z.u}倍・札 ${z.tags}＋字の入った丸 ${z.beads}/${z.dots}）でも、出来事の数も並びも同じ。字は重ならない・はみ出さない・10px 以上`, z); }
-  ok(z.off === 'false,,true' && z.u === 3 && z.tags + z.beads >= z0.tags + z0.beads, 'いちばん大きくしたら、「＋」はもう押せない（大きくすると、札か字の出る出来事は、減らない）', [z, z0.tags]);
-  const stop = z.left; z = await tapZoom(2); ok(z.u === 3 && near2(z.left, stop, 2), 'それ以上押しても、何も変わらない', z);
-  z = await tapZoom(0, 2); ok(near2(z.u, 3 / 1.5625, 0.01) && fine(z, z0), '「−」で小さくなる', z);
+  ok(v.group.join() === 'group,年表の大きさ' && v.names.join() === '年表を小さくする,全体が入る大きさにする,標準の大きさにする,年表を大きくする' && (!phone || !v.small) && z9.u === 3 && z9.off === 'false,,,false' && z9.all === 'false' && z9.std === 'true' && fine(z9, z9), '表の上に「−」「全体」「標準」「＋」がある。はじめは「標準」で、そこから「−」も「＋」も押せる。字は重ならない・はみ出さない', { v, z9 });
+  const z0 = await tapZoom(1); ok(z0.u === 1 && z0.max <= 1 && fine(z0, z9) && z0.off === 'true,,,false' && z0.all === 'true' && z0.std === 'false', '「全体」で、端から端までが1つの画面に入る（「−」は、もう押せない）', z0);
+  /** 中身を出している出来事が、表の見えている幅の、どこにあるか（左の端が 0、右の端が 1。見えていなければ、範囲の外） */
+  const openAt = () => page.evaluate(() => { const w = document.querySelector('.tlb').getBoundingClientRect(); const n = document.querySelector('.tlb-name').getBoundingClientRect(); const c = document.querySelector('.tlb-card[aria-expanded=true]'); return c ? (c.closest('li').getBoundingClientRect().left - n.right) / (w.right - n.right) : -1; });
+  const close = async () => { if (await panel()) { await page.locator('.tlb-panel-btns .btn').last()[phone ? 'tap' : 'click'](); await page.waitForTimeout(40); } }; // 中身を閉じると、大きさは、まん中を動かさずに変わる
+  { await peek('交通事故にあう'); const seen = []; for (const n of [3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 0, 0]) { const q = await tapZoom(n); seen.push([q.u, await openAt(), q.left, q.max]); }
+    ok(seen.every(([, p, l, m]) => (p > 0.05 && p < 0.95) || l <= 1 || l >= m - 1) && seen.every(([, p]) => p > -0.02 && p < 1.02) && Math.max(...seen.map((q) => q[0])) > 6, 'ボタンで大きさを変えても、中身を出している出来事は、画面から出ていかない', seen); }
+  await tapZoom(1); await close(); z0.mid = (await zoom()).mid;
+  let z = await tapZoom(3); ok(near2(z.u, 1.25, 0.01) && near2(z.mid, z0.mid, 0.06) && fine(z, z0) && z.off === 'false,,,false' && z.all === 'false' && z.std === 'false', '「＋」で大きくなる。まん中に見ていた時期は、そのまま', { z, z0 });
+  let std = null; for (let i = 0; i < 14 && !/true$/.test(z.off); i++) { const m = z.mid; z = await tapZoom(3); if (z.std === 'true') std = z; ok(near2(z.mid, m, 0.06) && fine(z, z0), `大きくする途中（${z.u}倍・札 ${z.tags}＋字の入った丸 ${z.beads}/${z.dots}）でも、出来事の数も並びも同じ。字は重ならない・はみ出さない・10px 以上`, z); }
+  ok(std && std.u === 3, '「＋」で大きくしていくと、途中で、ちょうど標準の大きさを通る（「標準」が押した形になる）', std);
+  ok(z.off === 'false,,,true' && z.u === 12 && z.std === 'false' && z.tags + z.beads >= z0.tags + z0.beads && z.max > std.max * 2, '標準より、もっと大きくできる（標準の4倍まで。いちばん大きくしたら、「＋」はもう押せない。大きくすると、札か字の出る出来事は、減らない）', [z, z0.tags]);
+  const stop = z.left; z = await tapZoom(3); ok(z.u === 12 && near2(z.left, stop, 2), 'それ以上押しても、何も変わらない', z);
+  std = null; for (let i = 0; i < 8 && !std; i++) { z = await tapZoom(0); if (z.std === 'true') std = z; } ok(std && std.u === 3 && fine(std, z0), '「−」で小さくしていくときも、ちょうど標準の大きさを通る', z);
+  z = await tapZoom(3, 2); const u1 = z.u; z = await tapZoom(2); ok(u1 > 4 && z.u === 3 && z.std === 'true' && fine(z, z0), '「標準」を押すと、いつでも、標準の大きさに戻る', [u1, z]);
+  z = await tapZoom(0, 2); ok(near2(z.u, 3 / 1.5625, 0.01) && z.std === 'false' && fine(z, z0), '標準から、「−」で小さくなる', z);
   const u2 = z.u; z = await tapZoom(1); ok(z.max <= 1 && z.u === 1 && fine(z, z0) && z.keep === null, '「全体」で、また端から端までが入る（大きさは、端末に書き残さない）', z);
   z = await tapZoom(1); ok(near2(z.u, u2, 0.001) && fine(z, z0) && z.all === 'false', '「全体」をもう一度押すと、その前の大きさに戻る', [u2, z]); await tapZoom(1);
   await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 300; }); await page.waitForTimeout(60);
-  z = await tapZoom(2, 3); await page.evaluate(() => { const w = document.querySelector('.tlb'); w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2; }); await page.waitForTimeout(60); const u3 = z.u;
+  z = await tapZoom(3, 3); await page.evaluate(() => { const w = document.querySelector('.tlb'); w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2; }); await page.waitForTimeout(60); const u3 = z.u;
   if (phone) {
     const cdp = await ctx.newCDPSession(page); const wb = await page.locator('.tlb').boundingBox(); const y = wb.y + 90; const nameW = await page.evaluate(() => document.querySelector('.tlb-name').offsetWidth);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
@@ -368,13 +377,13 @@ async function run(browser, name, dev) {
     await page.keyboard.down('Control'); await page.mouse.wheel(0, -30); await page.waitForTimeout(60); const up = await zoom(); await page.mouse.wheel(0, 60); await page.mouse.wheel(0, 60); await page.waitForTimeout(380); await page.keyboard.up('Control'); z = await zoom();
     ok(up.u > u3 * 1.1 && z.u < u3 && z.page && await page.evaluate(() => devicePixelRatio) === 1 && fine(z, z0), 'Ctrl を押しながらホイールを回すと、大きさが変わる（画面そのものの大きさは変わらない）', [u3, up.u, z.u]);
     await page.focus('.tlb'); await page.keyboard.press('+'); const a1 = await zoom(); await page.keyboard.press('-'); await page.keyboard.press('-'); const a2 = await zoom(); await page.keyboard.press('0'); const a3 = await zoom();
-    ok(near2(a1.u, z.u * 1.25, 0.01) && near2(a2.u, Math.max(1, z.u / 1.25), 0.01) && a3.u === 3, '表を選んでいるときは、＋ − 0 のキーでも変えられる（0 で、最初の、いちばん大きい大きさ）', [z.u, a1.u, a2.u, a3.u]);
+    ok(near2(a1.u, z.u * 1.25, 0.01) && near2(a2.u, Math.max(1, z.u / 1.25), 0.01) && a3.u === 3, '表を選んでいるときは、＋ − 0 のキーでも変えられる（0 で、標準の大きさ）', [z.u, a1.u, a2.u, a3.u]);
     await tapZoom(0, 2); await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 150; }); await page.waitForTimeout(60); z = await zoom();
   }
   // 決めた大きさは、アプリを開いている間は残る
   await page.evaluate(() => Tsuzuri.App.navigate('plot')); await page.waitForTimeout(120); await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(200);
   v = await zoom(); ok(v.u > 1.1 && near2(v.u, z.u, 0.01) && near2(v.left, z.left, 4), 'ほかの画面から戻っても、決めた大きさのまま・見ていた所のまま', { v, z });
-  await tapZoom(2, 8);
+  await tapZoom(2);
 
   // ── 段を変える ──
   await pressText('.tl-headbtns .btn', '段を編集'); await page.waitForSelector('.tl-rows-item');
@@ -514,10 +523,10 @@ async function run(browser, name, dev) {
 
   // ── 保存・開き直し ──
   const snap = () => page.evaluate(() => { const p = Tsuzuri.App.project; return JSON.stringify([p.timelineRows, p.timeline.map((t) => [t.title, t.when, t.row, t.sync])]); });
-  await tapZoom(2, 8); const s0 = await snap(); const b0 = JSON.stringify((await board()).rows); await tapZoom(1); await page.evaluate(() => localStorage.setItem('tsuzuri.timelineZoom', '"fit"')); // 前のお試し版が書いた値が残っていても
+  await tapZoom(2); const s0 = await snap(); const b0 = JSON.stringify((await board()).rows); await tapZoom(1); await page.evaluate(() => localStorage.setItem('tsuzuri.timelineZoom', '"fit"')); // 前のお試し版が書いた値が残っていても
   await page.evaluate(() => Tsuzuri.App.saveNow()); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && (Tsuzuri.App.project || document.querySelector('.home-feedback')));
   await page.evaluate(async (id) => { await Tsuzuri.App.openProject(id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); }, pid); await page.waitForSelector('.tlb');
-  ok(await snap() === s0 && JSON.stringify((await board()).rows) === b0, '保存して開き直しても、段・同じ時期・並びが同じ'); v = await frame(); ok(v.u === 3, 'アプリを開き直すと、また、いちばん大きくして始まる', v);
+  ok(await snap() === s0 && JSON.stringify((await board()).rows) === b0, '保存して開き直しても、段・同じ時期・並びが同じ'); v = await frame(); ok(v.u === 3, 'アプリを開き直すと、また、標準の大きさで始まる', v);
 
   // ── 書き出し・印刷 ──
   v = await page.evaluate(() => {
@@ -569,7 +578,7 @@ async function run(browser, name, dev) {
   });
   await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 6); await page.waitForTimeout(250);
   v = Object.assign(await frame(), await page.evaluate(() => { const R = (e) => e.getBoundingClientRect(); const o = R(document.querySelector('.tlb-card[aria-expanded=true] .tlb-tag')); const w = R(document.querySelector('.tlb')); return { left: document.querySelector('.tlb').scrollLeft, seen: o.left >= R(document.querySelector('.tlb-name')).right && o.right <= w.right }; }));
-  ok(v.u === 3 && v.over > 50 && v.left === 0 && v.seen, 'ほかの作品を開いても、いちばん大きくして始まる。「物語の今」がなければ、いちばん前の出来事が見えている', v);
+  ok(v.u === 3 && v.over > 50 && v.left === 0 && v.seen, 'ほかの作品を開いても、標準の大きさで始まる。「物語の今」がなければ、いちばん前の出来事が見えている', v);
   await tapZoom(1);
   v = await page.evaluate(() => {
     const R = (e) => e.getBoundingClientRect(); const band = R(document.querySelector('.tlb-band')); const w = R(document.querySelector('.tlb')); const name = R(document.querySelector('.tlb-name'));
@@ -600,8 +609,8 @@ async function run(browser, name, dev) {
   const differ = (p, q) => (p.length !== q.length ? [p.length, q.length] : p.map((s, i) => (s === q[i] ? null : [s, q[i]])).filter(Boolean).slice(0, 3));
   b = await board(); { const len = (p, q) => x(b, q) - x(b, p); v = { d3: len('図書室で光に包まれる', '家族の捜索がはじまる'), d7: len('家族の捜索がはじまる', '図書室に帰ってくる'), y15: len('小学校に入る', '図書室で光に包まれる'), last: len('図書室に帰ってくる', '日記を書きはじめる'), own3: len('王都の広場で目をさます', '騎士見習いになる'), chips: b.rows.map((r) => r.gaps) }; }
   const beadList = () => page.evaluate(() => [...document.querySelectorAll('.is-bead')].map((e) => { const c = e.querySelector('.tlb-card'); const r = c.getBoundingClientRect(); const s = [...c.querySelectorAll('.tlb-bead > span')]; return { t: c.querySelector('.tlb-title').textContent, say: s.map((x) => x.textContent).join('｜'), w: Math.round(r.width), h: Math.round(r.height), fs: Math.min(...s.map((x) => parseFloat(getComputedStyle(x).fontSize))), hop: !!e.previousElementSibling.matches('.tlb-hop[hidden]'), tag: c.querySelector('.tlb-tag').classList.contains('off'), sr: c.getAttribute('aria-label') }; }));
-  const beads0 = await beadList(); const ballW = phone ? 40 : 44;
-  ok(beads0.map((o) => o.t + '：' + o.say).join() === '家族の捜索がはじまる：3日後,図書室に帰ってくる：7日後,日記を書きはじめる：三日｜後' && beads0.every((o) => o.h === ballW && o.w >= ballW && o.w <= ballW * 1.3 && o.fs >= 10 && o.hop && o.tag), '「3日後」「7日後」「三日後」は、大きめの丸の中に収めて書く（矢印と札は出さない）', beads0);
+  const beads0 = await beadList(); const ballW = phone ? 34 : 38;
+  ok(beads0.map((o) => o.t + '：' + o.say).join() === '家族の捜索がはじまる：3日｜後,図書室に帰ってくる：7日｜後,日記を書きはじめる：三日｜後' && beads0.every((o) => o.h === ballW && o.w >= ballW && o.w <= ballW * 1.3 && o.fs >= 10.5 && o.hop && o.tag), `「3日後」「7日後」「三日後」は、小さめの丸（${ballW}px。前は ${phone ? 40 : 44}px）の中に、10.5px 以上の字で収めて書く（矢印と札は出さない）`, beads0);
   ok(/2026年7月23日。家族の捜索がはじまる。.*前の出来事から3日後/.test(beads0[0].sr), '読み上げには、時期・題・前の出来事からの間を、全部出す', beads0[0].sr);
   ok(v.last >= 8 + ballW / 2 && v.last <= 8 + ballW / 2 + 40 && v.d3 >= 8 + ballW / 2 && v.d7 >= v.d3 && v.y15 > (v.d3 + v.d7) * 3, '「三日後」の丸は、すぐとなり。「15年3か月後」は、ずっと長い', v);
   ok(v.own3 === v.d3, '時間の進み方が違う段でも、同じ時（現代の3日後＝異世界の3年後）は、縦に同じ所', v);
@@ -613,7 +622,7 @@ async function run(browser, name, dev) {
   // 札が隠れている丸も、押せば中身が出て、札も出る
   v = await page.evaluate(() => { const c = [...document.querySelectorAll('.tlb-card')].find((e) => e.querySelector('.tlb-tag.off') && !e.closest('.is-bead')); return c && c.querySelector('.tlb-title').textContent; });
   if (v) { const t = v; await press1(t); v = await panel(); ok(v && v.title === t && await page.evaluate(() => !document.querySelector('.tlb-card[aria-expanded=true] .tlb-tag.off')), `札が隠れている丸（${t}）も、押すと、中身と札が出る`, v); const z2 = await zoom(); ok(!z2.hit.length && !z2.spill.length, 'そのときも、字は重ならない', z2); await page.evaluate(() => { document.querySelector('.tlb').scrollLeft = 0; Tsuzuri.App.navigate('plot'); }); await page.waitForTimeout(80); await page.evaluate(() => { Tsuzuri.App.navigate('lore', { tab: 'timeline' }); }); await page.waitForSelector('.tlb-card'); await page.waitForTimeout(200); } else ok(false, '札が隠れている丸がない（この年表では、あるはず）');
-  await tapZoom(2, 8); await peek('小学校に入る'); first = await picture(); // いちばん大きい（開いた最初の）大きさで比べる
+  await tapZoom(2); await peek('小学校に入る'); first = await picture(); // 標準の（開いた最初の）大きさで比べる
   // 「3日後」などの札は、横に動かしても、矢印のまん中に置いたまま
   v = await page.evaluate(async () => {
     const w = document.querySelector('.tlb'); const gaps = [...w.querySelectorAll('.tlb-gap')]; const out = []; const keep = w.scrollLeft;
@@ -623,7 +632,8 @@ async function run(browser, name, dev) {
     w.scrollLeft = keep; return { n: gaps.length, out };
   });
   ok(v.n >= 6 && !v.out.length, '横に動かしても、「3日後」などの札は、矢印のまん中から動かない', v);
-  await tapZoom(0, 5); const less = await picture(); await tapZoom(2, 8); again = await picture(); ok(differ(first, less).length > 0 && !differ(first, again).length, '小さくして、大きく戻した表も、もとと同じ', differ(first, again));
+  await tapZoom(0, 5); const less = await picture(); await tapZoom(2); again = await picture(); ok(differ(first, less).length > 0 && !differ(first, again).length, '小さくして、「標準」で戻した表も、もとと同じ', differ(first, again));
+  await tapZoom(3, 4); const more = await picture(); await tapZoom(2); again = await picture(); ok(differ(first, more).length > 0 && !differ(first, again).length, '大きくして、「標準」で戻した表も、もとと同じ', differ(first, again));
   // 開いた最初から正しい：時間の進み方や大きさを変えて戻しても、まったく同じ表になる
   const setPace = async (label) => { await pressText('.tl-headbtns .btn', '時間の進み方'); await page.waitForSelector('.tl-pace'); await page.waitForTimeout(60); await page.locator('.tl-pace .chip', { hasText: label }).first().click(); await page.waitForTimeout(30); await pressText('.modal-footer .btn', '保存'); await closed(); await page.waitForTimeout(80); };
   await setPace('と同じ速さ'); const other = await picture(); await setPace('ちがう速さ'); again = await picture();
@@ -641,14 +651,14 @@ async function run(browser, name, dev) {
   });
   await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 20); await page.waitForTimeout(300);
   v = await beadList(); const words1 = v.map((o) => o.say.replace('｜', '')).join();
-  ok(words1 === '3日後,翌日,2か月後,12時間後,3日後,10日後,1週間後,3か月後,二十四時間ほどあと,三日後,数時間後,五日後' && v.every((o) => o.fs >= 10 && o.h === ballW && (o.w <= ballW * 1.3 || /ほど/.test(o.say)) && o.tag), '「翌日」「1週間後」「半年後」のような言葉も、丸の中に収める（長い言葉は、丸を横に伸ばす）', v);
+  ok(words1 === '3日後,翌日,2か月後,12時間後,3日後,10日後,1週間後,3か月後,二十四時間ほどあと,三日後,数時間後,五日後' && v.every((o) => o.fs >= 10 && o.h === ballW && (o.w <= ballW * 1.4 || /ほど/.test(o.say)) && o.tag), '「翌日」「1週間後」「半年後」のような言葉も、丸の中に収める（長い言葉は、丸を横に伸ばす）', v);
   v = await page.evaluate(() => { const w = document.querySelector('.tlb'); const n = document.querySelector('.tlb-name').getBoundingClientRect(); const o = w.getBoundingClientRect(); const c = document.querySelector('.tlb-card.is-now'); const r = c.getBoundingClientRect(); const b = c.querySelector('.tlb-bead > .tlb-now').getBoundingClientRect(); const s = [...c.querySelectorAll('.tlb-bead > span')].map((e) => e.getBoundingClientRect().top); return { off: Math.round((r.left + r.right) / 2 - (n.right + o.right) / 2), max: w.scrollWidth - w.clientWidth, left: w.scrollLeft, bead: !!c.closest('.is-bead'), badge: [b.width > 0, b.bottom <= Math.min(...s) + 1.5], open: document.querySelector('.tlb-panel-title').textContent }; });
   ok(v.bead && (Math.abs(v.off) <= 2 || v.left >= v.max - 1) && v.open === '初めての仕事' && v.badge.every(Boolean), '開いた最初は、「物語の今」がまん中に見え、中身も出ている。「今」のしるしは、丸の字にかからない', v);
   v = await page.evaluate(() => { const c = [...document.querySelectorAll('.is-bead.is-same .tlb-card')].map((e) => e.querySelector('.tlb-title').textContent); const bands = [...document.querySelectorAll('.tlb-band')].map((e) => e.getBoundingClientRect()); const in1 = [...document.querySelectorAll('.is-same .tlb-card')].every((e) => { const r = e.getBoundingClientRect(); return bands.some((b) => b.left <= r.left - 3 && b.right >= r.right + 3); }); const free = [...document.querySelectorAll('.tlb-at:not(.is-same) .tlb-card')].filter((e) => { const r = e.closest('.is-bead') ? e.getBoundingClientRect() : null; return r && bands.some((b) => r.left < b.right && r.right > b.left); }).map((e) => e.textContent); return { c, in1, free }; });
   ok(v.c.join() === '扉が開く' && v.in1 && !v.free.length, '「同じ時期」の丸に字を収めても、帯の中に入る。ほかの丸は、帯にかからない', v);
-  { const bad = []; const seen = []; for (let i = 0; i < 9; i++) { const z = await zoom(); seen.push([z.u, z.beads, z.tags]); if (z.hit.length || z.spill.length || z.least < 10) bad.push([z.u, z.hit, z.spill, z.least]); if (i === 0) v = z.high; if (z.high !== v) bad.push([z.u, z.high, v]); if (z.off.startsWith('true')) break; await tapZoom(0); }
-    ok(!bad.length && seen[0][1] === 12 && seen[seen.length - 1][1] === 0, 'いちばん大きい所から、いちばん小さい所まで、どの大きさでも、字は丸に収まり、重ならない（小さくすると、ふつうの丸になる）', { bad, seen }); }
-  await tapZoom(2, 9);
+  await tapZoom(3, 8); { const bad = []; const seen = []; for (let i = 0; i < 18; i++) { const z = await zoom(); seen.push([z.u, z.beads, z.tags]); if (z.hit.length || z.spill.length || z.least < 10) bad.push([z.u, z.hit, z.spill, z.least]); if (i === 0) v = z.high; if (z.high !== v) bad.push([z.u, z.high, v]); if (z.off.startsWith('true')) break; await tapZoom(0); }
+    ok(!bad.length && seen[0][0] === 12 && seen.some((q) => q[0] === 3 && q[1] === 12) && seen[seen.length - 1][1] === 0, 'いちばん大きい所から、いちばん小さい所まで、どの大きさでも、字は丸に収まり、重ならない（小さくすると、ふつうの丸になる）', { bad, seen }); }
+  await tapZoom(2);
 
   // ── 出来事がとても多い年表・長い名前 ──
   const longName = 'とても長い名前の、もう一つの世界で起きたことの、くわしい記録';

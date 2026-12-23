@@ -546,7 +546,7 @@ const beaded = (ev, rows, z, opt, w) => {
 
 test('すぐあとの出来事：「3日後」の字を収めた大きな丸は、前の丸のすぐとなり。年の間と、小さく見ているときは、ふつうの丸', () => {
   const ev = MINE().concat([E('other', '10日後', 'う'), E('other', '5年後', 'え'), E('other', '翌日', 'お')]); const gap = T.LINE.bead;
-  [[96, 1, 40], [164, 1.35, 44]].forEach(([unit, wide, w]) => [1, 1.5, 3].forEach((z) => {
+  [[96, 1, 34], [164, 1.35, 38]].forEach(([unit, wide, w]) => [1, 1.5, T.ZOOM.start, 6].forEach((z) => {
     const q = beaded(ev, ROWS, z, { unit, wide }, () => w); const say = `${unit}px・${z}倍`;
     assert.deepEqual(['転生', '弟子入り', 'ゆるむ', '名前なし', 'う', 'え', 'お'].map(q.on), [0, 0, 0, w, w, 0, w], say);
     const [d3, d10, d1] = [q.len('ゆるむ', '名前なし'), q.len('名前なし', 'う'), q.len('え', 'お')];
@@ -554,12 +554,12 @@ test('すぐあとの出来事：「3日後」の字を収めた大きな丸は�
     assert.ok(q.len('う', 'え') >= Math.max(5 * q.pos.u, w / 2 + gap + T.LINE.ball) - 1e-6, say + '：「5年後」は、5年分'); assert.equal(q.pos.end, q.x('お') + w / 2 - T.LINE.ball, '右の端は、大きな丸の分も');
     const plain = ruled(ev, ROWS, z, { unit, wide }); assert.ok(Math.abs(plain.pos.u - q.pos.u) < 1e-9 && Math.abs(plain.len('封印', '転生') - q.len('封印', '転生')) < 1e-6, say + '：年の長さは、変わらない');
   }));
-  const s = beaded(ev, ROWS, 0.9, { unit: 96 }, () => 40); const t = ruled(ev, ROWS, 0.9, { unit: 96 }); assert.deepEqual([s.pos.beads.some(Boolean), s.pos.xs], [false, t.pos.xs], '小さく見ているときは、これまでと同じ');
+  const s = beaded(ev, ROWS, 0.9, { unit: 96 }, () => 34); const t = ruled(ev, ROWS, 0.9, { unit: 96 }); assert.deepEqual([s.pos.beads.some(Boolean), s.pos.xs], [false, t.pos.xs], '小さく見ているときは、これまでと同じ');
   // 本当の長さで置いても離れているときは、丸に収めない（日の単位の年表では、矢印の上に書く）
-  const day = [E('now', '2026年4月1日', 'か'), E('now', '2026年4月8日', 'き'), E('now', '2026年4月22日', 'く')]; assert.deepEqual(beaded(day, [ROWS[0]], 2, { unit: 96 }, () => 40).pos.beads, [0, 0]);
+  const day = [E('now', '2026年4月1日', 'か'), E('now', '2026年4月8日', 'き'), E('now', '2026年4月22日', 'く')]; assert.deepEqual(beaded(day, [ROWS[0]], 2, { unit: 96 }, () => 34).pos.beads, [0, 0]);
   // 目もりは、丸を大きくしても、年の長さに合ったまま（大きな丸の間は、目もりの細かさを決めるのに使わない）
   const far = [ROWS[0], Object.assign({}, ROWS[1], { pace: P(1, 'd', 1, 'y') })]; const e2 = [E('now', '2011年', 'さ'), E('now', '2026年7月20日', 'し', { sync: 's' }), E('other', '王国暦305年', 'す'), E('other', '王国暦312年', 'せ', { sync: 's' }), E('other', '3日後', 'そ')];
-  const p0 = beaded(e2, far, 3, { unit: 96 }, () => 40); const t0 = T.ticksOf(p0.ax, p0.pos, 1, [0, p0.pos.end], 0, p0.pos.end); assert.ok(p0.on('そ') === 40 && /年/.test(t0.name) && t0.list.length < 60, JSON.stringify([t0.name, t0.list.length]));
+  const p0 = beaded(e2, far, T.ZOOM.start, { unit: 96 }, () => 34); const t0 = T.ticksOf(p0.ax, p0.pos, 1, [0, p0.pos.end], 0, p0.pos.end); assert.ok(p0.on('そ') === 34 && /年/.test(t0.name) && t0.list.length < 60, JSON.stringify([t0.name, t0.list.length]));
 });
 
 test('飛びぬけて長い間：途中を切って短くし、切った所が分かる。ほかの間の長さは、そのまま比べられる', () => {
@@ -682,7 +682,7 @@ test('でたらめな年表400通りを線の上に置く：左から右の順�
   for (let k = 0; k < 400; k++) {
     const rows = [ROWS[0], Object.assign({}, ROWS[1], rnd() < 0.3 ? { pace: pick([{ base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }, { base: 1, baseUnit: 'y', own: 1, ownUnit: 'd' }, { base: 1, baseUnit: 'd', own: 10, ownUnit: 'd' }]) } : {}), { id: 'third', name: '魔界' }].slice(0, pick([1, 2, 3]));
     const ev = Array.from({ length: 1 + Math.floor(rnd() * 14) }, (_, i) => E(pick(rows).id, pick([`${2000 + Math.floor(rnd() * 60)}年`, `王国暦${Math.floor(rnd() * 400) + 1}年`, `2026年${1 + Math.floor(rnd() * 12)}月${1 + Math.floor(rnd() * 28)}日`, '3日後', '翌日', '2年後', '', 'いつか', `王国暦${1 + Math.floor(rnd() * 3000)}年`]), 'こ' + i, rnd() < 0.25 ? { sync: 's' + Math.floor(rnd() * 3) } : {}));
-    const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const z = pick([0.15, 0.4, 0.8, 1, 1.7, 3]); const opt = pick([{ unit: 96 }, { unit: 164, wide: 1.35 }]); if (k % 2) ax.hops.forEach((o) => { o.bead = 40 + (o.from * 7 + o.r) % 45; }); // 半分は、「3日後」などの字を、いろいろな幅の丸に収める
+    const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const z = pick([0.15, 0.4, 0.8, 1, 1.7, T.ZOOM.start, 6, T.ZOOM.max]); const opt = pick([{ unit: 96 }, { unit: 164, wide: 1.35 }]); if (k % 2) ax.hops.forEach((o) => { o.bead = 34 + (o.from * 7 + o.r) % 45; }); // 半分は、「3日後」などの字を、いろいろな幅の丸に収める
     const pos = T.lay(ax, z, opt); const say = `${k}：${JSON.stringify(ev.map((t) => [t.row, t.when, t.sync]))}`;
     assert.ok(pos.xs.length === a.units && pos.xs.every((x) => Number.isFinite(x) && x >= 0) && pos.end >= Math.max(...pos.xs, 0) && (pos.beads.some(Boolean) || pos.end === Math.max(...pos.xs, 0)), say);
     // 大きな丸は、同じ段のとなりの丸にも、「同じ時期」の帯（中の丸より 9px 広い）にも、かからない
