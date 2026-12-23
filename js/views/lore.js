@@ -2154,8 +2154,8 @@
       const outBtn = zoomBtn('年表を小さくする', icon('minus', 18), () => zoomBy(1 / TL.ZOOM.step));
       const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-pressed') === 'true') resize(back); else { back = size; resize('fit'); } seen(); });
       const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(TL.ZOOM.step));
-      // 「横画面で見る」で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
-      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.Shape.release() });
+      // ボタンか設定で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
+      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.App.upright() });
       const nav = h('div', { class: 'tlb-nav', 'aria-hidden': 'true' }, mini, h('div', { class: 'tlb-ends' }, h('span', null, '古い'), h('i'), h('span', null, '新しい')));
       const { panel, fill } = eventPanel();
       const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top' }, nav,
@@ -2623,7 +2623,7 @@
     function watchShape() {
       if (tlLeave) tlLeave(true);
       const low = window.matchMedia(NS.Shape.LOW);
-      const label = () => { turnBtn.hidden = !NS.Shape.canTurn(); if (board) board.backBtn.hidden = !NS.Shape.turned; };
+      const label = () => { turnBtn.hidden = !NS.Shape.canTurn(); if (board) board.backBtn.hidden = !(NS.Shape.chosen === 'landscape' && NS.Shape.held); };
       const turned = () => requestAnimationFrame(() => { if (alive() && board && box.isConnected) S.view.scrollTop += low.matches ? board.el.getBoundingClientRect().top - S.view.getBoundingClientRect().top : -S.view.scrollTop; });
       const off = NS.Shape.onChange(label);
       low.addEventListener('change', turned);

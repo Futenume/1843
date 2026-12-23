@@ -8,7 +8,8 @@
 // ・プロットの「構成表」は、最後の話まで動かせる。題の字が、どのテーマでも読める
 // ・設定の「画面の形」：「パソコンの形」にすると、縦でも横でもパソコンの並べ方になり、開き直しても続く。「スマホの形」で戻る。Chrome の「PC版サイト」でも崩れない
 // ・設定の「画面の向き」：全画面の間だけ向きを決める・開き直しても続く・「端末に合わせる」で任せる
-// ・設定で「横のまま」を選ぶと、どの状態から（全画面でない・パソコンの形・全画面を切っている）でも、その場で横になり、ほかの画面へ行っても続く
+// ・設定で「横画面」を選ぶと、どの状態から（全画面でない・パソコンの形・全画面を切っている）でも、その場で横になり、ほかの画面へ行っても続く
+// ・自分から全画面にならない開き方では、「縦画面」に戻すと全画面も終わる。印と「いまは…画面です」は、押したらすぐ、いまの向きに合う（年表のボタンで変えたとき・本体を回したときも）
 //   （環境変数 E2E_ONLY=land,tips,outline,kbd,form,site,turn,keep,other で、その組だけ）
 // ・縦向きのスマートフォン・タブレット・パソコンの並べ方は変わらない。話の一覧を隠したまま幅が広くなっても、本文が見える
 const { chromium } = require('playwright');
@@ -258,7 +259,7 @@ const contrast = (page, sel) => page.evaluate((s) => {
     const s = await shape(page);
     ok(s.w === 980 && s.pc && s.asPc && !s.low && !s.drawers && !s.navBottom, '「パソコンの形」にすると、幅 980px の、パソコンの並べ方になる', s);
     ok(await page.evaluate(() => !document.fullscreenElement && !window.Tsuzuri.Immersive.wanted()), 'その間は、全画面にしない（全画面にすると、スマホの形に戻ってしまうため）');
-    ok((await page.locator('.shape-settings .chip.active').allTextContents()).join('・') === 'パソコンの形・端末に合わせる' && await page.locator('.shape-settings .field-hint', { hasText: 'スマホの形に戻して' }).count() === 1, '選んだ形に印が付く。向きは「端末に合わせる」で、選ぶとスマホの形に戻ると書いてある', await page.locator('.shape-settings .chip.active').allTextContents());
+    ok((await page.locator('.shape-settings .chip.active').allTextContents()).join('・') === 'パソコンの形・端末に合わせる' && await page.locator('.shape-settings .field-hint', { hasText: 'スマホの形に戻ります' }).count() === 1, '選んだ形に印が付く。向きは「端末に合わせる」で、選ぶとスマホの形に戻ると書いてある', await page.locator('.shape-settings .chip.active').allTextContents());
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     await nav(page, 'write');
     const side = { ch: await rect(page, '.chapters'), main: await rect(page, '.editor-main') };
@@ -307,10 +308,10 @@ const contrast = (page, sel) => page.evaluate((s) => {
     await page.locator('#topbar').tap(); await page.waitForTimeout(400);
     ok(await page.evaluate(() => !!document.fullscreenElement) && !(await turns()).length, '触れると全画面になる。向きは、決めていなければ頼まない', await turns());
     await page.evaluate(() => window.Tsuzuri.App.openSettings()); await page.waitForTimeout(300);
-    await page.locator('.shape-settings .chip', { hasText: '横のまま' }).tap(); await page.waitForTimeout(200);
-    ok((await turns()).join() === 'landscape', '「横のまま」で、すぐに横にする', await turns());
-    await page.locator('.shape-settings .chip', { hasText: '縦のまま' }).tap(); await page.waitForTimeout(200);
-    ok((await turns()).join() === 'landscape,portrait', '「縦のまま」で、縦にする', await turns());
+    await page.locator('.shape-settings .chip', { hasText: '横画面' }).tap(); await page.waitForTimeout(200);
+    ok((await turns()).join() === 'landscape', '「横画面」で、すぐに横にする', await turns());
+    await page.locator('.shape-settings .chip', { hasText: '縦画面' }).tap(); await page.waitForTimeout(200);
+    ok((await turns()).join() === 'landscape,portrait', '「縦画面」で、縦にする', await turns());
     await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project); await page.waitForTimeout(400);
     ok(!(await turns()).length, '開き直した直後（全画面の前）は、まだ頼まない', await turns());
     await page.locator('#topbar').tap(); await page.waitForTimeout(400);
@@ -337,8 +338,13 @@ const contrast = (page, sel) => page.evaluate((s) => {
 
   // ───── 設定で横画面を選ぶ（画面が本当に回る、まねのスマートフォンで） ─────
   if (run('keep')) {
-    console.log('設定で「横のまま」を選ぶと、その場で横画面になる');
-    /** held … 手で持っている向き、locked … ページが決めた向き。全画面にできるのは、押した操作の中だけ（本物と同じ） */
+    console.log('設定で「横画面」を選ぶと、その場で横画面になる');
+    /**
+     * held … 手で持っている向き（自動回転を入れているとき）、locked … ページが決めた向き。全画面にできるのは、押した操作の中だけ。
+     * 本物の Android の Chrome と同じく、画面は頼んでから少したって回り、lock() の返事は、回り終わってから来る
+     * （Chromium の screen_orientation_provider.cc の OnOrientationChange）。別の lock()・unlock()・全画面の終わりで、待っている lock() は AbortError になる。
+     * o.silent … 画面は回るが、lock() の返事が来ない端末、o.stuck … 返事も来ず、画面も回らない端末
+     */
     const fake = async (o) => {
       o = o || {};
       const st = { held: 'portrait', locked: '' };
@@ -347,80 +353,132 @@ const contrast = (page, sel) => page.evaluate((s) => {
       const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
       await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       const turn = async () => { const wide = (st.locked || st.held) === 'landscape'; await page.setViewportSize(wide ? { width: 780, height: 360 } : { width: 360, height: 780 }); };
-      await page.exposeFunction('__lock', async (to) => { st.locked = to; setTimeout(() => turn().catch(() => {}), 10); });
-      await ctx.addInitScript(([settings, lockable]) => {
+      await page.exposeFunction('__lock', async (to) => { st.locked = to; if (!o.stuck) setTimeout(() => turn().catch(() => {}), 300); });
+      await ctx.addInitScript(([settings, lockable, silent]) => {
         try {
           for (const [k, v] of Object.entries({ tourAutoStarted: 'true', tutorialVer: '4', tipsOff: 'true', renameNoticed: 'true', tourOffered: 'true' })) localStorage.setItem('tsuzuri.' + k, v);
           if (!localStorage.getItem('tsuzuri.settings')) localStorage.setItem('tsuzuri.settings', JSON.stringify(settings));
         } catch (e) { /* なし */ }
-        let full = null; const say = () => document.dispatchEvent(new Event('fullscreenchange'));
+        let full = null; let wait = null; const say = () => document.dispatchEvent(new Event('fullscreenchange'));
+        const drop = () => { if (wait) { const w = wait; wait = null; w.ng(new DOMException('canceled', 'AbortError')); } };
+        const side = () => (window.matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait');
         Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => full });
-        Element.prototype.requestFullscreen = function () { if (!navigator.userActivation.isActive) return Promise.reject(new TypeError('Permissions check failed')); full = this; say(); return Promise.resolve(); };
-        Document.prototype.exitFullscreen = function () { full = null; window.__lock(''); say(); return Promise.resolve(); };
+        Element.prototype.requestFullscreen = function () { if (!navigator.userActivation.isActive) return Promise.reject(new TypeError('Permissions check failed')); return new Promise((ok) => setTimeout(() => { full = this; say(); ok(); }, 50)); };
+        Document.prototype.exitFullscreen = function () { return new Promise((ok) => setTimeout(() => { full = null; drop(); window.__lock(''); say(); ok(); }, 50)); };
         const so = window.screen.orientation; const set = (k, value) => Object.defineProperty(so, k, { configurable: true, value });
-        set('lock', (to) => (!full ? Promise.reject(new DOMException('fullscreen', 'SecurityError')) : lockable ? window.__lock(to).then(() => {}) : Promise.reject(new DOMException('no', 'NotSupportedError'))));
-        set('unlock', () => { window.__lock(''); });
-      }, [o.settings || {}, o.lock !== false]);
+        set('lock', (to) => {
+          drop();
+          if (!full) return Promise.reject(new DOMException('fullscreen', 'SecurityError'));
+          if (!lockable) return Promise.reject(new DOMException('no', 'NotSupportedError'));
+          window.__lock(to);
+          if (side() === to && !silent) return Promise.resolve();
+          return new Promise((ok, ng) => { wait = { to, ok, ng }; });
+        });
+        set('unlock', () => { drop(); window.__lock(''); });
+        window.matchMedia('(orientation: landscape)').addEventListener('change', () => { if (wait && wait.to === side() && !silent) { const w = wait; wait = null; w.ok(); } });
+      }, [o.settings || {}, o.lock !== false, !!(o.silent || o.stuck)]);
       await page.goto(BASE); await page.waitForSelector('.home-feedback'); await page.waitForTimeout(500);
       await sample(page);
       return { ctx, page, errs, st, turn };
     };
-    const now = (page) => page.evaluate(() => ({ wide: innerWidth > innerHeight, w: document.documentElement.clientWidth, full: !!document.fullscreenElement, set: (({ pcForm, orient }) => ({ pcForm: !!pcForm, orient: orient || '' }))(JSON.parse(localStorage.getItem('tsuzuri.settings'))), on: [...document.querySelectorAll('.shape-settings .chip.active')].map((c) => c.textContent).join('・'), dlg: !!document.querySelector('.shape-settings') }));
+    const now = (page) => page.evaluate(() => ({ wide: innerWidth > innerHeight, w: document.documentElement.clientWidth, full: !!document.fullscreenElement, set: (({ pcForm, orient }) => ({ pcForm: !!pcForm, orient: orient || '' }))(JSON.parse(localStorage.getItem('tsuzuri.settings'))), on: [...document.querySelectorAll('.shape-settings .chip.active')].map((c) => c.textContent).join('・'), press: [...document.querySelectorAll('.shape-settings .chip[aria-pressed="true"]')].map((c) => c.textContent).join('・'), say: (document.querySelector('.shape-now') || {}).textContent, dlg: !!document.querySelector('.shape-settings') }));
     const settings = async (page) => { await page.evaluate(() => window.Tsuzuri.App.openSettings()); await page.waitForSelector('.shape-settings'); await page.waitForTimeout(150); };
-    const choose = async (page, t) => { await page.locator('.shape-settings .chip', { hasText: t }).tap(); await page.waitForTimeout(700); };
+    /** 押して、すぐあと（画面が回る前）と、落ち着いたあとの様子を見る */
+    const choose = async (page, t, wait) => { await page.locator('.shape-settings .chip', { hasText: t }).tap(); await page.waitForTimeout(40); const soon = await now(page); await page.waitForTimeout(wait || 900); return { soon, then: await now(page) }; };
     const shut = async (page) => { await page.locator('.modal-header .btn').last().tap(); await page.waitForSelector('.modal-overlay', { state: 'detached' }); await page.waitForTimeout(200); };
-    const back = async (page) => { await page.evaluate(() => document.exitFullscreen()); await page.waitForTimeout(500); }; // 戻る操作で、全画面が解ける
+    const back = async (page) => { await page.evaluate(() => document.exitFullscreen()); await page.waitForTimeout(700); }; // 戻る操作で、全画面が解ける
+    const touch = async (page) => { await page.locator('#topbar').tap(); await page.waitForTimeout(700); };
 
     let f = await fake(); let { page } = f;
     await settings(page); await back(page); let v = await now(page);
     ok(!v.full && !v.wide, '（はじめは、全画面でない・縦）', v);
-    await choose(page, '横のまま'); v = await now(page);
-    ok(v.wide && v.full && v.on.endsWith('横のまま') && v.set.orient === 'landscape' && f.st.held === 'portrait', '全画面でなくても、「横のまま」を押したその場で、横画面になる（端末は縦に持ったまま）', v);
-    let chip = await page.evaluate(() => { const r = [...document.querySelectorAll('.shape-settings .chip')].find((c) => c.textContent === '横のまま').getBoundingClientRect(); const b = document.querySelector('.modal-body').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= Math.min(b.bottom, innerHeight) + 1; });
+    let c = await choose(page, '横画面'); v = c.then;
+    ok(v.wide && v.full && v.on.endsWith('横画面') && v.set.orient === 'landscape' && f.st.held === 'portrait', '全画面でなくても、「横画面」を押したその場で、横画面になる（端末は縦に持ったまま）', v);
+    ok(!c.soon.wide && c.soon.on.endsWith('横画面') && c.soon.press === c.soon.on, '印は、画面が回り終わるのを待たずに、押したらすぐ付く', c.soon);
+    ok(v.say === 'いまは横画面です（本体を回しても、横画面のままです）。', 'いまの向きが、言葉でも書いてある', v.say);
+    let chip = await page.evaluate(() => { const r = [...document.querySelectorAll('.shape-settings .chip')].find((c) => c.textContent === '横画面').getBoundingClientRect(); const b = document.querySelector('.modal-body').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= Math.min(b.bottom, innerHeight) + 1; });
     ok(v.dlg && chip, '設定の画面は開いたままで、押した所が見えている', chip);
-    await shut(page); v = await now(page); ok(v.wide && v.full, '設定を閉じても、横のまま', v);
+    await shut(page); v = await now(page); ok(v.wide && v.full, '設定を閉じても、横画面のまま', v);
     for (const [r, p] of [['write'], ['lore', { tab: 'timeline' }], ['map'], ['home']]) await nav(page, r, p);
-    v = await now(page); ok(v.wide && v.full, 'ほかの画面へ行っても、横のまま', v);
-    await back(page); v = await now(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); const w2 = await now(page);
+    v = await now(page); ok(v.wide && v.full, 'ほかの画面へ行っても、横画面のまま', v);
+    await back(page); v = await now(page); await touch(page); const w2 = await now(page);
     ok(!v.wide && w2.wide && w2.full, '戻る操作で全画面が解けても、次に画面に触れると、また横になる', [v, w2]);
-    await settings(page); await back(page); await choose(page, '横のまま'); v = await now(page);
-    ok(v.wide && v.full, 'もう選んである「横のまま」を押しても、横になる', v);
-    await choose(page, '縦のまま'); v = await now(page); f.st.held = 'landscape'; await f.turn(); await page.waitForTimeout(300); let u = await now(page);
-    ok(!v.wide && !u.wide && u.set.orient === 'portrait', '「縦のまま」で、縦になる（本体を横にしても、縦のまま）', [v, u]);
-    await choose(page, '端末に合わせる'); v = await now(page); f.st.held = 'portrait'; await f.turn(); await page.waitForTimeout(300); u = await now(page);
+    await settings(page); await back(page); v = await now(page);
+    ok(!v.wide && v.on.endsWith('横画面') && v.say === 'いまは縦画面です（画面に触れて全画面になると、横画面になります）。', '全画面が解けて縦に戻っているときは、どうすると横画面になるかを書く', v);
+    v = (await choose(page, '横画面')).then;
+    ok(v.wide && v.full, 'もう選んである「横画面」を押しても、横になる', v);
+    c = await choose(page, '縦画面'); v = c.then; f.st.held = 'landscape'; await f.turn(); await page.waitForTimeout(300); let u = await now(page);
+    ok(c.soon.wide && c.soon.on.endsWith('縦画面') && !v.wide && v.full && !u.wide && u.set.orient === 'portrait' && u.on.endsWith('縦画面'), '「縦画面」を押すと、すぐ印が付いて、縦になる（本体を横にしても、縦のまま。全画面で使う設定なので、全画面は続く）', [c.soon, v, u]);
+    v = (await choose(page, '端末に合わせる')).then; f.st.held = 'portrait'; await f.turn(); await page.waitForTimeout(300); u = await now(page);
     ok(v.wide && !u.wide && u.full && !u.set.orient, '「端末に合わせる」で、持っている向きになる（全画面はそのまま）', [v, u]);
     // パソコンの形から
     await choose(page, 'パソコンの形'); v = await now(page);
     ok(v.w >= 900 && !v.full && v.set.pcForm && v.on === 'パソコンの形・端末に合わせる', '「パソコンの形」にすると、向きは「端末に合わせる」になる', v);
-    await choose(page, '横のまま'); v = await now(page);
-    ok(v.wide && v.full && v.w === 780 && !v.set.pcForm && v.set.orient === 'landscape' && v.on === 'スマホの形・横のまま' && await page.locator('#toast.show', { hasText: '横画面にしました' }).count() === 1, 'パソコンの形で見ているときも、「横のまま」を押したその場で横画面になる（スマホの形に戻し、そう知らせる）', v);
+    v = (await choose(page, '横画面')).then;
+    ok(v.wide && v.full && v.w === 780 && !v.set.pcForm && v.set.orient === 'landscape' && v.on === 'スマホの形・横画面' && await page.locator('#toast.show', { hasText: '横画面にしました' }).count() === 1, 'パソコンの形で見ているときも、「横画面」を押したその場で横画面になる（スマホの形に戻し、そう知らせる）', v);
     await choose(page, 'パソコンの形'); v = await now(page);
-    ok(!v.wide && v.w >= 900 && v.set.pcForm && !v.set.orient && !f.st.locked, '横のままから「パソコンの形」にすると、向きは端末に任せる', v);
-    await choose(page, 'スマホの形'); await choose(page, '横のまま'); v = await now(page);
+    ok(!v.wide && v.w >= 900 && v.set.pcForm && !v.set.orient && !f.st.locked, '横画面から「パソコンの形」にすると、向きは端末に任せる', v);
+    await choose(page, 'スマホの形'); await choose(page, '横画面'); v = await now(page);
     ok(v.wide && v.full && v.w === 780, 'パソコンの形を試してから、スマホの形に戻したあとでも、その場で横になる', v);
     await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project); await page.waitForTimeout(400);
-    await back(page); v = await now(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); u = await now(page);
+    await back(page); v = await now(page); await touch(page); u = await now(page);
     ok(!v.wide && u.wide && u.set.orient === 'landscape', '開き直しても、画面に触れると横になる', [v, u]);
     ok(!f.errs.length, 'エラーが出ない', f.errs.slice(0, 3)); await f.ctx.close();
-    // 自分からは全画面にならないとき（ブラウザで開いた・設定の「全画面」が「しない」）：選んだ向きは、その全画面の間だけ
-    for (const [name, o] of [['ブラウザで開いたとき', { browser: true }], ['「全画面」が「しない」のとき', { settings: { immersive: false } }]]) {
-      f = await fake(o); page = f.page; await settings(page);
+    // 自分からは全画面にならないとき（ブラウザで開いた・設定の「全画面」が「しない」）。本人の報告（2026-12-23）：「横画面から縦画面に変更すると全画面になってしまう」
+    // 「ボタンを押すと、設定のボタンがそのままになってます」。横画面の間だけ全画面にし、縦に戻したら、全画面も終わる
+    const nav2 = async (page) => { await page.evaluate(async () => { const S = Tsuzuri.Store, U = Tsuzuri.UI; const q = S.newProject('年表の例'); q.timeline = [['2020年4月', '高校に入る'], ['2023年3月', '卒業する']].map(([when, title]) => ({ id: U.uid('t'), when, title, desc: '' })); q.timelineRows = [{ id: 'a', name: '現代' }, { id: 'b', name: '異世界' }]; await S.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); }); await page.waitForSelector('.tl-turn', { state: 'attached' }); await page.waitForTimeout(600); };
+    for (const [name, o] of [['ブラウザで開いたとき', { browser: true }], ['「全画面」が「しない」のとき', { settings: { immersive: false } }], ['lock() の返事が来ない端末', { browser: true, silent: true }]]) {
+      f = await fake(o); page = f.page; await settings(page); v = await now(page);
       const hint = await page.locator('.shape-settings .field-hint').last().textContent();
-      await choose(page, '横のまま'); v = await now(page);
-      ok(v.wide && v.full && v.on.endsWith('横のまま') && hint.includes('全画面の間だけ'), `${name}：「横のまま」を押すと、その場で横画面になる（全画面の間だけと書いてある）`, [v, hint]);
+      ok(v.on.endsWith('端末に合わせる') && v.say === 'いまは縦画面です（端末の向きに合わせています）。' && hint.includes('「縦画面」に戻すと、全画面も終わります'), `${name}：はじめは「端末に合わせる」。横画面の間だけ全画面になると書いてある`, [v, hint]);
+      c = await choose(page, '横画面'); v = c.then;
+      ok(c.soon.on.endsWith('横画面') && v.wide && v.full && v.on.endsWith('横画面') && !v.set.orient, `${name}：「横画面」を押すと、すぐ印が付いて、その場で横画面になる（全画面）`, c);
+      c = await choose(page, '縦画面'); v = c.then;
+      ok(c.soon.wide && c.soon.on.endsWith('縦画面') && !v.wide && !v.full && v.on.endsWith('縦画面') && v.say.startsWith('いまは縦画面です'), `${name}：「縦画面」に戻すと、すぐ印が付いて、縦になり、全画面も終わる`, c);
+      await shut(page); await touch(page); v = await now(page); ok(!v.full && !v.wide, `${name}：そのあと触れても、全画面にはならない`, v);
+      await settings(page); v = (await choose(page, '横画面')).then; ok(v.wide && v.full && v.on.endsWith('横画面'), `${name}：もう一度「横画面」にできる`, v);
+      c = await choose(page, '端末に合わせる'); v = c.then; ok(c.soon.on.endsWith('端末に合わせる') && !v.wide && !v.full && v.on.endsWith('端末に合わせる'), `${name}：「端末に合わせる」でも、元の向きに戻り、全画面も終わる`, c);
+      // 続けて押しても、さいごに押したものになる
+      for (const t of ['横画面', '縦画面', '横画面', '縦画面']) { await page.locator('.shape-settings .chip', { hasText: t }).tap(); await page.waitForTimeout(120); }
+      await page.waitForTimeout(1200); v = await now(page); ok(!v.wide && !v.full && v.on.endsWith('縦画面'), `${name}：続けて押しても、さいごに押した「縦画面」になる`, v);
+      for (const t of ['横画面', '縦画面', '横画面']) { await page.locator('.shape-settings .chip', { hasText: t }).tap(); await page.waitForTimeout(120); }
+      await page.waitForTimeout(1200); v = await now(page); ok(v.wide && v.full && v.on.endsWith('横画面'), `${name}：続けて押しても、さいごに押した「横画面」になる`, v);
       await shut(page); for (const [r, p] of [['write'], ['lore', { tab: 'timeline' }], ['home']]) await nav(page, r, p);
-      v = await now(page); ok(v.wide && v.full, `${name}：ほかの画面へ行っても、横のまま`, v);
-      await back(page); v = await now(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); u = await now(page);
+      v = await now(page); ok(v.wide && v.full, `${name}：ほかの画面へ行っても、横画面のまま`, v);
+      await back(page); v = await now(page); await touch(page); u = await now(page);
       ok(!v.wide && !v.full && !u.wide && !u.full, `${name}：戻る操作でやめると、元に戻り、触れても、また全画面にはならない`, [v, u]);
-      await settings(page); v = await now(page); ok(v.on.endsWith('端末に合わせる') && !v.set.orient, `${name}：設定の印も、「端末に合わせる」に戻っている`, v);
-      await choose(page, '横のまま'); await choose(page, '端末に合わせる'); v = await now(page); await shut(page); await page.locator('#topbar').tap(); await page.waitForTimeout(400); u = await now(page);
-      ok(!v.wide && !v.full && !u.full && !f.errs.length, `${name}：「端末に合わせる」を選ぶと、全画面もやめる`, [v, u]); await f.ctx.close();
+      await settings(page); v = await now(page); ok(v.on.endsWith('端末に合わせる') && !v.set.orient, `${name}：設定の印も、「端末に合わせる」に戻っている`, v); await shut(page);
+      // 年表のボタンで変えたとき
+      await nav2(page); await page.locator('.tl-turn').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
+      ok(v.wide && v.full && v.on.endsWith('横画面') && v.say === 'いまは横画面です（年表の「横画面」のボタンで、横にしています）。', `${name}：年表の「横画面」で横にすると、設定の印も「横画面」になる`, v);
+      v = (await choose(page, '縦画面')).then; ok(!v.wide && !v.full && v.on.endsWith('縦画面'), `${name}：年表のボタンで横にしたあと、設定の「縦画面」で、縦に戻る（全画面も終わる）`, v); await shut(page);
+      await page.locator('.tl-turn').tap(); await page.waitForTimeout(900); u = await now(page); await page.locator('.tlb-back').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
+      ok(u.wide && u.full && !v.wide && !v.full && v.on.endsWith('端末に合わせる'), `${name}：年表の「縦に戻す」で、縦に戻り、全画面も終わる。設定の印も合っている`, [u, v]);
+      // 設定で横画面にしたときも、年表の「縦に戻す」で戻せる
+      await choose(page, '横画面'); await shut(page); u = await page.locator('.tlb-back').isVisible(); await page.locator('.tlb-back').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
+      ok(u && !v.wide && !v.full && v.on.endsWith('端末に合わせる') && !v.set.orient, `${name}：設定で「横画面」にしたときも、年表に「縦に戻す」が出て、戻せる`, [u, v]);
+      // 本体を回したとき（端末の自動回転が入っている）
+      await choose(page, '縦画面'); f.st.held = 'landscape'; await f.turn(); await page.waitForTimeout(400); v = await now(page);
+      ok(v.wide && v.on.endsWith('端末に合わせる') && v.say.startsWith('いまは横画面です'), `${name}：本体を横にして横になったら、印も「端末に合わせる」に変わる`, v);
+      c = await choose(page, '縦画面', 2600); ok(c.then.wide && !c.then.full && c.then.on.endsWith('端末に合わせる') && await page.locator('#toast.show', { hasText: '本体を縦に持つと' }).count() === 1, `${name}：本体が横を向いていて縦にできないときは、そう知らせる（全画面にはしない）`, c.then);
+      f.st.held = 'portrait'; await f.turn(); await page.waitForTimeout(400); v = await now(page); ok(!v.wide && v.say === 'いまは縦画面です（端末の向きに合わせています）。' && !f.errs.length, `${name}：本体を縦に持つと、縦画面になる`, [v, f.errs]);
+      await f.ctx.close();
     }
+    // 自分で全画面にしているとき（「今すぐ全画面にする」）は、縦に戻しても、全画面は続ける（本人が選んだものなので）
+    f = await fake({ browser: true }); page = f.page; await settings(page); await page.locator('.immersive-settings button', { hasText: '今すぐ全画面にする' }).tap(); await page.waitForTimeout(400);
+    v = (await choose(page, '横画面')).then; u = (await choose(page, '縦画面')).then; ok(v.wide && v.full && !u.wide && u.full && u.on.endsWith('縦画面'), '自分で全画面にしていたときは、「横画面」から「縦画面」に戻しても、全画面は続く', [v, u]); await f.ctx.close();
+    // 年表の「縦に戻す」は、アプリで（全画面で使う設定で）「横画面」を選んであるときも、縦に戻す
+    f = await fake(); page = f.page; await settings(page); await choose(page, '横画面'); await shut(page); await nav2(page); await back(page); await page.locator('.tl-turn').tap(); await page.waitForTimeout(900); u = await now(page);
+    await page.locator('.tlb-back').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
+    ok(u.wide && !v.wide && v.full && v.on.endsWith('端末に合わせる') && !v.set.orient, 'アプリで「横画面」を選んであっても、年表の「縦に戻す」で縦に戻り、設定の印も合っている', [u, v]); await f.ctx.close();
     // アプリで選んである向きは、ブラウザで開いても、消えない（同じ設定を使うため）
-    f = await fake({ browser: true, settings: { orient: 'landscape' } }); page = f.page; await page.locator('#topbar').tap(); await page.waitForTimeout(500); await settings(page); v = await now(page);
+    f = await fake({ browser: true, settings: { orient: 'landscape' } }); page = f.page; await touch(page); await settings(page); v = await now(page);
     ok(!v.full && !v.wide && v.on.endsWith('端末に合わせる') && v.set.orient === 'landscape', 'アプリで選んだ向きは、ブラウザでは使わないが、設定からは消えない', v); await f.ctx.close();
+    // 返事も来ず、画面も回らない端末：待ち続けずに、できなかったと知らせて、元に戻す
+    f = await fake({ browser: true, stuck: true }); page = f.page; await settings(page); c = await choose(page, '横画面', 4600);
+    ok(c.soon.say === '横画面に変えています…' && !c.then.wide && !c.then.full && c.then.on.endsWith('端末に合わせる') && await page.locator('#toast.show', { hasText: '自動回転' }).count() === 1 && !f.errs.length, '画面が回らない端末では、待ち続けずに、そう知らせて、全画面もやめ、印も元に戻す', c); await f.ctx.close();
     // 向きを変えられない端末
-    f = await fake({ settings: { immersive: false }, lock: false }); page = f.page; await settings(page); await choose(page, '横のまま'); v = await now(page);
+    f = await fake({ settings: { immersive: false }, lock: false }); page = f.page; await settings(page); v = (await choose(page, '横画面')).then;
     ok(!v.wide && !v.full && !v.set.orient && v.on.endsWith('端末に合わせる') && await page.locator('#toast.show', { hasText: '自動回転' }).count() === 1 && !f.errs.length, 'できない端末では、そう知らせて、設定は元のまま', v); await f.ctx.close();
   }
 

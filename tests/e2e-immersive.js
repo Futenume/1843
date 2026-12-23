@@ -100,13 +100,13 @@ function fakeMedia(ctx, answers) {
 
   // 本人の報告（2026-12-23）：「最初から全画面になり、設定で変えても直らない」。画面の向きを選んだあとで起きていた
   console.log('画面の向きを選んだあとでも、設定の「全画面」が効く');
-  for (const [name, media] of [['ブラウザ', null], ['ホーム画面のアプリ', { '(display-mode:standalone)': true }]]) for (const turn of ['横のまま', '縦のまま']) {
-    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, media, { orient: turn === '横のまま' ? 'landscape' : 'portrait' }); // 前に選んだ向きが残っている
+  for (const [name, media] of [['ブラウザ', null], ['ホーム画面のアプリ', { '(display-mode:standalone)': true }]]) for (const turn of ['横画面', '縦画面']) {
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, media, { orient: turn === '横画面' ? 'landscape' : 'portrait' }); // 前に選んだ向きが残っている
     const lock = () => page.evaluate(() => window.__locked);
     await touch(page); const first = { fs: await isFs(page), lock: await lock() };
     ok(media ? first.fs && first.lock : !first.fs && !first.lock, `${name}：「${turn}」が残っているとき、${media ? '触れると全画面になり、その向きになる' : '触れても、全画面にしない（向きも変えない）'}`, first);
-    await settingsView(page); await page.locator('.shape-settings .chip', { hasText: turn }).tap(); await waitFs(page, true); await page.waitForTimeout(200);
-    ok(await isFs(page) && !!(await lock()), `${name}：設定で「${turn}」を押すと、その場で全画面になり、向きが決まる`);
+    await settingsView(page); await page.locator('.shape-settings .chip', { hasText: turn }).tap(); const full = turn === '横画面' || !!media; if (full) await waitFs(page, true); await page.waitForTimeout(300);
+    ok(await isFs(page) === full && !!(await lock()) === full, full ? `${name}：設定で「${turn}」を押すと、その場で全画面になり、向きが決まる` : `${name}：縦に持っているときに「${turn}」を押しても、全画面にはしない`, [await isFs(page), await lock()]);
     await mode(page, 'しない'); await waitFs(page, false); await page.waitForTimeout(300);
     const off = { fs: await isFs(page), chips: await page.locator('.shape-settings .chip.active').allTextContents(), set: await page.evaluate(() => ({ i: Tsuzuri.App.settings.immersive, o: Tsuzuri.App.settings.orient, k: Tsuzuri.Shape.keep })) };
     ok(!off.fs && off.chips.includes('端末に合わせる') && off.set.i === false && !off.set.o && !off.set.k, `${name}：「しない」を選ぶと、その場で全画面をやめ、向きは「端末に合わせる」に戻る`, off);
