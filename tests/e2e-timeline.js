@@ -12,7 +12,7 @@
 // ・開いた最初は、標準の大きさで、「物語の今」がまん中。そこから大きくも小さくもできて、「標準」でいつでも戻れる。大きさは、ボタン・指2本・Ctrl＋ホイール・キーで変えられる。どの大きさでも、出来事は減らず、並びも変わらない。決めた大きさは、アプリを開いている間は残る
 // ・小さくすると、近い出来事が、1週間・1か月の丸（違う色の二重の丸）にまとまり、押すと中の1日1日が見られる。いちばん大きくすると、1日が丸1つになり、書いていない日にも書ける
 // ・線はものさし：線の長さが、時間の長さ（16年は15年より、ちょうど1年分だけ長い）。数えられる目もりと、年の数が付く。飛びぬけて長い間は、途中を切って、波の形のしるしを付ける
-// ・丸から丸へ、1つずつ別の橋をかけて、まん中に「16年後」を書く（角ばった橋と、丸い橋）
+// ・丸から丸へ、1つずつ別の橋をかけて、まん中に「16年後」を書く
 // ・時間の進み方が違う段には、砂時計だけが付く。押すと「「現代」の1日 ＝ この段の1年」が出る
 // ・開いた最初の表は、時間の進み方や大きさを変えて戻したあとの表と、まったく同じ
 // ・横画面：端末を横にするか「横画面で見る」を押すと、表が画面いっぱいになり、2つの段と「同じ時期」と内容が、いちどに見える。「縦に戻す」か、年表を離れると、元の向き
@@ -730,25 +730,22 @@ async function circles(browser, name, dev) {
     ok(v.map((c) => c.title).join() === '弟子入り,初めての仕事', 'キーボードでは、← → で、となりの丸へ移り、Enter か Space で、出す・しまう', v); await page.keyboard.press('Enter'); await page.waitForTimeout(50); v = await cardsNow(); ok(v.map((c) => c.title).join() === '弟子入り', 'もう一度 Enter で、しまう', v); await shut();
   }
 
-  // ── 橋 ──（丸から丸へ、1つずつ別。A … 角ばった橋、B … 丸い橋）
+  // ── 橋 ──（丸から丸へ、1つずつ別。まっすぐ上がって、横に渡り、まっすぐ降りる）
   /** 段ごとの橋 [{ x1, x2: 橋の足, deck: 橋の高さ, from, to: 両はしの丸 { t, x, r: 丸の半分, sr }, chip: 字 }] と、丸の場所 */
   const bridges = () => page.evaluate(() => {
     const { all, R, cards, dot, title } = window.T;
     return all('.tlb-row').map((r) => {
       const track = R(r.querySelector('.tlb-track')); const paths = all('.tlb-hops > *', r); const d = paths[0].getAttribute('d') || ''; const list = cards(r).map((c) => ({ t: title(c), x: dot(c).x - track.left, y: dot(c).y - track.top, r: c.offsetWidth / 2, some: !!c.item.list, sr: c.getAttribute('aria-label') })); const chips = all('.tlb-gap:not([hidden])', r).map((e) => ({ e, q: R(e), c: getComputedStyle(e) })); const mid = (o) => (o.q.left + o.q.right) / 2 - track.left;
-      const spans = d.split('M').slice(1).map((s, i) => { const n = s.match(/-?[\d.]+/g).map(Number); const round = /Q/.test(s); const [x1, x2, deck] = round ? [n[0], n[10], n[4]] : [n[0], n[3], n[2]]; const chip = chips.filter((o) => Math.abs(mid(o) - (x1 + x2) / 2) < 15).sort((a, b) => Math.abs(mid(a) - (x1 + x2) / 2) - Math.abs(mid(b) - (x1 + x2) / 2))[0]; const near = (x) => list.reduce((m, o) => (Math.abs(m.x - x) <= Math.abs(o.x - x) ? m : o)); return { x1, x2, deck, base: n[1], round, from: near(x1), to: near(x2), chip: !chip ? null : { t: chip.e.textContent, mid: mid(chip), top: chip.q.top - track.top, bottom: chip.q.bottom - track.top, solid: !/rgba\(.*, 0(\.\d+)?\)|transparent/.test(chip.c.backgroundColor), frame: parseFloat(chip.c.borderTopWidth) >= 1 && !/rgba\(.*, 0\)|transparent/.test(chip.c.borderTopColor) } }; });
+      const spans = d.split('M').slice(1).map((s, i) => { const n = s.match(/-?[\d.]+/g).map(Number); const [x1, x2, deck] = [n[0], n[3], n[2]]; const chip = chips.filter((o) => Math.abs(mid(o) - (x1 + x2) / 2) < 15).sort((a, b) => Math.abs(mid(a) - (x1 + x2) / 2) - Math.abs(mid(b) - (x1 + x2) / 2))[0]; const near = (x) => list.reduce((m, o) => (Math.abs(m.x - x) <= Math.abs(o.x - x) ? m : o)); return { x1, x2, deck, base: n[1], straight: /^[^A-Za-z]*V[^A-Za-z]*H[^A-Za-z]*V[^A-Za-z]*$/.test(s), from: near(x1), to: near(x2), chip: !chip ? null : { t: chip.e.textContent, mid: mid(chip), top: chip.q.top - track.top, bottom: chip.q.bottom - track.top, solid: !/rgba\(.*, 0(\.\d+)?\)|transparent/.test(chip.c.backgroundColor), frame: parseFloat(chip.c.borderTopWidth) >= 1 && !/rgba\(.*, 0\)|transparent/.test(chip.c.borderTopColor) } }; });
       return { n: paths.length, marks: all('marker, [marker-end], .tlb-stem', r).length, fill: getComputedStyle(paths[0]).fill, line: parseFloat(getComputedStyle(paths[0]).strokeWidth), spans };
     });
   });
-  const goodBridges = (l) => l.every((r) => r.n === 1 && !r.marks && r.fill === 'none' && r.line >= 1.5 && r.spans.every((s, i) => s.x1 > s.from.x && s.x1 <= s.from.x + s.from.r && s.x2 < s.to.x && s.x2 >= s.to.x - s.to.r && s.from !== s.to && near2(s.base, s.from.y, 1) && s.deck < s.from.y - s.from.r - 3 && (!i || s.x1 - r.spans[i - 1].x2 >= 5)));
-  const goodWords = (l, round) => l.flatMap((r) => r.spans).filter((s) => s.chip).every((s) => near2(s.chip.mid, (s.x1 + s.x2) / 2, 14.5) && s.chip.bottom <= s.to.y - s.to.r - 1 && (round ? s.chip.bottom <= s.deck + 2 : near2((s.chip.top + s.chip.bottom) / 2, s.deck, 1.2) && s.chip.solid && s.chip.frame) && (s.to.some || s.to.sr.includes('前の出来事から' + s.chip.t.replace(/後$/, '')) || s.to.sr.startsWith(s.chip.t)));
+  const goodBridges = (l) => l.every((r) => r.n === 1 && !r.marks && r.fill === 'none' && r.line >= 1.5 && r.spans.every((s, i) => s.straight && s.x1 > s.from.x && s.x1 <= s.from.x + s.from.r && s.x2 < s.to.x && s.x2 >= s.to.x - s.to.r && s.from !== s.to && near2(s.base, s.from.y, 1) && s.deck < s.from.y - s.from.r - 3 && (!i || s.x1 - r.spans[i - 1].x2 >= 5)));
+  const goodWords = (l) => l.flatMap((r) => r.spans).filter((s) => s.chip).every((s) => near2(s.chip.mid, (s.x1 + s.x2) / 2, 14.5) && s.chip.bottom <= s.to.y - s.to.r - 1 && near2((s.chip.top + s.chip.bottom) / 2, s.deck, 1.2) && s.chip.solid && s.chip.frame && (s.to.some || s.to.sr.includes('前の出来事から' + s.chip.t.replace(/後$/, '')) || s.to.sr.startsWith(s.chip.t)));
   v = await bridges(); const words = v.map((r) => r.spans.map((s) => (s.chip ? s.chip.t : '－')).join()).join('｜');
-  ok(goodBridges(v) && v[0].spans.length === 5 && v[1].spans.length === 5 && !v[0].spans[0].round, '丸から丸へ、橋をかける：丸から上がって、横に渡って、次の丸へ降りる。矢じりは付けない。となりの橋とは、つながらない', v);
-  ok(goodWords(v, false) && /^16年後,/.test(words) && /15年6か月後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
-  await page.evaluate(() => { Tsuzuri.Timeline.HOP.shape = 'round'; }); await comeBack(); v = await bridges();
-  ok(goodBridges(v) && v.every((r) => r.spans.every((s) => s.round)) && goodWords(v, true), '丸い橋に変えると、角が丸くなり、字は橋の上に書く。丸から丸へかかる所と、となりとつながらない所は、同じ', v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
-  for (const i of [1, 4, 4]) { const z = await tapZoom(i); v = await bridges(); ok(goodBridges(v) && goodWords(v, true) && !z.hit.length && !z.spill.length, `丸い橋は、${z.u}倍でも、丸から丸へかかり、字は重ならない`, z.hit.concat(z.spill)); } await tapZoom(2);
-  await page.evaluate(() => { Tsuzuri.Timeline.HOP.shape = 'square'; }); await comeBack();
+  ok(goodBridges(v) && v[0].spans.length === 5 && v[1].spans.length === 5, '丸から丸へ、橋をかける：丸から上がって、横に渡って、次の丸へ降りる。矢じりは付けない。となりの橋とは、つながらない', v);
+  ok(goodWords(v) && /^16年後,/.test(words) && /15年6か月後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
+  for (const i of [1, 4, 4]) { const z = await tapZoom(i); v = await bridges(); ok(goodBridges(v) && goodWords(v) && !z.hit.length && !z.spill.length, `橋は、${z.u}倍でも、丸から丸へかかり、字は重ならない`, z.hit.concat(z.spill)); } await tapZoom(2);
 
   // ── 種類（丸の色と形） ──
   /** その題の丸の、見た目：色の名前・ふちだけか・形 */

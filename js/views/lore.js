@@ -2519,14 +2519,14 @@
       // ── 描く ──
       /** 丸から丸へ橋をかけて、まん中に「16年後」を書く。入りきらなければ「16年」に縮め、それでも入らなければ、橋もかけない（丸が混み合う所では、字のない橋は、どの字の橋か分からなくするので。間の長さは、内容の欄に書いてある） */
       const layHops = () => {
-        const round = TL.HOP.shape === 'round'; const deck = round ? K.chip + 1 : K.chip / 2 + 1; // 橋の高さ：角ばった橋は、字のまん中。丸い橋は、字のすぐ下
+        const deck = K.chip / 2 + 1; // 橋の高さ（字のまん中を通る）。まっすぐ上がって、横に渡り、まっすぐ降りる
         const foot = Math.max(3, pos.ball * 0.17); // 橋の足を、丸のまん中から、どれだけ離すか（となりの橋の足と、重ならないように）
         lanes.forEach((L) => {
           const wide = (text) => widthOf(text, K.gap) + 12; const seat = (o) => o.bunch || o; let d = '';
           const list = L.hops.map((o) => {
             const [from, to] = [seat(o.src), seat(o.dot)]; if (from === to) { o.chip.hidden = true; return null; } // 1つの丸にまとまった間
-            const [x1, x2] = [from.x + foot, to.x - foot]; const full = wide(o.text) <= x2 - x1 - 4; const r = Math.min(14, (x2 - x1) / 2); const f = (v) => v.toFixed(1);
-            const way = round ? `M${f(x1)} ${K.axis}V${deck + r}Q${f(x1)} ${deck} ${f(x1 + r)} ${deck}H${f(x2 - r)}Q${f(x2)} ${deck} ${f(x2)} ${deck + r}V${K.axis}` : `M${f(x1)} ${K.axis}V${deck}H${f(x2)}V${K.axis}`;
+            const [x1, x2] = [from.x + foot, to.x - foot]; const full = wide(o.text) <= x2 - x1 - 4;
+            const way = `M${x1.toFixed(1)} ${K.axis}V${deck}H${x2.toFixed(1)}V${K.axis}`;
             return { o, way, x: (x1 + x2) / 2, w: wide(full ? o.text : o.short), lim: full ? 0 : 13, p: 10, full };
           }).filter(Boolean);
           const at = TL.seats(list, { gap: 2, lo: 1, hi: total - 1 });
@@ -2673,7 +2673,6 @@
         const x = hold ? hold.x : (wrap.clientWidth + nameW) / 2;
         const at = hold ? hold.at : was ? timeAt(x) : null;
         if (!K || K.id !== form.id) {
-          wrap.classList.toggle('hop-round', TL.HOP.shape === 'round');
           const css = getComputedStyle(wrap); const px = (name, or) => parseFloat(css.getPropertyValue(name)) || or;
           K = Object.assign(form, { rule: px('--rule', 12), axis: px('--axis', 46), chip: px('--chip', 18), font: css.fontFamily }); sc = null; worn = null;
         }
