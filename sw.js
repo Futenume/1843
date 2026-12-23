@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '66c5c8daa419';
+const VERSION = '1906f3554f2e';
 const DATE = '2026-12-23';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "6f87508d40b2e588",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "fa5cc9a1db943dc1",
-  "js/version.js": "deed8aecc60e2e09",
+  "css/app.css": "764fa39b63862b9c",
+  "js/version.js": "6b316c6ed2786a07",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "54bd046e397df50a",
   "js/textstats.js": "a9c5314691c4c89b",
@@ -33,8 +33,8 @@ const FILES = {
   "js/docx.js": "38abdcbebd29a71c",
   "js/genko.js": "feed50ffd43a5a19",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "3c626321a093085b",
-  "js/timeline.js": "57374aa668f16f31",
+  "js/worldrules.js": "5954ddfb91a3604a",
+  "js/timeline.js": "cbd9b98db0ed83eb",
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "1a4413c5108ed23e",
   "js/proofread.js": "e8e1b24a8c28f5bb",
@@ -57,7 +57,7 @@ const FILES = {
   "js/update.js": "a6aa57abaa252a34",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "9f9de4c90803c410",
-  "js/views/lore.js": "13a6732be82ef04b",
+  "js/views/lore.js": "0953436f35d4908f",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "52b32cb5c16275eb",
   "js/views/ideas.js": "c3833d612a8197cb",
