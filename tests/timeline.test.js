@@ -459,12 +459,7 @@ test('段の印：選んでいなければ名前から決め、「なし」を�
 // 段の色が、どの画面の色でも読めて、となりの段と見分けやすいこと。
 // 色の比は WCAG の式（文字 4.5:1、図の線 3:1）。色覚の違う人の見え方は Machado (2010) の表（colour-science の colour に入っている値）でまね、
 // 離れ具合は OKLab（Björn Ottosson の式）の距離を 100 倍して測る
-test('段の色：くすませた色。札の字は 4.5:1 以上、線と点は 3:1 以上。となりの段とは、色覚が違っても見分けやすい', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
-  const blocks = (css.match(/--tone-ai:.*--tile-mix: \d+%;/g) || []);
-  assert.equal(blocks.length, 3, '明るい画面（セピアも同じ）・暗い画面（端末の設定）・暗い画面（この作品の設定）');
-  assert.equal(blocks[1], blocks[2], '暗い画面の2つは同じ');
-  const get = (b, k) => { const m = b.match(new RegExp(`--${k}:\\s*([^;]+);`)); assert.ok(m, k); return m[1]; };
+const LOOK = (() => {
   const lin = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const ratio = (a, b) => { const [x, y] = [lum(lin(a)), lum(lin(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -479,6 +474,15 @@ test('段の色：くすませた色。札の字は 4.5:1 以上、線と点は 
     '緑が見えにくい（2型）': [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
   };
   const far = (a, b, m) => { const see = (h) => { const c = lin(h); return oklab(m.map((r) => Math.min(1, Math.max(0, r[0] * c[0] + r[1] * c[1] + r[2] * c[2])))); }; const [p, q] = [see(a), see(b)]; return 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+  return { lin, ratio, mix, oklab, SEE, far };
+})();
+test('段の色：くすませた色。札の字は 4.5:1 以上、線と点は 3:1 以上。となりの段とは、色覚が違っても見分けやすい', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8');
+  const blocks = (css.match(/--tone-ai:.*--tile-mix: \d+%;/g) || []);
+  assert.equal(blocks.length, 3, '明るい画面（セピアも同じ）・暗い画面（端末の設定）・暗い画面（この作品の設定）');
+  assert.equal(blocks[1], blocks[2], '暗い画面の2つは同じ');
+  const get = (b, k) => { const m = b.match(new RegExp(`--${k}:\\s*([^;]+);`)); assert.ok(m, k); return m[1]; };
+  const { lin, ratio, mix, oklab, SEE, far } = LOOK;
   const surface = { '明るい画面': [blocks[0], '#fffdf8'], セピア: [blocks[0], '#f6eedc'], '暗い画面': [blocks[1], '#1f1d1b'] };
   assert.match(css, /\.tlb-now \{[^}]*background: color-mix\(in srgb, var\(--t\) 66%, var\(--ink\)\); color: var\(--surface\);/);
   Object.entries(surface).forEach(([where, [b, ground]]) => {
@@ -510,56 +514,45 @@ const ruled = (ev, rows, z, opt) => {
 };
 
 test('線の長さが、時間の長さ：16年は15年より、ちょうど1年分だけ長い。大きさを変えても、暦の違う段どうしでも、同じ', () => {
-  const ev = [E('now', '2010年', 'あ'), E('now', '2026年', 'い', { sync: 's' }), E('other', '王国暦297年', 'か'), E('other', '王国暦312年', 'き', { sync: 's' }), E('other', '王国暦330年', 'く'), E('other', '王国暦341年', 'け')];
+  const ev = [E('now', '2010年', 'あ'), E('now', '2026年', 'い', { sync: 's' }), E('other', '王国暦302年', 'か'), E('other', '王国暦312年', 'き', { sync: 's' }), E('other', '王国暦327年', 'く'), E('other', '王国暦340年', 'け')];
+  const all = (q) => [[q.len('あ', 'い'), 16], [q.len('き', 'く'), 15], [q.len('く', 'け'), 13], [q.len('か', 'き'), 10]];
   [[96, 1], [164, 1.35]].forEach(([unit, wide]) => [1, 1.25, 2, 3].forEach((z) => {
     const q = ruled(ev, ROWS, z, { unit, wide }); const { u } = q.pos; const say = `${unit}px・${z}倍`;
     assert.ok(u > 3, say + `：1年 ${u}`);
-    [[q.len('あ', 'い'), 16], [q.len('か', 'き'), 15], [q.len('き', 'く'), 18], [q.len('く', 'け'), 11]].forEach(([px, y]) => assert.ok(Math.abs(px - y * u) < 1e-6, `${say}：${y}年は ${px}px`));
-    assert.ok(Math.abs(q.len('あ', 'い') - q.len('か', 'き') - u) < 1e-6, say + '：16年と15年の差は、1年分');
+    all(q).forEach(([px, y]) => assert.ok(Math.abs(px - y * u) < 1e-6, `${say}：${y}年は ${px}px（1年 ${u}px）`));
+    assert.ok(Math.abs(q.len('あ', 'い') - q.len('き', 'く') - u) < 1e-6, say + '：16年と15年の差は、1年分');
     assert.deepEqual(q.pos.cuts, []);
   }));
-  // もっと小さくして、1年が 6px より短くなると、違う段の丸を 6px ずつずらすので、そこだけ少し長くなる。それでも、長いほうが長く見える
-  const s0 = ruled(ev, ROWS, 0.7, { unit: 96 }); assert.ok(s0.len('か', 'き') === 15 * s0.pos.u && s0.len('あ', 'い') > s0.len('か', 'き') + s0.pos.u - 1e-6 && s0.len('あ', 'い') <= 16 * s0.pos.u + T.LINE.cross && s0.len('き', 'く') > s0.len('あ', 'い'));
-  // よくある間が札1枚分くらい、いちばん長い間でも札2枚と少しまで
+  // もっと小さくすると、丸が重ならないように、短い間から広がる。それでも、長いほうが長く見える（10年は、「同じ時期」の帯の手前までなので、ふちの分だけ広く、13年と同じくらいになることがある）
+  [0.7, 0.5, 0.3, 0.2].forEach((z) => { const q = ruled(ev, ROWS, z, { unit: 96 }); all(q).forEach(([px, y], i, l) => { assert.ok(px >= y * q.pos.u - 1e-6); if (i) assert.ok(px < l[i - 1][0] + (i === 3 ? 5 : 0), `${z}倍：${l.map((o) => o[0].toFixed(1)).join()}`); }); });
+  // よくある間が unit くらい、いちばん長い間でも unit の2倍と少しまで
   const q = ruled(ev, ROWS, 1, { unit: 96 }); assert.ok(q.len('あ', 'い') >= 80 && q.len('あ', 'い') <= 96 * T.LINE.long + 1e-6, String(q.len('あ', 'い')));
 });
 
 test('近い間：「3日後」は、丸がとなりに並ぶほど近い。長い間ほど広く、丸はどれも重ならない', () => {
-  const days = [1, 3, 7, 30, 90, 365, 3 * 365, 10 * 365, 100 * 365].map((d) => T.least(d / 365));
+  // 1000年おきの年表の中に置くと、1年がとても短いので、近い間は、どれも「丸が重ならない、いちばん短い長さ」に
+  const far = [1000, 2000, 3000, 9000, 10000, 11000]; const near = (d, z) => { const l = far.map((y) => E('now', `${y}年1月1日`, 'と' + y)); l.splice(3, 0, E('now', `${d}日後`, 'こ')); return ruled(l, [ROWS[0]], z || 1, { unit: 96 }).len('と3000', 'こ'); };
+  const days = [1, 3, 7, 30, 90, 365, 3 * 365, 10 * 365, 100 * 365].map((d) => near(d)); const ball = T.touch(T.LINE.ball);
   days.forEach((v, k) => { if (k > 1) assert.ok(v > days[k - 1], '長い間ほど広い ' + days.join()); });
-  assert.ok(days[0] === T.LINE.dot && days[1] === T.LINE.dot && days[8] <= 34 && T.least(null) > T.LINE.dot);
-  const q = ruled(MINE(), ROWS, 1, { unit: 96 });
-  assert.ok(Math.abs(q.len('ゆるむ', '名前なし') - T.LINE.dot) < 0.5, `3日後は ${q.len('ゆるむ', '名前なし')}px`);
-  assert.ok(q.len('ゆるむ', '名前なし') < q.len('封印', '転生') / 4, '15年の4分の1より短い');
-  assert.ok(q.len('弟子入り', 'ゆるむ') > q.len('ゆるむ', '名前なし') + 5 && q.len('弟子入り', 'ゆるむ') < q.len('封印', '転生') / 3, '2年と少しは、3日より長く、15年よりずっと短い');
+  assert.ok(days[0] === ball && days[1] === ball && ball > T.LINE.ball && ball < 1.3 * T.LINE.ball && days[8] <= 2 * T.LINE.ball, days.join());
+  [1, 0.5, 0.2, 3].forEach((z) => [1, 30, 3650].forEach((d) => assert.ok(near(d, z) >= T.touch(T.ballAt(z, 0, T.LINE.ball)) && near(d, z) > T.ballAt(z, 0, T.LINE.ball) + 1.9, `${z}倍・${d}日`)));
+  [1, T.ZOOM.start].forEach((z) => {
+    const q = ruled(MINE(), ROWS, z, { unit: 96 }); const d3 = q.len('ゆるむ', '名前なし'); const say = `${z}倍：3日後は ${d3}px`;
+    assert.ok(d3 >= ball && d3 < 1.5 * T.LINE.ball && d3 < q.len('封印', '転生') / 3, say);
+    assert.ok(q.len('弟子入り', 'ゆるむ') > d3 + 5 && q.len('弟子入り', 'ゆるむ') < q.len('封印', '転生') / 2, say + '。2年と少しは、3日より長く、15年よりずっと短い');
+  });
   // 日の単位の年表では、3日・7日・14日が、そのままの割合で並ぶ
   const d = ruled([E('now', '2026年4月1日', 'あ'), E('now', '2026年4月8日', 'い'), E('now', '2026年4月22日', 'う'), E('now', '2026年4月25日', 'え')], [ROWS[0]], 2, { unit: 96 });
   assert.ok(Math.abs(d.len('い', 'う') / d.len('あ', 'い') - 2) < 1e-6 && Math.abs(d.len('あ', 'い') / d.len('う', 'え') - 7 / 3) < 1e-6, [d.len('あ', 'い'), d.len('い', 'う'), d.len('う', 'え')].join());
 });
 
-/** 線の上に置く前に、間の言葉を収めた丸の幅を入れる。w(間) … その間の、字を収めた丸の幅 */
-const beaded = (ev, rows, z, opt, w) => {
-  const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); ax.hops.forEach((o) => { o.bead = w(o); });
-  const pos = T.lay(ax, z, opt); const x = (t) => pos.xs[xOf(a, t)]; const on = (t) => pos.beads[ax.hops.findIndex((o) => o.to === xOf(a, t) && ax.cols[o.to].q != null && a.periods.some((q) => q.items.some((m) => m.t.title === t && m.r === o.r)))];
-  return { a, ax, pos, x, len: (p, q) => x(q) - x(p), on };
-};
-
-test('すぐあとの出来事：「3日後」の字を収めた大きな丸は、前の丸のすぐとなり。年の間と、小さく見ているときは、ふつうの丸', () => {
-  const ev = MINE().concat([E('other', '10日後', 'う'), E('other', '5年後', 'え'), E('other', '翌日', 'お')]); const gap = T.LINE.bead;
-  [[96, 1, 40], [164, 1.35, 44]].forEach(([unit, wide, w]) => [1, 1.5, 3].forEach((z) => {
-    const q = beaded(ev, ROWS, z, { unit, wide }, () => w); const say = `${unit}px・${z}倍`;
-    assert.deepEqual(['転生', '弟子入り', 'ゆるむ', '名前なし', 'う', 'え', 'お'].map(q.on), [0, 0, 0, w, w, 0, w], say);
-    const [d3, d10, d1] = [q.len('ゆるむ', '名前なし'), q.len('名前なし', 'う'), q.len('え', 'お')];
-    assert.ok(d3 >= T.LINE.ball + gap + w / 2 - 1e-9 && d3 <= T.LINE.ball + gap + w / 2 + 12 && d10 >= w + gap - 1e-9 && d10 <= w + gap + 12 && Math.abs(d1 - d3) < 12, `${say}：すぐとなり ${[d3, d10, d1]}`);
-    assert.ok(q.len('う', 'え') >= Math.max(5 * q.pos.u, w / 2 + gap + T.LINE.ball) - 1e-6, say + '：「5年後」は、5年分'); assert.equal(q.pos.end, q.x('お') + w / 2 - T.LINE.ball, '右の端は、大きな丸の分も');
-    const plain = ruled(ev, ROWS, z, { unit, wide }); assert.ok(Math.abs(plain.pos.u - q.pos.u) < 1e-9 && Math.abs(plain.len('封印', '転生') - q.len('封印', '転生')) < 1e-6, say + '：年の長さは、変わらない');
-  }));
-  const s = beaded(ev, ROWS, 0.9, { unit: 96 }, () => 40); const t = ruled(ev, ROWS, 0.9, { unit: 96 }); assert.deepEqual([s.pos.beads.some(Boolean), s.pos.xs], [false, t.pos.xs], '小さく見ているときは、これまでと同じ');
-  // 本当の長さで置いても離れているときは、丸に収めない（日の単位の年表では、矢印の上に書く）
-  const day = [E('now', '2026年4月1日', 'か'), E('now', '2026年4月8日', 'き'), E('now', '2026年4月22日', 'く')]; assert.deepEqual(beaded(day, [ROWS[0]], 2, { unit: 96 }, () => 40).pos.beads, [0, 0]);
-  // 目もりは、丸を大きくしても、年の長さに合ったまま（大きな丸の間は、目もりの細かさを決めるのに使わない）
-  const far = [ROWS[0], Object.assign({}, ROWS[1], { pace: P(1, 'd', 1, 'y') })]; const e2 = [E('now', '2011年', 'さ'), E('now', '2026年7月20日', 'し', { sync: 's' }), E('other', '王国暦305年', 'す'), E('other', '王国暦312年', 'せ', { sync: 's' }), E('other', '3日後', 'そ')];
-  const p0 = beaded(e2, far, 3, { unit: 96 }, () => 40); const t0 = T.ticksOf(p0.ax, p0.pos, 1, [0, p0.pos.end], 0, p0.pos.end); assert.ok(p0.on('そ') === 40 && /年/.test(t0.name) && t0.list.length < 60, JSON.stringify([t0.name, t0.list.length]));
+test('丸の大きさは、どの出来事も同じ。小さくしたときだけ、全部の丸がそろって、少しずつ小さくなる（いちばん小さくて3分の2）', () => {
+  assert.deepEqual([9, 3, 2, 1].map((z) => T.ballAt(z, 3, 24)), [24, 24, 24, 24], '標準の3分の1までは、同じ大きさ');
+  const small = [0.9, 0.7, 0.5, 0.3, 0.2, 0.1, 0.01].map((z) => T.ballAt(z, 3, 24)); small.forEach((v, i) => assert.ok(v <= (i ? small[i - 1] : 24) && v >= 16, small.join())); assert.equal(small[6], 16);
+  const ev = MINE().concat([E('other', '10日後', 'う'), E('other', '5年後', 'え'), E('other', '翌日', 'お')]);
+  [0.15, 0.4, 1, 3, 9].forEach((z) => { const { pos } = ruled(ev, ROWS, z, { unit: 96 }); assert.ok(typeof pos.ball === 'number' && pos.ball === T.ballAt(z, 0, T.LINE.ball) && pos.end === Math.max(...pos.xs), '大きさは、年表に1つだけ'); });
+  // パソコンの、少し大きい丸
+  assert.equal(ruled(ev, ROWS, 3, { unit: 164, wide: 1.35, ball: 26 }).pos.ball, 26);
 });
 
 test('飛びぬけて長い間：途中を切って短くし、切った所が分かる。ほかの間の長さは、そのまま比べられる', () => {
@@ -584,11 +577,12 @@ test('目もり：2つの出来事の間の目もりの数が、年の数にな�
       const between = t.list.filter((o) => o.x > q.x(from) + 0.1 && o.x < q.x(to) - 0.1);
       assert.equal(between.length + 1, years, `${z}倍：${from}から${to}まで`);
       const gaps = [q.x(from), ...between.map((o) => o.x), q.x(to)].map((v, k, l) => (k ? v - l[k - 1] : 0)).slice(1);
-      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1 && Math.min(...gaps) >= 3, '目もりの間は、どこもほぼ同じ（違う段の丸を 6px 離すための、1px までの差）' + gaps.map((v) => v.toFixed(2)).join());
+      const { u, ball } = q.pos; assert.ok(Math.min(...gaps) >= Math.max(3, u - 1e-6) && Math.max(...gaps) <= Math.max(u, ball / 3) + 1e-6, '目もりの間は、1年分。違う段の丸を離した所だけ、少し長い ' + gaps.map((v) => v.toFixed(2)).join());
     });
     const big = q.ticks(1).list.filter((o) => o.big); assert.ok(big.length && big.every((o) => /^\d+年$/.test(o.text)), JSON.stringify(big));
     // 書いてある数は、本当にその年の所にある
-    big.forEach((o) => { const y = parseInt(o.text, 10); const want = y <= 312 ? q.x('か') + (y - 297) * (q.len('か', 'き') / 15) : y <= 330 ? q.x('き') + (y - 312) * (q.len('き', 'く') / 18) : q.x('く') + (y - 330) * ((q.x('う') - q.x('く')) / 2); assert.ok(Math.abs(o.x - want) < 1e-6, `${o.text} は ${o.x}（正しくは ${want}）`); });
+    const at = (t) => { const c = q.ax.cols; let k = 0; while (k < c.length - 2 && c[k + 1].t <= t) k++; return q.pos.xs[k] + ((t - c[k].t) / (c[k + 1].t - c[k].t)) * (q.pos.xs[k + 1] - q.pos.xs[k]); };
+    big.forEach((o) => { const want = at(parseInt(o.text, 10) + 2026 - 312); assert.ok(Math.abs(o.x - want) < 1e-6, `${o.text} は ${o.x}（正しくは ${want}）`); });
   });
   // 丸が重ならないように広げた所でも、数は合う（3年の間に2本）
   const w3 = ruled([E('now', '2010年', 'あ'), E('now', '2026年', 'い'), E('now', '2029年', 'う')], [ROWS[0]], 1, { unit: 96 }); assert.ok(w3.len('い', 'う') > 3 * w3.pos.u + 5 && w3.ticks(0).list.filter((o) => o.x > w3.x('い') + 0.1 && o.x < w3.x('う') - 0.1).length === 2);
@@ -606,13 +600,13 @@ test('目もり：2つの出来事の間の目もりの数が、年の数にな�
 test('全体が入る大きさ：入るときは必ず入り、その中でいちばん大きい。入りきらないときは、いちばん小さい大きさ', () => {
   for (let n = 1; n <= 40; n += 3) for (const room of [180, 244, 480, 900]) {
     const ev = Array.from({ length: n }, (_, k) => E(k % 2 ? 'now' : 'other', k % 7 === 6 ? '3日後' : `${100 + k * 3 + (k % 5) * 2}年`, '出' + k));
-    const ax = T.axis(T.arrange(ev, ROWS, []), ROWS); const opt = { unit: 96 }; const z = T.fitZoom(ax, room, opt, T.ZOOM.min, T.ZOOM.max); const end = T.lay(ax, z, opt).end;
-    assert.ok(z >= T.ZOOM.min && z <= T.ZOOM.max && (end <= room + 1e-6 || z === T.ZOOM.min), `${n}件・${room}px：${z}倍で ${end}px`);
-    if (z > T.ZOOM.min && z < T.ZOOM.max) assert.ok(T.lay(ax, z * 1.03, opt).end > room - 0.5, `${n}件・${room}px：もっと大きくできる`);
+    const ax = T.axis(T.arrange(ev, ROWS, []), ROWS); const opt = { unit: 96 }; const top = 9; const z = T.fitZoom(ax, room, opt, T.ZOOM.min, top); const end = T.lay(ax, z, opt).end;
+    assert.ok(z >= T.ZOOM.min && z <= top && (end <= room + 1e-6 || z === T.ZOOM.min), `${n}件・${room}px：${z}倍で ${end}px`);
+    if (z > T.ZOOM.min && z < top) assert.ok(T.lay(ax, z * 1.03, opt).end > room - 0.5, `${n}件・${room}px：もっと大きくできる`);
   }
 });
 
-test('札の置き場所：重ならない・はみ出さない・丸から離れすぎない。入りきらないときは、惜しくないものから隠す（300通りを、総当たりと比べる）', () => {
+test('橋の上の言葉の置き場所：重ならない・はみ出さない・橋から離れすぎない。入りきらないときは、惜しくないものから隠す（300通りを、総当たりと比べる）', () => {
   let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const packed = (list, on, { gap, lo, hi }) => { let e = lo - gap; for (let k = 0; k < list.length; k++) { if (!(on >> k & 1)) continue; const o = list[k]; const c = Math.max(e + gap + o.w / 2, o.x - o.lim); if (c > Math.min(o.x + o.lim, hi - o.w / 2) + 1e-9) return false; e = c + o.w / 2; } return true; };
   let hidden = 0;
@@ -622,7 +616,7 @@ test('札の置き場所：重ならない・はみ出さない・丸から離�
     const at = T.seats(list, opt); assert.equal(at.length, n);
     const on = list.map((o, i) => Object.assign({ c: at[i] }, o)).filter((o) => o.c != null);
     on.forEach((o, i) => {
-      assert.ok(o.c - o.w / 2 >= opt.lo - 1e-6 && o.c + o.w / 2 <= opt.hi + 1e-6, '置ける範囲の中'); assert.ok(Math.abs(o.c - o.x) <= o.lim + 1e-6, '丸から離れすぎない');
+      assert.ok(o.c - o.w / 2 >= opt.lo - 1e-6 && o.c + o.w / 2 <= opt.hi + 1e-6, '置ける範囲の中'); assert.ok(Math.abs(o.c - o.x) <= o.lim + 1e-6, '橋から離れすぎない');
       if (i) assert.ok(o.c - o.w / 2 - (on[i - 1].c + on[i - 1].w / 2) >= opt.gap - 1e-6, '重ならない');
     });
     const lost = list.reduce((s0, o, i) => s0 + (at[i] == null ? o.p : 0), 0); let best = Infinity;
@@ -631,12 +625,12 @@ test('札の置き場所：重ならない・はみ出さない・丸から離�
   }
   assert.ok(hidden > 60, '隠さないといけない場面も、たくさん試している ' + hidden);
   assert.deepEqual(T.seats([], { gap: 4, lo: 0, hi: 100 }), []);
-  assert.deepEqual(T.seats([{ x: 50, w: 40, lim: 20, p: 1 }], { gap: 4, lo: 0, hi: 100 }), [50], '空いていれば、丸の真下');
+  assert.deepEqual(T.seats([{ x: 50, w: 40, lim: 20, p: 1 }], { gap: 4, lo: 0, hi: 100 }), [50], '空いていれば、橋のまん中');
 });
 
 test('日付のない時期：「その三日後」「翌日」「3年後」は、すぐ前の出来事から数える。数えられないものは、分からないまま', () => {
   const by = (s0) => { const y = T.laterBy(s0); return y == null ? null : +(y * 365).toFixed(3); };
-  assert.deepEqual(['三日後', '第3話の十日後', '数日後', '半月後', '3週間後', '２時間後', '三十分後', 'その夜', '翌日', '翌週', '翌月', '3日ほどあと', '3年後', '翌年'].map(by), [3, 10, 5, 15.208, 21, 0.083, 0.021, 1, 1, 7, 30.417, 3, 1095, 365]);
+  assert.deepEqual(['三日後', '第3話の十日後', '数日後', '半月後', '3週間後', '２時間後', '三十分後', 'その夜', '翌日', '翌週', '翌月', '3日ほどあと', '3年後', '翌年'].map(by), [3, 10, 5, 15.208, 21, 0.083, 0.021, 0.4, 1, 7, 30.417, 3, 1095, 365]);
   assert.deepEqual(['', null, '三日前', '後日', '不明', '第3話', '王国暦312年', 'しばらくして'].map(by), Array(8).fill(null));
   assert.deepEqual(['3日後', 'その三日後', 'それから2年後', '翌朝', 'さらに半年後', '第3話の三日後', '転生から3年後', '王国暦312年', ''].map(T.laterText), ['3日後', '三日後', '2年後', '翌朝', '半年後', '', '', '', ''], '矢印の上に、書いた言葉のまま出せるもの');
   const times = (ev, rows) => { const a = T.arrange(ev, rows || ROWS, []); return ev.map((t) => { const o = a.times[xOf(a, t.title)]; return o && [Math.round(o.t * 365), o.soft]; }); };
@@ -676,33 +670,199 @@ test('「3日後」のような出来事も、ほかの段の出来事と、時�
   assert.ok(pairs > 5000, String(pairs));
 });
 
-test('でたらめな年表400通りを線の上に置く：左から右の順・丸は重ならない・違う時期の丸はそろわない・目もりは順番どおり', () => {
-  let seed = 5; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; const pick = (l) => l[Math.floor(rnd() * l.length)];
-  let [cut, ticks, beads] = [0, 0, 0];
-  for (let k = 0; k < 400; k++) {
-    const rows = [ROWS[0], Object.assign({}, ROWS[1], rnd() < 0.3 ? { pace: pick([{ base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }, { base: 1, baseUnit: 'y', own: 1, ownUnit: 'd' }, { base: 1, baseUnit: 'd', own: 10, ownUnit: 'd' }]) } : {}), { id: 'third', name: '魔界' }].slice(0, pick([1, 2, 3]));
-    const ev = Array.from({ length: 1 + Math.floor(rnd() * 14) }, (_, i) => E(pick(rows).id, pick([`${2000 + Math.floor(rnd() * 60)}年`, `王国暦${Math.floor(rnd() * 400) + 1}年`, `2026年${1 + Math.floor(rnd() * 12)}月${1 + Math.floor(rnd() * 28)}日`, '3日後', '翌日', '2年後', '', 'いつか', `王国暦${1 + Math.floor(rnd() * 3000)}年`]), 'こ' + i, rnd() < 0.25 ? { sync: 's' + Math.floor(rnd() * 3) } : {}));
-    const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const z = pick([0.15, 0.4, 0.8, 1, 1.7, 3]); const opt = pick([{ unit: 96 }, { unit: 164, wide: 1.35 }]); if (k % 2) ax.hops.forEach((o) => { o.bead = 40 + (o.from * 7 + o.r) % 45; }); // 半分は、「3日後」などの字を、いろいろな幅の丸に収める
-    const pos = T.lay(ax, z, opt); const say = `${k}：${JSON.stringify(ev.map((t) => [t.row, t.when, t.sync]))}`;
-    assert.ok(pos.xs.length === a.units && pos.xs.every((x) => Number.isFinite(x) && x >= 0) && pos.end >= Math.max(...pos.xs, 0) && (pos.beads.some(Boolean) || pos.end === Math.max(...pos.xs, 0)), say);
-    // 大きな丸は、同じ段のとなりの丸にも、「同じ時期」の帯（中の丸より 9px 広い）にも、かからない
-    const half = new Map(); ax.hops.forEach((o, i) => { if (pos.beads[i]) { beads++; half.set(o.r + '/' + o.to, pos.beads[i] / 2); } }); const rad = (r, c) => half.get(r + '/' + c) || T.LINE.ball; const wide = ax.cols.map((c, i) => Math.max(...c.lanes.map((r) => rad(r, i))));
-    ax.hops.forEach((o) => { if (half.has(o.r + '/' + o.from) || half.has(o.r + '/' + o.to)) assert.ok(pos.xs[o.to] - pos.xs[o.from] >= rad(o.r, o.from) + rad(o.r, o.to) + T.LINE.bead - 1e-6, '大きな丸が、となりにかかる ' + say); });
-    ax.cols.forEach((c, i) => { if (c.band) ax.cols.forEach((d, j) => { if (d.q !== c.q && (wide[i] > T.LINE.ball || wide[j] > T.LINE.ball)) assert.ok(Math.abs(pos.xs[i] - pos.xs[j]) >= wide[i] + 9 + wide[j] - 1e-6, `大きな丸が、帯にかかる（${i}・${j}）` + say); }); });
-    pos.xs.forEach((x, i) => { if (!i) return; const other = ax.cols[i].q !== ax.cols[i - 1].q; assert.ok(x - pos.xs[i - 1] >= (other ? T.LINE.cross : 0) - 1e-9, `${say} ${i}`); if (other && (ax.cols[i].band || ax.cols[i - 1].band)) assert.ok(x - pos.xs[i - 1] >= T.LINE.band - 1e-9, '帯の外の丸は、帯に入らない ' + say); });
-    ax.hops.forEach((o) => assert.ok(pos.xs[o.to] - pos.xs[o.from] >= T.LINE.dot - 1e-9, '同じ段の丸は重ならない ' + say));
-    // ふつうの段では、線の長さは、いつも時間の長さ以上（近い所は広げる）。途中を切った間は、札2枚と少しまでの、切っていないどの間よりも長い
-    const known = ax.hops.filter((o) => ax.plain[o.r] && o.y > 0 && ax.cols[o.from].t != null && ax.cols[o.to].t != null && ax.cols[o.from].g === ax.cols[o.to].g); const cutIn = (o) => pos.cuts.some((c) => c.from < o.to && c.to > o.from); const px = (o) => pos.xs[o.to] - pos.xs[o.from]; const cap = T.LINE.cut * opt.unit * z;
-    const open = known.filter((o) => !cutIn(o)); open.forEach((o) => assert.ok(px(o) >= o.y * pos.u - 1e-6, `${o.own}年が ${px(o)}px：${say}`)); const long = Math.max(0, ...open.map(px).filter((v) => v <= cap));
-    const one = new Set(ax.cols.filter((c) => c.t != null).map((c) => c.g)).size === 1; // 比べられない暦が混ざっているときは、ほかの暦の切った所が、間に入ることがある
-    if (one) known.filter(cutIn).forEach((o) => assert.ok(px(o) > long && px(o) < o.y * pos.u, `切った${o.own}年が ${px(o)}px（切っていない、いちばん長い間 ${long}px）：${say}`));
-    cut += pos.cuts.length;
-    rows.forEach((_, r) => {
-      const ends = [-30, pos.end + 60]; const t = T.ticksOf(ax, pos, r, ends, ends[0], ends[1]); if (!t) return; ticks += t.list.length; const [lo, hi] = T.spanOf(ax, pos, r, ends);
-      assert.ok(t.list.length < 2000 && t.list.every((o, i) => o.x >= lo - 1e-6 && o.x <= hi + 1e-6 && (!i || o.x > t.list[i - 1].x) && (!o.big || o.text)), '目もり ' + say);
-    });
+// ───── 大きさで変わる見せ方（1週間・1か月にまとまる・1日ずつ） ─────
+const OPT = { unit: 96, wide: 1, room: 250 };
+/** 大きさを変えられる年表。row … 段の番号、names(row) … その段の出来事の題 */
+const scaled = (ev, rows, opt) => { const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const title = new Map(); a.periods.forEach((q) => q.items.forEach((m) => title.set(m.r + '|' + m.x, m.t.title))); return { a, ax, S: T.scales(ax, Object.assign({}, OPT, opt)), name: (r, k) => title.get(r + '|' + k) }; };
+const day = (m, d) => `2026年${m}月${d}日`;
+
+test('小さくしたとき：近い出来事だけが、1週間・1か月の丸にまとまる。いつかがはっきりしない出来事と、「同じ時期」どうしは、まとめない', () => {
+  const how = (ev, level, rows) => { const q = scaled(ev, rows || [ROWS[0]]); const m = T.merged(q.ax, q.ax.seq.map(() => level)); return m ? m.groups.map((g) => [g.kind === 1 ? '週' : '月', g.ks.map((k) => q.name(g.r, k)).join('')].join('')) : null; };
+  const A = [E('now', day(4, 9), 'あ'), E('now', '翌日', 'い'), E('now', day(4, 12), 'う'), E('now', day(4, 20), 'え'), E('now', day(6, 1), 'お')];
+  assert.deepEqual([how(A, 0), how(A, 1), how(A, 2)], [null, ['週あいう'], ['月あいうえ']]);
+  assert.deepEqual(how([E('now', '2026年4月', 'あ'), E('now', '2026年5月', 'い'), E('now', '2026年8月', 'う')], 1), null, '月までしか分からない間は、1週間の丸にしない'); assert.deepEqual(how([E('now', '2026年4月', 'あ'), E('now', '2026年5月', 'い'), E('now', '2026年8月', 'う')], 2), ['月あい']);
+  assert.deepEqual(how([E('now', '2026年', 'あ'), E('now', '2026年', 'い')], 2), null, '年しか分からない');
+  assert.deepEqual([1, 2].map((v) => how([E('now', day(4, 9), 'あ'), E('now', '数日後', 'い')], v)), [null, ['月あい']]); assert.equal(how([E('now', day(4, 9), 'あ'), E('now', 'しばらくして', 'い'), E('now', '', 'う')], 2), null);
+  // 日付が何も書いていなくても、「翌日」「3日後」は、間の長さが分かる
+  assert.deepEqual(how([E('now', '', 'あ'), E('now', '翌日', 'い'), E('now', '3日後', 'う'), E('now', '半月後', 'え')], 1), ['週あいう']);
+  // 「同じ時期」の帯は、どれも残る。帯の出来事が入った丸は、帯の所に
+  const B = [E('now', day(4, 9), 'あ', { sync: 's' }), E('now', day(4, 10), 'い', { sync: 't' }), E('now', day(4, 11), 'う'), E('other', '王国暦312年4月9日', 'か', { sync: 's' }), E('other', '翌日', 'き', { sync: 't' })];
+  assert.deepEqual(how(B, 1, ROWS), ['週いう']); const q = scaled(B, ROWS); const g = T.merged(q.ax, [1, 1]).groups[0]; assert.equal(q.name(0, g.k), 'い'); assert.ok(q.ax.cols[g.k].band);
+  // 出来事は、どの大きさでも、減らない
+  const s = scaled(A.concat([E('now', day(6, 3), 'か')]), [ROWS[0]]); const p = s.S.lay(s.S.low); assert.ok(p.layer.groups.length); const inside = new Set([].concat(...p.layer.groups.map((o) => o.ks))); assert.ok(p.full.length === 6 && [0, 1, 2, 3, 4, 5].every((k) => inside.has(k) || p.layer.ax.cols.some((c, i) => p.layer.at[k] === i)));
+});
+
+test('大きくしたとき：1日が丸1つ分になったら、書いていない日にも丸を置く。日付も、「2日後」も、数えたとおり', () => {
+  const q = scaled([E('now', day(4, 9), 'あ'), E('now', day(4, 12), 'い'), E('now', day(8, 1), 'う')], [ROWS[0]]); const { S, ax } = q;
+  assert.equal(S.lay(S.std).layer.key, '', '標準では、まだ1日ずつにしない'); const p = S.lay(S.dayZoom(0)); const { layer } = p; const text = (o) => (o.date ? `${o.date.m}/${o.date.d}` : '') + (o.n ? `(${o.n})` : '');
+  const at = (prev) => layer.days.filter((o) => o.prev === prev).map(text);
+  assert.deepEqual(at(0), ['4/10(1)', '4/11(2)'], '間の日は、全部'); assert.deepEqual(at(-1), ['4/1', '4/2', '4/3', '4/4', '4/5', '4/6', '4/7', '4/8'], '最初の出来事の前'); assert.deepEqual(at(2).slice(-1), ['8/9(8)'], '最後の出来事のあと');
+  assert.deepEqual(at(1), ['4/13(1)', '4/14(2)', '4/15(3)', '4/16(4)', '4/17(5)', '4/18(6)', '4/19(7)', '4/20(8)', '7/24(103)', '7/25(104)', '7/26(105)', '7/27(106)', '7/28(107)', '7/29(108)', '7/30(109)', '7/31(110)'], '長い間は、両側の8日ずつだけ');
+  assert.deepEqual([...layer.num.values()].map((o) => o && `${o.m}/${o.d}`), ['4/9', '4/12', '8/1']); assert.deepEqual([0, 1, 2].map((k) => { const d = T.dateOf(ax, 0, k); return `${d.y}/${d.m}/${d.d}`; }), ['2026/4/9', '2026/4/12', '2026/8/1']);
+  // 丸は、日の順に、同じ間で並ぶ
+  const xs = layer.days.filter((o) => o.prev === 0).map((o) => p.xs[o.k]); assert.ok(Math.abs(xs[0] - p.full[0] - 48) < 1e-6 && Math.abs(xs[1] - xs[0] - 48) < 1e-6 && Math.abs(p.full[1] - xs[1] - 48) < 1e-6, [p.full[0], ...xs, p.full[1]].join());
+  // 日付が分からなくても、「翌日」「3日後」から数えられる
+  const r = scaled([E('now', '', 'あ'), E('now', '翌日', 'い'), E('now', '3日後', 'う')], [ROWS[0]]); const w = r.S.lay(r.S.dayZoom(0)).layer; assert.deepEqual(w.days.filter((o) => o.prev === 1).map((o) => [o.n, o.date]), [[1, null], [2, null]]); assert.deepEqual([...w.num.values()], [null, { n: 1 }, { n: 4 }]);
+  // 違う段でも、同じ日の丸は、縦にそろう
+  const two = scaled([E('now', day(4, 9), 'あ', { sync: 's' }), E('now', day(4, 12), 'い'), E('other', '王国暦312年4月9日', 'か', { sync: 's' }), E('other', '王国暦312年4月12日', 'き'), E('other', '王国暦312年4月14日', 'く')], ROWS); const v = two.S.lay(two.S.dayZoom(0)); const x = (t) => v.full[xOf(two.a, t)];
+  assert.ok(Math.abs(x('い') - x('き')) < 1e-6 && Math.abs(x('く') - x('き') - 96) < 1e-6, [x('い'), x('き'), x('く')].join()); const same = (d) => v.layer.days.filter((o) => o.date.m === 4 && o.date.d === d).map((o) => v.xs[o.k]); [10, 11, 13].forEach((d) => assert.ok(same(d).length === 2 && same(d)[0] === same(d)[1], `4月${d}日`));
+  // 年しか分からない出来事のまわりには、日付を付けない（いつの日かは、分からないので）
+  const y = scaled([E('now', '2026年', 'あ'), E('now', '2027年', 'い')], [ROWS[0]]); assert.ok(y.S.lay(y.S.dayZoom(0)).layer.days.every((o) => !o.date)); assert.equal(T.dateOf(y.ax, 0, 0), null);
+});
+
+test('大きさのボタン：「標準」は、まとめも1日ずつもしない。「最小」は全部が入る。「最大」は1日が丸1つ。＋と−は、必ず標準を通る', () => {
+  [[MINE(), ROWS], [[E('now', '2026年4月9日', 'あ'), E('now', '翌日', 'い'), E('now', '5日後', 'う'), E('now', '2026年5月20日', 'え')], [ROWS[0]]], [[E('now', '2026年4月9日', 'あ')], [ROWS[0]]], [[E('now', '', 'あ'), E('now', 'いつか', 'い')], [ROWS[0]]], [[], ROWS]].forEach(([ev, rows], i) => [[96, 1, 250], [164, 1.35, 900]].forEach(([unit, wide, room]) => {
+    const { S, ax } = scaled(ev, rows, { unit, wide, room }); const say = `例${i}・${room}px`;
+    assert.equal(S.lay(S.std).layer.key, '', say); assert.ok(S.low <= S.std && S.high > S.std && S.lay(S.low).end <= room + 1e-6, `${say}：最小で ${S.lay(S.low).end}px`);
+    ax.seq.forEach((l, r) => { if (l.length) { const p = S.lay(S.dayZoom(r)); assert.ok(p.layer.ax.days[r] > 0 && Math.abs(S.dayPx(S.dayZoom(r), r) - T.DAY.most) < 1e-6, say); } });
+    const go = (from, dir, end) => { const l = [from]; while ((dir > 0 ? l[l.length - 1] < end * 0.9999 : l[l.length - 1] > end * 1.0001) && l.length < 40) l.push(S.next(l[l.length - 1], dir)); return l; };
+    const [up, down] = [go(S.low, 1, S.high), go(S.high, -1, S.low)]; [up, down].forEach((l) => assert.ok(l.length < 40 && l.some((z) => Math.abs(z - S.std) < 1e-9), `${say}：${l.map((z) => (z / S.std).toFixed(2)).join()}`));
+  }));
+  // 最小：40件でも、狭い画面に入る。入りきらないほど多いときは、いちばん小さい大きさ（横に動かして見る）
+  const many = (n) => scaled(Array.from({ length: n }, (_, k) => E('now', `${100 + k * 7}年`, 'こ' + k)), [ROWS[0]]).S; { const S = many(40); const end = S.lay(S.low).end; assert.ok(S.low < S.std / 3 && end > OPT.room && end <= S.lay(T.ZOOM.min).end * 1.1 + 1e-6, `40件：最小で ${end}px`); } assert.ok(many(8).lay(many(8).low).end <= OPT.room); assert.ok(many(8).fit && !many(40).fit, '全体が入るかどうかを、返す');
+  // 標準より下では、＋ でも − でも、同じ所を通る。1回押すごとに、必ず変わる
+  const { S } = scaled(MINE(), ROWS, { unit: 96, wide: 1, room: 250 }); const walk = (from, dir, end) => { const l = [from]; while (Math.abs(l[l.length - 1] / end - 1) > 1e-6 && l.length < 40) l.push(S.next(l[l.length - 1], dir)); return l.map((z) => (z / S.std).toFixed(4)); };
+  const [up, down] = [walk(S.low, 1, S.std), walk(S.std, -1, S.low)]; assert.deepEqual(up, down.slice().reverse()); assert.ok(up.length >= 4 && up.every((v, i) => !i || +v > +up[i - 1] * 1.05), up.join());
+});
+
+test('横画面：標準の大きさは、縦のときと同じ（見える所だけが広くなる）。「最小」は、広い画面に全部が入る', () => {
+  const rnd = random(11); let wider = 0;
+  for (let k = 0; k < 60; k++) {
+    const { rows, ev } = madeUp(rnd, rnd.pick(['', 'day'])); const how = { unit: 96, wide: 1, ball: 24 }; const [tall, flat] = [{ room: 250 }, { room: 620, base: 250 }].map((o) => scaled(ev, rows, Object.assign({}, how, o)).S);
+    assert.equal(flat.std, tall.std); assert.equal(flat.lay(flat.std).end, tall.lay(tall.std).end); assert.ok(flat.low >= tall.low * (1 - 1e-6) && flat.low <= flat.std / 2.9, `${k}：${flat.low} と ${tall.low}`); assert.ok(!flat.fit || flat.lay(flat.low).end <= 620 + 1e-6); if (flat.low > tall.low * 1.01) wider++;
   }
-  assert.ok(cut > 20 && ticks > 5000 && beads > 60, [cut, ticks, beads].join());
+  assert.ok(wider > 5, '広いので、縦ほど縮めなくても入る：' + wider);
+  // 画面の幅が、縦のときの幅より狭ければ（横に開いていない）、画面の幅で決める
+  assert.equal(scaled(MINE(), ROWS, { unit: 96, wide: 1, room: 250, base: 900 }).S.std, scaled(MINE(), ROWS, { unit: 96, wide: 1, room: 250 }).S.std);
+});
+
+test('短い年表でも、「最小」まで小さくすると、近い日の出来事が1つの丸にまとまる。まとめる出来事がなければ、入る大きさで止まる', () => {
+  const how = { unit: 96, wide: 1, room: 250 }; const walk = (S, from, dir, end) => { const l = [from]; while (Math.abs(l[l.length - 1] / end - 1) > 1e-6 && l.length < 40) l.push(S.next(l[l.length - 1], dir)); return l; };
+  const kinds = (ev, rows) => { const { S } = scaled(ev, rows || [ROWS[0]], how); const down = walk(S, S.std, -1, S.low); const up = walk(S, S.low, 1, S.std); assert.deepEqual(down.map((z) => z.toFixed(6)), up.reverse().map((z) => z.toFixed(6)), '＋でも−でも、同じ所を通る'); assert.ok(down.length <= 10, `標準から最小まで、${down.length - 1}回`); return S.lay(S.low).layer.groups.map((g) => ({ 1: '週', 2: '月' })[g.kind] + g.ks.length).join(); };
+  assert.equal(kinds([E('now', day(4, 9), 'あ'), E('now', day(4, 12), 'い'), E('now', day(4, 13), 'う')]), '週3', '4日の間に3つ');
+  assert.equal(kinds([E('now', day(4, 1), 'あ'), E('now', day(4, 12), 'い'), E('now', day(4, 25), 'う')]), '月3', '1か月の間に3つ');
+  assert.equal(kinds([E('now', '', 'あ'), E('now', '翌日', 'い'), E('now', '3日後', 'う')]), '週3', '日付が分からなくても、「3日後」でまとまる');
+  assert.equal(kinds([E('now', day(4, 9), 'あ'), E('now', day(4, 12), 'い'), E('other', '王国暦312年', 'か')], ROWS), '週2', 'ほかの段は、そのまま');
+  const { S } = scaled([E('now', '100年', 'あ'), E('now', '107年', 'い'), E('now', '121年', 'う')], [ROWS[0]], how); assert.equal(S.lay(S.low).layer.key, ''); assert.ok(S.low >= S.std / 3.01, 'まとめるものがなければ、標準の3分の1まで');
+});
+
+test('時期の分からない出来事：長さに意味がないので、すぐ近くに置く。分かっている間の長さは、変わらない', () => {
+  const place = (ev, rows) => { const q = scaled(ev, rows || [ROWS[0]]); const p = q.S.lay(q.S.std); const x = new Map(); q.ax.cols.forEach((c, k) => c.lanes.forEach((r) => x.set(q.name(r, k), p.full[k]))); return (a, b) => x.get(b) - x.get(a); };
+  let d = place([E('now', '幼いころ', 'あ'), E('now', 'いつか', 'い'), E('now', '', 'う'), E('now', 'しばらくして', 'え')]); const one = d('あ', 'い');
+  assert.ok(one >= 60 && one <= 1.3 * OPT.unit && Math.abs(d('い', 'う') - one) < 0.1 && Math.abs(d('う', 'え') - one) < 0.1, `となりどうしの間 ${one}`);
+  d = place([E('now', '2010年', 'あ'), E('now', 'いつか', 'い'), E('now', '2020年', 'う'), E('now', '2030年', 'え'), E('now', '', 'お')]); assert.ok(Math.abs(d('あ', 'う') - d('う', 'え')) < 0.6 && d('あ', 'い') > 0 && d('い', 'う') > 0 && d('え', 'お') <= 1.3 * OPT.unit, '年の間の長さは、中に「いつか」があっても同じ');
+});
+
+test('1日ずつの丸：ほかの段に「3日後」のような出来事があっても、どの日も、同じ間で並ぶ', () => {
+  const ev = [E('now', day(4, 9), 'あ', { sync: 's' }), E('now', day(4, 11), 'い'), E('now', day(4, 16), 'う'), E('other', '王国暦312年4月9日', 'か', { sync: 's' }), E('other', '3日後', 'き'), E('other', '翌日', 'く')];
+  const { S, ax } = scaled(ev, ROWS); const p = S.lay(S.dayZoom(0)); const { layer } = p; const xs = layer.days.filter((o) => o.r === 0).map((o) => p.xs[o.k]).concat([...layer.num.keys()].filter((q) => q[0] === '0').map((q) => p.full[+q.split('|')[1]])).sort((a, b) => a - b);
+  assert.ok(xs.length > 20 && xs.every((x, i) => !i || Math.abs(x - xs[i - 1] - T.DAY.most) < 0.01), xs.map((x, i) => (i ? (x - xs[i - 1]).toFixed(1) : '0')).join()); assert.ok(ax.cols.length >= 5);
+});
+
+/** でたらめな年表。kind … ''・day（日の単位が多い）・big（60件まで） */
+const WORDS = ['3日後', '翌日', '2日後', '10日後', '1週間後', '2週間後', '1か月後', '3か月後', '半年後', '2年後', '数日後', 'その夜', '同じ日', '翌朝', '約3日後', '2時間後'];
+const random = (seed) => { const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; rnd.pick = (l) => l[Math.floor(rnd() * l.length)]; rnd.int = (a, b) => a + Math.floor(rnd() * (b - a + 1)); return rnd; };
+const madeUp = (rnd, kind) => {
+  const { pick, int } = rnd; const rows = [ROWS[0], Object.assign({}, ROWS[1], rnd() < 0.3 ? { pace: pick([P(1, 'd', 1, 'y'), P(1, 'y', 1, 'd'), P(1, 'd', 10, 'd')]) } : {}), { id: 'third', name: '魔界' }].slice(0, pick([1, 1, 2, 2, 3]));
+  const date = (era, y0, span) => { const y = y0 + int(0, span); const m = int(1, 12); return pick([`${era}${y}年`, `${era}${y}年${m}月`, `${era}${y}年${m}月${int(1, 28)}日`, `${era}${y}年${m}月${int(1, 28)}日`, `${era}${y}年 春`]); };
+  const ev = Array.from({ length: 1 + int(0, kind === 'big' ? 60 : 13) }, (_, i) => { const row = pick(rows).id; const [era, y0] = row === 'now' ? ['', 2026] : row === 'other' ? ['王国暦', 312] : ['魔暦', 9000]; const r = rnd(); return E(row, r < 0.35 ? pick(WORDS) : r < 0.4 ? '' : r < 0.45 ? 'いつか' : kind === 'day' || r < 0.7 ? `${era}${y0}年${int(3, 5)}月${int(1, 28)}日` : date(era, y0, pick([0, 1, 5, 40, 600])), 'こ' + i, rnd() < 0.15 ? { sync: 's' + int(0, 2) } : {}); });
+  if (rnd() >= 0.7) return { rows, ev };
+  let list = []; ev.forEach((t) => { const o = Object.assign({}, t); delete o.sync; list = T.place(list.concat([o]), o, rows, [], null); if (t.sync) o.sync = t.sync; }); return { rows, ev: list };
+};
+
+test('でたらめな年表150通りを、いろいろな大きさで：左から右の順・丸は重ならない・帯にかからない・まとまりと1日ずつの丸も、正しい所に。大きさを変えても、指の下は動かない', () => {
+  const rnd = random(5); const { pick } = rnd; let [groups, days, cuts, ticks, trips] = [0, 0, 0, 0, 0];
+  for (let k = 0; k < 150; k++) {
+    const { rows, ev } = madeUp(rnd, pick(['', 'day', 'big'])); const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const opt = pick([{ unit: 96, wide: 1, room: 250 }, { unit: 164, wide: 1.35, room: 900, ball: 26 }, { unit: 120, wide: 1.1, room: 560 }]); const S = T.scales(ax, opt); const { std } = S; const say = `${k}：${JSON.stringify([rows.map((r) => r.pace || 0), ev.map((t) => [t.row, t.when, t.sync].filter(Boolean).join(' '))])}`;
+    assert.ok(S.low > 0 && S.low <= std && S.high >= 1.3 * std - 1e-9 && (S.lay(S.low).end <= opt.room + 1e-6 || S.lay(S.low).end <= S.lay(T.ZOOM.min).end * 1.1 + 1e-6), '大きさの範囲 ' + say);
+    const zs = [S.low, std, S.high, ...S.stops]; for (let i = 0; i < 4; i++) zs.push(S.low * (std / S.low) ** rnd(), std * (S.high / std) ** rnd()); let was = null;
+    zs.sort((p, q) => p - q).forEach((z) => {
+      const p = S.lay(z); const l = p.layer; const B = p.ball; const at = `${(z / std).toFixed(2)}倍 ${l.key} ${say}`; cuts += p.cuts.length;
+      assert.ok(p.full.length === ax.cols.length && p.full.every(Number.isFinite) && p.full.every((x, i) => !i || x >= p.full[i - 1] - 1e-9), '左から右の順 ' + at);
+      l.ax.hops.forEach((o) => assert.ok(p.xs[o.to] - p.xs[o.from] >= T.touch(B) - 1e-6 && T.touch(B) > B, '同じ段の丸は、重ならない ' + at));
+      l.ax.cols.forEach((c, i) => { if (c.band) l.ax.cols.forEach((d, j) => { if (d.q !== c.q) assert.ok(Math.abs(p.xs[i] - p.xs[j]) >= B + 11 - 1e-6, 'ほかの時期の丸は、「同じ時期」の帯にかからない ' + at); }); });
+      if (l.groups.length) {
+        groups += l.groups.length; const used = new Set(); assert.ok(z < 0.85 * std, '標準の近くでは、まとめない ' + at);
+        l.groups.forEach((g) => { assert.ok(g.ks.length > 1 && g.ks.includes(g.k) && g.days <= (g.kind === 1 ? 7.1 : 31.1), at); g.ks.forEach((c) => { assert.ok(!used.has(g.r + '|' + c)); used.add(g.r + '|' + c); }); });
+        // 1週間のまとまりは、必ず1か月のまとまりの中に、丸ごと入る（小さくしていくとき、組み直されない）
+        const [w, m] = [1, 2].map((v) => T.merged(ax, rows.map(() => v))); if (w && m) w.groups.forEach((g) => assert.ok(m.groups.some((h) => h.r === g.r && g.ks.every((c) => h.ks.includes(c))), at));
+      }
+      if (l.key[0] === 'd') { days += l.days.length; assert.ok(z > std, '標準では、1日ずつにしない ' + at); l.days.forEach((d) => assert.ok(p.xs[d.k] != null && (d.prev < 0 || p.xs[d.k] > p.full[d.prev]) && (d.next < 0 || p.xs[d.k] < p.full[d.next]), '書いていない日は、前の出来事と、次の出来事の間 ' + at)); }
+      // 広げている指の下の所が、動かない
+      for (let i = 0; i < 4; i++) { const x = -60 + rnd() * (p.end + 160); trips++; assert.ok(Math.abs(T.pxOf(ax, p, T.placeAt(ax, p, x)) - x) < 1e-3, `${x}px ${at}`); }
+      if (was) { let last = -Infinity; for (let i = 0; i < 10; i++) { const v = T.pxOf(ax, p, T.placeAt(ax, was, (i / 9) * (was.end + 40) - 20)); assert.ok(Number.isFinite(v) && v >= last - 1, '大きさを変えても、前後は入れ替わらない ' + at); last = v; } } was = p;
+      rows.forEach((_, r) => {
+        const ends = [-30, p.end + 60]; const from = rnd() * p.end; const t = T.ticksOf(l.ax, p, r, ends, from - 400, from + 400); if (!t) return; ticks += t.list.length; const [lo, hi] = T.spanOf(l.ax, p, r, ends);
+        assert.ok(t.list.length < 1000 && t.list.every((o, i) => o.x >= lo - 1e-6 && o.x <= hi + 1e-6 && (!i || o.x > t.list[i - 1].x) && (!o.big || o.text)), '目もり ' + at);
+      });
+    });
+    rows.forEach((_, r) => { if (ax.seq[r].length) assert.ok(S.lay(S.dayZoom(r)).layer.ax.days[r] > 0, '「最大」で、1日ずつの丸に ' + say); });
+    let z = S.low; let n = 0; while (z < S.high * 0.9999 && n < 40) { const q = S.next(z, 1); assert.ok(q > z * 1.0001, '＋が止まる ' + say); z = q; n++; } while (z > S.low * 1.0001 && n < 80) { const q = S.next(z, -1); assert.ok(q < z * 0.9999, '−が止まる ' + say); z = q; n++; } assert.ok(n < 60, 'ボタンを押す回数 ' + say);
+  }
+  assert.ok(groups > 1000 && days > 20000 && cuts > 300 && ticks > 20000 && trips > 5000, [groups, days, cuts, ticks, trips].join());
+});
+
+test('日付のはっきりした年表120通り：どの大きさでも、長い間ほど、線が長い（途中を切った所も、まとまった丸でも）', () => {
+  const rnd = random(3); const { pick, int } = rnd; const D = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; let pairs = 0;
+  const date = (n) => { const y = Math.floor(n / 365); let d = n - y * 365; let m = 0; while (d >= D[m]) d -= D[m++]; return `${y}年${m + 1}月${d + 1}日`; };
+  for (let k = 0; k < 120; k++) {
+    let at = 365 * 1000 + int(0, 364); const list = [at]; for (let i = int(2, 13); i; i--) list.push(at += pick([1, 2, 3, 5, 8, 14, 25, 45, 90, 200, 365, 700, 2000, 9000, 60000, 200000]) + int(0, 3));
+    const { S } = scaled(list.map((d, i) => E('now', date(d), 'こ' + i)), [ROWS[0]], pick([{}, { unit: 164, wide: 1.35, room: 900 }]));
+    for (let i = 0; i <= 20; i++) {
+      const p = S.lay(S.low * (S.high / S.low) ** (i / 20)); if (p.layer.key[0] === 'd') continue; const l = p.layer.ax.hops.map((o) => ({ y: o.y, px: p.xs[o.to] - p.xs[o.from] })).sort((o, q) => o.y - q.y);
+      l.forEach((o, j) => { if (j && o.y > l[j - 1].y * 1.001) { pairs++; assert.ok(o.px >= l[j - 1].px - 0.5, `${(o.y * 365).toFixed()}日が${o.px.toFixed(1)}px、${(l[j - 1].y * 365).toFixed()}日が${l[j - 1].px.toFixed(1)}px：${list.map((v, q) => (q ? v - list[q - 1] : 0)).join()}`); } });
+    }
+    const [p, q] = [S.lay(S.std), S.lay(S.std * 1.0005)]; assert.ok(p.full.every((x, i) => Math.abs(x - q.full[i]) < 4), '標準の前後で、とばない');
+  }
+  assert.ok(pairs > 8000, String(pairs));
+});
+
+test('書いていない日に足すとき：時期は、近くの出来事の書き方で。次の「3日後」は、日にちが変わらないように書き直す', () => {
+  assert.deepEqual(['3日後', '翌日', '3週間後', '翌週', '2か月後', '数日後', '3日ほど後', '約3日後', '半月後', '10日後', '2年後', '翌年', 'その夜', '2時間後', '数か月後'].map(T.laterSure), [2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 0, 0, 2, 2, 0], 'どれだけはっきり書いてあるか');
+  assert.deepEqual([T.laterWords(1), T.laterWords(2), T.laterWords(12, '三日後'), T.laterWords(4, '３日後'), T.laterWords(0)], ['翌日', '2日後', '十二日後', '４日後', '同じ日']);
+  assert.deepEqual([['3日後', 1], ['3日後', 2], ['その三日後', 1], ['１０日後', 4], ['1週間後', 3], ['翌日', -1], ['翌朝', -1]].map(([w, by]) => T.shiftLater(w, by)), ['2日後', '翌日', 'その二日後', '６日後', '4日後', '2日後', '2日後の朝']);
+  ['3日後', '翌日'].forEach((w) => assert.equal(T.shiftLater(w, 3), null, '前の出来事より前には、できない')); ['数日後', '2か月後', '第3話の三日後', '2026年4月9日', ''].forEach((w) => assert.equal(T.shiftLater(w, 1), null, w));
+  const to = (like, y, m, d, months) => T.dateLike(like, { y, m, d }, months);
+  assert.deepEqual([to('2026年4月9日', 2026, 4, 30), to('２０２６年４月９日', 2026, 5, 1), to('二〇二六年四月九日', 2026, 4, 10), to('令和8年4月9日', 2026, 4, 20), to('王国暦三百十二年 四月九日', 312, 12, 31), to('王国暦312年 霜月10日', 312, 1, 5, ['睦月', '', '', '', '', '', '', '', '', '', '霜月', ''])], ['2026年4月30日', '２０２６年５月１日', '二〇二六年四月十日', '令和8年4月20日', '王国暦三百十二年 十二月三十一日', '王国暦312年 睦月5日']);
+  assert.deepEqual([to('平成31年4月30日', 2019, 5, 1), to('昭和64年1月7日', 1989, 1, 8)], ['令和元年5月1日', '平成元年1月8日'], '元号が変わる日'); assert.equal(to('春ごろ', 2026, 4, 9), null);
+  // でたらめな書き方1500通り：書き直した日付を読むと、同じ日になる
+  const { parseWhen, kanji } = globalThis.Tsuzuri.WorldRules; const rnd = random(9); const { pick, int } = rnd; const D = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; const wide = (n) => String(n).replace(/\d/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
+  for (let i = 0; i < 1500; i++) {
+    const f = pick([String, wide, kanji]); const era = pick(['', '', '王国暦', '令和', '昭和']); const y = era === '令和' ? int(1, 9) : era === '昭和' ? int(1, 60) : int(1, 2100); const m = int(1, 12); const text = `${era}${f(y)}年${pick(['', ' ', '　'])}${f(m)}月${f(int(1, D[m - 1]))}日${pick(['', '', ' 朝'])}`; const w = parseWhen(text, []); const n = { y: w.y + pick([0, 0, 1]), m: int(1, 12) }; n.d = int(1, D[n.m - 1]);
+    const out = T.dateLike(text, n, []); const q = parseWhen(out, []); assert.ok(q && q.era === w.era && q.y === n.y && q.m === n.m && q.d === n.d, `${text} → ${out}（${JSON.stringify(n)}）`);
+  }
+  // 1日ずつの丸で選んだ日の、書き方
+  const when = (ev, i, pickDay) => { const q = scaled(ev, [ROWS[0]]); const d = q.S.lay(q.S.dayZoom(0)).layer.days.filter((o) => o.prev === (i < 0 ? -1 : xOf(q.a, ev[i].title))); return T.dayWhen(ev, i, pickDay(d), []); };
+  const A = [E('now', '令和8年4月9日', 'あ'), E('now', '3日後', 'い'), E('now', '令和8年4月20日', 'う')];
+  assert.deepEqual([when(A, 0, (d) => d[1]), when(A, 1, (d) => d[0]), when(A, -1, (d) => d[d.length - 1]), when(A, 2, (d) => d[0])], ['令和8年4月11日', '令和8年4月13日', '令和8年4月8日', '令和8年4月21日']);
+  assert.deepEqual([0, 1].map((k) => when([E('now', '', 'あ'), E('now', '五日後', 'い')], 0, (d) => d[k])), ['翌日', '二日後'], '日付が分からなければ、前の出来事から');
+});
+
+// ───── 出来事の種類（丸の色と形） ─────
+test('種類：決めていなければ「重要」「些細な事」。こわれた値は直す。新しく足す種類は、ほかと違う色と形に', () => {
+  assert.deepEqual(T.kindsOf({}).map((k) => k.name), ['重要', '些細な事']); assert.deepEqual(T.kindsOf({ timelineKinds: [] }), [], '全部消したら、消えたまま'); const own = [{ id: 'k1', name: '伏線', color: 'sky', shape: 'square' }]; assert.equal(T.kindsOf({ timelineKinds: own }), own);
+  assert.deepEqual([T.kindOf(own, { kind: 'k1' }), T.kindOf(own, { kind: 'なくなった' }), T.kindOf(own, {}), T.kindOf(own, null)], [own[0], null, null, null]); assert.deepEqual([T.kindName(own[0]), T.kindName({ name: ' ' }), T.kindName(null)], ['伏線', '名前なし', 'ふつう']);
+  let n = 0; const clean = T.cleanKinds([{ id: 'a', name: 'あ'.repeat(50), color: 'red', shape: 'star', line: 1, more: 'x' }, { id: 'a', color: 'なぞ', shape: 'なぞ', line: true }, null, 'x', { id: '<b>', name: 5, color: '', shape: 'moon' }], (v) => typeof v === 'string' && /^[\w-]+$/.test(v), () => 'n' + n++);
+  assert.deepEqual(clean, [{ id: 'a', name: 'あ'.repeat(T.KIND_NAME), color: 'red', shape: 'star' }, { id: 'n0', name: '', color: '', shape: 'round', line: true }, { id: 'n1', name: '5', color: '', shape: 'moon' }]); [null, undefined, 'x', {}].forEach((v) => assert.deepEqual(T.cleanKinds(v, () => true, () => 'n'), [])); assert.deepEqual(T.cleanKinds([{ id: 'a', name: { toString: 'x' } }, { id: 'b', name: ['い'] }, { id: 'c', name: null }], () => true, () => 'n').map((k) => k.name), ['', '', ''], '文字にできない名前でも、止まらない'); assert.equal(T.cleanKinds(Array.from({ length: 99 }, (_, i) => ({ id: 'k' + i })), () => true, () => 'n').length, 40);
+  const list = T.DEFAULT_KINDS.slice(); for (let i = 0; i < 30; i++) { const o = T.freshLook(list); assert.ok(!list.some((k) => k.color === o.color && k.shape === o.shape), `${i}：${o.color} ${o.shape}`); if (i < 6) assert.ok(!list.some((k) => k.shape === o.shape), '形は、まだ使っていないものから'); list.push(o); }
+  // はじめからある種類と、例は、色も形も、たがいに違う（色だけでは分けない：WCAG 1.4.1）
+  const first = T.DEFAULT_KINDS.concat(T.KIND_EXAMPLES); assert.equal(new Set(first.map((k) => k.shape)).size, first.length); assert.equal(new Set(first.map((k) => k.color)).size, first.length); first.forEach((k) => assert.ok(T.KIND_COLORS.some((c) => c[0] === k.color) && T.KIND_SHAPES.some((c) => c[0] === k.shape)));
+});
+
+test('丸の色：種類の7色と、まとまった丸の紫は、地から 3:1 以上。色覚が違っても、見分けやすい', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../css/app.css'), 'utf8'); const all = (k) => [...css.matchAll(new RegExp(`--${k}:\\s*(#[0-9a-f]{6});`, 'g'))].map((m) => m[1]); const keys = T.KIND_COLORS.map((c) => c[0]).filter(Boolean);
+  assert.equal(keys.length, 7); const sets = keys.map((k) => all('kind-' + k)); const some = all('some'); sets.concat([some]).forEach((l, i) => { assert.equal(l.length, 3, (keys[i] || 'some') + '：明るい画面（セピアも同じ）・暗い画面2つ'); assert.equal(l[1], l[2], '暗い画面の2つは同じ'); });
+  [['明るい画面', 0, '#fffdf8'], ['セピア', 0, '#f6eedc'], ['暗い画面', 1, '#1f1d1b']].forEach(([where, i, ground]) => {
+    const tones = T.TONES.map(([k]) => all('tone-' + k)[i]); assert.ok(css.includes(`--surface: ${ground};`));
+    sets.forEach((l, k) => {
+      const c = l[i]; const say = `${where}・${keys[k]}`; assert.ok(LOOK.ratio(c, ground) >= 3, `${say}：地と ${LOOK.ratio(c, ground).toFixed(2)}`);
+      Object.entries(LOOK.SEE).forEach(([who, m]) => {
+        const v = LOOK.far(c, some[i], m); assert.ok(v >= (who === 'ふつう' ? 14 : 9), `${say}とまとまった丸（${who}）：${v.toFixed(1)}`);
+        sets.slice(0, k).forEach((o, j) => { const d = LOOK.far(c, o[i], m); assert.ok(d >= (who === 'ふつう' ? 14 : 7.5), `${say}と${keys[j]}（${who}）：${d.toFixed(1)}`); });
+      });
+    });
+    assert.ok(LOOK.ratio(some[i], ground) >= 3); tones.forEach((t, j) => Object.entries(LOOK.SEE).forEach(([who, m]) => { const d = LOOK.far(some[i], t, m); assert.ok(d >= (who === 'ふつう' ? 14 : 8), `${where}：まとまった丸と、段の${T.TONES[j][1]}（${who}）：${d.toFixed(1)}`); }));
+  });
 });
 
 test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以上、見出しの字と、帯の上のうすい字は 4.5:1 以上', () => {
