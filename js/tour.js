@@ -104,8 +104,8 @@
 
   // ───── 機器と画面の幅（css の区切りと同じ）に合わせた言い方 ─────
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
-  const navBottom = () => mq('(max-width: 759px)'); // 画面を切り替える列が、いちばん下にある
-  const drawers = () => mq('(max-width: 899px)'); // 話の一覧・パネルは引き出し。地図の道具は下の列
+  const navBottom = () => NS.Shape.navBottom(); // 画面を切り替える列が、いちばん下にある
+  const drawers = () => NS.Shape.drawers(); // 話の一覧・パネルは引き出し。地図の道具は下の列
   const touch = () => mq('(pointer: coarse)'); // 指で操作する
   const pick = (v, c) => (typeof v === 'function' ? v(c) : v);
   const navWhere = () => (navBottom() ? 'いちばん下の列' : '左の列');
@@ -1118,7 +1118,7 @@
         { route: 'lore', params: () => ({}), prep: () => click(byText('.lore-tab', '出番表')), at: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。\n退場したあとに名前が出る話は、赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), at: () => q('.lore-detail'), title: '相関図', text: () => `人物どうしの関係を、図にします。\n人物を${touch() ? '指で動かして' : 'ドラッグして'}、配置を変えられます。PNG（画像）で保存もできます。` },
         { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), at: () => q('.lore-detail'), title: '世界観ルール', text: '舞台（日本・地球・別の惑星）・通貨・単位・暦・文明の水準・この世界にない言葉などを決める所です。\n決めておくと、次のような食い違いに気づけます。\n・本文の「円」「メートル」「月が二つ」など、舞台と合わない言葉\n・設定どうしの食い違い' },
-        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出します。\n・場所を選ぶと、地図にも印が立ちます。\n・「世界ごとの段に分ける」を押すと、上の段に現代、下の段に異世界、のように分けて見られます。' },
+        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出します。\n・場所を選ぶと、地図にも印が立ちます。\n・「世界ごとの段に分ける」を押すと、上の段に現代、下の段に異世界、のように分けて見られます。段ごとの時間の進み方や、表の大きさも変えられます。' },
       ],
     },
     'tour-creature': {
@@ -2473,6 +2473,12 @@
       return best || { key: 'leftbottom', box: { left: x0, right: x0 + w, top: y1, bottom: y1 + hh } };
     };
     let best = choose(null);
+    // 横にしたスマートフォンでは、キーボードの上がとても狭く、行の上にも下にも入らないことがある。そのときは、欄を送って空きを作る（1つの欄で一度だけ）
+    if (kb && here && zone && hides(best.box, zone) && NS.Keyboard) {
+      const key = [hh, Math.round(band.bottom - band.top)].join();
+      if (c.roomFor !== fe || c.roomKey !== key) { c.roomFor = fe; c.roomKey = key; if (NS.Keyboard.makeRoom(hh + GAP + 6)) { c.spot = null; best = null; } }
+      if (!best) { requestAnimationFrame(() => { if (cur === c) placeCard(); }); return; }
+    }
 
     // 「ここを押す」「ここに書く」の札：輪のすぐ上か下の、字やボタンを隠さない方。大きな所では、上のふちの内側
     const label = showRing && (c.state === 'doing' || c.state === 'demo') ? pick(op.badge, c.ctx) || (op.look ? 'ここを見る' : op.type ? 'ここに書く' : 'ここを押す') : '';

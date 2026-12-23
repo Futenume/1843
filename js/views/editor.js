@@ -51,7 +51,7 @@
     let ch = p.chapters.find((c) => c.id === params.id);
     if (!ch) ch = p.chapters.find((c) => c.id === p.lastChapterId) || p.chapters[0];
     p.lastChapterId = ch.id;
-    const narrow = window.innerWidth < 900;
+    const narrow = NS.Shape.drawers();
     S = {
       view, ch, issues: [], cons: null, active: -1, panelTab: PREF.panelTab || 'proof',
       filter: 'all', find: { open: false, q: '', r: '', matches: [], cur: -1 }, preview: false,
@@ -417,6 +417,7 @@
   }
 
   // ───── 集中モード ─────
+  let focusFull = false; // 集中モードが、全画面にしたか
   function setFocusMode(on) {
     const root = document.documentElement;
     if (!on) {
@@ -424,9 +425,10 @@
       root.classList.remove('focus-writing');
       if (S && S.focusBar) S.focusBar.hidden = true;
       if (S && S.panelStale && panelShown()) renderPanel();
-      // スマホ・タブレットで全画面を使う設定（js/immersive.js）のときは、集中モードを終えても全画面のまま
+      // 集中モードが全画面にしたときだけ、全画面をやめる（前から全画面だったとき・全画面で使う設定（js/immersive.js）のときは、そのまま）
+      const mine = focusFull; focusFull = false;
       const keep = NS.Immersive && NS.Immersive.wanted();
-      if (!keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      if (mine && !keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (S) requestAnimationFrame(fitTextarea);
       return;
     }
@@ -434,7 +436,11 @@
     S.focusStart = T.countChars(S.textarea.value);
     renderFocusBar();
     S.focusBar.hidden = false;
-    try { if (document.documentElement.requestFullscreen && window.innerWidth >= 900) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* 全画面にできなくても続ける */ }
+    try {
+      if (document.documentElement.requestFullscreen && !NS.Shape.drawers() && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => { focusFull = root.classList.contains('focus-writing'); }).catch(() => {});
+      }
+    } catch (e) { /* 全画面にできなくても続ける */ }
     requestAnimationFrame(() => { fitTextarea(); S.textarea.focus({ preventScroll: true }); typewriter(true); });
   }
   function renderFocusBar() {
@@ -503,7 +509,7 @@
   function toggleChapters(forceHide) {
     S.hideChapters = forceHide === true ? true : !S.hideChapters;
     S.layout.classList.toggle('hide-chapters', S.hideChapters);
-    if (window.innerWidth < 900) {
+    if (NS.Shape.drawers()) {
       if (!S.hideChapters) { S.hidePanel = true; S.layout.classList.add('hide-panel'); }
     } else { PREF.hideChapters = S.hideChapters; savePref(); }
   }
@@ -514,7 +520,7 @@
     S.hidePanel = forceHide === true ? true : !S.hidePanel;
     S.layout.classList.toggle('hide-panel', S.hidePanel);
     if (S.panelStale && panelShown()) renderPanel();
-    if (window.innerWidth < 900) {
+    if (NS.Shape.drawers()) {
       if (!S.hidePanel) { S.hideChapters = true; S.layout.classList.add('hide-chapters'); }
     } else { PREF.hidePanel = S.hidePanel; savePref(); }
   }
@@ -678,7 +684,7 @@
   }
 
   function switchChapter(id) {
-    if (S && id === S.ch.id) { if (window.innerWidth < 900) toggleChapters(true); return; }
+    if (S && id === S.ch.id) { if (NS.Shape.drawers()) toggleChapters(true); return; }
     syncBody();
     App().navigate('write', { id });
   }
@@ -1218,7 +1224,7 @@
   function jumpToIssue(it) {
     setActive(it.idx, true);
     if (!coarse()) { focusRange(it.start, it.end); return; }
-    if (window.innerWidth < 900 && !S.hidePanel) togglePanel(true);
+    if (NS.Shape.drawers() && !S.hidePanel) togglePanel(true);
     focusRange(it.start, it.end, { focus: false });
   }
 

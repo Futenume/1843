@@ -753,15 +753,18 @@
   /**
    * 年表の「時期」を読む：「王国暦312年 春」「328年秋」「王国暦三百二十八年 五月三日」「霜月十日」など。
    * 戻り値：{ era, y, m, d } （m・d は分からなければ 0）。年が読めなければ null
+   * 元号と紀元前は、西暦の年の数にして返す（令和8年 → 2026年。元年は1年。紀元前1年 → 0、紀元前44年 → -43）
    * months：この世界の月の名前（暦の設定）
    */
+  const ERA_YEARS = { 明治: 1867, 大正: 1911, 昭和: 1925, 平成: 1988, 令和: 2018 };
   function parseWhen(when, months) {
     const s = String(when || '').trim();
-    const ym = new RegExp('^(.*?)(' + WHEN_NUM + ')\\s*年').exec(s);
+    const ym = new RegExp('^(.*?)(' + WHEN_NUM + '|元)\\s*年').exec(s);
     if (!ym) return null;
-    const y = parseNum(ym[2]);
+    let y = ym[2] === '元' ? 1 : parseNum(ym[2]);
     if (!Number.isFinite(y)) return null;
-    const era = ym[1].replace(/[\s　]+/g, '').replace(/^(西暦|AD)$/, '');
+    let era = ym[1].replace(/[\s　]+/g, '').replace(/^(西暦|紀元後|AD)$/, '');
+    if (Object.prototype.hasOwnProperty.call(ERA_YEARS, era)) { y += ERA_YEARS[era]; era = ''; } else if (/^(紀元前|BC)$/.test(era)) { y = 1 - y; era = ''; }
     const rest = s.slice(ym.index + ym[0].length);
     let m = 0; let d = 0;
     const mm = new RegExp('(' + WHEN_NUM + ')\\s*月').exec(rest);
@@ -787,6 +790,12 @@
       const yy = Math.floor(n / mpy); const mo = n % mpy;
       const dd = total === 0 && a.d && b.d ? b.d - a.d : 0;
       if (total === 0) return dd ? { text: `${Math.abs(dd)}日${dd > 0 ? '後' : '前'}`, back: dd < 0 } : { text: '同じ月', back: false };
+      if (n < mpy && a.d && b.d) { // 日まで分かるとき。月の日数は、12か月の暦ならふつうの月、ほかは1年を月の数で割った日数
+        const [p, q] = total > 0 ? [a, b] : [b, a]; const len = mpy === 12 ? [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][p.m - 1] || 30 : Math.round(365 / mpy); const days = len - p.d + q.d;
+        // 月をまたいでいても、1か月に満たなければ、日で（7月30日 → 8月2日 は「3日後」）。それより長ければ、いちばん近い月の数で（7月30日 → 9月2日 は「1か月後」）
+        const text = n === 1 && days > 0 && days < len ? `${days}日` : Math.round(n + (q.d - p.d) / len) + 'か月';
+        return { text: text + (total > 0 ? '後' : '前'), back: total < 0 };
+      }
       const t = `${yy ? yy + '年' : ''}${mo ? mo + 'か月' : ''}`;
       return { text: t + (total > 0 ? '後' : '前'), back: total < 0 };
     }

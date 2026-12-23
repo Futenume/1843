@@ -36,7 +36,7 @@ const list = (a) => (a.length ? '（' + a.join('、') + '）' : '');
 
 // その機器の案内に出てはいけない言い方：指で触る機器では、マウスやキーボードの言い方。マウスの機器では、指の言い方。
 // 画面を切り替える列は、幅の狭い画面では下、パソコンとタブレットでは左にある
-const badWords = (env) => (env.phone ? ['ホイール', 'Ctrl', 'クリック', 'ドラッグ', 'Esc', 'スペースキー'] : ['2本の指', '長押し', '指で']).concat(env.wide ? ['いちばん下の列'] : ['左の列', '右のパネル']);
+const badWords = (env) => (env.phone ? ['ホイール', 'Ctrl', 'クリック', 'ドラッグ', 'Esc', 'スペースキー'] : ['2本の指', '長押し', '指で']).concat(env.navLeft ? ['いちばん下の列'] : ['左の列']).concat(env.wide ? [] : ['右のパネル']);
 const PTITLE = '練習帳（使い方の練習）';
 
 /** 案内の文：1文は100字まで・読点（、）は3つまで（textlint-ja「sentence-length」「max-ten」の既定値） */
@@ -460,7 +460,9 @@ async function runLesson(page, env, id) {
   throw new Error(`「${id}」が終わらない`);
 }
 
-const newEnv = (name, phone, kbd, wide) => ({ name, phone, kbd, wide, layout: [], words: [], labels: [], cells: [], style: new Set(), where: '' });
+/** 画面を切り替える列が、左にあるか（パソコン・タブレットと、横にしたスマートフォン。js/shape.js の navBottom の逆） */
+const navLeftOf = (v) => v.width >= 760 || (v.width >= 560 && v.height <= 500);
+const newEnv = (name, phone, kbd, wide, view) => ({ name, phone, kbd, wide, navLeft: view ? navLeftOf(view) : wide, layout: [], words: [], labels: [], cells: [], style: new Set(), where: '' });
 
 /** 大きな説明が、画面いっぱいに出る大きさか（スマートフォン。横にしたときも） */
 const fullScreen = (page) => { const v = page.viewportSize(); return v.width < 640 || v.height <= 460; };
@@ -488,7 +490,7 @@ async function fullRun(browser, name, label, ctxOpts, opts) {
   const t0 = Date.now();
   const kbd = !!(opts && opts.kbd);
   const { ctx, page, errors } = await open(browser, ctxOpts, kbd ? KBD : null);
-  const env = newEnv(name, !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760);
+  const env = newEnv(name, !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   const only = (opts && opts.lessons) || (process.env.E2E_LESSONS || '').split(',').filter(Boolean); // 一部のレッスンだけを流すとき（横向き・直している途中）
   await page.goto(BASE);
   // はじめて開くと「ようこそ」。練習帳は、始めるまで作らない
@@ -689,7 +691,7 @@ async function textCheck(browser) {
 async function words(browser, label, ctxOpts, kbd) {
   console.log(label);
   const { ctx, page, errors } = await open(browser, ctxOpts, [QUIET].concat(kbd ? [KBD] : []));
-  const env = newEnv('words', !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760);
+  const env = newEnv('words', !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   await page.goto(BASE);
   await ready(page);
   /** 最初のレッスンの i 番目の手順を「やってみる」で始める（again：できたあとに「戻る」で、同じ手順をもう一度。前に書いた文が残っている） */
@@ -1052,7 +1054,7 @@ async function flowPhone(browser, label, ctxOpts) {
 async function demos(browser, label, ctxOpts, kbd) {
   console.log(label);
   const { ctx, page, errors } = await open(browser, Object.assign({ reducedMotion: 'reduce' }, ctxOpts), [QUIET].concat(kbd ? [KBD, () => { window.__kbdSeen = 0; setInterval(() => { const s = window.Tsuzuri && Tsuzuri.Tour && Tsuzuri.Tour.state(); if (s && s.kind === 'demo' && window.__kbd && window.__kbd.isOpen()) window.__kbdSeen++; }, 60); }] : []));
-  const env = newEnv('demos', !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760);
+  const env = newEnv('demos', !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   await page.goto(BASE);
   await ready(page);
   const ids = await page.evaluate(() => [Tsuzuri.Tour.FIRST].concat(Tsuzuri.Tour.ORDER));
@@ -1242,7 +1244,7 @@ async function renewedV3(browser) {
 async function sampleTours(browser, label, ctxOpts) {
   console.log(label);
   const { ctx, page, errors } = await open(browser, ctxOpts, QUIET);
-  const env = newEnv('samples', !!ctxOpts.hasTouch, false, ctxOpts.viewport.width >= 760);
+  const env = newEnv('samples', !!ctxOpts.hasTouch, false, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   await page.goto(BASE);
   await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route);
   const ids = await page.evaluate(() => Tsuzuri.Tour.TOURS_ORDER);
@@ -1429,6 +1431,7 @@ async function tipsRun(browser, label, ctxOpts, kbd) {
     } catch (e) { /* なし */ }
   });
   const env = { phone: !!ctxOpts.hasTouch, kbd: !!kbd, wide: ctxOpts.viewport.width >= 760 };
+  env.navLeft = navLeftOf(ctxOpts.viewport);
   // ヒントとヒントの間（3分）を待ったことにする
   const later3min = () => page.evaluate(() => localStorage.setItem('tsuzuri.tipsLast', '0'));
   const go = async (route) => { await later3min(); await page.evaluate((r) => Tsuzuri.App.navigate(r), route); };

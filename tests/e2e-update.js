@@ -65,7 +65,8 @@ async function until(page, fn, arg, timeout) {
   return null;
 }
 const appReady = () => !document.getElementById('boot') && window.Tsuzuri && window.Tsuzuri.VERSION && window.Tsuzuri.Update ? window.Tsuzuri.VERSION.id : null;
-const onVersion = (page, v, timeout) => until(page, (want) => !document.getElementById('boot') && window.Tsuzuri && window.Tsuzuri.VERSION && window.Tsuzuri.VERSION.id === want, v, timeout);
+// 版の番号は読み込みの初めに決まるので、読み込みが終わったこと（Update も使えること）も確かめる
+const onVersion = (page, v, timeout) => until(page, (want) => document.readyState === 'complete' && !document.getElementById('boot') && window.Tsuzuri && window.Tsuzuri.VERSION && window.Tsuzuri.Update && window.Tsuzuri.VERSION.id === want, v, timeout);
 const state = (page) => page.evaluate(() => window.Tsuzuri.Update.state);
 /** ほかのアプリへ移って、また戻ってきたことにする */
 const resume = (page) => page.evaluate(() => {
