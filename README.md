@@ -837,17 +837,20 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - 参考にした資料：[Android「スプラッシュ画面」](https://developer.android.com/about/versions/12/features/splash-screen)（アイコンと背景色だけの画面を、準備ができたらすぐ消す）、[Apple Human Interface Guidelines「Launching」](https://developer.apple.com/design/human-interface-guidelines/launching)（開いてすぐ使える画面に・読み込み画面に余計なものを置かない）、[MDN「background_color」](https://developer.mozilla.org/docs/Web/Manifest/background_color)、[NN/g「Progress Indicators」](https://www.nngroup.com/videos/progress-indicators/)・[「Response Time」](https://www.nngroup.com/topic/response-time/)（1秒を超えたら何をしているかを、長いときは進み具合を見せる）、[WCAG 2.2「2.2.2 一時停止・停止・非表示」](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)（動く表示は短く・動きを減らす設定に従う）、[Chrome「Handling service worker updates with immediacy」](https://developer.chrome.com/docs/workbox/handling-service-worker-updates)（新しい版を知らせ、利用者の操作で切り替える）、[web.dev「The service worker lifecycle」](https://web.dev/articles/service-worker-lifecycle)・[「Update（Learn PWA）」](https://web.dev/learn/pwa/update)、[MDN「ServiceWorkerRegistration.update()」](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/update)（開いたまま・戻ってきたときにも確かめる）、[Chrome「Fresher service workers, by default」](https://developer.chrome.com/blog/fresher-sw)・[MDN「Request.cache」](https://developer.mozilla.org/docs/Web/API/Request/cache)（ブラウザの一時保存を通さずに新しいファイルを取る）
 
 ### 全画面（ゲームのアプリのように、スマホの下のボタンを隠す）
-スマホ・タブレットでは、ゲームのアプリのように**画面いっぱい**で使えます。下のボタン（ホーム・戻るなど）と上のバー（時計・電池など）を隠し、**画面の下の端から上へスワイプしたときだけ**、しばらく出ます（しばらく触らないと、また隠れます）。出てきたボタンは、ゲームと同じく**画面の上に重なって**出ます（中身を押し上げません）。
+スマホ・タブレットのホーム画面に入れたアプリでは、ゲームのアプリのように**画面いっぱい**で使えます（ブラウザで開いたときは、設定で選べます）。下のボタン（ホーム・戻るなど）と上のバー（時計・電池など）を隠し、**画面の下の端から上へスワイプしたときだけ**、しばらく出ます（しばらく触らないと、また隠れます）。出てきたボタンは、ゲームと同じく**画面の上に重なって**出ます（中身を押し上げません）。
 
 | 使い方 | どうなるか |
 | --- | --- |
 | Android のホーム画面に入れたアプリ | ふつうのアプリの窓（manifest の `display` は `standalone`）で開き、最初に画面に触れたときに全画面になります。戻るボタンなどで全画面が解けても、次に触れるとまた全画面になります |
-| Android・タブレットのブラウザ（Chrome など） | 最初に画面に触れたときに全画面になります。戻る操作などで全画面が解けても、次に触れるとまた全画面になります |
+| Android・タブレットのブラウザ（Chrome など。ほかのアプリの中のブラウザも） | 自分からは全画面になりません（ブラウザの「戻る」「閉じる」が隠れて、元の画面へ戻りにくくなるため）。設定の「今すぐ全画面にする」で全画面にできます。「触れたら全画面にする」を「いつも」にすると、アプリと同じく、触れたときに全画面になります |
+| ほかのアプリの中のブラウザが、画面いっぱいに出しているとき | そのアプリの作りなので、夢筆の設定では変えられません。設定の「全画面」に、そう出します（Android の WebView は、画面の全部を占めていると、ページに「全画面」と答えます：[AwDisplayModeController.java](https://github.com/chromium/chromium/blob/main/android_webview/java/src/org/chromium/android_webview/AwDisplayModeController.java)） |
 | 前に入れたアプリ（manifest が `fullscreen` だったころに入れたもの） | Chrome がアプリを作り直すまでは、開いたときからの全画面（Chrome の没入モード）のままです。このとき、スワイプで出す下のボタンは入れたときの色（青）の帯になり、中身を押し上げて出ます。開いたときに一度だけ、帯の色を直す方法（アプリの更新）の案内を出します（下の「前に入れたアプリ」） |
 | iPhone | Web のアプリから下のホームバーを隠す方法が、今の iPhone にはありません（Safari の共有ボタン →「ホーム画面に追加」で開くと、アドレスバーのない画面にはなります） |
 | パソコン | 勝手に全画面にはしません。設定の「今すぐ全画面にする」か、執筆画面の集中モードで全画面にできます（Esc キーで戻ります） |
 
-- **切り替え**：設定 → 表示・入力 →「全画面」で切れます（切るとすぐに全画面を解き、次に開いたときも全画面にしません。下のボタンと上のバーは、いつも出たままになります。前に入れたアプリは、Chrome が作り直すまで、開いたときの全画面だけはそのままです）
+- **切り替え**：設定 → 表示・入力 →「全画面」の「触れたら全画面にする」で、「アプリで開いたとき」（はじめの設定）・「いつも」（ブラウザでも）・「しない」から選べます。「しない」を選ぶと、すぐに全画面を解き、次に開いたときも全画面にしません（前に入れたアプリは、Chrome が作り直すまで、開いたときの全画面だけはそのままです）
+- **画面の向きを選んでいても、全画面を切れます**：横画面を作ったとき、向きを決めている間は全画面を続けるようにしていたため、「横のまま」「縦のまま」を選んだあとは、設定で全画面を切っても、すぐに全画面に戻っていました（本人の報告：2026-12-23。お試し版だけに入っていた不具合）。いまは、「しない」を選ぶと、向きを「端末に合わせる」に戻して、全画面をやめます
+- **集中モード**：前から全画面だったときは、集中モードを終えても、全画面のままにします
 - **カメラの切り欠き・丸い角**：全画面では画面の隅まで使うので、上のバーや下のメニューが切り欠きやホームバーに隠れないよう、端末が教える「安全な余白」の分だけ内側に寄せています（切り欠きのない画面では見た目は変わりません）
 - **打っている途中は切り替えない**：画面のキーボードが出ているときや、ダイアログの中を触ったとき、文字を打つ欄に触れた指では、全画面に切り替えません。切り替えると画面の大きさが変わり（キーボードと同時だと続けて 2 度変わり）、キーボードが閉じたり、欄や打つ所が動いたりするためです。執筆画面の「完了」でキーボードをしまうときは、画面が広がるだけなので、そのまま全画面に戻します
 - **下のボタン・上のバーの出方（ゲームと同じく、画面に重ねる）**：全画面 API の全画面では、Chrome は帯を `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` で隠します（Chromium のソース：[FullscreenHtmlApiHandlerCompat.java](https://github.com/chromium/chromium/blob/main/chrome/android/java/src/org/chromium/chrome/browser/fullscreen/FullscreenHtmlApiHandlerCompat.java)）。この出し方の帯は「アプリの画面の上に重なり、いくらか透けることがあり、少しすると自動で消える」ものです（Android Developers「[WindowInsetsController](https://developer.android.com/reference/android/view/WindowInsetsController)」：These transient system bars will overlay app's content, may have some degree of transparency, and will automatically hide after a short timeout）。どれだけ透けるかは端末が決めます
@@ -859,7 +862,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
   - **アプリの中の案内**：前に入れたアプリ（Android で、開いたときから全画面のもの）を開くと、一度だけ「下の帯の色を直す（アプリの更新）」の案内を出します。あとから見たいときは、設定 → 表示・入力 →「全画面」の下の「下の帯の色を直す方法」で開けます。パソコンのブラウザの全画面（F11 など）では出しません
   - **方法 1（おすすめ・データはそのまま）**：Chrome のアドレスバーに `chrome://webapks` と入れ（案内の「コピー」で写せます）、「夢筆（ゆめふで）— 小説執筆スタジオ」の **Update 夢筆（ゆめふで）…** ボタンを押します（名前がまだ前の「綴り」のままなら「綴り — 小説執筆スタジオ」の **Update 綴り…**）。夢筆を一度開いて 10 秒ほど待ってから閉じ（最近使ったアプリの一覧からも閉じる）、数分待ちます。Chrome の説明では、次に開いたときに確かめ、アプリを閉じると数分で入れ替わります（[about_webapks.ts](https://github.com/chromium/chromium/blob/main/chrome/browser/resources/webapks/about_webapks.ts)）。同じ画面の「Display Mode」が `standalone` になっていれば、入れ替わっています
   - **方法 2（一覧に出ないとき・入れ直す）**：入れ直す前に、案内の「すべての作品をバックアップ」で作品をファイルに保存します（データはふつう残りますが、端末や Chrome の設定によっては、アプリを消すとデータも消えることがあるため）。それからホーム画面のアイコンを長押ししてアンインストールし、Chrome で夢筆のページ（`https://futenume.github.io/1843/`）を開いて、メニュー（︙）の「アプリをインストール」または「ホーム画面に追加」で入れ直します。作品が見当たらないときは、最初の画面（作品の一覧）の「バックアップから読み込む」で戻せます
-  - **すぐ試したいとき**：Chrome（ブラウザ）で `https://futenume.github.io/1843/` を開くと、新しい全画面をすぐに試せます（データはホーム画面のアプリと同じ Chrome の中にあるので、同じ作品が出ます）
+  - **すぐ試したいとき**：Chrome（ブラウザ）で `https://futenume.github.io/1843/` を開いて、設定 → 表示・入力 →「今すぐ全画面にする」を押すと、新しい全画面をすぐに試せます（データはホーム画面のアプリと同じ Chrome の中にあるので、同じ作品が出ます）
 - 参考にした資料：[web.dev「Add a web app manifest」](https://web.dev/articles/add-manifest)・[MDN「display」](https://developer.mozilla.org/en-US/docs/Web/Manifest/display)（`fullscreen` は全画面、使えない端末では `standalone`（ふつうのアプリの窓）に下がる）、[Android Developers「Hide system bars for immersive mode」](https://developer.android.com/develop/ui/views/layout/immersive)（隠したバーは端からのスワイプで一時的に出る）、[WHATWG「Fullscreen API Standard」](https://fullscreen.spec.whatwg.org/)・[MDN「Element.requestFullscreen()」](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)（`navigationUI: "hide"`・操作の中でしか頼めない）、[HTML Standard「User activation」](https://html.spec.whatwg.org/multipage/interaction.html#tracking-user-activation)（どの操作で「操作の中」になるか）、[MDN「env()」](https://developer.mozilla.org/en-US/docs/Web/CSS/env)（`safe-area-inset-*`）、[web.dev「How Chrome handles updates to the web app manifest」](https://web.dev/articles/manifest-updates)（入れたアプリの manifest の更新）、[WebKit Bugzilla 280181](https://bugs.webkit.org/show_bug.cgi?id=280181)（iPhone の Safari は `fullscreen` に対応していない）
 
 ### 横画面・パソコンの形・画面の向き（スマートフォン）
@@ -870,7 +873,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 | スマートフォンを横にする | 画面を切り替える列（作品・執筆・設定資料……）が、下から**左**へ移ります。上の帯も細くして、高さの 85〜89% を中身に使います。執筆では、本文が 6〜9 行見えます |
 | 「画面の形」→ パソコンの形 | スマートフォンでも、パソコンと同じ並べ方（話の一覧・本文・パネルが横に並ぶ、など）になります。ページの幅は Chrome の「PC版サイト」と同じ 980px です。字は小さくなるので、2本の指で広げて見ます。「スマホの形」で戻せます |
 | Chrome の「PC版サイト」 | 同じく、パソコンの並べ方で開きます。前は、画面に触れて全画面になったとたんに、スマートフォンの形に戻っていました |
-| 「画面の向き」→ 横のまま・縦のまま | 選んだその場で画面が回り、端末の自動回転を切っていても、その向きで使えます。向きを決められるのは全画面の間だけなので、全画面でなければ、全画面にします。「端末に合わせる」で元に戻ります |
+| 「画面の向き」→ 横のまま・縦のまま | 選んだその場で画面が回り、端末の自動回転を切っていても、その向きで使えます。向きを決められるのは全画面の間だけなので、全画面でなければ、全画面にします。「端末に合わせる」で元に戻ります。ホーム画面のアプリなら、次に開いたときも、はじめに触れるとこの向きになります。ブラウザで開いたときや、「全画面」が「しない」のときは、その全画面の間だけです |
 
 - **横画面の見分け方**：高さが 500px 以下・幅が 560px 以上・指で触れる画面のときです。縦のまま画面のキーボードが出て高さが減ったときや、パソコンの低い窓とは間違えません。縦向き・タブレット・パソコンの並べ方は、前と変わりません
 - **横画面で書く**：キーボードを出しても、打っている行が見えます（設定資料・年表・アイデア・構成表・設定の欄も。前は、縦でも横でも、下のほうの欄がキーボードに隠れることがありました）
@@ -1027,7 +1030,7 @@ node tests/e2e-security.js  # CSP・Trusted Types・APIキーの暗号化・パ�
 node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・オフラインで使えるか
 node tests/e2e-update.js    # 読み込み画面と、新しい版への自動更新（開いたとき・戻ってきたとき・書いている途中・取り込みが遅い／失敗したとき・オフライン・複数の窓）。サイトを一時フォルダに写して版を作り変えるので、serve は不要（先に npm run build）
 node tests/e2e-tour.js      # 1分の練習と体験レッスンを、画面に出た指示のとおりに押す・書くだけで、全部最後まで行う（パソコン・スマートフォン・幅の狭いスマートフォン・横にしたスマートフォン〔画面のキーボードあり〕・タブレット）。大きな説明が画面いっぱいか・小さな説明が左の端に小さく出て、押す所や書いている行を隠さないか・できたら何も押さずに大きな説明へ戻るか。書く言葉の見分け方（短い言葉・消して書き直し・変換の途中・ひらがな・ちがう字）。「説明」と「続ける」・お手本・端末の「戻る」。その場のヒント。案内のリセットや「わかりやすくしました」で作品と設定が消えないか。説明の文（1文100字まで・読点3つまで・機器に合った言い方）。E2E_ONLY=words のように組を選べる。E2E_SHOTS=フォルダ で、説明が出るたびに写真を残す
-node tests/e2e-immersive.js # 全画面（スマホで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
+node tests/e2e-immersive.js # 全画面（ブラウザでは自分からしない・画面の向きを選んだあとでも設定で切れる・ほかのアプリの中のブラウザ・ホーム画面のアプリで触れると全画面・打つ欄では切り替えない・マウスがあると答える Android・前に入れたアプリと帯の色を直す案内・今のアプリのテーマの説明・設定で切る・パソコンでは勝手にしない・manifest（theme_color を書かない）と安全な余白）
 node tests/e2e-landscape.js # 横にしたスマートフォン（はみ出さない・切り替えの列が左に全部見える・キーボードを出しても打つ所が見える）・パソコンの形・「PC版サイト」・画面の向き・構成表を最後まで動かせる
 node tests/e2e-visible.js   # 見えるはずの物が見える（構成表を最後まで動かせる・字の色が読める・話の一覧を隠しても本文が見える・行の字が重ならない・採点の「閉じる」が動かない・打つ所がキーボードに隠れない）
 node tests/e2e-dialogs.js   # ダイアログの閉じ方（戻るボタンで上から 1 つずつ閉じる・Esc は上だけ・変換中の Esc では閉じない・字を打ったら外側で閉じない）
