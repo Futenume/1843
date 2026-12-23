@@ -231,6 +231,7 @@ async function checkPage(page, env, s) {
 }
 /** 小さな説明：左の端に小さく置き、押す所・書いている行・札を隠さない。アプリは、そのまま使える */
 async function checkCard(page, env, what) {
+  await page.waitForTimeout(120); // キーボードの出入りや字を打った直後は、次の描画（0.03秒ほど）で場所が決まる。速い機械でも、決まってから見る
   const g = await guide(page);
   if (!g.s || !g.card) { env.layout.push(`${env.where}${what || ''} 小さな説明が出ていない`); return g; }
   const bad = (t) => env.layout.push(`${env.where}${g.s.op >= 0 ? ' ' + (g.s.op + 1) + 'つ目' : ''}${what || ''}：${t}`);
@@ -855,8 +856,11 @@ async function flowPc(browser) {
   await page.waitForTimeout(120);
   const out = await page.evaluate(() => ({ s: Tsuzuri.Tour.state(), nudge: document.querySelector('.tour-page .tour-main').classList.contains('nudge') }));
   assert(out.s && out.s.mode === 'page' && out.nudge, '大きな説明の外を押しても閉じず、「やってみる」がゆれて、次に押すボタンを知らせる');
-  // Enter で「やってみる」
-  await page.evaluate(() => document.querySelector('.tour-page').focus());
+  // Enter で「やってみる」。説明が自分から出た直後（1.5秒）は、打っていた途中の Enter で進まないように、受けない
+  await page.evaluate(() => { window.__skip(-1e6); document.querySelector('.tour-page').focus(); });
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  assert((await state(page)).mode === 'page', '大きな説明が出た直後の Enter では、進まない（打っていた途中の Enter で、読む前に始まらないように）');
+  await page.evaluate(() => window.__skip(1e6 + 2000));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => Tsuzuri.Tour.state().mode === 'card', null, { timeout: 5000 });
   await page.waitForTimeout(400);
