@@ -862,6 +862,15 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - 同じ版のまま自動の開き直しが続くときは、自動では開き直さず「新しい版があります」の表示に切り替えます（開き直しが止まらなくなるのを防ぐため）
 - 参考にした資料：[Android「スプラッシュ画面」](https://developer.android.com/about/versions/12/features/splash-screen)（アイコンと背景色だけの画面を、準備ができたらすぐ消す）、[Apple Human Interface Guidelines「Launching」](https://developer.apple.com/design/human-interface-guidelines/launching)（開いてすぐ使える画面に・読み込み画面に余計なものを置かない）、[MDN「background_color」](https://developer.mozilla.org/docs/Web/Manifest/background_color)、[NN/g「Progress Indicators」](https://www.nngroup.com/videos/progress-indicators/)・[「Response Time」](https://www.nngroup.com/topic/response-time/)（1秒を超えたら何をしているかを、長いときは進み具合を見せる）、[WCAG 2.2「2.2.2 一時停止・停止・非表示」](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)（動く表示は短く・動きを減らす設定に従う）、[Chrome「Handling service worker updates with immediacy」](https://developer.chrome.com/docs/workbox/handling-service-worker-updates)（新しい版を知らせ、利用者の操作で切り替える）、[web.dev「The service worker lifecycle」](https://web.dev/articles/service-worker-lifecycle)・[「Update（Learn PWA）」](https://web.dev/learn/pwa/update)、[MDN「ServiceWorkerRegistration.update()」](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/update)（開いたまま・戻ってきたときにも確かめる）、[Chrome「Fresher service workers, by default」](https://developer.chrome.com/blog/fresher-sw)・[MDN「Request.cache」](https://developer.mozilla.org/docs/Web/API/Request/cache)（ブラウザの一時保存を通さずに新しいファイルを取る）
 
+### お知らせ（更新で、何がどう変わったか）
+- **入り口は、作品の一覧のいちばん上**です。鈴の絵の「お知らせ」に、いちばん新しいものの日付と題が出ます。設定 → データ →「アプリの版と更新」の「お知らせ（変わったこと）」からも開けます
+- 新しいものから順に並び、**変わった所ごと**に、「追加」「変更」「修正」を付けて1行ずつ書いてあります。「設定資料の「人物」を開く」のようなボタンで、その場所へ行けます（作品を開いていないときは、ある所だけを書きます）
+- **まだ読んでいないものがあると「新着」と出ます**。勝手には開きません。一覧を開くと、読んでいないものだけが開いた形で並び、閉じると「新着」は消えます。アプリが新しい版になったときの知らせ（「新しい版（12月24日）になりました」）にも、読んでいないものがあれば「変わったこと」が付きます
+- はじめて使う人には、「新着」を出しません（変わったことではなく、はじめからあるものなので）
+- 端末に覚えるのは「どこまで読んだか」（`tsuzuri.newsSeen`）だけです。作品や設定には触れず、通信もしません
+- **公開するとき**：`js/news.js` の `NEWS` の一番上に、公開した日のお知らせを1つ足します。作る側の言葉（部品の名前や英語の略語）を使わず、できるようになったことを、1行60字までで書きます。`docs/requests.md` の「公開済み」に書いた日付のお知らせが抜けていると、`npm test` が知らせます
+- 参考にした資料：[Keep a Changelog 1.1.0](https://keepachangelog.com/ja/1.1.0/)（変更履歴は機械のためではなく人間のためにある・最新版は先頭・同じ種類の変更をまとめる・日付を書く・作業の記録をそのまま載せない）、[Carbon Design System「Notifications」](https://github.com/carbon-design-system/carbon-website/blob/main/src/pages/patterns/notification-pattern/index.mdx)（知らせは、その人に関係のあるものを、できるだけ邪魔にならないように。急がないものは、自分で開け閉めする場所に置く）
+
 ### 全画面（ゲームのアプリのように、スマホの下のボタンを隠す）
 スマホ・タブレットのホーム画面に入れたアプリでは、ゲームのアプリのように**画面いっぱい**で使えます（ブラウザで開いたときは、設定で選べます）。下のボタン（ホーム・戻るなど）と上のバー（時計・電池など）を隠し、**画面の下の端から上へスワイプしたときだけ**、しばらく出ます（しばらく触らないと、また隠れます）。出てきたボタンは、ゲームと同じく**画面の上に重なって**出ます（中身を押し上げません）。
 
@@ -1043,6 +1052,7 @@ js/scoring-voices.js 人気作の読者の感想（要旨。ほめる声と批�
 js/boot.js          開いたときの読み込み画面（進み具合・「今は更新しない」）
 js/update.js        新しい版を確かめる・取り込みを待つ・安全なときに切り替える（更新の表示と設定の「アプリの版と更新」）
 js/version.js       この版の名前と日付（build で作り直す）
+js/news.js          お知らせ（更新で変わったこと）の中身と画面・どこまで読んだか
 js/tour.js          使い方の体験レッスン（大きな説明 → 左の端の小さな説明 → できたら戻る）・ようこそ・見学ツアー・使い方の一覧
 js/wordcheck.js     レッスンで「決めた言葉が書けたか」を見分ける（画面にはさわらない計算だけ。Node.js でも動く）
 js/tips.js          その場のヒント（はじめて開いた画面で、大事な所を1つだけ知らせる）
@@ -1073,6 +1083,7 @@ node tests/e2e-backup.js    # バックアップの説明（書き出す間に�
 node tests/e2e-safety.js    # 作品を失わないための守り（一度にたくさん消したときの版と「元に戻す」・開けなかったときの逃げ道と作品の一覧から始める・プライバシーポリシーのページ）
 node tests/e2e-lore.js      # 設定資料（中身まで探す・並べ方・つながり・ごみ箱と「元に戻す」〔関係・地図の絵・すみかも戻る・完全に削除といっぱいのときは確かめる〕・関係／自由項目／年表を消しても戻せる・読み込みの確かめ・PC の見出しのずれとタブの名前・スマホで 44px と関係の見出し）
 node tests/e2e-people.js    # 人物の種族・民族・国籍とギフト（意味がいつも見える・札で選ぶ・寿命と年齢の目安・地図で国を足して国籍にして戻る・国の名前を変えると国籍も変わる・この国の人物・ギフトを足す／消して戻す・資料と書き出しと印刷に出る・字の色が読める・44px・PC と横画面）
+node tests/e2e-news.js      # お知らせ（前から使っている人にだけ「新着」・読むと消える・勝手に開かない・作品と設定は変わらない・「…を開く」を全部押す・更新のあとの知らせと設定から開く・ロック中は出さない・3つの色あいで読める・44px・キーボードだけで使える）
 node tests/e2e-drawing.js   # 文字・魔法陣（マウスと指で描く・指で描いても画面が動かない・消しゴム・元に戻す・枠の中の切り替え・枠が1つの画面に収まる・描く所が画面についてこない・きれいに整える・線を選んで直す・書き順の番号と動きと決め直し・言葉を書く・書き出し・五行のひな形・理論と層・設定との照らし合わせ・描き足し・用語とのつながり・再読み込みとバックアップ・スマホで 44px と小さな見本）
 node tests/e2e-lock.js      # アプリのロック（保存領域の暗号化・ロックの画面・打ち間違いの待ち時間・自動でロック・ほかのタブ・パスワードを変える／やめる／忘れたとき・APIキー）
 node tests/e2e-login.js     # ログインの選び方（パスワードだけ／メールアドレスとパスワード）と、メールアドレスとパスワードのログイン（同じ画面で2つ入れる・どちらが違うか言わない・メールアドレスを保存しない・変える／やめる・メールアドレスあり／なしに変える・ほかのタブの画面を出し直す・スマホで 44px）

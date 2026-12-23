@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'fc0813a9f2bc';
+const VERSION = '23edf00b345a';
 const DATE = '2026-12-24';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "3bdfb3c106b5109a",
+  "index.html": "5f8e76f15804094d",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "2646294139c101e0",
-  "js/version.js": "c85e8e18eac1adca",
+  "css/app.css": "a07257d7c0c68a18",
+  "js/version.js": "ea35e1f62d3c98a9",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "a9c5314691c4c89b",
@@ -46,7 +46,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "85cf1fca00b933a1",
+  "js/util.js": "6d8f6f5ef0446492",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -55,8 +55,9 @@ const FILES = {
   "js/store.js": "71d61a1180d3c3f7",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "39d7ed1aeae1481a",
-  "js/app.js": "661d8bdb4a543268",
-  "js/update.js": "a6aa57abaa252a34",
+  "js/news.js": "523adbd77c8f6671",
+  "js/app.js": "bf265322b667d18f",
+  "js/update.js": "7bb9780161fbed1e",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "9f9de4c90803c410",
   "js/views/lore.js": "22bb0574c9af328b",
@@ -74,7 +75,7 @@ const FILES = {
   "js/ai.js": "fb39042e768533bc",
   "js/sample.js": "231fa56ee955f9f9",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "6829adf616f6810e",
+  "js/tour.js": "4dea057c654f71f5",
   "js/tips.js": "8322859f637eb919",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "c8704ba57b4ba6ce",
