@@ -20,9 +20,15 @@ const phone = (width, height, more) => Object.assign({ viewport: { width, height
 const desk = (width, height) => ({ viewport: { width, height } });
 const NAV = ['作品', '執筆', '設定資料', 'アイデア', 'プロット', '地図', '設定'];
 
+/** ホーム画面に入れたアプリのまね（全画面 API で全画面にしている間は、本物と同じく fullscreen と答える） */
+const asApp = () => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (q) => { const m = real(q); if (!/display-mode:\s*standalone/.test(q)) return m; return new Proxy(m, { get: (t, k) => { if (k === 'matches') return !document.fullscreenElement; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } }); };
+};
 async function open(browser, options, o) {
   o = o || {};
   const ctx = await browser.newContext(Object.assign({ locale: 'ja-JP', serviceWorkers: 'block' }, options));
+  if (o.full) await ctx.addInitScript(asApp);
   await ctx.addInitScript((settings) => {
     try {
       for (const [k, v] of Object.entries({ tourAutoStarted: 'true', tutorialVer: '4', tipsOff: 'true', renameNoticed: 'true', tourOffered: 'true' })) localStorage.setItem('tsuzuri.' + k, v);
@@ -334,6 +340,7 @@ const contrast = (page, sel) => page.evaluate((s) => {
       o = o || {};
       const st = { held: 'portrait', locked: '' };
       const ctx = await browser.newContext(Object.assign({ locale: 'ja-JP', serviceWorkers: 'block' }, phone(360, 780)));
+      if (!o.browser) await ctx.addInitScript(asApp);
       const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
       await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
       const turn = async () => { const wide = (st.locked || st.held) === 'landscape'; await page.setViewportSize(wide ? { width: 780, height: 360 } : { width: 360, height: 780 }); };
@@ -392,11 +399,23 @@ const contrast = (page, sel) => page.evaluate((s) => {
     await back(page); v = await now(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); u = await now(page);
     ok(!v.wide && u.wide && u.set.orient === 'landscape', '開き直しても、画面に触れると横になる', [v, u]);
     ok(!f.errs.length, 'エラーが出ない', f.errs.slice(0, 3)); await f.ctx.close();
-    // 全画面を切っている人
-    f = await fake({ settings: { immersive: false } }); page = f.page; await settings(page); await choose(page, '横のまま'); v = await now(page); await shut(page); await back(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); u = await now(page);
-    ok(v.wide && v.full && u.wide && u.full, '「全画面で使う」を切っていても、横になり、続く', [v, u]);
-    await settings(page); await choose(page, '端末に合わせる'); v = await now(page); await shut(page); await page.locator('#topbar').tap(); await page.waitForTimeout(400); u = await now(page);
-    ok(!v.wide && !v.full && !u.full && !f.errs.length, 'やめると、全画面もやめる（もとの設定のとおり）', [v, u]); await f.ctx.close();
+    // 自分からは全画面にならないとき（ブラウザで開いた・設定の「全画面」が「しない」）：選んだ向きは、その全画面の間だけ
+    for (const [name, o] of [['ブラウザで開いたとき', { browser: true }], ['「全画面」が「しない」のとき', { settings: { immersive: false } }]]) {
+      f = await fake(o); page = f.page; await settings(page);
+      const hint = await page.locator('.shape-settings .field-hint').last().textContent();
+      await choose(page, '横のまま'); v = await now(page);
+      ok(v.wide && v.full && v.on.endsWith('横のまま') && hint.includes('全画面の間だけ'), `${name}：「横のまま」を押すと、その場で横画面になる（全画面の間だけと書いてある）`, [v, hint]);
+      await shut(page); for (const [r, p] of [['write'], ['lore', { tab: 'timeline' }], ['home']]) await nav(page, r, p);
+      v = await now(page); ok(v.wide && v.full, `${name}：ほかの画面へ行っても、横のまま`, v);
+      await back(page); v = await now(page); await page.locator('#topbar').tap(); await page.waitForTimeout(600); u = await now(page);
+      ok(!v.wide && !v.full && !u.wide && !u.full, `${name}：戻る操作でやめると、元に戻り、触れても、また全画面にはならない`, [v, u]);
+      await settings(page); v = await now(page); ok(v.on.endsWith('端末に合わせる') && !v.set.orient, `${name}：設定の印も、「端末に合わせる」に戻っている`, v);
+      await choose(page, '横のまま'); await choose(page, '端末に合わせる'); v = await now(page); await shut(page); await page.locator('#topbar').tap(); await page.waitForTimeout(400); u = await now(page);
+      ok(!v.wide && !v.full && !u.full && !f.errs.length, `${name}：「端末に合わせる」を選ぶと、全画面もやめる`, [v, u]); await f.ctx.close();
+    }
+    // アプリで選んである向きは、ブラウザで開いても、消えない（同じ設定を使うため）
+    f = await fake({ browser: true, settings: { orient: 'landscape' } }); page = f.page; await page.locator('#topbar').tap(); await page.waitForTimeout(500); await settings(page); v = await now(page);
+    ok(!v.full && !v.wide && v.on.endsWith('端末に合わせる') && v.set.orient === 'landscape', 'アプリで選んだ向きは、ブラウザでは使わないが、設定からは消えない', v); await f.ctx.close();
     // 向きを変えられない端末
     f = await fake({ settings: { immersive: false }, lock: false }); page = f.page; await settings(page); await choose(page, '横のまま'); v = await now(page);
     ok(!v.wide && !v.full && !v.set.orient && v.on.endsWith('端末に合わせる') && await page.locator('#toast.show', { hasText: '自動回転' }).count() === 1 && !f.errs.length, 'できない端末では、そう知らせて、設定は元のまま', v); await f.ctx.close();
