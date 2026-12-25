@@ -1011,7 +1011,7 @@
       '文学賞やランキングに入った小説と、ライトノベルです。売れた理由と、読者の感想のまとめも読めます。',
       '採点すると、題材が近い人気作も出ます。'], { more: ['score'], say: () => {
       const all = (NS.Scoring && NS.Scoring.WORKS) || [];
-      return all.length ? `いまは、${all.length}作を使っています（ライトノベル・Web 発は${all.filter((w) => w.kind === 'light').length}作）。` : '';
+      return all.length ? `いまは、${all.length}作（ライトノベル・Web 発は${all.filter((w) => w.kind === 'light').length}作）を使っています。` : '';
     } });
 
   E('dict', '辞書は、ありますか？', 'dict',
