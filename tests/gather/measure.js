@@ -4,11 +4,11 @@
  * 自由帳（本文の読み取り）の、当たり具合をはかる
  *   node tests/gather/measure.js dev        … 作りながら直すときの、練習用の物語
  *   node tests/gather/measure.js held       … ふだんは見ない、はかるための物語
- *   --list … まちがいを1つずつ出す
+ *   --list … まちがいを1つずつ出す ／ 番号を書くと、その物語だけをはかる（node tests/gather/measure.js dev 12 13）
  * 答えは、作る前に人の目で書いたもの（tests/gather/＊/＊.txt の「＝＝答え＝＝」）。
  */
 const { NS, load, read, files } = require('./lib.js');
-const KEY = { 年齢: 'age', 髪: 'hair', 瞳: 'eyes', 立場: 'role', 種族: 'race', 見た目: 'looks', 話し方: 'speech', 身長: 'height', 一人称: 'me', 好き: 'like', 嫌い: 'hate', 苦手: 'weak', 得意: 'good', 性格: 'trait', 体つき: 'build' };
+const KEY = { 年齢: 'age', 髪: 'hair', 瞳: 'eyes', 立場: 'role', 種族: 'race', 見た目: 'looks', 話し方: 'speech', 身長: 'height', 一人称: 'me', 好き: 'like', 嫌い: 'hate', 苦手: 'weak', 得意: 'good', 性格: 'trait', 体つき: 'build', 誕生日: 'birth', 出身: 'from' };
 // 逆から見た言い方（「AはBの弟子」なら、BはAの師匠）
 const BACK = { 師匠: '弟子', 弟子: '師匠', 兄: '弟妹', 姉: '弟妹', 弟: '兄姉', 妹: '兄姉', 父: '子息子娘', 母: '子息子娘', 息子: '父母親', 娘: '父母親', 祖父: '孫', 祖母: '孫', 孫: '祖父祖母', 夫: '妻', 妻: '夫', 幼なじみ: '幼なじみ', 友人: '友人', 親友: '親友', 同期: '同期', 同僚: '同僚', 相棒: '相棒', 先輩: '後輩', 後輩: '先輩', 上司: '部下', 部下: '上司', 双子: '双子', いとこ: 'いとこ', 恋人: '恋人', 婚約者: '婚約者', おじ: 'めいおい', おば: 'めいおい', めい: 'おじおば', おい: 'おじおば', 主君: '部下従者側近', 従者: '主君', ライバル: 'ライバル', 同級生: '同級生', 仲間: '仲間' };
 
@@ -48,15 +48,15 @@ function grade(S, R) {
   return o;
 }
 
-function measure(dir) {
-  const list = files(dir).map((f) => { const S = load(f); return grade(S, read(S)); }); const sum = {};
+function measure(dir, only) {
+  const list = files(dir).filter((f) => !only || !only.length || only.some((w) => require('path').basename(f).startsWith(w))).map((f) => { const S = load(f); return grade(S, read(S)); }); const sum = {};
   list.forEach((o) => Object.keys(o.kinds).forEach((k) => { const z = sum[k] = sum[k] || { ok: 0, all: 0, extra: 0 }; ['ok', 'all', 'extra'].forEach((f) => { z[f] += o.kinds[k][f]; }); }));
   const T = { ok: 0, all: 0, extra: 0 }; Object.keys(sum).forEach((k) => ['ok', 'all', 'extra'].forEach((f) => { T[f] += sum[k][f]; })); return { list, sum, total: T };
 }
 module.exports = { measure, grade };
 
 if (require.main === module) {
-  const dir = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'dev'; const M = measure(dir); const pc = (a, b) => (b ? `${(a * 100 / b).toFixed(1)}%` : '—');
+  const dir = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'dev'; const only = process.argv.slice(3).filter((w) => !w.startsWith('--')); const M = measure(dir, only); const pc = (a, b) => (b ? `${(a * 100 / b).toFixed(1)}%` : '—');
   if (process.argv.includes('--list')) M.list.forEach((o) => { console.log(`■ ${o.name}`); if (o.miss.length) console.log('  見落とし：' + o.miss.join('、')); if (o.wrong.length) console.log('  ちがう値：' + o.wrong.join('、')); if (o.extra.length) console.log('  余分：' + o.extra.join('、')); });
   Object.keys(M.sum).forEach((k) => { const z = M.sum[k]; console.log(`${k}　見つけた ${z.ok}／${z.all}（${pc(z.ok, z.all)}）　余分 ${z.extra}`); });
   console.log(`合計　見つけた ${M.total.ok}／${M.total.all}（${pc(M.total.ok, M.total.all)}）　余分 ${M.total.extra}（出したもののうち ${pc(M.total.extra, M.total.ok + M.total.extra)}）`);
