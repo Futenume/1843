@@ -1,18 +1,18 @@
 /*
  * 夢筆 — 「質問する」の探しかた（言葉から、用意してある答えを見つける）
  *
- * 質問の文を、この端末の中だけで調べる（どこにも送らない・お金もかからない）。答えの文は js/askdata.js。
+ * 質問の文を、この端末の中だけで調べる（どこにも送らない・お金もかからない）。答えの文は js/askdata.js、聞き方の見本は js/askwords.js。
  *
  *  1. そろえる … 大文字と小文字・全角と半角・ひらがなとカタカナ・助詞のあるなし・「ー」の書き方・かなで書いた言葉のちがいをなくす
- *  2. 見つける … 答えごとの「ことば」が、質問の中にあるかを見る。長いことばから先に、同じ所を2回数えないようにする。
- *                 4文字以上のことばは、打ちまちがい（1〜2文字のちがい）でも見つける
- *  3. 比べる   … 質問の中身（漢字・カタカナを重く、ひらがなを軽く数える）を、いちばん多く説明できる答えを上にする
- *  4. 決める   … 中身の半分より多くを説明できなければ「ぴったりの答えは見つかりませんでした」、ほとんど重ならなければ「見つかりません」。
+ *  2. 特徴を取る … 2〜3文字ずつの並び・言葉の仲間（「竜」と「怪獣」は同じ仲間）・仲間の組（「話＋消す」）
+ *  3. 比べる … 聞き方の見本（答え1つに10〜30個）から、「この特徴がある質問は、どの答えのものか」を数えておき、いちばん合う答えを上にする
+ *  4. 決める … どれくらい当たっていそうか（0〜1）を出し、高ければ答えを、低ければ「近いもの」を、合うものがなければ「見つかりません」を返す。
  *                 分からないときに、分かったふりをしない
  *
  * 根拠：W3C「Making Content Usable for People with Cognitive and Learning Disabilities」の「Provide Search」
  *       （言葉のゆれを許す・ふつうの質問で、求めているものが見つかる）。
- *       日本語は分かち書きをしないので、似ているかどうかは2文字ずつ比べる（Apache Lucene の CJKBigramFilter と同じ考え方）。
+ *       日本語は分かち書きをしないので、文字を2つ・3つずつの並びで見る（Apache Lucene の CJKBigramFilter と同じ考え方）。
+ *       比べる計算は Complement Naive Bayes（少ない見本でも、文を分けるのに強い）。効き目は tests/ask/measure.js で測る。
  */
 (function (NS) {
   'use strict';
@@ -23,6 +23,14 @@
   const isLatin = (c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
   /** 1文字の重さ：漢字・カタカナ・英数字は中身の言葉、ひらがなは送りがなや助詞が多いので軽く */
   const weightOf = (c) => (isKanji(c) ? 1 : isKata(c) ? 0.7 : isLatin(c) ? 0.5 : isHira(c) ? 0.25 : 0);
+
+  /** 言葉の表を、1文字目で引けるようにする（言葉が何百あっても、文の長さだけで調べられる）。words … [言葉, 値] */
+  function finder(words) {
+    const map = new Map();
+    words.forEach(([w, v]) => { if (!w) return; if (!map.has(w[0])) map.set(w[0], []); map.get(w[0]).push([w, v]); });
+    map.forEach((list) => list.sort((a, b) => b[0].length - a[0].length));
+    return (t, i) => { const list = map.get(t[i]); return list ? list.filter(([w]) => t.startsWith(w, i)) : null; };
+  }
 
   // かなだけで書いた言葉・別の書き方を、答えの「ことば」と同じ書き方にそろえる（長いものから先に）
   const SAME_LIST = [
@@ -42,7 +50,7 @@
     ['アイディア', 'アイデア'], ['ホームぺージ', 'ホームページ'], ['出来る', 'できる'], ['出来ます', 'できます'], ['出来ない', 'できない'], ['出来ません', 'できません'], ['出来た', 'できた'], ['無い', 'ない'], ['有る', 'ある'], ['有り', 'あり'],
     ['下さい', 'ください'], ['欲しい', 'ほしい'], ['為', 'ため'], ['人工知能', 'ai'], ['生成ai', 'ai'], ['貰え', 'もらえ'], ['見れ', '見られ'], ['一太郎', '一太郎'],
   ];
-  const SAME = SAME_LIST.map(([a, b]) => [a.toLowerCase(), b]).sort((a, b) => b[0].length - a[0].length);
+  const same = finder(SAME_LIST.map(([a, b]) => [a.toLowerCase(), b]));
 
   // 聞き方の決まり文句。何について聞いているのかには関わらないので、質問の中身の重さには入れない
   const FILLER = ['どうやって', 'どうすれば', 'どうしたら', 'どうやれば', 'どうやったら', 'どうやる', 'どうする', 'どうしたい', 'どうなる', 'どうにか', 'どこから', 'どこで', 'どこに', 'どこ', 'いつ', 'なぜ', 'なんで',
@@ -56,8 +64,8 @@
    * c … 文字、w … 文字ごとの重さ、o … 助詞など、あってもなくてもよい文字、k … 元がカタカナか、t … o を除いた文、m … t の何文字目が c の何文字目か
    */
   function norm(text) {
-    let s = String(text == null ? '' : text).normalize('NFKC').toLowerCase();
-    for (const [from, to] of SAME) if (s.includes(from)) s = s.split(from).join(to);
+    const raw = String(text == null ? '' : text).normalize('NFKC').toLowerCase(); let s = '';
+    for (let i = 0; i < raw.length;) { const hit = same(raw, i); if (hit && hit.length) { s += hit[0][1]; i += hit[0][0].length; } else { s += raw[i]; i++; } }
     // 記号と空白は取る（「ー」と「々」は言葉の一部）
     const src = [...s].filter((x) => isKanji(x) || isKata(x) || isHira(x) || isLatin(x) || x === 'ー');
     const hard = (x) => !!x && (isKanji(x) || isKata(x) || isLatin(x) || x === 'ー');
@@ -116,57 +124,68 @@
   const TIER = [1, 0.55, 0.3]; // 手がかり・それだけでは決め手にならない言葉・よく出る言葉
 
   // 点の付け方（tests/ask/measure.js で測りながら決めた）
-  const P = { key: 1, soft: 1.5, centre: 1, nearest: 1, one: 0.5, two: 1, three: 0.7, low: 0.12 };
+  const P = { key: 1, one: 0.7, two: 1, three: 0.7, low: 0.2, kin: 1.5, pair: 1, in: 0.05, out: 0.3, scale: 0.05 };
 
-  /** 文の特徴：漢字1文字・2文字ずつ・3文字ずつと、その重さ（決まり文句は軽く） */
-  function grams(n, body) {
-    const w = n.m.map((i) => Math.max(body[i], n.w[i] * P.low)); const t = n.t; const out = new Map();
+  let kin = null;
+  /** 文の中の、言葉の仲間（js/askwords.js の KIN）。左から順に、長い言葉を先に見る */
+  function kinsOf(t) {
+    if (!kin) kin = finder(Object.entries(NS.AskData.KIN || {}).flatMap(([name, words]) => words.map((w) => [norm(w).t, name])));
+    const out = new Set();
+    for (let i = 0; i < t.length;) { const hit = kin(t, i); if (hit && hit.length) { const n = hit[0][0].length; hit.forEach(([w, name]) => { if (w.length === n) out.add(name); }); i += n; } else i++; }
+    return [...out].sort();
+  }
+  /** 文の特徴と、その重さ：漢字1文字・2文字ずつ・3文字ずつ（決まり文句は軽く）と、言葉の仲間・仲間の組 */
+  function grams(n) {
+    const body = content(n); const w = n.m.map((i) => Math.max(body[i], n.w[i] * P.low)); const t = n.t; const out = new Map();
     const put = (g, v) => { if (v > 0) out.set(g, (out.get(g) || 0) + v); };
     for (let i = 0; i < t.length; i++) {
       if (isKanji(t[i])) put(t[i], w[i] * P.one);
       if (i + 1 < t.length) put(t.slice(i, i + 2), (w[i] + w[i + 1]) / 2 * P.two);
       if (i + 2 < t.length) put(t.slice(i, i + 3), (w[i] + w[i + 1] + w[i + 2]) / 3 * P.three);
     }
+    const k = kinsOf(t);
+    k.forEach((x, i) => { put('@' + x, P.kin); for (let j = i + 1; j < k.length; j++) put('@' + x + '+' + k[j], P.pair); });
     return out;
   }
-  const unit = (map) => { let n = 0; map.forEach((v) => { n += v * v; }); n = Math.sqrt(n) || 1; map.forEach((v, g) => map.set(g, v / n)); return map; };
 
-  let index = null; let table = null;
-  /** 聞き方の見本を、特徴の表にしておく。table.idf … めずらしい言葉ほど重く、table.post … 特徴ごとの「どの見本に出るか」 */
+  let index = null; let model = null;
+  /**
+   * 見本から、特徴ごとに「どの答えのものか」を数えておく（Complement Naive Bayes）。
+   *   model.post … 特徴 → [答えの番号, 足す点]　model.base … 特徴が見本にないときの、答えごとの点　model.idf … めずらしい特徴ほど重く
+   */
   function learn(items) {
-    const df = new Map(); const rows = [];
+    const N = items.length; const sum = items.map(() => new Map());
+    const add = (no, text, times) => grams(norm(text)).forEach((v, k) => sum[no].set(k, (sum[no].get(k) || 0) + v * times));
     items.forEach((item, no) => {
-      const seen = new Set();
-      item.says = [item.e.q].concat((NS.AskData.SAY && NS.AskData.SAY[item.e.id]) || []).map((x) => { const n = norm(x); return grams(n, content(n)); });
-      item.says.forEach((g) => { rows.push([no, g]); g.forEach((v, k) => seen.add(k)); });
-      seen.forEach((k) => df.set(k, (df.get(k) || 0) + 1));
+      add(no, item.e.q, 1);
+      ((NS.AskData.SAY && NS.AskData.SAY[item.e.id]) || []).forEach((x) => add(no, x, 1));
+      item.e.k.split('|')[0].trim().split(/\s+/).forEach((x) => add(no, x.split('+').join('、'), 1));
     });
-    const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + items.length / n)));
-    const weigh = (g) => { const m = new Map(); g.forEach((v, k) => { if (idf.has(k)) m.set(k, v * idf.get(k)); }); return m; };
-    const post = new Map(); const mid = new Map();
-    const push = (to, k, x) => { if (!to.has(k)) to.set(k, []); to.get(k).push(x); };
-    rows.forEach(([no, g], r) => unit(weigh(g)).forEach((v, k) => push(post, k, [r, v])));
-    items.forEach((item, no) => {
-      const sum = new Map(); item.says.forEach((g) => g.forEach((v, k) => sum.set(k, (sum.get(k) || 0) + v)));
-      sum.forEach((v, k) => sum.set(k, Math.sqrt(v)));
-      unit(weigh(sum)).forEach((v, k) => push(mid, k, [no, v]));
-    });
-    table = { idf, post, mid, owner: rows.map((x) => x[0]) };
+    const df = new Map(); sum.forEach((m) => m.forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)));
+    const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + N / n)));
+    const all = new Map(); const tot = new Array(N).fill(0); let T = 0;
+    sum.forEach((m, no) => m.forEach((v, k) => { const x = v * idf.get(k); all.set(k, (all.get(k) || 0) + x); tot[no] += x; T += x; }));
+    const V = all.size; const post = new Map();
+    sum.forEach((m, no) => m.forEach((v, k) => {
+      const c = v * idf.get(k); const A = all.get(k);
+      if (!post.has(k)) post.set(k, []);
+      post.get(k).push([no, Math.log((c + P.in) / P.in) - Math.log((A - c + P.out) / (A + P.out))]);
+    }));
+    const base = tot.map((x) => Math.log((T - x + P.out * V) / (x + P.in * V)));
+    const mean = base.reduce((a, b) => a + b, 0) / N;
+    model = { idf, post, base: base.map((x) => x - mean), rare: Math.log(1 + N) };
   }
-  /** 質問が、答えごとの見本にどれくらい似ているか。centre … 見本ぜんたいと、nearest … いちばん似ている1つと（どちらも 0〜1） */
-  function likeness(q, body, count) {
-    const all = grams(q, body); let whole = 0; let known = 0; const g = new Map();
-    const rare = Math.log(1 + count);
-    all.forEach((v, k) => { const i = table.idf.get(k); const x = v * (i || rare); whole += x * x; if (i) { known += x * x; g.set(k, x); } });
-    const n = Math.sqrt(whole) || 1;
-    const centre = new Array(count).fill(0); const row = new Map();
-    g.forEach((v, k) => {
-      (table.mid.get(k) || []).forEach(([no, x]) => { centre[no] += x * v / n; });
-      (table.post.get(k) || []).forEach(([r, x]) => row.set(r, (row.get(r) || 0) + x * v / n));
+  /** 質問が、答えごとの見本にどれくらい合うか。known … 質問の特徴のうち、見本で見たことのあるものの割合（0〜1） */
+  function match(q, count) {
+    const fit = new Array(count).fill(0); let X = 0; let whole = 0;
+    grams(q).forEach((v, k) => {
+      const i = model.idf.get(k); whole += v * (i || model.rare);
+      if (!i) return;
+      const x = v * i; X += x;
+      model.post.get(k).forEach(([no, d]) => { fit[no] += x * d; });
     });
-    const nearest = new Array(count).fill(0);
-    row.forEach((v, r) => { const no = table.owner[r]; if (v > nearest[no]) nearest[no] = v; });
-    return { centre, nearest, known: whole ? known / whole : 0 };
+    for (let no = 0; no < count; no++) fit[no] = (fit[no] + X * model.base[no]) * P.scale;
+    return { fit, known: whole ? X / whole : 0, size: X };
   }
 
   /** 答えの「ことば」を、比べる形にしておく（はじめて探すときに1回だけ） */
@@ -198,12 +217,9 @@
   let fill = null; // 決まり文句を、比べる形にしたもの（何千回も使うので、1回だけ作る）
   /** 質問の中身の重さ（決まり文句を除き、よくある動作の言葉は軽く） */
   function content(q) {
-    if (!fill) fill = FILLER.map((f) => norm(f).t).filter(Boolean);
+    if (!fill) fill = finder(FILLER.map((f) => [norm(f).t, 1]));
     const w = q.w.map((x, i) => (LIGHT.includes(q.c[i]) ? x * 0.4 : x));
-    for (const x of fill) {
-      let at = -1;
-      while ((at = q.t.indexOf(x, at + 1)) >= 0) for (let i = at; i < at + x.length; i++) w[q.m[i]] = 0;
-    }
+    for (let at = 0; at < q.t.length; at++) (fill(q.t, at) || []).forEach(([x]) => { for (let i = at; i < at + x.length; i++) w[q.m[i]] = 0; });
     return w;
   }
 
@@ -273,9 +289,9 @@
     if (!q.t) return none;
     const body = content(q);
     const total = body.reduce((a, b) => a + b, 0);
-    const all = [];
     const items = build();
-    const like = likeness(q, body, items.length);
+    const m = match(q, items.length);
+    const all = [];
     items.forEach((item, no) => {
       if (item.e.need && !item.e.need()) return;
       const r = scoreOf(item, q, body);
@@ -283,18 +299,15 @@
       const whole = total + r.extra;
       const share = whole ? Math.min(1, r.cover / whole) : 0;
       const raw = r.got * (0.5 + 0.5 * share) + same * 1.2;
-      const key = raw / (raw + P.soft);
-      const score = P.key * key + P.centre * like.centre[no] + P.nearest * like.nearest[no];
-      if (score > 0.05) all.push({ entry: item.e, score, key, centre: like.centre[no], nearest: like.nearest[no], share, strong: r.strong, same, no, words: r.words });
+      const key = raw / (raw + 1.5);
+      all.push({ entry: item.e, score: m.fit[no] + P.key * key, fit: m.fit[no], key, share, strong: r.strong, same, no });
     });
-    if (!all.length) return none;
     all.sort((a, b) => b.score - a.score || a.no - b.no);
     const top = all[0]; const next = all[1];
     let level = 0;
     if ((top.strong > 0 && top.share >= 0.5) || top.same >= 0.72) level = 2;
     else if (top.strong >= 1.4 && (top.share >= 0.35 || !next || next.score < top.score * 0.75)) level = 1;
-    const floor = top.score * 0.4;
-    return { level, known: like.known, list: all.filter((x) => x.score >= floor).slice(0, max || 5) };
+    return { level, known: m.known, size: m.size, all, list: all.slice(0, max || 5) };
   }
 
   /** 「ある？」「できる？」と聞いているか。答えの上に「あります」「できます」を大きく出すかどうかを決める */
@@ -315,5 +328,5 @@
     return { kind: 'yes', text: kind === 'dekiru' ? 'できます' : 'あります' };
   }
 
-  NS.Ask = { search, norm, asks, badge, dice, near, P, reset() { index = null; } };
+  NS.Ask = { search, norm, content, asks, badge, dice, near, P, reset() { index = null; model = null; kin = null; fill = null; } };
 })(window.Tsuzuri = window.Tsuzuri || {});
