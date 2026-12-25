@@ -149,6 +149,9 @@ const AT = {
   ai: () => /AI/.test((document.querySelector('.settings .tab.active, .settings [aria-selected="true"]') || {}).textContent || ''),
   help: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /使い方/.test(x.textContent)),
   ask: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /質問する/.test(x.textContent)) && !!document.querySelector('.ask-input'),
+  prize: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^新人賞に応募する$/.test(x.textContent)) && document.querySelectorAll('.prize-item').length > 40,
+  publish: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /投稿サイト用/.test(x.textContent)),
+  map: () => Tsuzuri.App.route === 'map',
   rename: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /夢筆|名前/.test(x.textContent)),
 };
 
