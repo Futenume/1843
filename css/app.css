@@ -1632,9 +1632,8 @@ ruby rt { font-size: 0.5em; }
   .prize-facts > dd:nth-child(n + 3) { border-top: 0; }
   .prize-names { grid-template-columns: minmax(0, 1fr); }
   .prize-out { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  /* 1ページが、ちょうど幅に収まる大きさ（窓の左右の余白 74px と、見本の枠 20px を引く） */
-  .prize-sample .genko-strip { --small: calc((100vw - 94px) / 297mm); }
-  .prize-sample { min-height: calc((100vw - 94px) * 0.7071 + 20px); }
+  /* 見本が出る前から、同じくらいの高さを取っておく（出たときに、下のボタンが動かないように） */
+  .prize-sample { min-height: min(308px, calc((100vw - 94px) * 0.7071 + 20px)); }
 }
 
 /* ───── 読み上げ ───── */

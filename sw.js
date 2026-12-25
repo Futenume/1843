@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '5f70509b90da';
+const VERSION = '804cd0fdb24e';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,11 +19,11 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "e78d7954b673bbce",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "aaf73be46d4d8f5f",
-  "js/version.js": "075e141023996187",
+  "css/app.css": "2cb9e3f3f4eb6671",
+  "js/version.js": "d8a28b5d4ebf0406",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
-  "js/textstats.js": "12cd2454eb25b397",
+  "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
   "js/publish.js": "65b08f637d9af207",
@@ -58,8 +58,8 @@ const FILES = {
   "js/backupguide.js": "ade9e54e6a3ac4bd",
   "js/places.js": "0319d81859bd306a",
   "js/news.js": "a139770d10a260ad",
-  "js/askdata.js": "0624eb70b3de5fe7",
-  "js/askwords.js": "d385fb849f7d1507",
+  "js/askdata.js": "b0161b7be2196733",
+  "js/askwords.js": "29556321f56f2bdb",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "c3491ddc9989d213",
   "js/update.js": "7bb9780161fbed1e",
@@ -76,14 +76,14 @@ const FILES = {
   "js/views/publish-dialog.js": "780868970263cab1",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "4d5a5a3dfcf075fd",
-  "js/views/prize-dialog.js": "79cae94ec23bf816",
+  "js/views/prize-dialog.js": "8e245e3ca7849a47",
   "js/views/score.js": "4a23d360ca42f8a6",
   "js/views/ask.js": "fc1a1e5fe7ada0b3",
   "js/aicost.js": "e173200317f69184",
   "js/ai.js": "86eb126b66e4ec38",
   "js/sample.js": "231fa56ee955f9f9",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "2682e4663d09e242",
+  "js/tour.js": "3d896040e7d015fe",
   "js/tips.js": "8322859f637eb919",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "dcb0390a912d2113",

@@ -272,6 +272,7 @@ test('縦書きの英数字：1字と略語はまっすぐ、2字は横に並べ
   const want = {
     '3日後': '３日後', '12月': 'tcy:12／月', '2026年': '２０２６年', 'AIとGDP': 'tcy:AI／とＧＤＰ', 'Lv10': 'tcy:Lv／tcy:10', 'HP100': 'tcy:HP／１００',
     'Hello, world.と': 'side:Hello, world.／と', 'Wi-Fi': 'side:Wi-Fi', 'Tシャツ': 'Ｔシャツ', '3.5m': '３．５ｍ', '12:30': 'tcy:12／：／tcy:30', 'え！？と': 'え／tcy:!?／と', '(笑)': '（笑）', 'A4': 'tcy:A4',
+    'hoshi_01@example.com': 'side:hoshi_01@example.com', 'https://example.com/a?b=1まで': 'side:https://example.com/a?b=1／まで', '090-1234-5678': '０９０－１２３４－５６７８', 'A+B': 'Ａ＋Ｂ', 'x=1': 'ｘ＝１',
   };
   Object.entries(want).forEach(([k, v]) => assert.equal(U(k), v, k));
   for (const s of Object.keys(want)) assert.equal(Text.uprightRuns(s, true).map((r) => r.s).join('').length, s.length, '字の数は変えない');

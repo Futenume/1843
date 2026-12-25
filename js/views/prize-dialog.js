@@ -310,9 +310,8 @@
           drawFit(o.size);
           if (make.some((k) => k !== 'txt')) {
             const v = P.look(m, ruby(first) === 'paren' || (ruby(first) !== 'none' && first !== 'docx') ? 'paren' : 'drop', 3);
-            const box = h('div', { class: 'genko-preview', tabindex: '0', role: 'img', 'aria-label': 'はじめの3ページの見本' }, NS.Manuscript.strip(v.pages, m.form));
-            sample.append(box);
-            box.scrollLeft = box.scrollWidth; // 1ページ目は、右のはし
+            sample.append(h('div', { class: 'genko-preview', tabindex: '0', role: 'img', 'aria-label': 'はじめの3ページの見本' }, NS.Manuscript.strip(v.pages, m.form)));
+            fitSample();
             count.append(h('b', null, `全部で${fmtNum(v.total)}ページ`), `（1ページ ${m.form.chars}字×${m.form.lines}行${v.total > 3 ? '。見本は、はじめの3ページ' : ''}）`);
           } else {
             const t = P.toText(m, ruby('txt'));
@@ -320,6 +319,17 @@
             count.append(h('b', null, 'テキストの見本'), '（はじめの部分）');
           }
         }
+        /** せまい画面では、見本の1ページがちょうど入る大きさにする（紙の幅は 297mm。となりのページのはしが、少し見える） */
+        function fitSample() {
+          const box = sample.firstChild;
+          const strip = box && box.querySelector('.genko-strip');
+          if (!strip) return;
+          const small = Math.min(0.36, Math.max(0.18, (box.clientWidth - 36) / (297 / 25.4 * 96))).toFixed(4);
+          if (strip.style.getPropertyValue('--small') === small) return;
+          strip.style.setProperty('--small', small);
+          box.scrollLeft = box.scrollWidth; // 1ページ目は、右のはし
+        }
+        if (window.ResizeObserver) new ResizeObserver(fitSample).observe(sample); // 端末を横にしたとき
         const later = UI.debounce(() => { if (sample.isConnected) preview(); }, 350);
         setTimeout(() => { if (sample.isConnected) preview(); }, 60); // 画面が出てから作る（長い作品でも、すぐに開くように）
 
