@@ -1992,6 +1992,14 @@
         type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => insertText('|' + r.base + '《' + r.reading + '》'),
       }, h('span', { html: T.rubyToHtml('|' + r.base + '《' + r.reading + '》', { vertical: false }) }), h('span', { class: 'muted small' }, r.source === 'lore' ? '設定資料' : 'アイデア帳')))) : null,
       btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
+    // 技名（アイデア帳の種類「技名」）：押すと、ルビつきで本文に入る
+    const skills = p.ideas.filter((i) => i.kind === '技名' && i.word);
+    const skillBox = skills.length ? h('details', { class: 'sub-section skill-box' },
+      h('summary', null, `技名 ${skills.length}`),
+      h('p', { class: 'small idea-say' }, '押すと、本文に入ります（読みがあれば、ルビつき）。'),
+      h('div', { class: 'reading-list' }, skills.map((i) => h('button', {
+        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => insertText(NS.Views.ideas.rubyOf(i)),
+      }, h('span', { html: T.rubyToHtml(NS.Views.ideas.rubyOf(i), { vertical: false }) }), i.by ? h('span', { class: 'muted small' }, i.by) : null)))) : null;
     // 伏線（アイデア帳の種類「伏線」）
     const fs = p.ideas.filter((i) => i.kind === '伏線');
     const here = fs.filter((i) => i.plantedIn === S.ch.id || i.payoffIn === S.ch.id);
@@ -2008,7 +2016,7 @@
       open.filter((i) => here.indexOf(i) < 0).length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'ほかの未回収の伏線'), open.filter((i) => here.indexOf(i) < 0).slice(0, 20).map(fsRow)) : null,
       !fs.length ? h('p', { class: 'small muted' }, 'アイデア帳で種類「伏線」としてメモし、張った話・回収する話を選ぶと、ここで確認できます。') : null,
       btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
-    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, readingBox);
+    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, skillBox, readingBox);
   }
 
   function panelStats() {

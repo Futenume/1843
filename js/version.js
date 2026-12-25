@@ -1,2 +1,2 @@
 // 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）
-(function (NS) { NS.VERSION = { id: '52d0aeff4d2d', date: '2026-12-25' }; })(window.Tsuzuri = window.Tsuzuri || {});
+(function (NS) { NS.VERSION = { id: '167c3f317b92', date: '2026-12-26' }; })(window.Tsuzuri = window.Tsuzuri || {});

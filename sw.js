@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '52d0aeff4d2d';
-const DATE = '2026-12-25';
+const VERSION = '167c3f317b92';
+const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "f67b733d4600ca7c",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "60900db585d9cd6e",
-  "js/version.js": "c294521335f3e9f8",
+  "css/app.css": "b25e6a9212e232d6",
+  "js/version.js": "1faa542f2013ae9e",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "a9c5314691c4c89b",
@@ -52,26 +52,26 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "c95b2f2228bdde85",
+  "js/store.js": "895ef7eaaf8cdf71",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "39d7ed1aeae1481a",
   "js/places.js": "87229c3429b4a113",
   "js/news.js": "a139770d10a260ad",
-  "js/askdata.js": "71ebd04d192bfc73",
-  "js/askwords.js": "8d4a4a70835847a6",
+  "js/askdata.js": "d57ea1fa45032b68",
+  "js/askwords.js": "526c9a684292512e",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "181da77f0667ff81",
   "js/update.js": "7bb9780161fbed1e",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "a62761ba04955303",
+  "js/views/editor.js": "6036b2512809964d",
   "js/views/lore.js": "775aea1c61a19fdc",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
-  "js/views/ideas.js": "c3833d612a8197cb",
+  "js/views/ideas.js": "3e7ab552796ac36b",
   "js/views/map.js": "54a1572585d9d8da",
   "js/views/preview.js": "f9619c7d40335096",
-  "js/views/dict.js": "111f4e6cfe4c251f",
+  "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "51a70ff82d461d5b",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "f1f76417aa4475b0",
@@ -79,7 +79,7 @@ const FILES = {
   "js/views/ask.js": "fc1a1e5fe7ada0b3",
   "js/aicost.js": "e173200317f69184",
   "js/ai.js": "86eb126b66e4ec38",
-  "js/sample.js": "231fa56ee955f9f9",
+  "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "73e642f7d6b02adc",
   "js/tips.js": "8322859f637eb919",
