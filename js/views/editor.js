@@ -1282,6 +1282,17 @@
     replaceRange(ta.selectionStart, ta.selectionEnd, str);
   }
 
+  /**
+   * 「資料」のパネルから、本文に入れる。引き出しになっているパネル（狭い画面）は本文にかぶさっていて、入った所が見えないので、
+   * しまってから入れて、入った所まで送る（つづけて書けるように、カーソルは入れた言葉のうしろ）
+   */
+  function putIn(str) {
+    const over = NS.Shape.drawers() && !S.hidePanel;
+    if (over) togglePanel(true);
+    insertText(str);
+    if (over) focusRange(S.textarea.selectionStart, S.textarea.selectionStart);
+  }
+
   function wrapOrInsert(open, close) {
     const ta = S.textarea;
     const a = ta.selectionStart;
@@ -1980,7 +1991,7 @@
           h('div', { class: 'ref-body' },
             NS.Lore.summaryList(e, p),
             h('div', { class: 'row' },
-              btn('本文に挿入', { small: true, onClick: () => insertText(e.name.replace(/[\s　]/g, '')) }),
+              btn('本文に挿入', { small: true, onClick: () => putIn(e.name.replace(/[\s　]/g, '')) }),
               btn('開く', { small: true, ghost: true, onClick: () => App().navigate('lore', { id: e.id }) })))));
       });
     };
@@ -1991,7 +2002,7 @@
       h('summary', null, `登録した読み方（ルビ） ${readings.length}`),
       h('p', { class: 'small muted' }, 'アイデア帳に種類「読み方」で書いたもの、メモ中の 足《アルファ》 のような記法、設定資料の「読み」から集めています。ここにある読みのルビは添削で指摘しません。'),
       readings.length ? h('div', { class: 'reading-list' }, readings.map((r) => h('button', {
-        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => insertText('|' + r.base + '《' + r.reading + '》'),
+        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn('|' + r.base + '《' + r.reading + '》'),
       }, h('span', { html: T.rubyToHtml('|' + r.base + '《' + r.reading + '》', { vertical: false }) }), h('span', { class: 'muted small' }, r.source === 'lore' ? '設定資料' : 'アイデア帳')))) : null,
       btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
     // 技名（アイデア帳の種類「技名」）：押すと、ルビつきで本文に入る
@@ -2000,7 +2011,7 @@
       h('summary', null, `技名 ${skills.length}`),
       h('p', { class: 'small idea-say' }, '押すと、本文に入ります（読みがあれば、ルビつき）。'),
       h('div', { class: 'reading-list' }, skills.map((i) => h('button', {
-        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => insertText(NS.Views.ideas.rubyOf(i)),
+        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn(NS.Views.ideas.rubyOf(i)),
       }, h('span', { html: T.rubyToHtml(NS.Views.ideas.rubyOf(i), { vertical: false }) }), i.by ? h('span', { class: 'muted small' }, i.by) : null)))) : null;
     // 伏線（アイデア帳の種類「伏線」）
     const fs = p.ideas.filter((i) => i.kind === '伏線');
