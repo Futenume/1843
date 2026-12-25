@@ -99,7 +99,7 @@
       id: 'overlap', name: 'オーバーラップ文庫大賞', round: '第14回 第2ターン', by: 'オーバーラップ', g: 'ln', due: '2026-12-31', time: '',
       len: { u: 'page', min: 80, max: 150 }, form: [40, 34], also: '7万〜15万字くらいです。', send: 'web', make: 'txt', accept: 'txt（横書きでよい）', ruby: 'paren',
       syn: { max: 1000, about: true, at: 'form', end: true },
-      pre: '営利目的でないサイトや同人誌にのせた作品は、出せます。備考欄に、サイト名を書きます。消さなくて大丈夫です。',
+      pre: '営利目的でないサイトや同人誌にのせた作品は、出せます。備考欄に、サイトか同人誌の名前を書きます。消さなくて大丈夫です。',
       ai: 'AI に書かせた作品は、対象外です。',
       notes: ['応募には、メンバー登録（無料）がいります。', '1冊で完結する作品です。', '一度送ると、直せません。'],
       url: 'https://over-lap.co.jp/bunko/award/award02.aspx', more: [['オンライン応募の質問', 'https://over-lap.co.jp/bunko/award/award03.aspx']],

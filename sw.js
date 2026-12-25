@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '42478dbc69c7';
+const VERSION = '5f70509b90da';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e78d7954b673bbce",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "aaf73be46d4d8f5f",
-  "js/version.js": "fa7581cd2b6ba0a2",
+  "js/version.js": "075e141023996187",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "12cd2454eb25b397",
@@ -31,8 +31,8 @@ const FILES = {
   "js/importtext.js": "b432d4a49796b50e",
   "js/epub.js": "621754645c9248d7",
   "js/docx.js": "3bfd80b28a3357d2",
-  "js/genko.js": "60c9074b8ccf25cd",
-  "js/prizes.js": "df889267b75e0522",
+  "js/genko.js": "41fdc12fc631aed1",
+  "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
   "js/worldrules.js": "f16502a24a52a0c1",
   "js/timeline.js": "261c89eec4504bd2",

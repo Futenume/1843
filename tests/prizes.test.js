@@ -29,6 +29,7 @@ test('データ：名前・ジャンル・日付・長さ・送り方・リン�
       if (z.len.min && z.len.max) assert.ok(z.len.min <= z.len.max, w);
       if (z.len.u === 'page') assert.ok(z.form, `${w}：ページ数で決まる賞には、1ページの字数と行数がいる`);
     }
+    assert.ok(z.len || z.free, `${w}：長さの決まりか、「決まりはない」の印がいる`);
     if (z.form) assert.ok(z.form[0] >= 20 && z.form[0] <= 42 && z.form[1] >= 16 && z.form[1] <= 40, w);
     const send = (z.send || '').split(' ').filter(Boolean);
     assert.ok(send.every((s) => ['web', 'post'].includes(s) || P.SITES[s]), `${w} の送り方`);
@@ -150,6 +151,13 @@ test('原稿の終わり：「了」、3行あけたあらすじ、AI のこと�
   assert.deepEqual(body('dengeki', { aiNote: '誤字の確認に AI を使いました。' }), ['　星が降った。', '　おわり。', '', '誤字の確認に AI を使いました。']);
   assert.deepEqual(P.manuscript(P.byId('rampo'), p, { aiNote: 'AI は使っていません。' }).top, [['星降る夜の塔', '', 'AI は使っていません。']]);
   assert.equal(P.manuscript(P.byId('sogensf'), work('　おわり。\n（了）'), {}).chapters[0].body.match(/了/g).length, 1, 'もう書いてある「了」は、増やさない');
+  // 終わりの印：かっこの形がちがっても、もう書いてあれば足さない。「完了」のような文の終わりの字は、印ではない
+  const tail = (id, end) => P.manuscript(P.byId(id), work('　おわり。\n' + end), {}).chapters[0].body.split('\n').slice(1).filter(Boolean).join('／').split('／星降る夜の塔')[0];
+  assert.equal(tail('hoshi', ''), '＜了＞');
+  ['＜了＞', '＜終＞', '（了）', '〈終〉', '　了', '終'].forEach((e) => assert.equal(tail('hoshi', e), e.replace(/^　/, '　'), e));
+  assert.equal(tail('hoshi', '　任務完了'), '　任務完了／＜了＞');
+  assert.equal(tail('sogensf', '「了」'), '「了」');
+  assert.equal(tail('sogensf', '　旅の終'), '　旅の終／了');
   // もとの作品は、変えない
   assert.equal(p.chapters[0].body, '　星が降った。\n　おわり。\n\n');
 });
@@ -211,6 +219,52 @@ test('ファイルの名前', () => {
   assert.equal(f('fantasia'), 'fantasiataisho_story');
   assert.equal(f('fantasia', 'syn'), 'fantasiataisho_outline');
   assert.equal(f('orange', 'syn'), '星降る夜の塔_あらすじ');
+  // 端末に入れるときの名前：使えない字は「_」。長い題でも、うしろに付ける決まりの字は切らない。題の中の $ も、そのまま
+  const s = (id, title, pen, what) => P.safeName(P.byId(id), { title, author: pen }, {}, what);
+  assert.equal(s('ayukawa', '塔/星:夜?', '山田 花子'), '塔_星_夜__山田 花子');
+  assert.equal(s('sogensf', '長い題'.repeat(40), ''), '長い題'.repeat(40).slice(0, 57) + '_応募');
+  assert.ok(Array.from(s('ayukawa', '長い題'.repeat(40), '長い名前'.repeat(20))).length <= 60);
+  assert.equal(s('orange', "$&と$'の塔", '', 'syn'), "$&と$'の塔_あらすじ");
+  assert.equal(s('orange', '', ''), '無題');
+  assert.equal(s('dengeki', '𠮷'.repeat(70), ''), '𠮷'.repeat(60), '2つで1字の字を、途中で切らない');
+});
+
+test('ルビの書き方：Word はルビのまま、テキストと印刷は（ ）。賞の決まりがあれば、それに合わせる', () => {
+  const r = (id, choice) => ['docx', 'txt', 'print'].map((k) => P.rubyOf(P.byId(id), choice, k)).join();
+  assert.equal(r('dengeki', 'auto'), 'word,paren,paren');
+  assert.equal(r('dengeki', 'paren'), 'paren,paren,paren');
+  assert.equal(r('dengeki', 'none'), 'none,none,none');
+  assert.equal(P.rubyOf(P.byId('fantasia'), 'auto', 'txt'), 'paren');
+  assert.equal(P.rubyOf(P.byId('sogensf'), 'auto', 'txt'), 'aozora');
+  assert.equal(P.rubyOf(P.byId('sogensf'), 'auto', 'print'), 'paren', '紙には、青空文庫の記号を出さない');
+  assert.equal(P.rubyOf(P.byId('sogensf'), 'paren', 'txt'), 'paren');
+});
+
+test('見本：全部は組まずに、はじめのページと、全部のページ数を出す', () => {
+  const long = work('　' + '星が降っていた。「きれいだね」と彼女は言った。'.repeat(2000), { chapters: Array.from({ length: 4 }, (_, i) => ({ title: `第${i + 1}話`, body: Array(60).fill('　' + '星が降っていた。「きれいだね」と彼女は言った。'.repeat(9)).join('\n') })) });
+  for (const z of P.LIST) {
+    const ms = P.manuscript(z, long, { breaks: z.id.length % 2 === 0 });
+    const all = P.toPages(ms, 'paren');
+    const v = P.look(ms, 'paren', 3);
+    assert.equal(v.total, all.length, z.id);
+    assert.deepEqual(v.pages, all.slice(0, 3), z.id);
+  }
+});
+
+test('作品に残すもの（賞ごとに直したあらすじと、AI の説明）：形のおかしなものは、読み込むときに落とす', () => {
+  if (!globalThis.localStorage) { const m = new Map(); globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
+  globalThis.window = globalThis;
+  NS.UI = NS.UI || { uid: () => 'u' + Math.random().toString(36).slice(2) };
+  require('../js/timeline.js');
+  require('../js/store.js');
+  const clean = (prizes) => { const p = NS.Store.newProject('x'); p.prizes = prizes; NS.Store.normalize(p); return p.prizes; };
+  assert.deepEqual(clean({ dengeki: { syn: '直した。', ai: '調べものに使った。', me: '本名' }, 'orange/ch-1': { syn: '話のあらすじ' } }), { dengeki: { syn: '直した。', ai: '調べものに使った。' }, 'orange/ch-1': { syn: '話のあらすじ' } });
+  assert.equal(clean({}), undefined);
+  assert.equal(clean({ dengeki: { syn: '  ' }, '<img>': { syn: 'x' }, '../a': { syn: 'x' }, ga: 'x', mfj: null }), undefined);
+  assert.equal(clean([1, 2]), undefined);
+  assert.equal(clean('x'), undefined);
+  assert.equal(clean({ ga: { syn: 'あ'.repeat(30000), ai: { toString: 'x' } } }).ga.syn.length, 20000);
+  assert.ok(P.LIST.every((z) => /^[a-z][a-z0-9-]{0,29}$/.test(z.id)), '賞の id は、残せる形');
 });
 
 test('縦書きの英数字：1字と略語はまっすぐ、2字は横に並べ、英単語は寝かせる（W3C 日本語組版処理の要件）', () => {

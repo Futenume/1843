@@ -121,6 +121,19 @@
    */
   function counter(chapters, opts) {
     opts = Object.assign({ chapterTitles: true, pageBreak: false, ruby: 'drop' }, opts || {});
+    // ルビの記号・半角の英数字・2つで1字の字（絵文字など）がない段落は、マスに分けずに、字の番号だけで調べる（小説のほとんどの段落はこれで済む）
+    const table = new Uint8Array(65536);
+    [[HEAD_NG, 1], [TAIL_NG, 2], [PAIRED, 3]].forEach(([s, v]) => { for (const c of s) table[c.charCodeAt(0)] = v; });
+    const quick = (s) => {
+      const out = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        const k = table[c];
+        if (k) out[i] = k < 3 ? k : c === s.charCodeAt(i + 1) ? 2 : 0;
+      }
+      return out;
+    };
+    const kindOf = (s) => (/[《!-~\ud800-\udfff]/.test(s) ? kind(cellsOf(s, opts)) : quick(s));
     const kind = (cells) => {
       const out = new Uint8Array(cells.length);
       for (let i = 0; i < cells.length; i++) {
@@ -140,11 +153,12 @@
       const titled = opts.chapterTitles && c.title && (multi || c.title !== '本文');
       return {
         title: titled ? kind(Array.from(String(c.title)).map((t) => ({ t }))) : null,
-        paras: paras.map((p) => (p.trim() ? kind(cellsOf(p, opts)) : null)),
+        paras: paras.map((p) => (p.trim() ? kindOf(p) : null)),
       };
     });
     /** 1段落が何行になるか */
     const rows = (k, indent, W) => {
+      if (k.length + indent < W) return 1; // 1行に収まる段落（会話など）
       let n = 1; let len = indent; let hang = 0;
       for (let i = 0; i < k.length; i++) {
         if (len >= W) {
