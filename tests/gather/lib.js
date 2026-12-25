@@ -3,7 +3,7 @@
 const fs = require('node:fs'); const path = require('node:path');
 globalThis.window = globalThis; globalThis.Tsuzuri = globalThis.Tsuzuri || {};
 const js = path.join(__dirname, '../../js');
-['textstats', 'vendor/ja-names', 'jaread', 'consistency', 'gather-words', 'gather'].forEach((f) => require(path.join(js, `${f}.js`)));
+['textstats', 'vendor/ja-names', 'jaread', 'consistency', 'gather-words', 'gather', 'gather-facts'].forEach((f) => require(path.join(js, `${f}.js`)));
 const NS = globalThis.Tsuzuri;
 
 /** 「◆題」で話に分け、「＝＝答え＝＝」から下を答えとして読む */
@@ -22,5 +22,11 @@ function load(file) {
   });
   return { name: path.basename(file, '.txt'), chapters, answer: A };
 }
+/** 本文を読み取って、まとめを返す */
+function read(S, opt) {
+  const G = NS.Gather; const F = NS.GatherFacts; const bag = new Map(); const extra = { people: new Map(), titles: S.chapters.map((c) => c.title).join('\n') };
+  const docs = S.chapters.map((c, i) => G.prepare(c, i)); docs.forEach((d) => G.scan(d, bag, extra)); const R = G.settle(bag, docs, opt || {}); const st = F.start(docs, R); docs.forEach((d, i) => F.chapter(st, i));
+  return Object.assign(F.finish(st), { docs, bag, st });
+}
 const files = (dir) => fs.readdirSync(path.join(__dirname, dir)).filter((f) => /\.txt$/.test(f)).sort().map((f) => path.join(__dirname, dir, f));
-module.exports = { NS, load, files };
+module.exports = { NS, load, read, files };

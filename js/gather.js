@@ -98,7 +98,7 @@
   /** 言葉のまわりを見て、「人らしさ」「場所らしさ」などの手がかりを足す */
   function evidence(doc, c, s, e, opt) {
     const x = doc.text; const dlg = doc.a.inDialogue[s] === 1;
-    c.n++; if (!c.first) c.first = { ch: doc.no, pos: s }; c.chs.add(doc.no);
+    c.n++; if (!c.first) c.first = { ch: doc.no, pos: s }; c.chs.add(doc.no); (c.at || (c.at = [])).push(doc.no, s, e);
     const post = x.slice(e, e + 48); const pre = x.slice(Math.max(0, s - 16), s);
     const p0 = post[0] || '\n'; let strong = false; const kj = c.shape === 'kanji'; const nameLike = !kj || c.isS || nameLikeK(c.name);
     let q = post;
@@ -237,7 +237,7 @@
         let w = m[1]; if (w[0] === 'ー') continue;
         const nk = IS_KANJI.test(x[e] || '') ? /^[一-龠々ヶヵ]+/.exec(x.slice(e, e + 10))[0] : '';
         let gk = ''; if (s > 0 && IS_KANJI.test(x[s - 1])) { let i = s - 1; while (i > 0 && IS_KANJI.test(x[i - 1]) && s - i < 8) i--; gk = x.slice(i, s); }
-        if (nk && W.CREATURE_KATA.has(w)) { const c = bagAdd(bag, w, 'kata'); c.n++; c.beast = true; hit(c, 'b', 2, 'beast'); if (!c.first) c.first = { ch: doc.no, pos: s }; c.chs.add(doc.no); if (/^(?:退治|討伐|狩|達|共|族|種|型|系|数|一|二|三)/.test(nk)) continue; }
+        if (nk && W.CREATURE_KATA.has(w)) { const c = bagAdd(bag, w, 'kata'); c.n++; c.beast = true; hit(c, 'b', 2, 'beast'); if (!c.first) c.first = { ch: doc.no, pos: s }; c.chs.add(doc.no); (c.at || (c.at = [])).push(doc.no, s, e); if (/^(?:退治|討伐|狩|達|共|族|種|型|系|数|一|二|三)/.test(nk)) continue; }
         const hon = nk && (HONOR_RE.exec(nk) || TITLE_RE.exec(nk)); const honAll = hon && hon[0] === nk;
         if (nk && !honAll) {
           if (w.length <= 4 && NAME_TAIL.test(nk) && (nk === '子' || !W.LOAN.has(w)) && !gk) { add(w + nk, 'mix', s, e + nk.length); RE_TOK.lastIndex = e + nk.length; continue; }
@@ -307,7 +307,7 @@
         if (geo) { const c = add(w, 'kanji', s1, e1); c.isS = true; c.geo = true; continue; }
         if (og || pl) {
           const tl = (og ? ORG_TAIL : PLACE_TAIL).exec(w)[0]; const hd = w.slice(0, -tl.length);
-          if (hd && !W.COMMON_HEAD.test(hd) && !isS && !(su && w.length - su.length <= 2 && tl.length === 1) && !W.PLACE_STOP.has(w.slice(-2)) && !NOT_PLACE.test(w)) {
+          if (hd && !W.COMMON_HEAD.test(hd) && !isS && !(su && w.length - su.length <= 2 && tl.length === 1) && !(tl.length < 2 && W.PLACE_STOP.has(w.slice(-2))) && !NOT_PLACE.test(w)) {
             const c = add(w, 'compound', s1, e1); c.tail = tl; c.head = hd; const gen = isGeneric(hd); c.generic = gen;
             hit(c, og && !(pl && /(?:教会|学院|学園)$/.test(w)) ? 'o' : 'l', gen ? 1 : hd.length >= 2 ? 2.6 : 1.4, 'suffix'); if (!gen && hd.length >= 2) c.strong++;
             continue;
@@ -388,7 +388,7 @@
     if (c.b >= 3 && c.kind) return { kind: 'b', sure: true };
     if (c.b >= 4 && c.b > c.p) return { kind: 'b', sure: true };
     if (c.o >= 3 && c.o > c.p) return { kind: 'o', sure: true };
-    if (c.t >= 3 && c.t > c.p && c.t >= c.l && (c.kind || (c.ev.named && !KANJI_STOP.has(c.name)) || c.ev.quoted >= 2 || (c.ev.quoted && (c.ev.use || c.ev.named)) || (c.ev.towa && c.shape === 'kata' && !c.loan && c.n >= 3 && c.ev.quoted))) return { kind: 't', sure: true };
+    if (c.t >= 3 && c.t > c.p && c.t >= c.l && (c.kind || (c.ev.named && !KANJI_STOP.has(c.name)) || c.ev.quoted >= 2 || (c.ev.quoted && (c.ev.use || c.ev.named || c.ev.towa)) || (c.ev.towa && c.shape === 'kata' && !c.loan && c.n >= 3 && c.ev.quoted))) return { kind: 't', sure: true };
     if (c.l > c.p && c.l >= 2.2 && !c.loan && c.shape !== 'mix' && c.shape !== 'full' && c.shape !== 'o') { if (c.shape === 'kanji' && (c.name.length < 2 || PLACE_WORD.test(c.name) || (!(c.ev.named && (c.l >= 3.9 || c.ev.named > 1)) && !(c.ev.kind && c.ev.go) && !(c.geo && c.l >= 2.8)))) return none; if (c.shape === 'kata' && c.l < 2.8) return none; return { kind: 'l', sure: c.l >= 3 }; }
     if (c.loan) { if (!(st >= 1 && pr >= 0.6 && c.p >= 3.5) || (common > n * 0.2)) return none; return { kind: 'p', sure: st >= 2 || c.ev.self > 0 || c.ev.named > 0 }; }
     if (c.soft && !(st && c.p >= 3 && pr >= 0.3)) return none;
@@ -420,7 +420,8 @@
       for (let k = Math.min(4, c.name.length - 1); k >= 1; k--) {
         const s = c.name.slice(0, k); const a = got.get(s); const g = c.name.slice(k); const b = bag.get(s); const d = bag.get(g);
         if (g.length > 3 || KANJI_STOP.has(g) || !((givenKanji(g) && (g.length > 1 || strongOf(c) || (d && d.ev.voc))) || (d && strongOf(d)))) continue;
-        if ((a && a.is === 'p') || (!a && b && b.isS && c.p + b.p + (d ? d.p : 0) >= 2.4)) { c.is = 'p'; c.sure = true; c.sur = s; c.giv = g; got.set(c.name, c); return; }
+        const gg = got.get(g);
+        if ((a && a.is === 'p') || (!a && b && b.isS && c.p + b.p + (d ? d.p : 0) >= 2.4) || (!a && b && b.p > 0 && k > 1 && gg && gg.is === 'p' && givenKanji(g))) { c.is = 'p'; c.sure = true; c.sur = s; c.giv = g; got.set(c.name, c); return; }
       }
     });
     // 名字と名前に分ける
