@@ -98,12 +98,12 @@
   /** ページ番号（1枚だけのときは付けない） */
   const label = (no, total) => (total > 1 ? `${no} / ${total}` : '');
 
-  /** ページを並べて印刷する。pages … [{ lines, no }]（lines は js/genko.js の layout の1ページ）　f … { chars, lines, grid, hashira } */
-  function print(pages, f) {
+  /** ページを並べて印刷する。pages … [{ lines, no }]（lines は js/genko.js の layout の1ページ）　f … { chars, lines, grid, hashira }　name … PDF にするときのファイルの名前 */
+  function print(pages, f, name) {
     const g = geometry(f);
     const root = h('div', { class: 'genko-print' });
     pages.forEach((x) => root.appendChild(renderPage(x.lines, f, g, x.no)));
-    return UI.printRoot(root, ['printing', 'printing-genko'], { css: '@media print { @page { size: A4 landscape; margin: 0; } }', font: '16px "Noto Serif JP"' });
+    return UI.printRoot(root, ['printing', 'printing-genko'], { css: '@media print { @page { size: A4 landscape; margin: 0; } }', font: '16px "Noto Serif JP"', title: name });
   }
   /** はじめの数ページの見本（小さくして横に並べる） */
   function strip(pages, f) {
@@ -173,7 +173,8 @@
         h('div', { class: 'grid-2' }, UI.field('ルビ', ruby), h('div', { class: 'stack-sm' }, chk('title', '題と名前を最初に入れる'), chk('chapterTitles', '話の題を入れる'), chk('pageBreak', '話ごとに新しい紙から'))),
         info,
         prevBox,
-        h('p', { class: 'small muted' }, '句読点や閉じ括弧が行の頭に来るときは前の行の下にぶら下げ、開き括弧は行の終わりに置かない、2桁の数字は1マスに横に並べる、といった縦書きの決まりで割り付けます。応募先の規定（字数・行数・ページ番号など）も確かめてください。')),
+        h('p', { class: 'small muted' }, '句読点や閉じ括弧が行の頭に来るときは前の行の下にぶら下げ、開き括弧は行の終わりに置かない、2桁の数字は1マスに横に並べる、といった縦書きの決まりで割り付けます。応募先の規定（字数・行数・ページ番号など）も確かめてください。'),
+        NS.PublishDialog.toPrize()),
       actions: [
         { label: 'キャンセル', ghost: true },
         { label: '印刷・PDF', primary: true, onClick: () => { setTimeout(() => doPrint(p), 80); } },

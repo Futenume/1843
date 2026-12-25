@@ -117,7 +117,7 @@
 
   /**
    * 何ページになるかだけを、いろいろな書式で数える（layout と同じ決まり。マスは作らないので、長い作品でも速い）
-   * chapters・opts は layout と同じ（題と名前は数えない）。戻り値：(1行の字数, 1枚の行数) => 枚数
+   * chapters・opts は layout と同じ。戻り値：(1行の字数, 1枚の行数) => 枚数
    */
   function counter(chapters, opts) {
     opts = Object.assign({ chapterTitles: true, pageBreak: false, ruby: 'drop' }, opts || {});
@@ -133,6 +133,7 @@
       return out;
     };
     const multi = chapters.length > 1;
+    const head = opts.title ? kind(cellsOf(opts.title, opts)) : null;
     const list = chapters.map((c) => {
       const paras = String(c.body || '').replace(/\r\n?/g, '\n').split('\n');
       while (paras.length && !paras[paras.length - 1].trim()) paras.pop();
@@ -158,7 +159,7 @@
     return (chars, lines) => {
       const W = Math.max(5, Math.round(chars));
       const L = Math.max(5, Math.round(lines));
-      let n = 0;
+      let n = head ? rows(head, 3, W) + (opts.author ? 1 : 0) + 1 : 0; // 題・名前（いつも1行に収める）・空き
       list.forEach((c, ci) => {
         if (ci > 0 && opts.pageBreak) n = Math.ceil(n / L) * L;
         if (c.title) n += (ci > 0 && !opts.pageBreak ? 1 : 0) + rows(c.title, 2, W) + 1;

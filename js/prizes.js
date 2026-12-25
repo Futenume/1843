@@ -35,10 +35,10 @@
     ['sf', 'SF・ファンタジー'], ['kids', '児童書'], ['short', '短編'], ['site', '投稿サイトから'],
   ];
   const SITES = {
-    kakuyomu: { name: 'カクヨム', format: 'kakuyomu' },
-    narou: { name: '小説家になろう', format: 'narou' },
-    // ルビは｜《》で同じ。傍点《《》》は、本文の欄の上の「傍点置換」で、ノベルアップ＋の形に直せる（公式ヘルプ「入力補助機能について」）
-    novelup: { name: 'ノベルアップ＋', format: 'kakuyomu', after: 'はりつけたあと、本文の欄の上にある「傍点置換」を押すと、傍点がノベルアップ＋の形になります。' },
+    kakuyomu: { name: 'カクヨム', format: 'kakuyomu', tag: 'タグ' },
+    narou: { name: '小説家になろう', format: 'narou', tag: 'キーワード' },
+    // ルビは｜《》で同じ。傍点《《》》は、本文の欄の上の「傍点置換」で、ノベルアップ＋の形に直せる（公式ヘルプ「入力補助機能について」）。1話は7万字まで（「新しい作品を書く」）
+    novelup: { name: 'ノベルアップ＋', short: 'ノベルアップ＋', format: 'kakuyomu', tag: 'タグ', each: true, max: 70000, after: 'はりつけたあと、本文の欄の上にある「傍点置換」を押すと、傍点がノベルアップ＋の形になります。' },
   };
 
   // 使うときにはじめて組み立てる（夢筆を開くときに、重くならないように）
@@ -92,7 +92,7 @@
     {
       id: 'sneaker', name: 'スニーカー大賞', round: '第32回', by: 'KADOKAWA', g: 'ln site', open: '2026-04-01', due: '2026-09-30', time: '23:59まで',
       len: { u: 'page', min: 100, max: 130 }, form: [40, 32], send: 'web kakuyomu', make: 'txt docx',
-      ai: 'AI は補助だけに使えます。使ったら、備考欄か作品の説明に書きます。', notes: ['ザ・スニーカーWEB か、カクヨムから出します。郵送はできません。'],
+      ai: 'AI は補助だけに使えます。使ったら、備考欄か作品の説明に書きます。', notes: ['ザ・スニーカーWEB か、カクヨムから出します。郵送はできません。', 'カクヨムから出すときは、10万〜15万字の作品です。', '一度送ると、直したり消したりできません。'],
       url: 'https://sneakerbunko.jp/award/guide/guidelines.html', more: [['よくある質問', 'https://sneakerbunko.jp/award/Q%26A.html']],
     },
     {
@@ -138,12 +138,12 @@
     },
     {
       id: 'netcon', name: 'ネット小説大賞', round: '第15回', by: 'クラウドゲート', g: 'ln ent site', open: '2026-10-14', due: '2027-01-13', time: '',
-      also: '字数もジャンルも、決まりはありません。', send: 'narou', word: 'ネトコン15', notes: ['「ネトコン15」のほかに、部門のキーワードも付けます。', '二次創作は、対象外です。'],
+      free: true, also: '字数もジャンルも、決まりはありません。', send: 'narou', word: 'ネトコン15', notes: ['「ネトコン15」のほかに、部門のキーワードも付けます。', '二次創作は、対象外です。'],
       url: 'https://www.cg-con.com/novel/vol15/',
     },
     {
       id: 'esn', name: 'アース・スターノベル大賞', round: '第11回', by: 'アース・スター エンターテイメント', g: 'ln site', open: '2026-07-17', due: '2026-11-16', time: '23:59まで',
-      also: '字数もジャンルも、決まりはありません。連載中でも出せます。', send: 'narou', word: 'ＥＳＮ大賞１１', notes: ['キーワードは、全角の文字で付けます。', '1人で何作品でも出せます。', 'ほかのコンテストと同時に出せます。'],
+      free: true, also: '字数もジャンルも、決まりはありません。連載中でも出せます。', send: 'narou', word: 'ＥＳＮ大賞１１', notes: ['キーワードは、全角の文字で付けます。', '1人で何作品でも出せます。', 'ほかのコンテストと同時に出せます。'],
       url: 'https://earthstar-novel.com/esn-award/aw-11/', more: [['小説家になろうのお知らせ', 'https://blog.syosetu.com/article/view/article_id/5205/']],
     },
 
@@ -182,8 +182,8 @@
     },
     {
       id: 'futaba', name: '双葉文庫ルーキー大賞', by: '双葉社', g: 'ent mys', what: '広い意味のミステリー・エンタメ・時代小説', always: true,
-      len: { u: 'genko', min: 200, max: 400 }, send: 'web', make: 'txt', accept: 'txt だけ',
-      pre: 'Web にのせた作品は、出せます。本や電子書籍になった作品は、出せません。',
+      len: { u: 'genko', min: 200, max: 400 }, send: 'web', make: 'txt', accept: 'txt だけ（2MBまで）',
+      pre: 'Web にのせた作品は、出せます。本や電子書籍にした作品（自費出版・同人誌も）は、出せません。',
       notes: ['受賞のときは、応募から6か月以内に連絡が来ます。', 'ほかの賞と同時には出せません。'],
       url: 'https://www.futabasha.co.jp/rookie_taisho/',
     },
@@ -235,8 +235,8 @@
     {
       id: 'bungakukai', name: '文學界新人賞', round: '第133回', by: '文藝春秋', g: 'lit', due: '2027-09-30', time: '郵送は消印、Web は24時まで',
       len: { u: 'genko', min: 70, max: 150 }, send: 'post web', make: 'docx print',
-      top: [['title', 'genko', 'pen', '本名', '住所', '連絡先', '年齢', '現職', '略歴']],
-      pre: '同人誌や自費出版で発表した作品は、出せません。', ai: 'AI を使ったら、何に使ったかを、略歴の欄に書きます。', notes: ['ほかの賞に出した作品は、出せません。'],
+      top: [['title', 'genko', 'pen', '本名', '住所', '電話番号', 'メールアドレス', '年齢', '現職', '略歴']],
+      pre: '同人誌や自費出版で発表した作品は、出せません。', ai: 'AI を使ったら、何に使ったかを、略歴の欄に書きます。', notes: ['くわしい決まりは、雑誌「文學界」にのります。', 'ほかの賞に出した作品は、出せません。'],
       url: 'https://www.bunshun.co.jp/contact/', more: [['くわしい要項（koubo）', 'https://koubo.jp/contest/419926']],
     },
     {
@@ -248,7 +248,7 @@
     },
     {
       id: 'shincho', name: '新潮新人賞', round: '第59回', by: '新潮社', g: 'lit', due: '2027-03-31', time: '郵送は消印、Web は24時まで',
-      len: { u: 'genko', min: 50, max: 250 }, send: 'post web', make: 'docx print',
+      len: { u: 'genko', min: 50, max: 250 }, send: 'post web', make: 'docx txt print', accept: 'doc・docx・jtd・txt・pdf',
       top: [['title', 'genko', 'pen', '本名', '住所', '電話番号', 'メールアドレス', '年齢', '職業', '略歴']],
       pre: '同人誌で発表した作品は、出せません。', notes: ['題名や連絡先などを書いた紙を、別に1枚付けます。', 'ほかの新人賞に出した作品は、出せません。'],
       url: 'https://www.shinchosha.co.jp/prizes/shinjinsho/',
@@ -422,8 +422,9 @@
     // ───── とても短い作品 ─────
     {
       id: 'hoshi', name: '星新一賞', round: '第14回', by: '日本経済新聞社', g: 'sf short', due: '2026-10-06', time: '17:00まで',
-      len: { u: 'char', max: 10000 }, send: 'web', make: 'txt', syn: { max: 200, about: true, at: 'form' },
-      ai: '応募フォームに、AI を使ったかを書く欄があります。', notes: ['1人1作品までです。'],
+      len: { u: 'char', max: 10000 }, send: 'web', make: 'docx txt', accept: 'doc・docx・txt・rtf（2MBまで。縦書きがおすすめ）', end: '＜了＞', syn: { max: 200, about: true, at: 'form' },
+      ai: '使ったら、AI の名前と、どう作ったかを、応募フォームに500字までで書きます。作っている途中の記録も、残しておきます。',
+      notes: ['作品の終わりに「＜了＞」か「＜終＞」を入れます。', 'ファイルの名前は、作品の名前だけにします。', '1人1作品までです。'],
       url: 'https://hoshiaward.nikkei.co.jp/',
     },
     {
@@ -590,9 +591,15 @@
   /** AI のことを、ファイルの中に書く賞か（どこに書くか） */
   const AI_AT = { end: '作品の最後', top: '原稿のはじめ', syn: 'あらすじの終わり' };
 
+  /** 「了」「（了）」のような、終わりの印が、もう書いてあるか（「完了」のような、文の終わりの字は数えない） */
+  function ended(body, end) {
+    const mark = end === '了' ? '了' : '[了終]';
+    return new RegExp('(?:[（(「＜<〈《【]' + mark + '[）)」＞>〉》】]|(?:^|\\n)[ 　]*' + mark + ')[ 　]*$').test(body);
+  }
+
   /**
    * 賞の形に合わせた原稿。どの形のファイルも、これをもとに作る
-   * p … 作品　o … { pen ペンネーム, syn あらすじ, fill {欄の名前: 書くこと}, aiNote, ruby, indent, tight, titles 話の題, breaks 話ごとに改ページ }
+   * p … 作品　o … { pen ペンネーム, syn あらすじ, fill {欄の名前: 書くこと}, aiNote, ruby, indent, tight, titles 話の題, breaks 話ごとに改ページ, size もう測ってあれば、その長さ（measure の戻り値） }
    * 戻り値：{ top [[行…]…] 本文の前のページ, lead 題と名前を本文の頭に置くか, chapters, titles, breaks, num, form, title, pen }
    */
   function manuscript(z, p, o) {
@@ -607,7 +614,7 @@
     const last = chapters[chapters.length - 1];
     if (last) {
       const tail = [];
-      if (z.end && !new RegExp('[（(「]?' + z.end + '[）)」]?$').test(last.body)) tail.push(z.end);
+      if (z.end && !ended(last.body, z.end)) tail.push(z.end);
       if (note && z.aiAt === 'end') tail.push('', note);
       // 作品の終わりから3行あけて、「作品名　梗概　ペンネーム」の行からあらすじを始める（東京創元社の賞）
       if (S.at === 'tail') tail.push('', '', '', [title, S.head, pen].filter(Boolean).join('　'), ...(syn ? syn.split('\n') : []), ...(note && z.aiAt === 'syn' ? ['', note] : []));
@@ -616,7 +623,7 @@
     const titles = o.titles !== false;
     // 長さは、いるときにだけ測る。own … あらすじや「了」を入れない、本文だけの長さ
     let own = null;
-    const body = () => own || (own = measure(tidy(p.chapters || [], o), { titles, breaks: o.breaks, ruby: o.ruby }));
+    const body = () => own || (own = o.size || measure(tidy(p.chapters || [], o), { titles, breaks: o.breaks, ruby: o.ruby }));
     const VAL = {
       title: () => title, pen: () => pen, genko: () => `400字詰め原稿用紙換算　${body().pages(20, 20)}枚`,
       pages: () => `${body().pages(f.chars, f.lines)}ページ`, chars: () => `${body().chars.toLocaleString('ja-JP')}字`,
@@ -666,30 +673,60 @@
     parts.push(body);
     return parts.join('\n\n\n') + '\n';
   }
+  const pageOpts = (ms, ruby) => ({ chars: ms.form.chars, lines: ms.form.lines, ruby: ruby === 'paren' ? 'paren' : 'drop' });
+  const bodyOpts = (ms, ruby) => Object.assign({ title: ms.lead ? ms.title : '', author: ms.lead ? ms.pen : '', chapterTitles: ms.titles, pageBreak: ms.breaks }, pageOpts(ms, ruby));
+  const frontPages = (ms, ruby) => [].concat(...ms.top.map((page) => NS.Genko.layout([{ title: '', body: page.join('\n') }], Object.assign({ chapterTitles: false }, pageOpts(ms, ruby))).pages)).map((lines) => ({ lines, front: true }));
+  function numbered(ms, pages) {
+    let n = 0;
+    pages.forEach((x) => { x.no = x.front && ms.num !== 'all' ? '' : String(++n); });
+    return pages;
+  }
   /** 印刷・PDF のページ。[{ lines（js/genko.js の layout の1ページ）, no（ページ番号。付けないときは ''）}] */
   function toPages(ms, ruby) {
-    const o = { chars: ms.form.chars, lines: ms.form.lines, ruby: ruby === 'paren' ? 'paren' : 'drop' };
-    const out = [];
-    ms.top.forEach((page) => {
-      const ps = NS.Genko.layout([{ title: '', body: page.join('\n') }], Object.assign({ chapterTitles: false }, o)).pages;
-      ps.forEach((lines) => out.push({ lines, front: true }));
-    });
-    NS.Genko.layout(ms.chapters, Object.assign({ title: ms.lead ? ms.title : '', author: ms.lead ? ms.pen : '', chapterTitles: ms.titles, pageBreak: ms.breaks }, o)).pages.forEach((lines) => out.push({ lines }));
-    let n = 0;
-    out.forEach((x) => { x.no = x.front && ms.num !== 'all' ? '' : String(++n); });
-    return out;
+    return numbered(ms, frontPages(ms, ruby).concat(NS.Genko.layout(ms.chapters, bodyOpts(ms, ruby)).pages.map((lines) => ({ lines }))));
+  }
+  /** はじめの n ページ（見本）と、全部のページ数。{ pages, total }　全部は組まずに数えるだけなので、長い作品でも速い */
+  function look(ms, ruby, n) {
+    const front = frontPages(ms, ruby);
+    let left = n * (ms.form.chars + 2) * ms.form.lines * 4; // 見本に入りきる長さ（ルビの記号の分も、多めに）
+    const some = [];
+    for (const c of ms.chapters) {
+      if (left <= 0) break;
+      some.push({ title: c.title, body: c.body.slice(0, left) });
+      left -= c.body.length + 1;
+    }
+    if (some.length === 1 && ms.chapters.length > 1) some.push({ title: '', body: '' }); // 話がいくつもある作品の組み方のままにする
+    const o = bodyOpts(ms, ruby);
+    const body = NS.Genko.layout(some, o).pages.map((lines) => ({ lines }));
+    return { pages: numbered(ms, front.concat(body).slice(0, n)), total: front.length + NS.Genko.counter(ms.chapters, o)(o.chars, o.lines) };
   }
   /** ファイルの名前（終わりの .docx などは付けない）。what … 'syn' のときは、あらすじのファイル */
   function fileName(z, p, o, what) {
     const title = String(p.title || '無題').trim();
     const pen = String((o && o.pen != null ? o.pen : p.author) || '').trim();
     const t = what === 'syn' ? z.synFile || '{title}_あらすじ' : z.file || '{title}';
-    return t.replace('{title}', title).replace('_{pen}', pen ? '_' + pen : '').replace('{pen}', pen);
+    return t.replace('{title}', () => title).replace('_{pen}', () => (pen ? '_' + pen : '')).replace('{pen}', () => pen);
+  }
+  /** 端末に入れるときの名前：使えない字は _ にし、長すぎるときは題を短くする（うしろに付ける「_応募」などの決まりの字は、切らない） */
+  function safeName(z, p, o, what) {
+    const safe = (s) => Array.from(String(s || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_'));
+    const pen = safe(o && o.pen != null ? o.pen : p.author).slice(0, 20).join('');
+    const rest = Array.from(fileName(z, { title: '題' }, { pen }, what)).length - 1;
+    return fileName(z, { title: safe(p.title || '無題').slice(0, Math.max(10, 60 - rest)).join('') }, { pen }, what);
+  }
+  /**
+   * そのファイルでの、ルビの書き方。choice … auto おまかせ | paren（ ）で書く | none 外す　kind … docx | txt | pdf | print
+   * 戻り値：word（Word のルビ）| paren | none | aozora（青空文庫の形。テキストだけ）
+   */
+  function rubyOf(z, choice, kind) {
+    if (choice === 'none') return 'none';
+    if (z.ruby === 'aozora' && kind === 'txt' && choice !== 'paren') return 'aozora';
+    return kind === 'docx' && !z.ruby && choice !== 'paren' ? 'word' : 'paren';
   }
 
   NS.Prizes = {
     CHECKED, GENRES, SITES, NOT_OPEN, UNIT, LABEL, AI_AT, get LIST() { return all(); }, byId,
     state, sorted, dateText, formOf, measure, fit, lenText, synText, synFit, synopsis, blanks,
-    needsIndent, isLoose, tidy, manuscript, synopsisText, plainLine, toText, toPages, fileName,
+    needsIndent, isLoose, tidy, manuscript, synopsisText, plainLine, toText, toPages, look, fileName, safeName, rubyOf,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

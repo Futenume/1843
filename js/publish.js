@@ -185,9 +185,9 @@
    * 投稿する前に知らせておくこと：[{ text, warn（直さないと、つまずくこと） }]
    * n … 書き出した話の数。字数は、サイトの数え方が分からないので、記号と空白も入れて数える（多めに出る）
    */
-  function siteNotes(text, format, n) {
+  function siteNotes(text, format, n, other) {
     const f = FORMATS[format];
-    const site = f && f.site;
+    const site = other || (f && f.site);
     if (!site) return [];
     const out = [];
     const s = String(text || '');

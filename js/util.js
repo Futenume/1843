@@ -493,6 +493,7 @@
     const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
     const style = opts.css ? h('style', null, opts.css) : null;
     let back = 0; // 印刷の画面から戻った時刻
+    let title = null;
     const touched = () => { if (back && Date.now() - back > 700) done(); };
     function done() {
       if (dropPrint !== done) return;
@@ -500,6 +501,7 @@
       document.body.classList.remove(...cls);
       root.remove();
       if (style) style.remove();
+      if (title != null && document.title === opts.title) document.title = title;
       window.removeEventListener('afterprint', after);
       ['pointerdown', 'keydown'].forEach((t) => document.removeEventListener(t, touched, true));
     }
@@ -514,6 +516,8 @@
       if (dropPrint !== done) return; // 待っている間に、別の印刷を始めた
     }
     if (style) document.head.appendChild(style);
+    // PDF に保存するときの、はじめのファイルの名前は、ページの題になる
+    if (opts.title) { title = document.title; document.title = opts.title; }
     document.body.appendChild(root);
     document.body.classList.add(...cls);
     window.addEventListener('afterprint', after);

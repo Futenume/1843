@@ -83,7 +83,8 @@
 
   /**
    * 投稿サイト用に書き出す窓を開く。
-   * opts: { chapterId（'*' なら全話）, format（この窓でだけ、はじめに選んでおく書き出し先） }
+   * opts: { chapterId（'*' なら全話）, format（この窓でだけ、はじめに選んでおく書き出し先）,
+   *         guest（書き出し先の並びにないサイト。形は format と同じ。{ name, short, after はりつけたあとにすること, each, max }。「新人賞に応募する」から使う） }
    */
   function open(opts) {
     opts = opts || {};
@@ -96,6 +97,7 @@
     }
     let target = opts.chapterId === '*' || p.chapters.some((c) => c.id === opts.chapterId) ? opts.chapterId : (p.chapters[0] && p.chapters[0].id);
     let format = PB.FORMATS[opts.format] ? opts.format : PB.FORMATS[PREF.format] ? PREF.format : 'narou';
+    const guest = opts.guest || null;
 
     const body = h('div', { class: 'publish' });
     const out = h('textarea', { class: 'input publish-out', readonly: true, rows: 14, 'aria-label': '書き出した本文', spellcheck: false });
@@ -118,6 +120,7 @@
       h('input', { type: 'checkbox', checked: !!PREF[key], onchange: (e) => { PREF[key] = e.target.checked; savePref(); update(); } }), label);
 
     function renderFormats() {
+      if (guest) { clear(guide); guide.append(h('p', null, `「コピー」を押して、${guest.name}の本文の欄にはりつけます。${guest.after || ''}`)); return; }
       clear(fmtBox);
       Object.keys(PB.FORMATS).forEach((k) => fmtBox.appendChild(h('button', {
         type: 'button', class: 'chip' + (format === k ? ' active' : ''), 'aria-pressed': format === k ? 'true' : 'false',
@@ -146,7 +149,7 @@
       clear(info);
       const st = res.stats;
       info.appendChild(h('span', null, `${PB.visibleLength(res.text, format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
-      PB.siteNotes(res.text, format, target === '*' ? p.chapters.length : 1).forEach((x) => info.appendChild(h('span', { class: x.warn ? 'warn' : null }, x.text)));
+      PB.siteNotes(res.text, format, target === '*' ? p.chapters.length : 1, guest).forEach((x) => info.appendChild(h('span', { class: x.warn ? 'warn' : null }, x.text)));
       if (st.emphasis && (format === 'narou' || format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
       if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（なろうでは｜が消え、括弧はそのまま出ます）`));
       if (st.escapes) info.appendChild(h('span', { class: 'muted' }, `「《」${st.escapes}か所がルビにならないよう「|《」に`));
@@ -155,11 +158,12 @@
       }
     }
 
+    if (guest) copyBtn.classList.add('btn-primary');
     body.append(
-      h('div', { class: 'small muted', tabindex: '-1', 'data-focus': 'top' }, '書き出し先'),
-      fmtBox,
+      guest ? '' : h('div', { class: 'small muted', tabindex: '-1', 'data-focus': 'top' }, '書き出し先'),
+      guest ? '' : fmtBox,
       guide,
-      note,
+      guest ? '' : note,
       h('div', { class: 'publish-opts' },
         UI.field('書き出す話', chapterSel),
         UI.field('段落頭', indentSel)),
@@ -170,13 +174,13 @@
       out,
       info);
     UI.modal({
-      title: '投稿サイト用に書き出す',
+      title: guest ? `${guest.name}用に書き出す` : '投稿サイト用に書き出す',
       body,
       wide: true,
       actions: [
         { label: '.txt で保存', ghost: true, onClick: () => {
           const name = target === '*' ? p.title : p.title + '_' + ((p.chapters.find((c) => c.id === target) || {}).title || '');
-          UI.download(UI.safeFilename(name + '_' + PB.FORMATS[format].label) + '.txt', out.value);
+          UI.download(UI.safeFilename(name + '_' + (guest ? guest.name : PB.FORMATS[format].label)) + '.txt', out.value);
           return false;
         } },
         copyBtn,
@@ -225,6 +229,12 @@
         } },
       ],
     });
+  }
+
+  /** 「新人賞に応募する」への案内（Word と原稿用紙の画面に置く）。賞ごとの決まりに、自動で合わせられるため */
+  function toPrize() {
+    return h('div', { class: 'to-prize' }, h('p', null, '出す賞が決まっているときは、その賞の形に、まとめて合わせられます。'),
+      btn('新人賞に応募する', { icon: 'trophy', small: true, onClick: (e) => { const m = e.currentTarget.closest('.modal-overlay'); m.querySelector('.modal-header button').click(); NS.PrizeDialog.open(); } }));
   }
 
   /** Word（.docx）で書き出す：新人賞などの応募書式に合わせた文書 */
@@ -288,7 +298,7 @@
         h('div', { class: 'grid-3' }, UI.field('ルビ', ruby), UI.field('書体', font), UI.field('書き出す範囲', range)),
         h('div', { class: 'stack-sm' }, tp.el, cb.el, pn.el),
         info,
-        h('p', { class: 'small muted' }, '応募先の決まり（字数・行数・書体・扉の書き方など）は、募集要項で必ず確かめてください。')),
+        h('p', { class: 'small muted' }, '応募先の決まり（字数・行数・書体・扉の書き方など）は、募集要項で必ず確かめてください。'), toPrize()),
       actions: [
         { label: 'キャンセル', ghost: true },
         { label: '書き出す', primary: true, onClick: () => {
@@ -305,5 +315,5 @@
     });
   }
 
-  NS.PublishDialog = { open, openEpub, openDocx };
+  NS.PublishDialog = { open, openEpub, openDocx, copyText, toPrize };
 })(window.Tsuzuri = window.Tsuzuri || {});
