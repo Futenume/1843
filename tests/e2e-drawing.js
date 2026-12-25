@@ -666,7 +666,9 @@ const frameSeen = (page) => page.evaluate(() => {
     ok(!small.length, '造語の文字：押す所はどれも 44px 以上' + (small.length ? '（' + small.slice(0, 6).join('、') + '）' : ''));
     ok(!(await overflowX(page)).length, '造語の文字：横にはみ出さない ' + (await overflowX(page)).join(' '));
     // 書く所は、下へ送ってもついてこない。道具を押すと、書く所と道具がぜんぶ見える所まで動く
+    // （ペンを押したあとの、自動の位置合わせが終わってから送る。指で触れば止まるが、ここでは指を使わずに送るため）
     const view = () => page.evaluate(() => { const v = document.querySelector('.view-lore'); const r = document.querySelector('.sg-pad').getBoundingClientRect(); return { at: Math.round(v.scrollTop), top: Math.round(r.top) }; });
+    await page.waitForTimeout(700);
     const v0 = await view();
     await page.evaluate(() => { document.querySelector('.view-lore').scrollTop += 260; });
     await page.waitForTimeout(120);
