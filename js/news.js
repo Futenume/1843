@@ -25,7 +25,7 @@
   // topics … 変わった所ごと。name＝所の名前、at＝開く先（PLACES の名前。無くてもよい）、lines＝[種類, 文]
   const NEWS = [
     {
-      id: '2026-12-24-2',
+      id: '2026-12-25',
       title: '「お知らせ」ができました',
       topics: [
         { name: 'お知らせ', lines: [
