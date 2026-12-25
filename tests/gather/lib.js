@@ -3,7 +3,7 @@
 const fs = require('node:fs'); const path = require('node:path');
 globalThis.window = globalThis; globalThis.Tsuzuri = globalThis.Tsuzuri || {};
 const js = path.join(__dirname, '../../js');
-['textstats', 'vendor/ja-names', 'vendor/ja-words', 'jaread', 'consistency', 'gather-words', 'gather', 'gather-facts'].forEach((f) => require(path.join(js, `${f}.js`)));
+['textstats', 'vendor/ja-names', 'vendor/ja-words', 'jaread', 'consistency', 'gather-words', 'gather', 'gather-speak', 'gather-facts'].forEach((f) => require(path.join(js, `${f}.js`)));
 const NS = globalThis.Tsuzuri;
 
 /** 「◆題」で話に分け、「＝＝答え＝＝」から下を答えとして読む */
