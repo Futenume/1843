@@ -23,6 +23,8 @@
     "e2e:lore": "node tests/e2e-lore.js",
     "e2e:people": "node tests/e2e-people.js",
     "e2e:news": "node tests/e2e-news.js",
-    "e2e:ask": "node tests/e2e-ask.js"
+    "e2e:ask": "node tests/e2e-ask.js",
+    "e2e:sites": "node tests/e2e-sites.js",
+    "e2e:map": "node tests/e2e-map.js"
   }
 }

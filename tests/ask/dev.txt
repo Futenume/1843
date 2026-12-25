@@ -293,6 +293,14 @@ map-new｜地図を作りたい
 map-new｜世界地図作れる？
 map-land｜陸を増やしたい
 map-land｜山を描きたい
+map-erase｜陸が消せない
+map-erase｜地図で陸とか消せなくなってません？
+map-erase｜消すを押しても陸が残る
+map-erase｜島を消したい
+map-erase｜山を消すには
+map-erase｜地図の道を消したい
+map-erase｜川を消したい
+map-erase｜地図の消しゴムってどれ
 map-stamp｜城を置きたい
 map-stamp｜地図に町を追加
 map-road｜道を引きたい
@@ -345,6 +353,10 @@ publish｜なろうに投稿したい
 publish｜カクヨムに載せるには
 publish｜書いた小説を公開したい
 post-direct｜なろうに直接投稿できる？
+post-direct｜カクヨムを開きたい
+post-direct｜ここからなろうのサイトに飛べる？
+post-direct｜投稿サイトに移動するボタンある？
+post-direct｜pixivの画面を開くボタン
 txt｜テキストで書き出したい
 txt｜原稿をファイルで保存したい
 word｜Wordで書き出せる？

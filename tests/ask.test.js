@@ -79,7 +79,7 @@ test('質問する：答えの題や、書いてある見本で聞くと、そ�
   assert.deepEqual(bad, []);
 });
 
-test('質問する：試験問題（996問）に、正しく答える', () => {
+test('質問する：試験問題（1008問）に、正しく答える', () => {
   for (const name of ['dev', 'held', 'held2', 'held3']) {
     const r = measure(name);
     assert.ok(r.first / r.total >= 0.99, `${name}：いちばん上 ${r.first}/${r.total}　${r.miss.slice(0, 5).map((m) => m[1])}`);
