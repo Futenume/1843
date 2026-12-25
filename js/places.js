@@ -25,6 +25,7 @@
     home: { path: '「作品」の一覧', go: () => A().navigate('home') },
     news: { path: '「お知らせ」', go: () => NS.News.open() },
     help: { path: '「使い方」', go: () => NS.Tour.menu() },
+    ask: { path: '「質問する」', go: () => NS.AskView.open() },
     rename: { path: '名前のこと', label: '名前のことをくわしく', go: () => A().showRenameHelp() },
     import: { path: '「テキストを取り込む」', go: () => NS.ImportDialog.open({ mode: 'new' }) },
 
