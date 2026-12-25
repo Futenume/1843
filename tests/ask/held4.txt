@@ -1,0 +1,28 @@
+# 「質問する」の試験問題（新人賞の答えを足したときの、はじめて見る質問の組。測る前に書いて、結果を見てから問題は変えない）
+# 書き方は dev.txt と同じ
+prize｜小説を賞に送ってみたいんだけど
+prize｜ラノベの新人賞ってどれがある？
+prize｜応募の原稿ってここで作れる？
+prize｜新人賞用に出力したい
+prize｜ガガガ文庫に送りたい
+prize｜出版社に見てもらえる機能ある？
+prize/prize-rules｜短編で出せる賞を知りたい
+prize｜応募するためのボタンどこ
+prize-rules/prize｜次の締切が近い新人賞
+prize-rules｜応募に何文字いるの
+prize-rules/prize｜今の長さで出せる賞はどれ
+prize-rules｜賞ごとのページ数
+prize-rules｜公募のルールがわからない
+deadline/prize-rules｜新人賞の締切を忘れないようにしたい
+prize-web｜カクヨムに載せてるけど応募しても平気？
+prize-web｜AIで直してもらった作品は賞に出せる？
+prize-web｜前に落ちた作品をもう一回使いたい
+prize-web｜Webで公開済みでもいい賞
+prize-web｜掛け持ちで応募できる？
+prize-akutagawa｜芥川賞って誰でも出せる？
+prize-akutagawa｜直木賞に応募するボタン
+prize-akutagawa｜芥川賞をねらうには
+prize-akutagawa｜芥川賞に送って
+synopsis/prize｜応募に使うあらすじを800字にしたい
+word/prize｜応募用のWordを作りたい
+deadline/prize-rules｜応募の日までに書き終わるか見たい

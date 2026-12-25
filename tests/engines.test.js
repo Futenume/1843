@@ -543,6 +543,33 @@ test('取り込み：pixiv の傍点・アルファポリスのルビ・「・�
   ['narou', 'kakuyomu'].forEach((f) => assert.equal(view(norm(Publish.convert('東京都｜《とうきょうと》', f).text)), '東京都《とうきょうと》', f));
 });
 
+test('投稿サイト用の書き出し：投稿の画面のアドレスは、決まった4つだけ', () => {
+  const sites = Object.entries(Publish.FORMATS).filter(([, f]) => f.site);
+  assert.deepEqual(sites.map(([k]) => k), ['narou', 'kakuyomu', 'alphapolis', 'pixiv']);
+  const host = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.net' };
+  const help = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.help' };
+  for (const [k, { site }] of sites) {
+    const u = new URL(site.url); const g = new URL(site.help);
+    assert.equal(u.protocol, 'https:', k); assert.equal(u.hostname, host[k]); assert.equal(u.search + u.hash + u.username, '', `${k}：何も足さない`);
+    assert.equal(g.protocol, 'https:', k); assert.equal(g.hostname, help[k]);
+    assert.ok(site.short && site.page && site.how.length >= 2 && site.how.every((l) => l.length === 2 && l.every(Boolean)), `${k}：説明がそろっている`);
+  }
+});
+
+test('投稿サイト用の書き出し：投稿する前の注意（全話・字数・絵文字）', () => {
+  const say = (t, f, n) => Publish.siteNotes(t, f, n).map((x) => x.text).join('／');
+  assert.equal(say('あ'.repeat(70000), 'narou', 1), '', '70,000字ちょうどは、入る');
+  assert.match(say('あ'.repeat(70001), 'narou', 1), /1話 70,000字まで.*70,001字/);
+  assert.equal(say(('あ'.repeat(100) + '\n').repeat(700), 'narou', 1), '', '改行は数えない');
+  assert.match(say('あ'.repeat(100001), 'alphapolis', 1), /1話 100,000字まで/);
+  assert.equal(say('あ'.repeat(200000), 'kakuyomu', 1), '', '公式の説明にない上限は、言わない');
+  assert.match(say('やあ😀😀', 'narou', 1), /絵文字が 2つ/);
+  assert.equal(say('やあ😀', 'kakuyomu', 1), '');
+  assert.match(say('本文', 'narou', 3), /1話ずつ投稿/);
+  assert.equal(say('本文', 'pixiv', 3), '');
+  assert.equal(say('本文', 'plain', 3), '');
+});
+
 test('投稿サイト用の書き出し：字下げ・空行・記号・複数話', () => {
   const src = '地の文。\n「台詞!?」\n\n\n　続き。';
   assert.equal(Publish.convert(src, 'plain', { indent: 'add', fullwidthMarks: true }).text, '　地の文。\n「台詞！？」\n\n\n　続き。');
@@ -892,7 +919,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   assert.ok(doc.includes('<w:rubyBase><w:r><w:t xml:space="preserve">魔物</w:t></w:r></w:rubyBase>') && doc.includes('>まもの</w:t>'), 'ルビ');
   assert.ok(doc.includes('<w:em w:val="comma"/>'), '傍点');
   assert.ok(/w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">12</.test(doc) && /w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">!\?</.test(doc), '縦中横');
-  assert.ok(doc.includes('星の物語 &amp; &lt;A&gt;') && !doc.includes('\u0001'));
+  assert.ok(doc.includes('星の物語 ＆ ＜Ａ＞') && !doc.includes('\u0001'), '縦書きでは、1字だけの半角は全角にして、まっすぐ置く');
   assert.ok(doc.includes('<w:br w:type="page"/>'), '扉のあとと話ごとの改ページ');
   // 1行の字数・1枚の行数が用紙に収まる（40字×34行）
   const L = r.layout;
@@ -902,6 +929,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   // 横書き・（）書きのルビ
   const h = new TextDecoder().decode(Docx.build(p, { vertical: false, ruby: 'paren', chars: 40, lines: 30 }).data);
   assert.ok(!h.includes('tbRl') && h.includes('魔物（まもの）') && !h.includes('<w:ruby>') && h.includes('<w:em w:val="dot"/>'));
+  assert.ok(h.includes('星の物語 &amp; &lt;A&gt;'), '横書きでは、半角のまま（XML の記号は、書きかえる）');
   // 枚数の目安
   assert.equal(Docx.estimatePages([{ title: 'a', body: 'あ'.repeat(85) }], { chars: 40, lines: 34 }), 2);
 });
@@ -921,7 +949,8 @@ test('原稿用紙の割り付け：題・名前の位置、ぶら下げ、開�
   assert.equal(ln[5].hang && ln[5].hang.t, '。', '行の頭の句点は前の行にぶら下げる');
   assert.equal(txt(ln[6]), '次。');
   const nums = ln[7].cells.filter((c) => c.tcy).map((c) => c.t);
-  assert.deepEqual(nums, ['12', '34', '!?']);
+  assert.deepEqual(nums, ['!?'], '3桁からの数字は、1字ずつまっすぐ');
+  assert.equal(txt(ln[7]), '「数は１２３４５!?」');
   // 開き括弧は行の最後のマスに置かない
   const r2 = Genko.layout([{ title: '', body: 'あ'.repeat(19) + '「い」' }], { chars: 20, lines: 20, chapterTitles: false });
   assert.equal(r2.pages[0][0].cells.length, 19);

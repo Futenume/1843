@@ -176,7 +176,7 @@ const AT = {
   proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.pv-overlay'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
   lore: `Tsuzuri.App.route === 'lore'`, person: `Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ'`, place: LORE('/場所/'), term: LORE('/用語/'), org: LORE('/組織/'), creature: LORE('/生物/'), relmap: LORE('/相関図/'), glyph: LORE('/文字・魔法陣/'), rules: LORE('/世界観ルール/'), timeline: LORE('/年表/'), cast: LORE('/出番表/'), names: `Tsuzuri.App.route === 'lore' && ${H2('/名前/')}`,
   ideas: `Tsuzuri.App.route === 'ideas'`, plot: `Tsuzuri.App.route === 'plot'`, map: `Tsuzuri.App.route === 'map'`, score: H2('/採点/'),
-  export: `/投稿サイト用に書き出す/.test((document.querySelector('.popmenu') || {}).textContent || '')`, publish: H2('/投稿サイト用/'), docx: H2('/Word/'), epub: H2('/EPUB/'), manuscript: H2('/原稿用紙/'),
+  export: `/投稿サイト用に書き出す/.test((document.querySelector('.popmenu') || {}).textContent || '')`, publish: H2('/投稿サイト用/'), docx: H2('/Word/'), epub: H2('/EPUB/'), manuscript: H2('/原稿用紙/'), prize: H2('/^新人賞に応募する$/'),
   view: TAB('/表示・入力/'), shape: `(() => { const b = document.querySelector('.settings .shape-settings'); if (!b) return matchMedia('(pointer: fine)').matches && !!document.querySelector('.settings'); const r = b.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight * 0.7; })()`, proofset: TAB('/添削ルール/'), consset: TAB('/設定チェック/'), ai: TAB('/^AI$/'), security: TAB('/セキュリティ/'), data: TAB('/データ/'),
 };
 // 文字のままだと、ページの決まり（CSP）で止まるので、関数にして渡す
