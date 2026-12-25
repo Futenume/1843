@@ -1459,11 +1459,12 @@ ruby rt { font-size: 0.5em; }
   .pv-tools { width: 100%; }
   #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   #sidebar {
-    grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    grid-row: 2; flex-direction: row; justify-content: space-around; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-right: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
   }
   .brand, .nav-spacer { display: none; }
-  .nav-item { flex: 1 0 52px; padding: 5px 2px; font-size: 10.5px; }
+  /* 7つを、幅のせまいスマートフォン（360px や 320px）でも、右へはみ出さずに並べる */
+  .nav-item { flex: 1 1 0; min-width: 0; padding: 5px 0; font-size: 10.5px; white-space: nowrap; }
   /* 下の列に収まるよう、「使い方」は設定と作品一覧から開く */
   .nav-help, .nav-ask { display: none; }
   #main { grid-row: 1; }
@@ -1588,7 +1589,7 @@ ruby rt { font-size: 0.5em; }
 .ask-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .ask-list li + li { border-top: 1px solid var(--line); }
 .ask-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px 8px 14px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.6; text-align: left; cursor: pointer; }
-.ask-item > span { flex: 1; min-width: 0; word-break: auto-phrase; }
+.ask-item > span { flex: 1; min-width: 0; word-break: auto-phrase; overflow-wrap: anywhere; }
 .ask-item > .icon { flex: none; color: var(--accent); }
 .ask-item:hover { background: var(--accent-soft); }
 .ask-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
@@ -1643,7 +1644,7 @@ details.ask-ai > .ask-ai-in { padding: 4px 16px 16px; }
 .ask-tell { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .ask-tell p { margin: 0; word-break: auto-phrase; }
 /* 一覧から選ぶ */
-.ask-groups { display: grid; gap: 8px; }
+.ask-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ask-group { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
 .ask-group > summary > .icon { flex: none; color: var(--accent); }
 .ask-group-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
@@ -2214,8 +2215,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-steps li::before { content: counter(ts); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 1; }
 .tour-bullets li { position: relative; padding-left: 14px; }
 .tour-bullets li::before { content: ''; position: absolute; left: 3px; top: .8em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.tour-text .tour-example { display: flex; gap: 8px; align-items: baseline; }
-.tour-example-label { flex: none; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
+:is(.tour-text, .tour-faq-a, .ask-text) .tour-example { display: flex; gap: 8px; align-items: baseline; }
+.tour-example-label { flex: none; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-2); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
 /* ことばの説明（W3C「Use Clear Words」・WCAG 3.1.3）。スマートフォンでは、たたんでおき、押すと開く */
 .tour-words { margin: 0; border-radius: 10px; background: var(--accent-soft); font-size: 14.5px; }
 .tour-words > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 5px 12px; cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; }

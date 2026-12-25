@@ -643,7 +643,7 @@ async function menuCheck(page, menu) {
   assert(m.screens === 7 && m.legend === 5 && m.words >= m.allWords - 1 && m.words >= 20 && !m.auto, `「使い方」に、このアプリでできること（画面ごとに7つ）・案内の見方・ことばの説明（${m.words}語）がある`);
   assert(m.faqSteps >= 15 && !m.long.length, `よくある質問の答えは、手順に番号・並べるものに「・」を付け（${m.faqSteps}か所）、1文は100字まで・読点は3つまで` + list(m.long));
   const s = await menu.evaluate((el) => {
-    const d = [...el.querySelectorAll('.tour-faq details')].find((x) => x.querySelector('summary').textContent.includes('採点'));
+    const d = el.querySelector('.tour-faq details[data-id="score-works"]');
     const W = Tsuzuri.Scoring.WORKS;
     return { text: d ? d.querySelector('.tour-faq-a').textContent : '', n: W.length, light: W.filter((w) => w.kind === 'light').length };
   });

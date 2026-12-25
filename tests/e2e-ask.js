@@ -35,7 +35,7 @@ export default class Anthropic {
       return { on(ev, fn) { handlers[ev] = fn; return this; },
         async finalMessage() {
           const s = window.__ai || {}; window.__ai = null;
-          if (s.fail) throw Object.assign(new { 400: BadRequestError, 401: AuthenticationError, 429: RateLimitError, 0: APIConnectionError }[s.fail](s.message || 'x'), { status: s.fail });
+          if (s.fail != null) throw Object.assign(new { 400: BadRequestError, 401: AuthenticationError, 429: RateLimitError, 0: APIConnectionError }[s.fail](s.message || 'x'), { status: s.fail });
           if (handlers.connect) handlers.connect();
           if (s.hold) await new Promise((ok, ng) => { window.__aiGo = ok; ro.signal.addEventListener('abort', () => { window.__aiAborted = (window.__aiAborted || 0) + 1; ng(new APIUserAbortError('Request was aborted.')); }); });
           const text = s.text || JSON.stringify(Object.assign({ found: true, answer: 'ルビは、執筆の画面の「ルビ」を押すと付けられます。', items: ['ruby', 'boten'] }, s.reply));
@@ -132,7 +132,9 @@ async function find(browser, options, name) {
   await t.press(page.locator('.ask-back'));
   v = await t.view(); ok(v.card === 'ruby' && v.asked === '「ルビの付け方は？」の答え', '「戻る」で、前の答えに戻る');
   await t.press(page.locator('.ask-back'));
-  v = await t.view(); ok(!v.card && v.examples.length === 6 && v.heads[0] === 'さっき見た答え', 'もう一度「戻る」と、はじめの形に戻る。「さっき見た答え」も並ぶ');
+  v = await t.view(); ok(v.card === 'ads' && v.asked === '「広告ってあるの？」の答え' && await page.locator('.ask-input').inputValue() === '広告ってあるの？', 'もう一度「戻る」と、その前の質問に戻る（質問の欄のことばも戻る）');
+  await page.locator('.ask-input').fill(''); await page.waitForSelector('.ask-examples');
+  v = await t.view(); ok(!v.card && v.examples.length === 6 && v.heads[0] === 'さっき見た答え', '質問の欄を空にすると、はじめの形に戻る。「さっき見た答え」も並ぶ');
   // 近いもの・見つからない
   await t.ask('消す');
   v = await t.view(); ok(!v.card && v.near.length >= 3 && /ぴったりの答えは、見つかりませんでした。近いものは、こちらです。/.test(v.none), `「消す」→ 近いものを並べる（${v.near.join('・')}）`);
@@ -151,8 +153,8 @@ async function find(browser, options, name) {
   await t.press(page.locator('.ask-back'));
   ok(await page.evaluate((id) => document.activeElement.dataset.id === id && !!document.activeElement.closest('.ask-group'), id), '「戻る」で、一覧の、押した所へ戻る');
   // 何も打たずに「調べる」
-  await page.locator('.ask-input').fill(''); await t.press(page.locator('.ask-submit'));
-  ok(await page.locator('.ask-examples').count() === 1, '何も打たずに「調べる」を押しても、何も変わらない');
+  await page.locator('.ask-input').fill(''); await page.waitForSelector('.ask-examples'); await t.press(page.locator('.ask-submit'));
+  ok(await page.locator('.ask-examples').count() === 1 && await page.locator('.ask-head').count() === 0, '何も打たずに「調べる」を押しても、何も変わらない');
   // 打った字があっても、外側に触れれば閉じる（書きかけの作品ではないので）
   if (!t.touch) { await page.locator('.ask-input').fill('あ'); await page.mouse.click(10, 400); ok(await dialogs(page) === 0, '外側を押すと閉じる'); } else await t.shut();
   ok(await dialogs(page) === 0 && await keys(page) === before, '端末には、何も書き残さない（質問も、見た答えも）');
@@ -171,12 +173,14 @@ const SEEN = (sel) => `(() => { const x = document.querySelector('${sel}'); if (
 const AT = {
   home: `Tsuzuri.App.route === 'home'`, news: `!!document.querySelector('.news')`, help: H2('/^使い方$/'), rename: H2('/夢筆|名前/'), import: H2('/テキストを取り込む/'),
   write: `Tsuzuri.App.route === 'write' && ${SEEN('.editor-input')}`, chapters: `Tsuzuri.App.route === 'write' && ${SEEN('.chapters .chapter-item')}`, find: `Tsuzuri.App.route === 'write' && ${SEEN('.findbar input')}`, history: `Tsuzuri.App.route === 'write' && ${H2('/版/')}`,
-  proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.preview, .pv'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
+  proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.pv-overlay'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
   lore: `Tsuzuri.App.route === 'lore'`, person: `Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ'`, place: LORE('/場所/'), term: LORE('/用語/'), org: LORE('/組織/'), creature: LORE('/生物/'), relmap: LORE('/相関図/'), glyph: LORE('/文字・魔法陣/'), rules: LORE('/世界観ルール/'), timeline: LORE('/年表/'), cast: LORE('/出番表/'), names: `Tsuzuri.App.route === 'lore' && ${H2('/名前/')}`,
   ideas: `Tsuzuri.App.route === 'ideas'`, plot: `Tsuzuri.App.route === 'plot'`, map: `Tsuzuri.App.route === 'map'`, score: H2('/採点/'),
   export: `/投稿サイト用に書き出す/.test((document.querySelector('.popmenu') || {}).textContent || '')`, publish: H2('/投稿サイト用/'), docx: H2('/Word/'), epub: H2('/EPUB/'), manuscript: H2('/原稿用紙/'),
   view: TAB('/表示・入力/'), shape: `(() => { const b = document.querySelector('.settings .shape-settings'); if (!b) return matchMedia('(pointer: fine)').matches && !!document.querySelector('.settings'); const r = b.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight * 0.7; })()`, proofset: TAB('/添削ルール/'), consset: TAB('/設定チェック/'), ai: TAB('/^AI$/'), security: TAB('/セキュリティ/'), data: TAB('/データ/'),
 };
+// 文字のままだと、ページの決まり（CSP）で止まるので、関数にして渡す
+Object.keys(AT).forEach((k) => { AT[k] = new Function(`return (${AT[k]});`); });
 async function places(browser, options, name) {
   console.log(`答えの「〇〇を開く」（${name}）：`);
   const t = await open(browser, options); const { page } = t;
@@ -197,7 +201,7 @@ async function places(browser, options, name) {
   for (const from of ['write', 'map']) {
     const wrong = [];
     for (const x of need.filter((x) => AT[x.at])) {
-      await t.clean(); await page.evaluate((r) => { document.querySelectorAll('.preview, .pv').forEach((o) => o.remove()); Tsuzuri.App.navigate(r); }, from); await page.waitForTimeout(60);
+      await t.clean(); await page.evaluate((r) => { document.querySelectorAll('.pv-overlay').forEach((o) => o.remove()); Tsuzuri.App.navigate(r); }, from); await page.waitForTimeout(60);
       if (from === 'map') await page.evaluate(() => Tsuzuri.App.openSettings());
       await t.show({ id: x.id });
       await t.press(page.locator('.ask-main > .ask-card .place-go'));
@@ -250,6 +254,11 @@ async function entry(browser) {
     t = await open(browser, options); ({ page } = t);
     const nav = await page.evaluate(() => [...document.querySelectorAll('#sidebar .nav-item')].filter((x) => x.getBoundingClientRect().height > 0).map((x) => x.textContent));
     ok(nav.length === 7 && !nav.includes('質問'), `画面を切り替える列は、7つのまま（${nav.join('・')}）`);
+    if (options === PHONE) {
+      const cut = [];
+      for (const w of [320, 340, 360, 412]) { await page.setViewportSize({ width: w, height: 640 }); await page.waitForTimeout(60); cut.push(...await page.evaluate(() => [...document.querySelectorAll('#sidebar .nav-item')].filter((x) => x.getClientRects().length).filter((x) => { const r = x.getBoundingClientRect(); const t = x.querySelector('span:last-child').getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 0.5 || r.width < 44 || t.width > r.width + 0.5; }).map((x) => `${innerWidth}:${x.textContent}`))); }
+      ok(!cut.length, '幅320px でも、7つとも切れずに並ぶ（字も、はみ出さない） ' + cut.join('、')); await page.setViewportSize(PHONE.viewport); await page.waitForTimeout(60);
+    }
     await t.press(page.locator('.home-ask'));
     ok(await page.locator('.ask').count() === 1, '作品の一覧の「質問する」で開く');
     await t.shut();
@@ -312,13 +321,15 @@ async function ai(browser, options, name) {
   await page.evaluate(() => { window.__ai = { hold: true }; });
   await t.press(page.locator('.ask-ai-go'));
   await page.waitForFunction(() => window.__aiGo);
+  await page.locator('.ask-input').pressSequentially('と', { delay: 20 }); await page.waitForTimeout(350);
+  ok(await page.locator('.ask-ai-stop').count() === 1 && await page.locator('.ask-hints').count() === 0, '待っている間に字を打っても、画面は入れかわらない（払った答えを、のがさない）');
   ok(/AI に聞いています…/.test(await page.locator('.ask-ai-state').textContent()) && await page.locator('.ask-ai-stop').count() === 1 && await page.locator('.ask-ai-go').count() === 0 && await page.evaluate(() => Tsuzuri.AI.busy()), '押すと「AI に聞いています…」。二重には押せない。「やめる」が出る');
   await page.evaluate(() => window.__aiGo()); await page.waitForSelector('.ask-ai-answer');
   s = await page.locator('.ask-ai-out').textContent();
   ok(/AI が作った文です。まちがうことがあります。/.test(s) && /ルビは、執筆の画面の「ルビ」を押すと付けられます。/.test(s), '答えには「AI が作った文です。まちがうことがあります」と付く');
   ok(await page.locator('.ask-ai-out .ask-card').count() === 2 && await page.locator('.ask-ai-out .ask-card').first().getAttribute('data-id') === 'ruby', 'もとにした、夢筆の説明の全文も並ぶ');
   const real = await page.evaluate(() => Math.ceil(Tsuzuri.AICost.spent().usd * 160));
-  ok(/前回 約8円・今月 約8円（1回）/.test(await page.locator('.ask-ai-now').textContent().then((x) => x)), `使った分が、前回と今月に出る（${await page.locator('.ask-ai-now').textContent()}）`);
+  ok(/前回 約7円・今月 約7円（1回）/.test(await page.locator('.ask-ai-now').textContent()), `使った分が、前回と今月に出る（${await page.locator('.ask-ai-now').textContent()}）`);
   ok(real <= most, `「多くても」（約${most}円）を、こえていない（${real}円）`);
   ok(/ask-ai-answer/.test((await t.view()).focus) && await page.locator('.ask-ai-go').count() === 1 && !(await page.evaluate(() => Tsuzuri.AI.busy())), '読み上げの位置は、答えへ移る。もう一度聞くこともできる');
   // 送った中身
@@ -345,19 +356,27 @@ async function ai(browser, options, name) {
     await page.evaluate((s) => { window.__ai = s; }, set);
     await t.press(page.locator('.ask-ai-go')); await page.waitForFunction(() => document.querySelector('.ask-ai-go')); await page.waitForTimeout(60);
     const m = await page.locator('.ask-ai-state').textContent();
-    if (!re.test(m) || /選択範囲/.test(m) || await page.locator('.ask-ai-answer').count()) errs.push(`${JSON.stringify(set)}→${m}`);
+    if (!re.test(m) || /選択範囲/.test(m) || !/二行目/.test(await page.locator('.ask-ai-answer').textContent())) errs.push(`${JSON.stringify(set)}→${m}`);
   }
-  ok(!errs.length, '誤りのときは、わけを書いて、もう一度押せる ' + errs.join(' / '));
+  ok(!errs.length, '誤りのときは、わけを書いて、もう一度押せる。前にもらった答えは、残っている ' + errs.join(' / '));
   // やめる・閉じる・別の質問
   await page.evaluate(() => { window.__aiAborted = 0; window.__aiGo = null; window.__ai = { hold: true }; });
   await t.press(page.locator('.ask-ai-go')); await page.waitForFunction(() => window.__aiGo); await t.press(page.locator('.ask-ai-stop')); await page.waitForSelector('.ask-ai-go');
-  ok(await page.evaluate(() => window.__aiAborted) === 1 && !(await page.evaluate(() => Tsuzuri.AI.busy())) && await page.locator('.ask-ai-answer').count() === 0, `「やめる」で止まる（${await page.locator('.ask-ai-state').textContent()}）`);
+  ok(await page.evaluate(() => window.__aiAborted) === 1 && !(await page.evaluate(() => Tsuzuri.AI.busy())), `「やめる」で止まる（${await page.locator('.ask-ai-state').textContent()}）`);
   await page.evaluate(() => { window.__aiGo = null; window.__ai = { hold: true }; });
   await t.press(page.locator('.ask-ai-go')); await page.waitForFunction(() => window.__aiGo); await t.ask('地図を作るには？'); await page.waitForTimeout(100);
   ok(await page.evaluate(() => window.__aiAborted) === 2 && (await t.view()).card === 'map-new', '別の質問をすると、前の AI は止まる');
   await t.press(page.locator('.ask-ai > summary')); await page.evaluate(() => { window.__aiGo = null; window.__ai = { hold: true }; });
   await t.press(page.locator('.ask-ai-go')); await page.waitForFunction(() => window.__aiGo); await t.shut(); await page.waitForTimeout(100);
   ok(await page.evaluate(() => window.__aiAborted) === 3 && !(await page.evaluate(() => Tsuzuri.AI.busy())), '画面を閉じても、止まる');
+  // 払った答えは、画面を閉じても、もう一度見られる
+  const n0 = await page.evaluate(() => window.__aiCalls.length);
+  await t.show(); v = await t.view();
+  ok(v.heads[0] === 'さっきの AI の答え（見直しは無料）' && await page.locator('.ask-item[data-q]').count() === 1, 'もう一度開くと、「さっきの AI の答え」が並ぶ');
+  await t.press(page.locator('.ask-item[data-q="ルビの付け方は？"]')); v = await t.view();
+  ok(v.aiFold === undefined && /二行目/.test(await page.locator('.ask-ai-answer').textContent()) && /見直すだけなら、お金はかかりません。/.test(await page.locator('.ask-ai-state').textContent()) && await page.evaluate(() => window.__aiCalls.length) === n0, '押すと、払った答えがそのまま出る。新しく送らない（お金はかからない）');
+  ok(!/二行目/.test(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))), '端末には残さない（夢筆を閉じるまで）');
+  await t.shut();
   // 30日保存する AI・安い AI
   const fee = {};
   for (const [m, re] of [['claude-opus-5-6', /送った文は、30日間、Anthropic に保存されます。/], ['claude-haiku-5-5', /使う AI は Claude Haiku 5\.5 です/]]) {
@@ -390,7 +409,7 @@ async function look(browser) {
     let min = 99; let over = 0;
     for (const o of [{}, { q: 'ルビの付け方は？' }, { q: '消す' }, { q: '明日の天気を教えて' }, { id: 'where-saved' }]) {
       await t.show(o); await page.evaluate(() => { document.querySelectorAll('.ask details').forEach((d, i) => { if (i < 4) d.open = true; }); }); await page.waitForTimeout(60);
-      if (!(await wide(page))) over++;
+      if (!(await wide(page))) { over++; console.log('   はみ出し：' + JSON.stringify(o) + await page.evaluate(() => { const b = document.querySelector('.modal-body'); const R = b.getBoundingClientRect().left + b.clientWidth; return ` 画面${document.documentElement.scrollWidth}/${innerWidth} 中身${b.scrollWidth}/${b.clientWidth} ` + [...b.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > R + 0.5).slice(0, 4).map((x) => x.className || x.tagName).join('・'); })); }
       if (t.touch) min = Math.min(min, await page.evaluate(() => Math.min(...[...document.querySelectorAll('.ask :is(button, a.btn, summary, input)')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect().height))));
       await t.clean();
     }

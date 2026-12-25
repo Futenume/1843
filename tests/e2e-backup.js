@@ -151,7 +151,7 @@ async function one(browser, name, options, want, more) {
 
     // 「使い方」のよくある質問
     await page.evaluate(() => Tsuzuri.Tour.menu());
-    const q = page.locator('.tour-faq details', { hasText: 'バックアップは、どこに送られますか？' });
+    const q = page.locator('.tour-faq details[data-id="backup-where"]');
     await q.locator('summary').click();
     const qa = await q.locator('.tour-faq-a').textContent();
     ok(qa.startsWith('どこにも送りません。') && qa.includes('右上の ︙') && await q.locator('.tour-steps li').count() >= 2, '「使い方」のよくある質問でも、送り先と見つけ方が読める');

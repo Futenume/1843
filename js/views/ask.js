@@ -40,13 +40,16 @@
     return at.map(byId).filter(Boolean);
   }
 
-  let recent = []; // さっき見た答え（この画面を開いている間だけ覚える。保存しない）。画面を開きに行って、戻ってきたときのため
+  // 夢筆を開いている間だけ覚えておくもの（保存しない）。「〇〇を開く」で見に行って、戻ってきたときのため
+  let recent = []; // さっき見た答え
+  const paid = new Map(); // 質問 → AI の答え。お金を払った答えなので、画面を閉じても、もう一度見られるようにする
+  function keep(q, res) { paid.delete(q); paid.set(q, res); if (paid.size > 5) paid.delete(paid.keys().next().value); }
 
   // ───── 答えの文 ─────
   /** {nav}・{help} を、この画面の形に合わせた言い方に */
   const where = (s) => { const w = NS.Tour.where(); return s.replace(/\{nav\}/g, w.nav).replace(/\{help\}/g, w.help); };
   /** 答えの全文（{{絵:名前}} の印つき） */
-  const textOf = (e) => where([e.a, e.say ? e.say() : ''].filter(Boolean).join('\n'));
+  const textOf = (e) => { const s = e.say ? e.say() : ''; return where(e.full && s ? s : [e.a, s].filter(Boolean).join('\n')); };
   /** 答えを、段落・番号つきの手順・箇条書きに組む（「使い方」の「よくある質問」でも使う） */
   const answer = (e) => NS.Tour.rich(textOf(e));
 
@@ -84,7 +87,7 @@
 
     // ───── 部品 ─────
     /** 質問の題を並べる。押すと、その答えを出す */
-    const items = (es, cls) => h('ul', { class: 'ask-list' + (cls ? ' ' + cls : '') }, es.map((e) => h('li', null,
+    const items = (es) => h('ul', { class: 'ask-list' }, es.map((e) => h('li', null,
       h('button', { type: 'button', class: 'ask-item', dataset: { id: e.id }, onclick: (ev) => go({ e, from: ev.currentTarget }) }, h('span', null, e.q), icon('right', 16)))));
 
     /** 1つの答え。text … 聞いたことば（「あります」「できます」を選ぶのに使う） */
@@ -112,32 +115,43 @@
     // ───── 聞く前 ─────
     function start() {
       clear(main);
+      const asked = [...paid.keys()].reverse().slice(0, 3);
+      if (asked.length) {
+        main.appendChild(block('さっきの AI の答え（見直しは無料）', h('ul', { class: 'ask-list' }, asked.map((q) => h('li', null,
+          h('button', { type: 'button', class: 'ask-item', dataset: { q }, onclick: () => go({ q }) }, h('span', null, `「${q}」`), icon('right', 16)))))));
+      }
       const old = recent.map(byId).filter(Boolean);
       if (old.length) main.appendChild(block('さっき見た答え', items(old)));
       main.appendChild(block('たとえば', items(examples()), 'ask-examples'));
     }
-    /** 打っている間の候補（いちばん下の一覧は動かさない。例の所に、入れかえて出す） */
+    /** はじめの形へ。質問の欄も空にする */
+    function home() { stopAi(); trail.length = 0; input.value = ''; start(); say.textContent = ''; }
+    /** 打っている間の候補（いちばん下の一覧は動かさない。答えの所に、入れかえて出す）。AI の答えを待っている間は、そのまま */
     function hint() {
+      if (job) return;
       const q = input.value.trim();
-      if (!q) { if (!trail.length) start(); return; }
+      if (!q) { home(); return; }
       const r = NS.Ask.search(q, 5);
       if (!r.list.length) return;
       clear(main);
-      trail.length = 0; stopAi();
       main.appendChild(block('もしかして', items(r.list.map((x) => x.entry)), 'ask-hints'));
     }
 
     // ───── 答えを出す ─────
-    /** view … { q: 聞いたことば } か { e: 答え, from: 押した所 } */
-    function go(view) { trail.push(view); show(view); }
+    /** view … { q: 聞いたことば } か { e: 答え, from: 押した所 }。typed … そのとき質問の欄にあったことば */
+    function go(view) {
+      if (view.q) input.value = view.q;
+      view.typed = input.value;
+      trail.push(view); if (trail.length > 30) trail.shift();
+      show(view);
+    }
     function back() {
       const gone = trail.pop();
       const prev = trail[trail.length - 1];
-      if (prev) { show(prev); return; }
-      stopAi(); start(); say.textContent = '';
+      if (prev) { input.value = prev.typed; show(prev); } else home();
       // 下の一覧から開いたときは、押した所へ戻る
-      const at = gone && gone.from && gone.from.isConnected ? gone.from : null;
-      if (at) at.focus(); else { bodyOf().scrollTop = 0; top.focus({ preventScroll: true }); }
+      if (gone && gone.from && gone.from.isConnected) gone.from.focus();
+      else if (!prev) { bodyOf().scrollTop = 0; top.focus({ preventScroll: true }); }
     }
     function show(view) {
       stopAi(); clear(main);
@@ -193,7 +207,8 @@
     function ai(q, folded) {
       const box = h('div', { class: 'ask-ai-in' });
       const has = NS.AI && NS.AI.hasKey();
-      const wrap = folded || !has
+      const had = paid.get(q);
+      const wrap = (folded && !had) || !has
         ? h('details', { class: 'ask-ai' }, h('summary', null, icon('sparkles', 16), h('span', null, has ? 'この答えで分からないときは、AI にも聞けます（お金がかかります）' : 'AI にも聞けます（キーを入れた人だけ。お金がかかります）')), box)
         : h('section', { class: 'ask-ai' }, h('h3', { class: 'ask-h' }, icon('sparkles', 16), h('span', null, 'AI にも聞けます（お金がかかります）')), box);
       if (!has) {
@@ -212,24 +227,30 @@
       const state = h('p', { class: 'ask-ai-state', role: 'status' });
       const row = h('div', { class: 'row wrap' });
       const ready = () => { clear(row); row.append(btn('AIに聞く', { icon: 'sparkles', primary: true, class: 'ask-ai-go', onClick: run })); };
+      /** AI の答えと、そのもとにした夢筆の説明 */
+      function put(res) {
+        clear(out);
+        const es = res.items.map(byId).filter(Boolean);
+        const got = h('section', { class: 'ask-ai-answer', tabindex: '-1' },
+          h('p', { class: 'ask-ai-mark' }, icon('sparkles', 15), h('span', null, 'AI が作った文です。まちがうことがあります。大事なことは、下の説明や画面で確かめてください。')),
+          res.answer.split(/\n+/).filter((t) => t.trim()).map((t) => h('p', { class: 'ask-ai-text' }, t)));
+        out.append(got);
+        if (es.length) out.append(block('夢筆の説明（作者が用意した答え）', h('div', { class: 'ask-cards' }, es.map((e) => card(e)))));
+        return got;
+      }
       async function run() {
         stopAi();
         const mine = new AbortController(); job = mine;
-        clear(out); clear(row);
+        clear(row);
         row.append(btn('やめる', { icon: 'x', class: 'ask-ai-stop', onClick: () => mine.abort() }));
         row.firstChild.focus();
         state.textContent = 'AI に聞いています…';
         try {
           const res = await NS.AI.askHelp(q, docs, { signal: mine.signal });
+          keep(q, res);
           if (!alive || job !== mine) return;
           state.textContent = 'AI の答えが届きました。';
-          const es = res.items.map(byId).filter(Boolean);
-          const got = h('section', { class: 'ask-ai-answer', tabindex: '-1' },
-            h('p', { class: 'ask-ai-mark' }, icon('sparkles', 15), h('span', null, 'AI が作った文です。まちがうことがあります。大事なことは、下の説明や画面で確かめてください。')),
-            res.answer.split(/\n+/).filter((t) => t.trim()).map((t) => h('p', { class: 'ask-ai-text' }, t)));
-          out.append(got);
-          if (es.length) out.append(block('夢筆の説明（作者が用意した答え）', h('div', { class: 'ask-cards' }, es.map((e) => card(e)))));
-          es.slice(0, 1).forEach(seen);
+          const got = put(res);
           got.focus({ preventScroll: true });
           got.scrollIntoView({ block: 'nearest' });
         } catch (e) {
@@ -249,6 +270,7 @@
         h('p', { class: 'ask-ai-note' }, `使う AI は ${m.name} です（設定の「AI」で変えられます）。円は、1ドル${NS.AICost.YEN}円で計算した目安です。質問が長いほど、少し高くなります。`),
         now, row, state, out);
       ready();
+      if (had) { state.textContent = 'さっきの AI の答えです。見直すだけなら、お金はかかりません。'; put(had); }
       return wrap;
     }
 
@@ -270,7 +292,6 @@
       const q = input.value.trim();
       if (!q) { input.focus(); return; }
       if (touch()) input.blur(); // キーボードをしまって、答えを広く見せる
-      trail.length = 0;
       go({ q });
     } }, input, btn('調べる', { icon: 'search', primary: true, class: 'ask-submit' }));
     form.querySelector('.ask-submit').type = 'submit';
@@ -282,7 +303,7 @@
       const b = bodyOf(); if (!root.isConnected) return;
       b.scrollTop = 0;
       const a = head.getBoundingClientRect(); const r = b.getBoundingClientRect();
-      if (a.top - r.top > r.height * 0.4) b.scrollTop += a.top - r.top - 6;
+      if (a.top - r.top > r.height * 0.3) b.scrollTop += a.top - r.top - 6;
       head.focus({ preventScroll: true });
     }
 
@@ -291,7 +312,7 @@
     // 探す用意は、画面を描いたあとで少しずつ
     UI.afterPaint().then(() => { if (alive) NS.Ask.prepare(); });
     const e0 = opts.id && byId(opts.id);
-    if (e0) go({ e: e0 }); else if (opts.q) { input.value = String(opts.q).slice(0, MAX); go({ q: input.value.trim() }); }
+    if (e0) go({ e: e0 }); else if (opts.q) go({ q: String(opts.q).trim().slice(0, MAX) });
     return close;
   }
 
