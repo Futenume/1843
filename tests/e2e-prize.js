@@ -381,6 +381,13 @@ async function look(browser) {
       const s = await inspect(page); n += s.n;
       if (s.pale.length || s.over > 0 || s.page > 0 || s.wide.length || s.small.length) bad.push([id || '一覧', s]);
     }
+    // 見本の1ページ目が、枠の中にちょうど見えている（前からある「原稿用紙・応募書式で印刷」の画面も）
+    const seen = () => page.evaluate(() => { const o = [...document.querySelectorAll('.modal-overlay')].pop(); const b = o.querySelector('.genko-preview').getBoundingClientRect(); const t = o.querySelector('.genko-thumb').getBoundingClientRect(); return t.left >= b.left && t.right <= b.right && t.width > 180; });
+    await openList(page, 'dengeki'); await ready(page); const one = await seen();
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach((o) => o.querySelector('.modal-header button[title="閉じる"]').click()); Tsuzuri.Manuscript.open({}); });
+    await page.waitForSelector('.genko-thumb'); await page.waitForTimeout(60); const two = await seen();
+    await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(250); const turned = await seen();
+    ok(one && two && turned, `${w}×${h}：見本の1ページ目が、枠の中にちょうど見える（新人賞・原稿用紙の印刷・端末の向きを変えたあと）`, [one, two, turned]);
     ok(bad.length === 0 && errs.length === 0, `${w}×${h}（${theme}）：一覧と9つの賞で、はみ出さない・押す所が小さくない・字が読める濃さ（${n}か所）`, [bad, errs]);
     await ctx.close();
   }

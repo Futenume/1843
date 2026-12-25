@@ -25,6 +25,7 @@
     "e2e:news": "node tests/e2e-news.js",
     "e2e:ask": "node tests/e2e-ask.js",
     "e2e:sites": "node tests/e2e-sites.js",
-    "e2e:map": "node tests/e2e-map.js"
+    "e2e:map": "node tests/e2e-map.js",
+    "e2e:prize": "node tests/e2e-prize.js"
   }
 }

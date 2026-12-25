@@ -110,6 +110,13 @@
     const g = geometry(f);
     return h('div', { class: 'genko-strip' }, pages.map((x) => h('div', { class: 'genko-thumb' }, renderPage(x.lines, f, g, x.no))));
   }
+  /** 見本の大きさを、枠の幅に合わせる（紙の幅は 297mm。1ページがちょうど入り、となりのページのはしが少し見える） */
+  function fit(box) {
+    const s = box && box.querySelector('.genko-strip');
+    if (!s || !box.clientWidth) return;
+    const small = Math.min(0.36, Math.max(0.18, (box.clientWidth - 36) / (297 / 25.4 * 96))).toFixed(4);
+    if (s.style.getPropertyValue('--small') !== small) s.style.setProperty('--small', small);
+  }
 
   function chaptersFor(p) {
     return PREF.range === '*' ? p.chapters : p.chapters.filter((c) => c.id === PREF.range);
@@ -143,7 +150,7 @@
     const ruby = h('select', { class: 'input', 'aria-label': 'ルビ' }, h('option', { value: 'drop', selected: PREF.ruby === 'drop' }, 'ルビは外す（漢字だけ）'), h('option', { value: 'paren', selected: PREF.ruby === 'paren' }, 'ルビは（）で書く'));
     const chk = (key, label) => h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!PREF[key], onchange: (e) => { PREF[key] = e.target.checked; savePref(); update(); } }), label);
     const info = h('div', { class: 'small genko-info' });
-    const prevBox = h('div', { class: 'genko-preview' });
+    const prevBox = h('div', { class: 'genko-preview', tabindex: '0', role: 'img', 'aria-label': 'はじめの2枚の見本' });
 
     function update() {
       PREF.format = fmt.value;
@@ -160,6 +167,7 @@
       info.append(h('strong', null, `この書式で ${r.pages.length}枚`), h('span', { class: 'muted' }, `（本文 ${UI.fmtNum(n400)}字・400字詰め換算 ${Math.ceil(n400 / 400)}枚の目安）`));
       clear(prevBox);
       prevBox.appendChild(strip(r.pages.slice(0, 2).map((lines, i) => ({ lines, no: label(i + 1, r.pages.length) })), f));
+      fit(prevBox);
     }
     [fmt, chars, lines, grid, range, ruby].forEach((el) => el.addEventListener('change', update));
 
@@ -181,6 +189,7 @@
       ],
     });
     update();
+    if (window.ResizeObserver) new ResizeObserver(() => fit(prevBox)).observe(prevBox); // 端末を横にしたとき
   }
 
   function doPrint(p) {
@@ -189,5 +198,5 @@
     toast(`${r.pages.length}枚を印刷します`);
   }
 
-  NS.Manuscript = { open, FORMATS, geometry, print, strip };
+  NS.Manuscript = { open, FORMATS, geometry, print, strip, fit };
 })(window.Tsuzuri = window.Tsuzuri || {});

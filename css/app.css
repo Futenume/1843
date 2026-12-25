@@ -1991,15 +1991,18 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
   font-size: calc(var(--gc) * 0.86); line-height: var(--gc); letter-spacing: calc(var(--gc) * 0.14); text-indent: calc(var(--gc) * 0.07);
   font-kerning: none; font-feature-settings: normal; text-spacing-trim: space-all; text-autospace: no-autospace;
 }
+.genko-grid { --rule: 0.25mm; --rule-ink: #c9776a; }
+/* 小さくした見本：ドットのあらい画面（多くのパソコン）では、線が細すぎて消える。1ドットより細くしない（その分、色をうすくする） */
+@media (max-resolution: 1.5dppx) { .genko-thumb .genko-grid { --rule: max(0.25mm, calc(1px / var(--small))); --rule-ink: #dfa99f; } }
 .genko-grid .genko-line {
   background-image:
-    linear-gradient(to right, #c9776a 0, #c9776a 0.25mm, transparent 0.25mm, transparent calc(100% - 0.25mm), #c9776a calc(100% - 0.25mm)),
-    repeating-linear-gradient(to bottom, #c9776a 0, #c9776a 0.2mm, transparent 0.2mm, transparent 100%),
-    linear-gradient(to top, #c9776a 0, #c9776a 0.25mm, transparent 0.25mm);
+    linear-gradient(to right, var(--rule-ink) 0, var(--rule-ink) var(--rule), transparent var(--rule), transparent calc(100% - var(--rule)), var(--rule-ink) calc(100% - var(--rule))),
+    repeating-linear-gradient(to bottom, var(--rule-ink) 0, var(--rule-ink) calc(var(--rule) * 0.8), transparent calc(var(--rule) * 0.8), transparent 100%),
+    linear-gradient(to top, var(--rule-ink) 0, var(--rule-ink) var(--rule), transparent var(--rule));
   background-size: 100% 100%, 100% var(--gc), 100% 100%;
 }
 .genko-hashira { display: block; block-size: var(--gp); }
-.genko-grid .genko-hashira { background: linear-gradient(to right, transparent 45%, #c9776a 45%, #c9776a 55%, transparent 55%) center / 100% 0.4mm no-repeat; }
+.genko-grid .genko-hashira { background: linear-gradient(to right, transparent 45%, var(--rule-ink) 45%, var(--rule-ink) 55%, transparent 55%) center / 100% 0.4mm no-repeat; }
 .genko-line .gc { display: inline-block; inline-size: var(--gc); block-size: var(--gc); margin-inline: calc(var(--gc) * -0.07) calc(var(--gc) * 0.07); letter-spacing: 0; text-indent: 0; text-align: center; vertical-align: top; }
 .genko-line .gc.two { font-size: calc(var(--gc) * 0.5); }
 .genko-line .gc.tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
@@ -2008,10 +2011,11 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .genko-line .gc.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; line-height: calc(var(--gc) * 2); position: relative; left: calc(var(--gc) * 0.5); }
 .genko-no { position: absolute; left: 0; right: 0; bottom: 8mm; text-align: center; font-size: 9pt; color: #555; font-family: var(--font-sans, sans-serif); }
 .genko-print { display: none; }
-.genko-preview { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #e9e6df; padding: 10px; }
-.genko-strip { display: flex; flex-direction: row-reverse; gap: 10px; justify-content: flex-end; width: max-content; }
+/* 縦書きのページは、右から左へ並べる。右から左の向きにしておくと、はじめから右のはし（1ページ目）が見え、幅が変わってもそのまま */
+.genko-preview { overflow-x: auto; direction: rtl; border: 1px solid var(--line); border-radius: 8px; background: #e9e6df; padding: 10px; }
+.genko-strip { display: flex; gap: 10px; width: max-content; }
 .genko-strip { --small: 0.36; }
-.genko-thumb { width: calc(297mm * var(--small)); height: calc(210mm * var(--small)); overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.2); flex: none; }
+.genko-thumb { width: calc(297mm * var(--small)); height: calc(210mm * var(--small)); overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.2); flex: none; direction: ltr; }
 .genko-thumb .genko-page { transform: scale(var(--small)); transform-origin: 0 0; }
 .genko-info { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .stack-sm { display: flex; flex-direction: column; gap: 4px; }
