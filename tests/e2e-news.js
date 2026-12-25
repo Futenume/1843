@@ -148,6 +148,7 @@ const AT = {
   data: () => !!document.querySelector('.settings .app-version'),
   ai: () => /AI/.test((document.querySelector('.settings .tab.active, .settings [aria-selected="true"]') || {}).textContent || ''),
   help: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /使い方/.test(x.textContent)),
+  ask: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /質問する/.test(x.textContent)) && !!document.querySelector('.ask-input'),
   rename: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /夢筆|名前/.test(x.textContent)),
 };
 
