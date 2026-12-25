@@ -183,7 +183,7 @@ async function run(browser, name, dev) {
   await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', 'この段に分ける'); await page.waitForSelector('.tlb');
   await pressText('.btn', '時期の順に並べ替え');
   b = await board();
-  ok(b.rows[1].cards.map((c) => c.t).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ' && /^15年後,15年6か月後/.test(b.rows[1].gaps.join()) && /前の出来事から三日後/.test(b.rows[1].cards[3].sr), '段の中で、時期の順に並べ替えられる。丸から丸への橋に「15年後」と出る（短い間は、読み上げと内容の欄で分かる）', b.rows[1]);
+  ok(b.rows[1].cards.map((c) => c.t).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ' && /^15年後,15年半後/.test(b.rows[1].gaps.join()) && /前の出来事から三日後/.test(b.rows[1].cards[3].sr), '段の中で、時期の順に並べ替えられる。丸から丸への橋に「15年後」と出る（短い間は、読み上げと内容の欄で分かる）', b.rows[1]);
 
   // ── 出来事を足す ──
   const add = async (row, when, title) => {
@@ -274,7 +274,7 @@ async function run(browser, name, dev) {
 
   // ── 丸を押すと、内容が出る ──（出したままにする・いくつも並べるのは、circles で）
   v = await peek('王都の工房に弟子入り');
-  ok(v && v.row === '異世界' && v.title === '王都の工房に弟子入り' && /物語の今/.test(v.when) && /王国暦327年 秋/.test(v.when) && v.facts['いつ'] === '前の出来事から15年6か月後' && v.facts['場所'] === '王都ルーネ' && v.mates.join() === '現代「友人たちが墓参りをする」' && v.open.join() === v.title, '丸を押すと、表の下に内容が出る：段・時期・題・前の出来事からの間・場所・同じ時期の相手', v);
+  ok(v && v.row === '異世界' && v.title === '王都の工房に弟子入り' && /物語の今/.test(v.when) && /王国暦327年 秋/.test(v.when) && v.facts['いつ'] === '前の出来事から15年半後' && v.facts['場所'] === '王都ルーネ' && v.mates.join() === '現代「友人たちが墓参りをする」' && v.open.join() === v.title, '丸を押すと、表の下に内容が出る：段・時期・題・前の出来事からの間・場所・同じ時期の相手', v);
   v = await page.evaluate(() => { const e = document.querySelector('.tlb-panel'); const p = e.getBoundingClientRect(); const nav = window.T.all('nav').map((q) => q.getBoundingClientRect()).filter((r) => r.top > innerHeight / 2 && r.width > innerWidth / 2)[0]; const r = window.T.R(window.T.of('王都の工房に弟子入り')); return { top: p.top, bottom: p.bottom, floor: nav ? nav.top : innerHeight, wide: e.scrollWidth <= e.clientWidth + 1, circle: [r.top, r.bottom] }; });
   ok(v.top >= 0 && v.bottom <= v.floor + 1 && v.wide && v.circle[0] >= 0 && v.circle[1] <= v.floor, '押すと、内容の全部が見える所まで、画面が動く。押した丸も、見えたまま', v);
   v = await page.evaluate(() => { const o = window.T.dot(document.querySelector('.tlb-card[aria-expanded=true]')).x; return window.T.all('.tlb-then').map((e) => [e.hidden, Math.abs(e.getBoundingClientRect().left + 1 - o) < 1.5, getComputedStyle(e).borderLeftStyle]); });
@@ -745,7 +745,7 @@ async function circles(browser, name, dev) {
   const goodWords = (l) => l.flatMap((r) => r.spans).filter((s) => s.chip).every((s) => near2(s.chip.mid, (s.x1 + s.x2) / 2, 14.5) && s.chip.bottom <= s.to.y - s.to.r - 1 && near2((s.chip.top + s.chip.bottom) / 2, s.deck, 1.2) && s.chip.solid && s.chip.frame && (s.to.some || s.to.sr.includes('前の出来事から' + s.chip.t.replace(/後$/, '')) || s.to.sr.startsWith(s.chip.t)));
   v = await bridges(); const words = v.map((r) => r.spans.map((s) => (s.chip ? s.chip.t : '－')).join()).join('｜');
   ok(goodBridges(v) && v[0].spans.length === 5 && v[1].spans.length === 5, '丸から丸へ、橋をかける：丸から上がって、横に渡って、次の丸へ降りる。矢じりは付けない。となりの橋とは、つながらない', v);
-  ok(goodWords(v) && /^16年後,/.test(words) && /15年6か月後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
+  ok(goodWords(v) && /^16年後,/.test(words) && /15年半後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
   for (const i of [1, 4, 4]) { const z = await tapZoom(i); v = await bridges(); ok(goodBridges(v) && goodWords(v) && !z.hit.length && !z.spill.length, `橋は、${z.u}倍でも、丸から丸へかかり、字は重ならない`, z.hit.concat(z.spill)); } await tapZoom(2);
 
   // ── 種類（丸の色と形） ──
