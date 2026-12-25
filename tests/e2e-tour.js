@@ -612,7 +612,7 @@ async function fullRun(browser, name, label, ctxOpts, opts) {
     await page.waitForSelector('.project-card');
     assert(await page.locator('.project-card', { hasText: PTITLE }).locator('.project-badge', { hasText: '練習用' }).count() === 1, '作品の一覧で、練習帳に「練習用」の印が付く');
     await press(env, page.locator('.nav-settings'));
-    await press(env, page.locator('.settings-help button').first());
+    await press(env, page.locator('.settings-help button').filter({ hasText: /^使い方$/ }));
     const menu = modalOf(page, '使い方');
     await menu.waitFor();
     await menuCheck(page, menu);

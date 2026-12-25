@@ -182,7 +182,7 @@
 はじめて見る質問では、4回に1回は、いちばん上が違います。だから、近い答えと一覧を必ずいっしょに出します。まちがえた質問は見本に足して、テスト（`tests/ask.test.js`）で下がらないようにしています。
 
 - **探し方**：大文字小文字・全角半角・ひらがなカタカナ・助詞のあるなし・「ー」の打ちまちがいをそろえてから、文字を2〜3つずつの並びで見ます。「竜」と「怪獣」のような言葉の仲間も数えます。答え1つに10〜30個の聞き方の見本を用意し、いちばん似ている答えを選びます
-- 探す用意は、画面を描いたあとで少しずつします（4倍遅くした端末でも、画面が止まる時間は0.1秒より短い）
+- 重くしないために：答えの文と部品を読み込むのにかかる時間は、4倍遅くした端末でも約0.01秒です。探す用意は、「質問する」を開いたときに、画面を描いたあとで少しずつします（同じ端末で、画面が止まる時間は0.1秒より短い）
 - 参考にした資料：
   - W3C「Making Content Usable for People with Cognitive and Learning Disabilities」の [Provide Search](https://github.com/w3c/coga/blob/main/design-guide/o2p06-search.html)（打つ間に候補を出す・いろいろな言い方を許す・結果に分かる題を付ける・"Make sure the search works reliably, and finds results that match users' intent for common searches"・長い一覧は負担になる）、[Make It Easy to Find Help and Give Feedback](https://github.com/w3c/coga/blob/main/design-guide/o7p05-findable-support.html)（困ったどの場所からも行ける・複雑なメニューの奥に置かない）、[Notify Users of Fees and Charges at the Start of a Task](https://github.com/w3c/coga/blob/main/design-guide/o4p03-declared-charges.html)（"Tell the user about all charges at the start of a transaction including typical values."・はっきり、やさしい言葉で・変わるときは、幅と変わる理由を）
   - WCAG 2.2 の解説 [Consistent Help](https://github.com/w3c/wcag/blob/main/understanding/22/consistent-help.html)（"Put help in the same place when it is on multiple pages."）、[Help](https://github.com/w3c/wcag/blob/main/understanding/20/help.html)（"Provide help to users on the function currently being performed."：質問の例は、いま開いている画面のことを先に出します）
