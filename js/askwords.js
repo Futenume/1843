@@ -343,6 +343,7 @@ iphone：iphone ipad ios アップル
 
   NS.AskData = NS.AskData || {};
   const lines = (text, cut) => Object.fromEntries(text.trim().split('\n').map((line) => { const i = line.indexOf('：'); return [line.slice(0, i), line.slice(i + 1).split(cut)]; }));
-  NS.AskData.SAY = lines(TEXT, '｜');
-  NS.AskData.KIN = lines(KIN, ' ');
+  // 読み込んだときには、まだ分けない（質問の画面を開かない人の、起動を遅くしない）
+  const later = (make) => { let v = null; return { configurable: true, enumerable: true, get: () => v || (v = make()), set: (x) => { v = x; } }; };
+  Object.defineProperties(NS.AskData, { SAY: later(() => lines(TEXT, '｜')), KIN: later(() => lines(KIN, ' ')) });
 })(window.Tsuzuri = window.Tsuzuri || {});

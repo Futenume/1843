@@ -157,12 +157,12 @@
     return out.split(/ +/).map((x) => (/^[\u3041-\u3096]+$/.test(x) && x.length < 3 ? '' : x.replace(TRIM, ''))).filter(Boolean).join(' ') + (/でき(?:な|ませ|ず)/.test(n.t) ? '×' : '');
   }
 
-  let index = null; let model = null;
+  let index = null; let model = null; let work = null; // work … いま用意している途中のもの
   /**
-   * 見本から、特徴ごとに「どの答えのものか」を数えておく（Complement Naive Bayes）。
+   * 見本から、特徴ごとに「どの答えのものか」を数えておく（Complement Naive Bayes）。答え1つごとに yield で区切る。
    *   model.post … 特徴 → [答えの番号, 足す点]　model.base … 特徴が見本にないときの、答えごとの点　model.idf … めずらしい特徴ほど重く
    */
-  function learn(items) {
+  function* learn(items) {
     // いちばん後ろの1つは「夢筆と関係のない話」（天気・料理など）。これがいちばん合えば、答えを出さない
     const N = items.length + 1; const sum = Array.from({ length: N }, () => new Map());
     const cores = new Map();
@@ -174,22 +174,30 @@
       if (!cores.has(c)) cores.set(c, new Map());
       cores.get(c).set(no, Math.max(say, cores.get(c).get(no) || 0));
     };
-    items.forEach((item, no) => {
-      add(no, item.e.q, 2);
-      ((NS.AskData.SAY && NS.AskData.SAY[item.e.id]) || []).forEach((x) => add(no, x, 1));
-      item.e.k.split('|')[0].trim().split(/\s+/).forEach((x) => add(no, x.split('+').join('、'), 0));
-    });
-    ((NS.AskData.SAY && NS.AskData.SAY['-']) || []).forEach((x) => add(N - 1, x, 1));
+    const say = NS.AskData.SAY || {};
+    for (let no = 0; no < items.length; no++) {
+      const { e } = items[no];
+      add(no, e.q, 2);
+      (say[e.id] || []).forEach((x) => add(no, x, 1));
+      e.k.split('|')[0].trim().split(/\s+/).forEach((x) => add(no, x.split('+').join('、'), 0));
+      yield;
+    }
+    (say['-'] || []).forEach((x) => add(N - 1, x, 1));
+    yield;
     const df = new Map(); sum.forEach((m) => m.forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)));
     const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + N / n)));
     const all = new Map(); const tot = new Array(N).fill(0); let T = 0;
     sum.forEach((m, no) => m.forEach((v, k) => { const x = v * idf.get(k); all.set(k, (all.get(k) || 0) + x); tot[no] += x; T += x; }));
     const V = all.size; const post = new Map();
-    sum.forEach((m, no) => m.forEach((v, k) => {
-      const c = v * idf.get(k); const A = all.get(k);
-      if (!post.has(k)) post.set(k, []);
-      post.get(k).push([no, Math.log((c + P.in) / P.in) - Math.log((A - c + P.out) / (A + P.out))]);
-    }));
+    yield;
+    for (let no = 0; no < N; no++) {
+      sum[no].forEach((v, k) => {
+        const c = v * idf.get(k); const A = all.get(k);
+        if (!post.has(k)) post.set(k, []);
+        post.get(k).push([no, Math.log((c + P.in) / P.in) - Math.log((A - c + P.out) / (A + P.out))]);
+      });
+      yield;
+    }
     const base = tot.map((x) => Math.log((T - x + P.out * V) / (x + P.in * V)));
     const mean = base.reduce((a, b) => a + b, 0) / N;
     model = { idf, cores, post, base: base.map((x) => x - mean), rare: Math.log(1 + N) };
@@ -207,10 +215,10 @@
     return { fit, known: whole ? X / whole : 0, size: X };
   }
 
-  /** 答えの「ことば」を、比べる形にしておく（はじめて探すときに1回だけ） */
-  function build() {
-    if (index) return index;
-    index = NS.AskData.LIST.map((e) => {
+  /** 答えの「ことば」と見本を、比べる形にする（はじめて探すときに1回だけ） */
+  function* make() {
+    const items = [];
+    for (const e of NS.AskData.LIST) {
       const keys = [];
       e.k.split('|').forEach((part, tier) => part.trim().split(/\s+/).filter(Boolean).forEach((word) => {
         const parts = word.split('+').map((x) => Object.assign(norm(x), { loose: looseOf(x) })).filter((x) => x.t);
@@ -218,10 +226,29 @@
       }));
       // 中身の多いことばから先に見る（「主人公+何歳」を「何歳だった」より先に）
       keys.sort((a, b) => b.size - a.size);
-      return { e, keys, title: norm(e.q).t };
-    });
-    learn(index);
+      items.push({ e, keys, title: norm(e.q).t });
+      yield;
+    }
+    yield* learn(items);
+    index = items;
+  }
+  /** すぐに要るとき：残りを全部すませる */
+  function build() {
+    if (index) return index;
+    if (!work) work = make();
+    while (!work.next().done);
+    work = null;
     return index;
+  }
+  /** 質問の画面を開いたときに、少しずつ用意しておく（1回8ミリ秒まで。打つ手をじゃましない） */
+  async function prepare() {
+    if (index) return;
+    if (!work) work = make();
+    const mine = work; let t = Date.now();
+    while (work === mine && !index) {
+      if (mine.next().done) { if (work === mine) work = null; return; }
+      if (Date.now() - t >= 8) { await new Promise((r) => { setTimeout(r, 0); }); t = Date.now(); }
+    }
   }
 
   const pairs = (t) => { const s = new Set(); for (let i = 0; i < t.length - 1; i++) s.add(t.slice(i, i + 2)); return s; };
@@ -329,7 +356,7 @@
     const z = -6.1 + 0.4 * gap + 1.22 * m.known + 2.76 * top.share + 1.52 * Math.max(-3, Math.min(3, top.score - other));
     // 「使い方を教えて」「何ができる？」のように、決まり文句だけの質問は、見本との近さだけで決める
     const sure = total ? 1 / (1 + Math.exp(-z)) : top.twin ? 0.9 : 0.6;
-    const level = sure >= 0.8 ? 2 : sure >= 0.5 ? 1 : 0;
+    const level = sure >= 0.8 && gap >= 0.25 ? 2 : sure >= 0.5 ? 1 : 0; // 1番と2番がほとんど同じ点なら、言い切らない
     // 上の答えに比べて、ずっと合わないものは出さない。関係のない話のほうに似ていたら、何も出さない
     let list = sure < 0.15 ? [] : all.filter((x) => x.score > top.score - 4 && x.score > other - 1).slice(0, max || 5);
     // 「章」「消す」のような短い言葉だけのとき：その言葉が題か手がかりに入っている答えを、近いものとして並べる
@@ -356,5 +383,5 @@
     return { kind: 'yes', text: kind === 'dekiru' ? 'できます' : 'あります' };
   }
 
-  NS.Ask = { search, norm, content, core, asks, badge, dice, near, P, reset() { index = null; model = null; kin = null; fill = null; } };
+  NS.Ask = { search, prepare, norm, content, core, asks, badge, dice, near, P, reset() { index = null; model = null; work = null; kin = null; fill = null; } };
 })(window.Tsuzuri = window.Tsuzuri || {});

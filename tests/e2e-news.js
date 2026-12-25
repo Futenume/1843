@@ -159,7 +159,7 @@ async function go(browser, options, name) {
   // 作品を開いていないとき
   await t.press(page.locator('.home-news'));
   const none = await page.evaluate(() => [...document.querySelectorAll('.news-topic')].map((x) => ({ name: x.querySelector('h4').textContent, go: (x.querySelector('.news-go') || {}).textContent || '', where: (x.querySelector('.news-where') || {}).textContent || '' })));
-  const need = await page.evaluate(() => Object.keys(Tsuzuri.News.PLACES).filter((k) => Tsuzuri.News.PLACES[k].work));
+  const need = await page.evaluate(() => Object.keys(Tsuzuri.Places.LIST).filter((k) => Tsuzuri.Places.LIST[k].work));
   const flat = all.flatMap((e) => e.topics);
   ok(none.length === flat.length && none.every((x, i) => (need.includes(flat[i].at) ? !x.go && /^ある所：.+（作品を開くと使えます）$/.test(x.where) : flat[i].at ? x.go && !x.where : !x.go && !x.where)), '作品を開いていないときは、作品の中の所は、ある所だけを書く（押しても何も起きないボタンを出さない）');
   await shut(t);

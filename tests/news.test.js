@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+require('../js/places.js');
 require('../js/news.js');
 const NS = globalThis.Tsuzuri;
 const N = NS.News;
@@ -38,7 +39,7 @@ test('中身：題・所の名前・種類・開く先・文の長さ', () => {
     assert.equal(new Set(e.topics.map((t) => t.name)).size, e.topics.length, `${e.id}：同じ所の名前が2つある`);
     for (const t of e.topics) {
       assert.ok(t.name && t.name.length <= 18, t.name);
-      assert.ok(!t.at || N.PLACES[t.at], `${e.id}「${t.name}」の開く先「${t.at}」が無い`);
+      assert.ok(!t.at || NS.Places.LIST[t.at], `${e.id}「${t.name}」の開く先「${t.at}」が無い`);
       assert.ok(t.lines.length >= 1 && t.lines.length <= 6, `${e.id}「${t.name}」の行の数`);
       const order = t.lines.map(([k]) => Object.keys(N.KINDS).indexOf(k));
       assert.ok(order.every((x) => x >= 0), `${e.id}「${t.name}」の種類`);
