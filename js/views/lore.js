@@ -3090,7 +3090,7 @@
       if (!newRows.length) { // 1本に戻すと、月日の決まりも1つ。出来事のある段が、どれも同じ決まりなら、それを使う。違えば、おまかせ
         const used = rows.filter((r, k) => p.timeline.some((t) => TL.rowIndex(rows, t) === k)); const same = new Set(used.map((r) => JSON.stringify(TL.calOf(r))));
         setCal(same.size === 1 ? used[0].cal : null);
-      }
+      } else if (!rows.length) setCal(null); // 分けたら、月日は段ごとに決める（前に決めたことは、いまある出来事の段が引きつぐ。下の rowsDialog）
       if (newRows.length) setOrder(TL.arrange(p.timeline, newRows, calendarBook(p, newRows)).order);
       touch();
       if (alive()) renderDetail();
@@ -3182,7 +3182,7 @@
      * 月日を決める画面：その世界（段）に月日があるか・1年が何か月で、1か月が何日か・月の名前（js/timeline.js の calOf）。「保存」を押すまでは変えない
      * 段に分けていない年表では、年表ぜんたいで1つ（p.timelineCal）
      */
-    function monthsDialog(focusAt) {
+    function monthsDialog() {
       const lanes = inRows ? rows : [{ id: '', name: '', cal: p.timelineCal }]; const nameOf = (k) => (inRows ? `「${TL.rowName(rows, k)}」` : 'この年表');
       const named = calendarMonths(p); const auto = TL.bookOf(p.timeline, lanes.map((r) => Object.assign({}, r, { cal: null })), named); // named … 世界観ルールの、月の名前
       const st = p.rules.setting && W.isOtherWorld(p.rules.setting) ? p.rules.setting : null; const long = st && st.yearDays !== 365 ? st.yearDays : 0; // 「舞台」で決めてある、1年の日数
@@ -3221,10 +3221,9 @@
       };
       const draw = (k) => {
         const d = draft[k]; const box = boxes[k]; clear(box); says[k] = h('div', { class: 'small tl-say', role: 'status' });
-        const first = k === (focusAt == null ? 0 : focusAt);
         UI.append(box, [inRows ? h('div', { class: 'tl-pace-name' }, h('i', { class: 'tl-mark' }), TL.rowName(rows, k)) : null,
           h('div', { class: 'chips tl-cal-kinds', role: 'group', 'aria-label': '月日' }, [['auto', 'おまかせ'], ['none', '月日はない'], ['earth', '地球と同じ'], ['own', '自分で決める']].map(([id, label]) => h('button', {
-            type: 'button', class: 'chip' + (d.kind === id ? ' active' : ''), 'aria-pressed': String(d.kind === id), autofocus: first && d.kind === id,
+            type: 'button', class: 'chip' + (d.kind === id ? ' active' : ''), 'aria-pressed': String(d.kind === id), autofocus: !k && d.kind === id,
             onclick: () => { if (d.kind === id) return; d.kind = id; draw(k); tell(); box.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); },
           }, label)))]);
         if (d.kind === 'own') {
@@ -3377,7 +3376,7 @@
       const examples = start.length ? null : h('div', { class: 'chips', role: 'group', 'aria-label': '段の名前の例' }, ROW_EXAMPLES.map((x) => h('button', { type: 'button', class: 'chip', onclick: () => { x.names.forEach((name, k) => { if (draft[k]) draft[k].name = name; else draft.push({ id: UI.uid('tr'), name }); }); fixTones(); home = draft[x.home == null ? guess : x.home].id; draw(); } }, x.names.join('・'))));
       const save = () => {
         const clean = TL.rebase(draft.map((r, k) => Object.assign({ id: r.id, name: nameOf(r, k), tone: r.tone }, r.mark === undefined ? {} : { mark: r.mark }, TL.paceOf(r) ? { pace: r.pace } : {}, TL.calOf(r) ? { cal: r.cal } : {})));
-        const kept = !inRows && !old.length && TL.calOf({ cal: p.timelineCal }) ? clean.find((r) => r.id === home) : null; if (kept) kept.cal = p.timelineCal; // はじめて分けるとき：年表で決めてあった月日は、いまある出来事の段へ
+        const kept = !inRows && TL.calOf({ cal: p.timelineCal }) && clean.find((r) => r.id === home && !r.cal); if (kept) kept.cal = p.timelineCal; // 分けるとき：年表で決めてあった月日は、いまある出来事の段へ（その段で決めてあれば、そちらを使う）
         const rowFor = (t) => { const id = goesTo.get(rowIdOf(t)) || rowIdOf(t); return clean.some((r) => r.id === id) ? id : home; };
         applyRows(clean, rowFor, inRows ? '段を変えました' : `年表を${clean.length}つの段に分けました`);
       };

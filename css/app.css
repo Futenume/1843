@@ -1142,6 +1142,7 @@ ruby rt { font-size: 0.5em; }
 .tl-cal-day { display: flex; align-items: center; gap: 6px; }
 .tl-cal-day > span:first-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
 .tl-cal-day .input { flex: none; width: 4.2em; text-align: center; }
+.tl-dlg :is(.muted, .field-hint) { color: var(--ink-2); }
 .tl-cal-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 560px) { .tl-cal-kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tl-cal-kinds .chip { text-align: center; }
