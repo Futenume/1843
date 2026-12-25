@@ -90,8 +90,8 @@
   /**
    * 縦書きでの、半角の英数字と記号の置き方。字の数は変えない（W3C「日本語組版処理の要件」2.3.2・3.2.5、JIS X 4051 4.8）
    *   1字（3・A）、大文字の略語（GDP）、3桁からの数字 … 全角にして、1字ずつまっすぐ（text）
-   *   2字（12・AI）と !? … 横に並べて、1字分の所に入れる（tcy＝縦中横）
-   *   英単語や英文（Hello, world.） … 半角のまま、横に寝かせる（side）
+   *   2字（12・AI・Lv）と !? … 横に並べて、1字分の所に入れる（tcy＝縦中横）。Lv10 は「Lv」と「10」
+   *   英単語や英文（Hello, world.・Wi-Fi） … 半角のまま、横に寝かせる（side）
    *   そのほかの半角の記号 … 全角にする（text）
    * wide … 全角の「！？」も、縦中横にする　戻り値：[{ s, type: 'text' | 'tcy' | 'side' }]
    */
@@ -111,9 +111,9 @@
       const t = m[0];
       if (/^[!！?？]{2}$/.test(t)) { add(t.replace(/！/g, '!').replace(/？/g, '?'), 'tcy'); continue; }
       if (!/^[0-9A-Za-z]/.test(t)) { add(toWide(t), 'text'); continue; }
-      const words = t.split(/([^0-9A-Za-z]+)/);
-      if (words.some((w) => w.length > 2 && /[a-z]/.test(w))) { add(t, 'side'); continue; }
-      words.forEach((w) => { if (/^[0-9A-Za-z]{2}$/.test(w)) add(w, 'tcy'); else add(toWide(w), 'text'); });
+      if (/[A-Za-z]{3,}/.test(t.replace(/[A-Z]{3,}(?![a-z])/g, '-')) || (/[a-z]/.test(t) && /[0-9A-Za-z][ '-]+[0-9A-Za-z]/.test(t))) { add(t, 'side'); continue; }
+      const parts = /^[0-9A-Za-z]{2}$/.test(t) ? [t] : t.match(/[0-9]+|[A-Za-z]+|[^0-9A-Za-z]+/g);
+      parts.forEach((x) => { if (/^[0-9A-Za-z]{2}$/.test(x)) add(x, 'tcy'); else add(toWide(x), 'text'); });
     }
     if (last < s.length) add(s.slice(last), 'text');
     return out;

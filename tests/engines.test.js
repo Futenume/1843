@@ -888,7 +888,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   assert.ok(doc.includes('<w:rubyBase><w:r><w:t xml:space="preserve">魔物</w:t></w:r></w:rubyBase>') && doc.includes('>まもの</w:t>'), 'ルビ');
   assert.ok(doc.includes('<w:em w:val="comma"/>'), '傍点');
   assert.ok(/w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">12</.test(doc) && /w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">!\?</.test(doc), '縦中横');
-  assert.ok(doc.includes('星の物語 &amp; &lt;A&gt;') && !doc.includes('\u0001'));
+  assert.ok(doc.includes('星の物語 ＆ ＜Ａ＞') && !doc.includes('\u0001'), '縦書きでは、1字だけの半角は全角にして、まっすぐ置く');
   assert.ok(doc.includes('<w:br w:type="page"/>'), '扉のあとと話ごとの改ページ');
   // 1行の字数・1枚の行数が用紙に収まる（40字×34行）
   const L = r.layout;
@@ -898,6 +898,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   // 横書き・（）書きのルビ
   const h = new TextDecoder().decode(Docx.build(p, { vertical: false, ruby: 'paren', chars: 40, lines: 30 }).data);
   assert.ok(!h.includes('tbRl') && h.includes('魔物（まもの）') && !h.includes('<w:ruby>') && h.includes('<w:em w:val="dot"/>'));
+  assert.ok(h.includes('星の物語 &amp; &lt;A&gt;'), '横書きでは、半角のまま（XML の記号は、書きかえる）');
   // 枚数の目安
   assert.equal(Docx.estimatePages([{ title: 'a', body: 'あ'.repeat(85) }], { chars: 40, lines: 34 }), 2);
 });
@@ -917,7 +918,8 @@ test('原稿用紙の割り付け：題・名前の位置、ぶら下げ、開�
   assert.equal(ln[5].hang && ln[5].hang.t, '。', '行の頭の句点は前の行にぶら下げる');
   assert.equal(txt(ln[6]), '次。');
   const nums = ln[7].cells.filter((c) => c.tcy).map((c) => c.t);
-  assert.deepEqual(nums, ['12', '34', '!?']);
+  assert.deepEqual(nums, ['!?'], '3桁からの数字は、1字ずつまっすぐ');
+  assert.equal(txt(ln[7]), '「数は１２３４５!?」');
   // 開き括弧は行の最後のマスに置かない
   const r2 = Genko.layout([{ title: '', body: 'あ'.repeat(19) + '「い」' }], { chars: 20, lines: 20, chapterTitles: false });
   assert.equal(r2.pages[0][0].cells.length, 19);

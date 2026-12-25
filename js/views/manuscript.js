@@ -62,8 +62,18 @@
       if (t.length === 1 && !c.boten && !c.hang && FULL.test(t)) { run += t; continue; }
       flush();
       const s = document.createElement('span');
+      if (c.side) {
+        // 横に寝かせる英文は、続きをまとめて、字の間が自然になるようにする（2字で1マス分の長さは、そのまま）
+        let word = t; let n = 1;
+        while (k + 1 < last && cells[k + 1].side && !cells[k + 1].hang && !cells[k + 1].boten === !c.boten) { word += cells[++k].t; n++; }
+        s.className = 'gc side' + (c.boten ? ' boten' : '');
+        s.style.inlineSize = `calc(var(--gc) * ${n})`;
+        s.textContent = word;
+        el.appendChild(s);
+        continue;
+      }
       // ぶら下げが2つ（「。」」など）のときは、半分の大きさで1マスに収める
-      s.className = 'gc' + (c.tcy ? ' tcy' : '') + (c.side ? ' side' : '') + (c.boten ? ' boten' : '') + (c.hang ? ' hang' : '') + (c.two ? ' two' : '');
+      s.className = 'gc' + (c.tcy ? ' tcy' : '') + (c.boten ? ' boten' : '') + (c.hang ? ' hang' : '') + (c.two ? ' two' : '');
       s.textContent = t;
       el.appendChild(s);
     }

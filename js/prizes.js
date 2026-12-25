@@ -143,7 +143,7 @@
     },
     {
       id: 'esn', name: 'アース・スターノベル大賞', round: '第11回', by: 'アース・スター エンターテイメント', g: 'ln site', open: '2026-07-17', due: '2026-11-16', time: '23:59まで',
-      also: '字数もジャンルも、決まりはありません。連載中でも出せます。', send: 'narou', word: 'ＥＳＮ大賞１１', notes: ['キーワードは、全角の文字で付けます。', '1人で何作品でも出せます。'],
+      also: '字数もジャンルも、決まりはありません。連載中でも出せます。', send: 'narou', word: 'ＥＳＮ大賞１１', notes: ['キーワードは、全角の文字で付けます。', '1人で何作品でも出せます。', 'ほかのコンテストと同時に出せます。'],
       url: 'https://earthstar-novel.com/esn-award/aw-11/', more: [['小説家になろうのお知らせ', 'https://blog.syosetu.com/article/view/article_id/5205/']],
     },
 
@@ -165,7 +165,9 @@
     },
     {
       id: 'fujimi', name: '富士見ノベル大賞', round: '第9回', by: 'KADOKAWA（富士見L文庫）', g: 'chara', due: '2026-05-07', time: '正午まで',
-      len: { u: 'page', min: 100, max: 150 }, form: [40, 32], send: 'web', make: 'docx', syn: { min: 1200, max: 2000, at: '' },
+      len: { u: 'page', min: 100, max: 150 }, form: [40, 32], send: 'web kakuyomu', word: '第9回富士見ノベル大賞', make: 'docx txt', accept: 'Word・テキスト・一太郎',
+      syn: { min: 1200, max: 2000, at: 'form', end: true, say: '空白も、字数に入ります。' },
+      notes: ['原稿の扉と本文を、1つのファイルにします。', 'カクヨムから出すときは、あらすじも入れて9万〜12万字です。あらすじは、最後の話に書きます。', '郵送はできません。'],
       url: 'https://lbunko.kadokawa.co.jp/award/', more: [['よくある質問', 'https://lbunko.kadokawa.co.jp/award/faq.html']],
     },
 
@@ -195,8 +197,9 @@
     },
     {
       id: 'shogen', name: '小説現代長編新人賞', round: '第21回', by: '講談社', g: 'ent', due: '2026-07-31', time: '',
-      len: { u: 'genko', min: 250, max: 500 }, form: [30, 40], send: 'web', make: 'pdf docx txt', accept: 'pdf（おすすめ）・Word・txt',
-      top: [['title', 'pen', 'AI利用について']], syn: { min: 800, max: 1200, about: true, at: '' },
+      len: { u: 'genko', min: 250, max: 500 }, form: [30, 40], also: '長さと1ページの形は、第17回の要項のものです。', send: 'web post', make: 'pdf docx txt', accept: 'pdf（おすすめ）・doc・docx・txt',
+      top: [['title', 'genko', 'pen', '本名', '住所', '年齢', '略歴', 'メールアドレス', 'AI利用について'], ['syn']], syn: { min: 800, max: 1200, about: true, at: 'top' },
+      notes: ['1枚目に書くことは、14あります。残りは、公式ページで確かめてください。', '小説を商業出版したことがない人だけの賞です。', '1人1作品までです。', 'ほかの新人賞に出した作品は、書き直しても出せません。'],
       url: 'https://tree-novel.com/works/episode/274af9c165169d91c206397fb6619cc7.html', more: [['よくある質問', 'https://tree-novel.com/works/episode/6fd332a0b8fdefe9c26897fc5829dbe8.html']],
     },
     {
@@ -208,7 +211,7 @@
       url: 'https://kadobun.jp/awards/yaseijidai/',
     },
     {
-      id: 'seicho', name: '松本清張賞', round: '第34回', by: '日本文学振興会（文藝春秋）', g: 'ent', open: '2026-06-01', due: '2026-09-30', time: '',
+      id: 'seicho', name: '松本清張賞', round: '第34回', by: '日本文学振興会（文藝春秋）', g: 'ent', open: '2026-06-01', due: '2026-09-30', time: '24時まで',
       len: { u: 'page', min: 100, max: 200 }, form: [40, 30], send: 'web', make: 'docx', accept: 'Word の文書がおすすめ',
       top: [['title', 'pen', '本名', '住所', '年齢', '現職', '略歴', 'AI利用の有無']],
       pre: 'ネットに公開した作品や、自費出版の作品は、出せません。',
@@ -247,7 +250,7 @@
       id: 'shincho', name: '新潮新人賞', round: '第59回', by: '新潮社', g: 'lit', due: '2027-03-31', time: '郵送は消印、Web は24時まで',
       len: { u: 'genko', min: 50, max: 250 }, send: 'post web', make: 'docx print',
       top: [['title', 'genko', 'pen', '本名', '住所', '電話番号', 'メールアドレス', '年齢', '職業', '略歴']],
-      pre: '同人誌で発表した作品は、出せません。', notes: ['ほかの新人賞に出した作品は、出せません。'],
+      pre: '同人誌で発表した作品は、出せません。', notes: ['題名や連絡先などを書いた紙を、別に1枚付けます。', 'ほかの新人賞に出した作品は、出せません。'],
       url: 'https://www.shinchosha.co.jp/prizes/shinjinsho/',
     },
     {
@@ -265,14 +268,16 @@
       url: 'https://subaru.shueisha.co.jp/bungakusho/', more: [['応募のページ', 'https://award.shueisha.co.jp/Subaru/']],
     },
     {
-      id: 'dazai', name: '太宰治賞', round: '第43回', by: '筑摩書房・三鷹市', g: 'lit', due: '2026-12-10', time: '',
-      len: { u: 'genko', min: 50, max: 300 }, make: 'docx print', notes: ['未発表の作品だけです。'],
-      url: 'https://www.chikumashobo.co.jp/dazai/',
+      id: 'dazai', name: '太宰治賞', round: '第43回', by: '筑摩書房・三鷹市', g: 'lit', due: '2026-12-10', time: '消印まで',
+      len: { u: 'genko', min: 50, max: 300 }, send: 'post', make: 'print docx', num: 'all',
+      pre: '未発表の作品だけです。同人誌など、商業出版でない形でその年に発表した、活字の作品は、対象になります。',
+      notes: ['1人2作品までです。', '通しの番号を付けて、右の肩をとじます。', '1枚目に使う用紙が、公式ページにあります。'],
+      url: 'https://www.chikumashobo.co.jp/dazai/', more: [['第43回の要項', 'https://www.chikumashobo.co.jp/dazai/article/111350/']],
     },
     {
-      id: 'hayashi', name: '林芙美子文学賞', round: '第13回', by: '北九州市', g: 'lit short', due: '2026-09-11', time: '消印まで',
+      id: 'hayashi', name: '林芙美子文学賞', round: '第13回', by: '北九州市立文学館', g: 'lit short', due: '2026-09-11', time: '消印まで',
       len: { u: 'genko', min: 70, max: 120 }, form: [40, 30], also: 'A4 横・40字×30行なら、23〜40ページです。', send: 'post', make: 'print docx',
-      syn: { max: 400, at: '' }, notes: ['あらすじ・参考文献・生成AI の使用の記載は、枚数に入りません。', '要項は、例年6月ごろに出ます。'],
+      syn: { max: 400, at: 'paper' }, notes: ['応募用紙に書いて、作品とあらすじといっしょに送ります。', 'あらすじ・参考文献・生成AI の使用の記載は、枚数に入りません。', '要項は、例年6月ごろに出ます。'],
       url: 'https://www.kitakyushucity-bungakukan.jp/award_cat/hayashi-entry/',
     },
     {
@@ -307,31 +312,33 @@
     },
     {
       id: 'yokomizo', name: '横溝正史ミステリ＆ホラー大賞', round: '第48回', by: 'KADOKAWA', g: 'mys site', due: '2027-09-30', time: '郵送は消印、Web は23:59まで',
-      len: { u: 'page', min: 75, max: 150 }, form: [40, 40], also: '400字詰めなら、300〜600枚です。', send: 'web post kakuyomu', make: 'docx print',
+      len: { u: 'page', min: 75, max: 150 }, form: [40, 40], also: '400字詰めなら、300〜600枚です。', send: 'web post kakuyomu', make: 'docx', accept: 'doc・docx・docm',
+      syn: { min: 1200, max: 2000, at: 'tpl', end: true, say: '40字×30〜50行です。' },
       pre: '自分で直したり消したりできる、営利目的でない投稿サイトにのせた作品は、出せます。サイト名を書きます。',
-      ai: 'AI は、補助なら使えます。応募者の情報の欄に書きます。', notes: ['A4 横・縦書きです。マス目の用紙・手書きは、使えません。', 'ほかの賞と同時には出せません。'],
+      ai: 'AI は、補助なら使えます。応募者の情報の欄に書きます。', notes: ['公式ページに、Word の応募用の用紙（原稿の扉・本文・あらすじ）があります。', 'Web からは、3つのファイルを zip にまとめて送ります。郵送は、USB か CD-R に入れて送ります。', 'A4 横・縦書きです。手書きは使えません。', 'ほかの賞と同時には出せません。'],
       url: 'https://kadobun.jp/awards/yokomizo/',
     },
     {
-      id: 'christie', name: 'アガサ・クリスティー賞', round: '第17回', by: '早川書房', g: 'mys', due: '2027-02-28', time: '',
+      id: 'christie', name: 'アガサ・クリスティー賞', round: '第17回', by: '早川書房', g: 'mys', due: '2027-02-28', time: '郵送は消印まで',
       len: { u: 'genko', min: 300, max: 800 }, form: [40, 30], send: 'web post', make: 'pdf print', accept: 'Web からは pdf だけ',
       syn: { max: 5, u: 'genko', about: true, at: '' }, aiAt: 'syn',
-      pre: '自費出版の作品は、出せません。', ai: 'AI を使ったら、あらすじの終わりに書きます。', notes: ['未発表の作品だけです。'],
+      num: 'all', pre: 'Web や、少ない部数の同人誌にのせた作品は、書き直せば出せます。選考の間は、Web で読めないようにします。自費出版の作品は、出せません。',
+      ai: 'AI を使ったら、使い方を、あらすじの終わりに書きます。使った記録も残しておきます。', notes: ['A4・縦書きで、通しの番号を付けます。'],
       url: 'https://www.hayakawa-online.co.jp/literary_prize/christie', more: [['AI の決まり', 'https://www.hayakawa-online.co.jp/news/detail/131']],
     },
     {
-      id: 'ayukawa', name: '鮎川哲也賞', round: '第37回', by: '東京創元社', g: 'mys', due: '2026-10-31', time: '',
-      len: { u: 'genko', min: 360, max: 650 }, form: [40, 40], send: 'web', make: 'txt', accept: 'txt だけ（5MBまで）', ruby: 'aozora', file: '{title}_{pen}',
-      top: [['title', 'pen']], syn: { max: 1, u: 'page', at: 'tail', head: 'シノプシス', end: true }, aiAt: 'syn',
+      id: 'ayukawa', name: '鮎川哲也賞', round: '第37回', by: '東京創元社', g: 'mys', due: '2026-10-31', time: '郵送は消印まで',
+      len: { u: 'genko', min: 360, max: 650 }, form: [40, 40], send: 'web post', make: 'txt print', accept: 'Web からは txt だけ（5MBまで）', ruby: 'aozora', file: '{title}_{pen}',
+      top: [['title', 'pen']], end: '了', syn: { max: 1, u: 'page', at: 'tail', head: 'シノプシス', end: true }, aiAt: 'syn',
       ai: '使ったら、応募の画面で印を付け、シノプシスの終わりにも書きます。ほとんどを AI に作らせた作品は、出せません。',
-      notes: ['シノプシス（あらすじ）は、作品の終わりから3行あけて書きます。', '1人3作品までです。', 'ほかの賞と同時には出せません。'],
+      notes: ['シノプシス（あらすじ）は、作品の終わりから3行あけて書きます。', 'ルビをたくさん使う作品は、郵送がすすめられています。', '郵送のときは、表紙を付けません。', '1人3作品までです。', 'ほかの賞と同時には出せません。'],
       url: 'https://www.tsogen.co.jp/award/ayukawa/',
     },
     {
       id: 'sogenmys', name: '創元ミステリ短編賞', round: '第5回', by: '東京創元社', g: 'mys short', due: '2027-03-31', time: '郵送は消印まで',
       len: { u: 'page', min: 8, max: 25 }, form: [40, 40], send: 'web post', make: 'txt print', accept: 'Web からは txt だけ', ruby: 'aozora', file: '{title}_{pen}',
       top: [['title', 'pen']], end: '了', syn: { at: '', say: 'シノプシス（あらすじ）の書き方は、公式ページで確かめてください。' }, aiAt: 'syn',
-      ai: '使ったら、どこでどう使ったかを、シノプシスの終わりに続けて書きます。ほとんどを AI に作らせた作品は、出せません。', notes: ['1人3作品までです。'],
+      ai: '使ったら、どこでどう使ったかを、シノプシスの終わりに続けて書きます。ほとんどを AI に作らせた作品は、出せません。使った記録も残しておきます。', notes: ['1人3作品までです。', 'ルビの書き方の決まりは、見つかりませんでした。同じ会社のほかの賞に合わせて、青空文庫の形にします。'],
       url: 'https://www.tsogen.co.jp/award/sogenmystery/',
     },
     {
@@ -390,10 +397,10 @@
 
     // ───── 児童書 ─────
     {
-      id: 'tsubasa', name: '角川つばさ文庫小説賞 一般部門', round: '第15回', by: 'KADOKAWA', g: 'kids site', open: '2026-07-01', due: '2026-08-31', time: '',
+      id: 'tsubasa', name: '角川つばさ文庫小説賞 一般部門', round: '第15回', by: 'KADOKAWA', g: 'kids site', due: '2026-08-31', time: '',
       len: { u: 'page', min: 65, max: 85 }, form: [40, 30], also: '4万〜7万字くらいです。', send: 'web kakuyomu', make: 'docx txt',
       top: [['title', 'pen', 'chars'], ['syn']], syn: { max: 800, about: true, at: 'top' },
-      notes: ['表紙・あらすじ・本文を、1つのファイルにします。', '題とペンネームには、ふりがなを付けます。', '子どもが応募できる「こども部門」もあります。'],
+      notes: ['受付は、例年7月1日から8月31日までです。', '表紙・あらすじ・本文を、1つのファイルにします。', '題とペンネームには、ふりがなを付けます。', '子どもが応募できる「こども部門」もあります。'],
       url: 'https://tsubasabunko.jp/award/ippan.html', more: [['こども部門', 'https://tsubasabunko.jp/award/kodomo.html']],
     },
     {
@@ -405,7 +412,7 @@
     },
     {
       id: 'mirai', name: '集英社みらい文庫大賞', round: '第16回', by: '集英社', g: 'kids', open: '2026-12-01', due: '2027-01-29', time: '郵送は消印、Web は13:00まで',
-      len: { u: 'page', min: 50, max: 70 }, form: [40, 28], also: 'テキストなら、3万〜5万字です。', send: 'web post', make: 'docx pdf txt',
+      len: { u: 'page', min: 50, max: 70 }, form: [40, 28], also: 'テキストなら、3万〜5万字です。', send: 'web post', make: 'docx txt print', accept: 'Web からは doc・docx・txt',
       top: [['本名', 'pen', '住所', '年齢', '職業', '連絡先', '応募歴'], ['title', 'pen', 'syn']], num: 'all', syn: { max: 800, about: true, at: 'top' },
       pre: 'ネットや同人誌にのせた作品は、出せます。本として売った作品（Kindle の自費出版も）は、出せません。',
       notes: ['本文は、3ページ目からです。1つのファイルにまとめます。', 'A4 横・縦書きで、ページ番号を付けます。手書きは使えません。'],
@@ -414,14 +421,14 @@
 
     // ───── とても短い作品 ─────
     {
-      id: 'hoshi', name: '星新一賞', round: '第14回', by: '日本経済新聞社', g: 'sf short', due: '2026-10-06', time: '',
+      id: 'hoshi', name: '星新一賞', round: '第14回', by: '日本経済新聞社', g: 'sf short', due: '2026-10-06', time: '17:00まで',
       len: { u: 'char', max: 10000 }, send: 'web', make: 'txt', syn: { max: 200, about: true, at: 'form' },
       ai: '応募フォームに、AI を使ったかを書く欄があります。', notes: ['1人1作品までです。'],
       url: 'https://hoshiaward.nikkei.co.jp/',
     },
     {
-      id: 'bocchan', name: '坊っちゃん文学賞', round: '第23回', by: '愛媛県松山市', g: 'short', what: 'ショートショート', open: '2026-05-01', due: '2026-09-30', time: '必着',
-      len: { u: 'char', max: 4000 }, send: 'web post', make: 'docx txt print',
+      id: 'bocchan', name: '坊っちゃん文学賞', round: '第23回', by: '愛媛県松山市', g: 'short', what: 'ショートショート', due: '2026-09-30', time: '必着',
+      len: { u: 'char', max: 4000 }, send: 'web post', make: 'docx txt print', notes: ['受付は、例年5月1日から9月30日までです。'],
       url: 'https://bocchan-shortshort-matsuyama.jp/', more: [['松山市のお知らせ', 'https://www.city.matsuyama.ehime.jp/hodo/202604/155901202604141.html']],
     },
   ];
@@ -586,7 +593,7 @@
   /**
    * 賞の形に合わせた原稿。どの形のファイルも、これをもとに作る
    * p … 作品　o … { pen ペンネーム, syn あらすじ, fill {欄の名前: 書くこと}, aiNote, ruby, indent, tight, titles 話の題, breaks 話ごとに改ページ }
-   * 戻り値：{ top [[行…]…] 本文の前のページ, lead 題と名前を本文の頭に置くか, chapters, titles, breaks, num, form, title, pen, bodyPages }
+   * 戻り値：{ top [[行…]…] 本文の前のページ, lead 題と名前を本文の頭に置くか, chapters, titles, breaks, num, form, title, pen }
    */
   function manuscript(z, p, o) {
     o = o || {};
@@ -607,11 +614,12 @@
       if (tail.length) last.body += '\n' + tail.join('\n');
     }
     const titles = o.titles !== false;
-    const m = measure(chapters, { titles, breaks: o.breaks, ruby: o.ruby });
-    const own = measure(tidy(p.chapters || [], o), { titles, breaks: o.breaks, ruby: o.ruby }); // あらすじなどを入れない、本文だけの長さ
+    // 長さは、いるときにだけ測る。own … あらすじや「了」を入れない、本文だけの長さ
+    let own = null;
+    const body = () => own || (own = measure(tidy(p.chapters || [], o), { titles, breaks: o.breaks, ruby: o.ruby }));
     const VAL = {
-      title: () => title, pen: () => pen, genko: () => `400字詰め原稿用紙換算　${own.pages(20, 20)}枚`,
-      pages: () => `${m.pages(f.chars, f.lines)}ページ`, chars: () => `${own.chars.toLocaleString('ja-JP')}字`,
+      title: () => title, pen: () => pen, genko: () => `400字詰め原稿用紙換算　${body().pages(20, 20)}枚`,
+      pages: () => `${body().pages(f.chars, f.lines)}ページ`, chars: () => `${body().chars.toLocaleString('ja-JP')}字`,
     };
     const top = (z.top || []).map((items) => {
       const plain = items.every((k) => k === 'title' || k === 'pen' || k === 'syn'); // 題・名前・あらすじだけのページには、見出しを付けない
@@ -619,6 +627,7 @@
       items.forEach((k, i) => {
         if (k === 'syn') {
           if (out.length && items[i - 1] !== 'title') out.push('');
+          if (!plain) out.push('あらすじ');
           if (syn) out.push(...syn.split('\n'));
           if (note && z.aiAt === 'syn') out.push('', note);
           return;
@@ -629,7 +638,7 @@
       return out;
     });
     if (note && z.aiAt === 'top' && top.length) top[0].push('', note);
-    return { title, pen, top, lead: !top.length, chapters, titles, breaks: !!o.breaks, num: z.num || 'body', form: f, bodyPages: m.pages(f.chars, f.lines) };
+    return { title, pen, top, lead: !top.length, chapters, titles, breaks: !!o.breaks, num: z.num || 'body', form: f };
   }
   /** 別のファイルや、応募フォームに入れるあらすじ */
   function synopsisText(z, p, o) {

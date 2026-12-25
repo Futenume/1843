@@ -1874,7 +1874,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .genko-line .gc { display: inline-block; inline-size: var(--gc); block-size: var(--gc); margin-inline: calc(var(--gc) * -0.07) calc(var(--gc) * 0.07); letter-spacing: 0; text-indent: 0; text-align: center; vertical-align: top; }
 .genko-line .gc.two { font-size: calc(var(--gc) * 0.5); }
 .genko-line .gc.tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
-.genko-line .gc.side { text-align: start; white-space: pre; font-size: calc(var(--gc) * 0.8); }
+.genko-line .gc.side { white-space: pre; }
 /* 傍点：印の分だけ字が横にずれないように、行の送りを広く取って、その分を戻す */
 .genko-line .gc.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; line-height: calc(var(--gc) * 2); position: relative; left: calc(var(--gc) * 0.5); }
 .genko-no { position: absolute; left: 0; right: 0; bottom: 8mm; text-align: center; font-size: 9pt; color: #555; font-family: var(--font-sans, sans-serif); }

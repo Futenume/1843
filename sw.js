@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '77629f1013b4';
+const VERSION = '7d9d1f5f56ab';
 const DATE = '2026-12-25';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,19 +19,19 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "f67b733d4600ca7c",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "60900db585d9cd6e",
-  "js/version.js": "c8c0a77f9c34169c",
+  "css/app.css": "227eeb618f174bc4",
+  "js/version.js": "edb1e05c06de50c8",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
-  "js/textstats.js": "a9c5314691c4c89b",
+  "js/textstats.js": "12cd2454eb25b397",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
   "js/publish.js": "5e7f4769a17bcac9",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
   "js/epub.js": "621754645c9248d7",
-  "js/docx.js": "38abdcbebd29a71c",
-  "js/genko.js": "feed50ffd43a5a19",
+  "js/docx.js": "3bfd80b28a3357d2",
+  "js/genko.js": "e13e5af3d8a81db4",
   "js/names.js": "cbac57c0572a5167",
   "js/worldrules.js": "f16502a24a52a0c1",
   "js/timeline.js": "261c89eec4504bd2",
@@ -46,7 +46,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "c062ee37dab303e6",
+  "js/util.js": "d9a5e7ba764038b7",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -64,17 +64,17 @@ const FILES = {
   "js/update.js": "7bb9780161fbed1e",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "a62761ba04955303",
-  "js/views/lore.js": "775aea1c61a19fdc",
+  "js/views/lore.js": "d95f9bb9ebd1664f",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c3833d612a8197cb",
   "js/views/map.js": "54a1572585d9d8da",
-  "js/views/preview.js": "f9619c7d40335096",
+  "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "111f4e6cfe4c251f",
   "js/views/publish-dialog.js": "51a70ff82d461d5b",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
-  "js/views/manuscript.js": "f1f76417aa4475b0",
+  "js/views/manuscript.js": "bff59bb71a455b0e",
   "js/views/score.js": "4a23d360ca42f8a6",
   "js/views/ask.js": "fc1a1e5fe7ada0b3",
   "js/aicost.js": "e173200317f69184",
