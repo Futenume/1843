@@ -281,7 +281,7 @@
   const TEXT_FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], ' +
     'input[type="url"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"]';
 
-  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
+  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}]。light … 打った字が消えても困らない（外側に触れたら閉じる） */
   function modal(opts) {
     const prevFocus = document.activeElement;
     // typing：字を打つ小さなダイアログ。スマホでは画面の上に出す（css の modal-type。全画面ではキーボードが出ても
@@ -330,7 +330,7 @@
     box.addEventListener('input', (e) => { if (e.target && e.target.matches && e.target.matches(TEXT_FIELD)) typed = true; }, true);
     overlay.addEventListener('mousedown', (e) => {
       if (e.target !== overlay) return;
-      if (typed) { nudge(box); return; }
+      if (typed && !opts.light) { nudge(box); return; }
       close();
     });
     document.addEventListener('keydown', onKey, true);

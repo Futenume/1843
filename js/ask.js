@@ -64,7 +64,8 @@
    * c … 文字、w … 文字ごとの重さ、o … 助詞など、あってもなくてもよい文字、k … 元がカタカナか、t … o を除いた文、m … t の何文字目が c の何文字目か
    */
   function norm(text) {
-    const raw = String(text == null ? '' : text).normalize('NFKC').toLowerCase(); let s = '';
+    // カタカナにはさまれた「一」「-」「―」は、「ー」の打ちまちがい（「インスト一ル」）
+    const raw = String(text == null ? '' : text).normalize('NFKC').toLowerCase().replace(/([ァ-ヶー])[一\-‐‑–—―−]+(?=[ァ-ヶ])/g, '$1ー'); let s = '';
     for (let i = 0; i < raw.length;) { const hit = same(raw, i); if (hit && hit.length) { s += hit[0][1]; i += hit[0][0].length; } else { s += raw[i]; i++; } }
     // 記号と空白は取る（「ー」と「々」は言葉の一部）
     const src = [...s].filter((x) => isKanji(x) || isKata(x) || isHira(x) || isLatin(x) || x === 'ー');
