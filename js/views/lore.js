@@ -2433,6 +2433,27 @@
       };
       /** 丸の下に書く日付：「10」。出来事のある日・月の初め・日が飛んだあとは「4/9」。日付が分からない段では「翌日」「2日後」 */
       const dateWords = (d, n, full) => (d && d.d ? (full || d.d === 1 ? `${d.m}/${d.d}` : String(d.d)) : n >= 1 && n < 1000 ? TL.laterWords(n) : ''); // 「214128日後」のような長い字は、丸の下には書かない
+      /**
+       * 月に名前がある世界では、丸の下の日付も、名前で書く（「雨の月10日」）。名前を付けるのは、月の初めの日・日が飛んだあと・出来事のある日。
+       * となりの字と重なるときは、同じ月の名前がすぐ近くに見えていれば「10日」、見えていなければ「6/10」
+       */
+      const nameDays = (L) => {
+        const named = (d) => !!(d && d.d && d.sp && d.sp.names.some(Boolean)); const { days } = L; if (!L.dots.some((o) => !o.bunch && named(o.on)) && !days.some((d) => named(d.date))) return;
+        const list = []; L.dots.forEach((o) => { if (o.bunch || !o.on || !o.on.d) return; const p = list[list.length - 1]; if (p && p.key === o.dayOf) { p.x = (p.x0 + o.x) / 2; p.all.push(o); } else list.push({ all: [o], key: o.dayOf, d: o.on, x: o.x, x0: o.x, dot: true, top: o.on.d === 1 }); });
+        days.forEach((o) => { if (o.date) list.push({ all: [o], d: o.date, x: xOf(o), top: o.head || o.date.d === 1 }); });
+        list.sort((a, b) => a.x - b.x);
+        list.forEach((q) => { q.ok = named(q.d); q.text = !q.ok ? dateWords(q.d, null, q.dot || q.top) : q.dot ? `${q.d.d}日` : String(q.d.d); q.half = widthOf(q.text, K.no) / 2; });
+        const fits = (q, i, half) => [list[i - 1], list[i + 1]].every((o) => !o || Math.abs(o.x - q.x) >= half + o.half + 3);
+        [(q) => q.top, (q) => q.dot].forEach((turn) => list.forEach((q, i) => { // 月の初めの日と、日が飛んだあとを、先に
+          if (!q.ok || q.long || !turn(q)) return; const text = `${q.d.sp.names[q.d.m - 1] || `${q.d.m}月`}${q.d.d}日`; const half = widthOf(text, K.no) / 2; if (fits(q, i, half)) Object.assign(q, { long: true, text, half });
+        }));
+        let near = null; // いちばん近い、左の、名前の付いた日
+        list.forEach((q, i) => {
+          if (q.long) near = i; const same = (o) => o.d.c === q.d.c && o.d.y === q.d.y && o.d.m === q.d.m; const next = list[i + 1];
+          if (q.ok && !q.long && (q.dot || q.top) && !(near != null && i - near <= 5 && same(list[near])) && !(q.dot && next && next.long && next.d.c === q.d.c && next.d.d === 1)) q.text = `${q.d.m}/${q.d.d}`;
+          q.all.forEach((o) => { if (q.dot) o.day = q.text; else o.word = q.text; });
+        });
+      };
       /** 見せ方が変わったとき（まとまった・1日ずつになった・元に戻った）：どの丸を見せるかを決める */
       const wear = (layer) => {
         worn = layer; dots.forEach((o) => { o.bunch = null; });
@@ -2443,7 +2464,7 @@
         });
         dots.forEach((o) => {
           o.el.hidden = !!o.bunch; o.mini.hidden = !!o.bunch && o.bunch.list[0] !== o; o.mini.classList.toggle('is-bunch', !!o.bunch);
-          const d = lanes[o.r].by ? layer.num.get(o.r + '|' + o.col) : null; o.day = d ? dateWords(d, d.n, true) : ''; o.dayOf = d ? [d.c, d.y, d.m, d.d, d.n].join() : ''; if (!o.day) { o.date.textContent = ''; o.date.style.translate = ''; }
+          const d = lanes[o.r].by ? layer.num.get(o.r + '|' + o.col) : null; o.on = d; o.day = d ? dateWords(d, d.n, true) : ''; o.dayOf = d ? [d.c, d.y, d.m, d.d, d.n].join() : ''; if (!o.day) { o.date.textContent = ''; o.date.style.translate = ''; }
         });
         if (day) { const key = dayKey(day); day = layer.days.find((d) => dayKey(d) === key) || null; }
         settleLast(); showKeys();
@@ -2616,9 +2637,10 @@
           if (!e) { e = h('li', { class: 'tlb-day' }, h('button', { type: 'button', class: 'tlb-blank', tabindex: '-1', 'aria-expanded': 'false', 'aria-controls': panel.id }, blankMark(), h('span', { class: 'tlb-under', 'aria-hidden': 'true' }))); blanks.set(key, e); lanes[d.r].line.appendChild(e); }
           const b = e.firstChild;
           if (e.day !== d) { // はじめてか、見せる日の数が変わって、組み直したとき
-            e.day = d; b.item = d; b.lastChild.textContent = dateWords(d.date, d.n, d.head); const name = dayWhen(d) || dayAbout(d); b.title = name;
+            e.day = d; b.item = d; const name = dayWhen(d) || dayAbout(d); b.title = name;
             b.setAttribute('aria-label', `${name}。まだ何も書いていません`); b.setAttribute('aria-expanded', String(d === day)); b.classList.toggle('is-open', d === day);
           }
+          const word = d.word || dateWords(d.date, d.n, d.head); if (b.lastChild.textContent !== word) b.lastChild.textContent = word;
           e.style.transform = `translateX(${xOf(d).toFixed(1)}px)`;
         });
       };
@@ -2671,7 +2693,7 @@
         inner.style.width = nameW + total + 'px'; inner.style.setProperty('--ball', pos.ball.toFixed(1) + 'px'); inner.style.setProperty('--tall', K.ball + 'px');
         if (fresh) wear(layer);
         dots.forEach((o) => { if (o.bunch) return; o.x = X(o.col); o.el.style.transform = `translateX(${o.x.toFixed(1)}px)`; o.mini.style.left = part(o.x); });
-        lanes.forEach((L) => { if (L.by) sameDays(L); });
+        lanes.forEach((L) => { if (L.by) { nameDays(L); sameDays(L); } });
         lanes.forEach((L) => {
           L.shown.forEach((o) => { if (!o.list) return; o.x = X(o.col); o.el.style.transform = `translateX(${o.x.toFixed(1)}px)`; o.list[0].mini.style.left = part(o.x); });
           const e = [L.shown[L.shown.length - 1], L.days[L.days.length - 1]].filter(Boolean).map(xOf); // いちばん右の丸

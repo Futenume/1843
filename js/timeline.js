@@ -671,7 +671,10 @@
     const v = pace(ax, pos, r); const mine = ax.own[r]; const word = Math.max(0, ...mine.names.map((x) => x.length)) * TICK.letter; // word … いちばん長い、月の名前の幅
     const [step, name, sets, kind] = finer(mine).concat(TICKS).find((o) => o[0] * v >= TICK.least * (o[3] === 'q' ? 3 : 1)) || TICKS[TICKS.length - 1]; // 4つに分けた目もりは、月のある段が1か月の目もりになるのと、同じころから
     const every = sets.find((n) => n * step * v >= Math.max(TICK.number, kind === 'm' && word ? word + 10 : 0)) || sets[sets.length - 1]; const short = !!word && every * step * v < word + 2.6 * TICK.letter + 10;
-    const list = []; const cut = new Map(pos.cuts.map((o) => [o.to, o]));
+    const list = []; const cut = new Map(pos.cuts.map((o) => [o.to, o])); const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
+    const start = first.a - Math.max(0, pos.xs[first.from] - x0) / v; // 段の、いちばん左の端の時期
+    /** 月の名前を書かない「10日」でも、段でいちばん左の数なら、何月か分かるように名前を付ける（右の数と重ならないとき） */
+    const lead = (c, d, i, sp) => c === first.c && Math.max(i - d + 1, i - every) / c.len < start - 1e-9 && every * step * v >= (((sp.names[dayOf(c, i / c.len).m - 1] || '').length + 5.2) / 2) * TICK.letter + 6;
     // a から b まで（右の端も入れる。左の端は、すぐ左から続いているときは、もう付いているので入れない）
     const mark = (c, a, b, xa, xb, fresh) => {
       const px = (xb - xa) / (b - a); const one = kind === 'd' ? 1 / c.len : kind === 'm' ? 1 / c.n : step; // px … 1年が何 px か
@@ -689,10 +692,9 @@
         if (kind !== 'd') { put(i * one, i % every === 0, step === 1 && i % 5 === 0, i % every ? '' : yearText(c, i * one, sp)); continue; }
         // 日の目もりの数は、1日・5日・10日…に（月の終わりの近くは、次の月の「1日」と重なるので書かない）。月のない世界では、年の初めにだけ
         const { d, left } = dayOf(c, i * one); if (!sp.show) { const k = i - Math.round(Math.floor(i * one + 1e-6) * c.len); put(i * one, !k, k % 10 === 0, k ? '' : yearText(c, i * one, sp)); continue; }
-        const big = d === 1 || (d % every === 0 && (every === 1 || left >= 0.6 * every - 1e-9)); put(i * one, big, d % 5 === 0, big && yearText(c, i * one, sp, 'd', short && d > 1));
+        const big = d === 1 || (d % every === 0 && (every === 1 || left >= 0.6 * every - 1e-9)); put(i * one, big, d % 5 === 0, big && yearText(c, i * one, sp, 'd', short && d > 1 && !lead(c, d, i, sp)));
       }
     };
-    const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
     if (x0 < pos.xs[first.from]) mark(first.c, first.a - (pos.xs[first.from] - x0) / v, first.a, x0, pos.xs[first.from]);
     const fresh = (k) => cut.has(k) && !cut.get(k).soft; // すぐ左が切ってあって、まだ目もりが付いていない所
     rule.parts.forEach((o) => {
