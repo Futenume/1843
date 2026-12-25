@@ -154,6 +154,41 @@
   - Apple Human Interface Guidelines「Onboarding」の "Consider providing a collection of context-specific tips instead of a single onboarding flow."（1つの長い案内より、その場その場のヒントを）、"design a brief, enjoyable experience that doesn't require people to memorize a lot of information"（最初の案内は短く、覚えることを少なく）、"If it makes sense to offer a separate tutorial, consider making it optional."（くわしいレッスンは、選んだ人だけ）
   - [WCAG 2.2「2.5.5 ターゲットのサイズ（拡張）」](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)（押す所は44×44px 以上）
 
+### 質問する（使い方と、「こんな機能はある？」に答える）
+**「この機能はどう使うの？」「こんな機能はある？」を、ことばで聞くと答えが出ます。** 答えは無料です。用意してある192の答えから、この端末の中だけで探すので、質問はどこにも送りません（オフラインでも使えます）。
+
+- **入り口は、いつも同じ所に**：パソコンでは左の列の「質問」（「使い方」のすぐ上）、スマートフォンでは「設定」のいちばん上と、作品の一覧の「質問する」。「使い方」のいちばん上と、よくある質問の下からも開けます
+- **打っている間に候補が出ます**。「調べる」を押すと、答えが1つと、いっしょに見るとよい答えが出ます
+- **あるものは「あります」「できます」、ないものは「ありません」「できません」とはっきり書きます**。別のやり方があるときは「別のやり方があります」と書いて、そのやり方を出します
+- 答えの下の「**〇〇を開く**」で、その機能の場所がそのまま開きます。練習のあるものは「練習してみる」からも始められます
+- **分からないときは、分かったふりをしません**。自信が少し足りないときは「たぶん、これのことです」、近いものしかないときは「ぴったりの答えは、見つかりませんでした。近いものは、こちらです」、合うものがないときは「見つかりませんでした」と出します。作者に伝えるボタンも出ます
+- 答えは10の組に分けて、下の「一覧から選ぶ」に全部並べています。「使い方」のよくある質問も、同じ答えを使います（説明が食い違わないように）
+- **AI にも聞けます**（キーを入れた人だけ）。「AIに聞く」を押すと1回だけ送ります。**押す前に、同じ所でこう読めます**：
+  - 押すとお金がかかること・1回で**多くてもいくらか**（円）・払うのはキーを入れた人（Anthropic に払う）・押さなければ0円
+  - 送るのは、質問のことばと夢筆の説明の文だけ。作品や設定資料は送らないこと（30日間の保存がある AI を選んでいるときは、そのことも）
+  - AI の答えは、まちがうことがあること・使う AI の名前・前回と今月に使った分
+  - 「多くても」の金額は、送る文のバイト数（1バイトを、料金の単位〔トークン〕1つと数える、多めの見積もり）と、答えの長さの上限から計算します。考える深さは「軽め」にし、ほかの AI へ送り直す仕組みは使いません
+  - キーがないときは「いまは、AI は動きません。0円です」と書き、「AIに聞く」のボタンは出しません
+  - 答えには「AI が作った文です。まちがうことがあります」と付け、もとにした夢筆の説明をいっしょに並べます。払った答えは、夢筆を閉じるまで、お金をかけずに見直せます（端末には残しません）
+
+**どれくらい当たるか**（`node tests/ask/measure.js` で測れます。質問は、いろいろな言い方を想像して自分で作ったもので、実際に使う人の質問を集めたものではありません）
+
+| 測り方 | いちばん上が正しい | 上の3つに入る | はっきり答えて、まちがえた |
+| --- | --- | --- | --- |
+| **はじめて見る192問**（作り終えてから、1回だけ測った） | **75.0%** | **92.2%** | 103問のうち 4問 |
+| 見たことのない聞き方（同じ答えの見本を抜いて測る。1つの組につき192〜400問、4組） | 81〜96% | 93〜100% | 0.5〜4% |
+| 関係のない質問20問（天気・料理など） | — | — | はっきり答えたもの 1問 |
+
+はじめて見る質問では、4回に1回は、いちばん上が違います。だから、近い答えと一覧を必ずいっしょに出します。まちがえた質問は見本に足して、テスト（`tests/ask.test.js`）で下がらないようにしています。
+
+- **探し方**：大文字小文字・全角半角・ひらがなカタカナ・助詞のあるなし・「ー」の打ちまちがいをそろえてから、文字を2〜3つずつの並びで見ます。「竜」と「怪獣」のような言葉の仲間も数えます。答え1つに10〜30個の聞き方の見本を用意し、いちばん似ている答えを選びます
+- 探す用意は、画面を描いたあとで少しずつします（4倍遅くした端末でも、画面が止まる時間は0.1秒より短い）
+- 参考にした資料：
+  - W3C「Making Content Usable for People with Cognitive and Learning Disabilities」の [Provide Search](https://github.com/w3c/coga/blob/main/design-guide/o2p06-search.html)（打つ間に候補を出す・いろいろな言い方を許す・結果に分かる題を付ける・"Make sure the search works reliably, and finds results that match users' intent for common searches"・長い一覧は負担になる）、[Make It Easy to Find Help and Give Feedback](https://github.com/w3c/coga/blob/main/design-guide/o7p05-findable-support.html)（困ったどの場所からも行ける・複雑なメニューの奥に置かない）、[Notify Users of Fees and Charges at the Start of a Task](https://github.com/w3c/coga/blob/main/design-guide/o4p03-declared-charges.html)（"Tell the user about all charges at the start of a transaction including typical values."・はっきり、やさしい言葉で・変わるときは、幅と変わる理由を）
+  - WCAG 2.2 の解説 [Consistent Help](https://github.com/w3c/wcag/blob/main/understanding/22/consistent-help.html)（"Put help in the same place when it is on multiple pages."）、[Help](https://github.com/w3c/wcag/blob/main/understanding/20/help.html)（"Provide help to users on the function currently being performed."：質問の例は、いま開いている画面のことを先に出します）
+  - Apache Lucene の [CJKBigramFilter](https://github.com/apache/lucene/blob/main/lucene/analysis/common/src/java/org/apache/lucene/analysis/cjk/CJKBigramFilter.java)（日本語を2文字ずつの並びで探す）と、scikit-learn の [Naive Bayes の説明](https://github.com/scikit-learn/scikit-learn/blob/main/doc/modules/naive_bayes.rst)（"CNB regularly outperforms MNB (often by a considerable margin) on text classification tasks."：その答え以外の全部の見本も数えて比べる考え方）
+  - Anthropic の [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations)（分からないと言ってよいと伝える・渡した資料だけを使わせる。それでも "they don't eliminate them entirely. Always validate critical information"：だから「まちがうことがある」と必ず書く）と、[Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)（長い資料を先に、質問をいちばん後ろに）
+
 ### 設定資料
 人物・場所・用語／アイテム・組織・生物・世界観ルール・年表、造語の文字と魔法陣をまとめて管理します。
 
@@ -380,16 +415,17 @@ Anthropic の APIキーを「設定 → AI」に入れると、Claude による�
 - **AIで添削**：誤字・文法・表現・視点や時制の揺れなどを、講評つきで指摘（修正案はワンクリックで適用）
 - **AIで設定チェック**：設定資料全体と原稿を照らし合わせ、口調・性格・能力など、ルールでは拾えない食い違いも指摘
 - **AIに相談**：「この展開に無理はない？」「ラストのアイデアを3つ」など自由に相談
+- **夢筆の使い方を AI に聞く**：「質問する」で、用意してある答えでは分からなかったときに。送るのは、質問と夢筆の説明の文だけです（作品や設定資料は送りません）。くわしくは上の「質問する」
 - **応募用のあらすじ**：設定資料の「世界観ルール」の「作品のあらすじ」で「本文からあらすじを作る（AI）」を押すと、全話の本文と設定資料から、新人賞の応募書類向けに**結末まで書いた**あらすじを400・800・1200・2000字から選んだ長さで作ります（前のあらすじは下に残します。字数も表示）
 
-APIキーはその端末のブラウザにだけ保存され、作品のバックアップには含まれません。AI機能を使ったときだけ、本文と設定資料が Anthropic の API に送信されます。
+APIキーはその端末のブラウザにだけ保存され、作品のバックアップには含まれません。AI機能を使ったときだけ、本文と設定資料が Anthropic の API に送信されます（「質問する」の「AIに聞く」では、本文と設定資料は送りません）。
 
 **料金は、キーを入れて、AI のボタンを押した人だけにかかります。** 使った分だけ、その人が Anthropic に払います。キーを入れていない人は、画面に AI の名前が出ていても0円です。夢筆を作った人や、ほかの人に請求されることはありません。「設定 → AI」を開くと、次のことがひと目で分かります。
 
 - いちばん上に、いまの答え：キーがなければ「**いまは 0円**」、あれば「AI のボタンを押したときだけ、料金がかかります」と、今月この端末で使った分の目安（円）
 - 「無料のもの・有料のもの」と「だれが払う？」の表。払い方・返金・ほかの有料プランとの違い・エラーのときのことは、「料金のしくみを、もっとくわしく」にたたんであります
 - 「使う AI」を選ぶ所のすぐ上に、「**APIキーを入れなければ、ここの AI は動きません**」と書いてあります。選んだだけでは何も送られず、料金もかかりません。小説を書くことや、AI を使わない「添削」「設定チェック」は、キーがなくても使えます
-- AI のボタンのそばにも、押すと何が送られ、だれに料金がかかるか、前回と今月の目安を、いつも書いてあります（添削・設定チェック・相談・辞書・あらすじ・生き物の図と生態・採点）
+- AI のボタンのそばにも、押すと何が送られ、だれに料金がかかるか、前回と今月の目安を、いつも書いてあります（添削・設定チェック・相談・辞書・あらすじ・生き物の図と生態・採点・質問する）
 
 使った分の目安は、AI の返事に付いてくる量（トークン）に、公式の料金を掛け、1ドル160円として円にしたものです（`js/aicost.js`。正しい金額は [Claude Console の Cost](https://platform.claude.com/cost) で見られます）。途中でやめた回は金額が分からないので、「金額は不明」と書きます。料金の決まりは、2026-12-25 に Anthropic の公式の資料で確かめました：[料金の表](https://platform.claude.com/docs/en/about-claude/pricing)・[断られたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing)・[ほかの AI が代わりに答えたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing)・[払い方](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage)・[チャットの有料プランとの違い](https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console)・[有料プランの人のクレジット](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)。円の目安は、[日本銀行の外国為替市況](https://www.boj.or.jp/en/statistics/market/forex/fxdaily/fxlist/fx261216.pdf)（2026-12-16 は1ドル162円ほど）を見て決めました。
 
@@ -952,6 +988,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 
 - **プロットの「構成表」が、下まで動かせなかった**：話が多いと、画面より下の話が見られませんでした（26話の作品で、見えるのは 2〜6話）。最後の話まで動かせます
 - **字が、地とほとんど同じ色で読めなかった**：構成表の話の題・作品の一覧の締切のペース・「舞台」の食い違いと「物語の足どり」のリンクです（明るさの比 1.0〜1.3 → 5.0 以上。WCAG 1.4.3 の目安は 4.5）
+- **幅のせまいスマートフォンで、下の列の「設定」が切れた**：画面の幅が 384px より狭いと、7つのボタンが入りきらず、右の端の「設定」が半分隠れていました（幅 320px では全部）。どの幅でも、7つとも切れずに並びます（`tests/e2e-ask.js` で確かめています）
 - **話の一覧を隠すと、本文まで消えた**：幅 900px 以上の画面（パソコン・タブレット）で、話の一覧を隠したり、隠したまま窓を広げたりすると、本文の幅が 0 になっていました（書いた文は消えていません）
 - **下のほうの欄を押すと、打つ所が画面のキーボードに隠れた**：設定資料・年表・アイデア・構成表などで、打っている行が見える所まで、自動で動かします（`js/keyboard.js`）
 - **行の字が重なる・ずれる**：「新しい魔法陣」の選ぶ行と、採点の「伸ばすとよい所」の一覧です
@@ -1079,10 +1116,14 @@ js/boot.js          開いたときの読み込み画面（進み具合・「今
 js/update.js        新しい版を確かめる・取り込みを待つ・安全なときに切り替える（更新の表示と設定の「アプリの版と更新」）
 js/version.js       この版の名前と日付（build で作り直す）
 js/news.js          お知らせ（更新で変わったこと）の中身と画面・どこまで読んだか
+js/askdata.js       「質問する」の答え（192。題・開く所・ある／ない・いっしょに見るとよい答え。「使い方」のよくある質問も、これを使う）
+js/askwords.js      「質問する」の聞き方の見本と、言葉の仲間（探すときだけ使う）
+js/ask.js           「質問する」の探し方（質問に合う答えを選ぶ計算だけ。画面にはさわらない。Node.js でも動く）
+js/places.js        「〇〇を開く」の行き先（お知らせと「質問する」で同じものを使う）
 js/tour.js          使い方の体験レッスン（大きな説明 → 左の端の小さな説明 → できたら戻る）・ようこそ・見学ツアー・使い方の一覧
 js/wordcheck.js     レッスンで「決めた言葉が書けたか」を見分ける（画面にはさわらない計算だけ。Node.js でも動く）
 js/tips.js          その場のヒント（はじめて開いた画面で、大事な所を1つだけ知らせる）
-js/views/*.js       各画面（執筆・設定資料・相関図・文字と魔法陣・アイデア／プロット・地図・プレビュー・辞書・採点）
+js/views/*.js       各画面（執筆・設定資料・相関図・文字と魔法陣・アイデア／プロット・地図・プレビュー・辞書・採点・質問する）
 tools/build.mjs     1ファイル版 dist/tsuzuri.html と、オフライン用の sw.js（tools/sw.template.js から。ファイルごとの指紋つき）・js/version.js の作成
 tools/make-common-passwords.mjs  よく使われるパスワードの一覧（js/vendor/common-passwords.js）を、取ってきた SecLists の一覧から作る（使い方はファイルの頭に）
 manifest.webmanifest, icons/, sw.js   アプリ（PWA）として入れるためのファイル（sw.js は build で作り直す）
@@ -1110,6 +1151,8 @@ node tests/e2e-safety.js    # 作品を失わないための守り（一度に�
 node tests/e2e-lore.js      # 設定資料（中身まで探す・並べ方・つながり・ごみ箱と「元に戻す」〔関係・地図の絵・すみかも戻る・完全に削除といっぱいのときは確かめる〕・関係／自由項目／年表を消しても戻せる・読み込みの確かめ・PC の見出しのずれとタブの名前・スマホで 44px と関係の見出し）
 node tests/e2e-people.js    # 人物の種族・民族・国籍とギフト（意味がいつも見える・札で選ぶ・寿命と年齢の目安・地図で国を足して国籍にして戻る・国の名前を変えると国籍も変わる・この国の人物・ギフトを足す／消して戻す・資料と書き出しと印刷に出る・字の色が読める・44px・PC と横画面）
 node tests/e2e-news.js      # お知らせ（前から使っている人にだけ「新着」・読むと消える・勝手に開かない・作品と設定は変わらない・「…を開く」を全部押す・更新のあとの知らせと設定から開く・ロック中は出さない・3つの色あいで読める・44px・キーボードだけで使える）
+node tests/e2e-ask.js       # 質問する（候補・答え・「できません」・見つからないとき・「〇〇を開く」を全部押す・入り口・「AIに聞く」を押す前に読める説明と、送る中身・やめる・端末に何も残さない・字の濃さ・キーボードだけ）
+node tests/ask/measure.js   # 質問する：どれくらい当たるか（dev held held2 held3。--fold で、見本から抜いて測る）
 node tests/e2e-drawing.js   # 文字・魔法陣（マウスと指で描く・指で描いても画面が動かない・消しゴム・元に戻す・枠の中の切り替え・枠が1つの画面に収まる・描く所が画面についてこない・きれいに整える・線を選んで直す・書き順の番号と動きと決め直し・言葉を書く・書き出し・五行のひな形・理論と層・設定との照らし合わせ・描き足し・用語とのつながり・再読み込みとバックアップ・スマホで 44px と小さな見本）
 node tests/e2e-lock.js      # アプリのロック（保存領域の暗号化・ロックの画面・打ち間違いの待ち時間・自動でロック・ほかのタブ・パスワードを変える／やめる／忘れたとき・APIキー）
 node tests/e2e-login.js     # ログインの選び方（パスワードだけ／メールアドレスとパスワード）と、メールアドレスとパスワードのログイン（同じ画面で2つ入れる・どちらが違うか言わない・メールアドレスを保存しない・変える／やめる・メールアドレスあり／なしに変える・ほかのタブの画面を出し直す・スマホで 44px）

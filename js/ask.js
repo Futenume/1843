@@ -12,7 +12,9 @@
  * 根拠：W3C「Making Content Usable for People with Cognitive and Learning Disabilities」の「Provide Search」
  *       （言葉のゆれを許す・ふつうの質問で、求めているものが見つかる）。
  *       日本語は分かち書きをしないので、文字を2つ・3つずつの並びで見る（Apache Lucene の CJKBigramFilter と同じ考え方）。
- *       比べる計算は Complement Naive Bayes（少ない見本でも、文を分けるのに強い）。効き目は tests/ask/measure.js で測る。
+ *       比べる計算はナイーブベイズ。「その答えの見本での出やすさ」と「ほかの全部の見本での出やすさ」の差を、tf-idf で重みを付けて足す。
+ *       「ほかの全部」の側も数えるのは、scikit-learn の説明にある Complement Naive Bayes の考え方
+ *       （文を分ける仕事で、ふつうのナイーブベイズをよく上回る、とある）。効き目は tests/ask/measure.js で測る。
  */
 (function (NS) {
   'use strict';
