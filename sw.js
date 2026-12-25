@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '7a1b2ef645c0';
+const VERSION = '2bb3bc6a1ddc';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "e78d7954b673bbce",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "ad46ebf184354992",
-  "js/version.js": "4065768b05908916",
+  "css/app.css": "c0b3d8081e4d6c9b",
+  "js/version.js": "afe3eba688614d4d",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -53,26 +53,26 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "d6413bfb274c0af4",
+  "js/store.js": "7d6096ece9ff66fd",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "ade9e54e6a3ac4bd",
   "js/places.js": "0319d81859bd306a",
   "js/news.js": "0ae577b230b43d93",
-  "js/askdata.js": "b0161b7be2196733",
-  "js/askwords.js": "bb4ca21ac97e5e56",
+  "js/askdata.js": "c59d487f1785f2d8",
+  "js/askwords.js": "943a770fefaa40a8",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "c3491ddc9989d213",
   "js/update.js": "7bb9780161fbed1e",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "d033fb37d047189f",
+  "js/views/editor.js": "9c8015abbdce90b0",
   "js/views/lore.js": "d95f9bb9ebd1664f",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
-  "js/views/ideas.js": "c3833d612a8197cb",
+  "js/views/ideas.js": "3e7ab552796ac36b",
   "js/views/map.js": "8633ea453a243190",
   "js/views/preview.js": "aea75e5a3e446a10",
-  "js/views/dict.js": "111f4e6cfe4c251f",
+  "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "780868970263cab1",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "a6e4a88e79ee3124",
@@ -81,7 +81,7 @@ const FILES = {
   "js/views/ask.js": "fc1a1e5fe7ada0b3",
   "js/aicost.js": "e173200317f69184",
   "js/ai.js": "86eb126b66e4ec38",
-  "js/sample.js": "231fa56ee955f9f9",
+  "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "3d896040e7d015fe",
   "js/tips.js": "8322859f637eb919",

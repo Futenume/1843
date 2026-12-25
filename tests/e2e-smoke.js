@@ -311,6 +311,63 @@ function assert(cond, msg) {
   await page.locator('.modal').getByRole('button', { name: '作る' }).click();
   await page.waitForTimeout(200);
   assert(await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '霧の灯台'); return e && e.type === 'place' && e.fields.desc === '黒霧の森の奥に立つ、光らない灯台'; }), 'アイデア：メモを設定資料の項目にできる（1行目が名前、残りが説明）');
+  // 技名：名前・読み・使う人の欄が出る。要るのは名前だけ
+  const kindBox = page.locator('.quick-add select[aria-label="種類"]');
+  const skillAt = (label) => page.locator('.quick-add .idea-line', { hasText: label }).locator('input');
+  assert(await page.locator('.quick-add .idea-line:visible').count() === 0, '技名：ほかの種類のときは、名前の欄を出さない');
+  await kindBox.selectOption('技名');
+  assert(await page.locator('.quick-add .idea-line:visible').count() === 3 && await page.evaluate(() => document.activeElement.closest('.idea-line').textContent) === '技の名前', '技名：名前・読み・使う人の欄が出て、名前から書ける');
+  assert(await page.evaluate(() => { const dl = document.getElementById(document.querySelectorAll('.quick-add .idea-line input')[2].getAttribute('list')); return [...dl.options].map((o) => o.value).includes('リオ・アルベイン'); }), '技名：使う人は、設定資料の人物から選べる');
+  await page.getByRole('button', { name: 'メモする' }).click();
+  assert((await page.locator('#toast').textContent()).includes('技の名前を入れてください'), '技名：名前が空なら、知らせる');
+  await skillAt('技の名前').fill('紅蓮斬'); await skillAt('読み').fill('クリムゾンスラッシュ'); await skillAt('使う人').fill('リオ・アルベイン');
+  await page.locator('.quick-input').fill('炎をまとった剣で斬る');
+  await page.getByRole('button', { name: 'メモする' }).click();
+  const skillCard = page.locator('.idea-card', { hasText: '炎をまとった剣で斬る' });
+  assert(await skillCard.locator('ruby').count() === 1 && await skillCard.locator('rt').textContent() === 'クリムゾンスラッシュ' && (await skillCard.locator('.idea-who').textContent()) === '使う人：リオ・アルベイン', '技名：カードに、ルビつきの名前と使う人が出る');
+  assert(await kindBox.inputValue() === '技名' && await skillAt('技の名前').inputValue() === '' && await skillAt('使う人').inputValue() === '', '技名：続けて書けるように、欄が空になる');
+  // 名前の欄が空なら、メモの1行目を名前に。同じ名前があれば知らせる
+  await page.locator('.quick-input').fill('紅蓮斬\n二つめ');
+  await page.getByRole('button', { name: 'メモする' }).click();
+  assert((await page.locator('#toast').textContent()).includes('もう1つあります') && await page.evaluate(() => { const i = Tsuzuri.App.project.ideas[0]; return i.kind === '技名' && i.word === '紅蓮斬' && i.body === '二つめ' && i.reading === ''; }), '技名：メモの1行目を名前にする。同じ名前の技があれば知らせる');
+  await page.locator('.idea-filters .chip', { hasText: /^技名$/ }).click();
+  assert(await page.locator('.idea-card').count() === 3 && await page.locator('.idea-card .kind-badge').evaluateAll((l) => l.every((x) => x.textContent === '技名')), '技名：技だけを並べられる');
+  await page.locator('.idea-filters .input').fill('クリムゾン');
+  assert(await page.locator('.idea-card').count() === 1, '技名：読みでも探せる');
+  await page.locator('.idea-filters .input').fill('');
+  await page.locator('.idea-filters .chip', { hasText: 'すべて' }).click();
+  // 編集：読みを直す。ほかの種類のメモも、技名に変えられる（1行目が名前になる）
+  await skillCard.locator('button[title="その他"]').click();
+  await page.locator('.popmenu-item', { hasText: '編集' }).click();
+  const inDialog = (label) => page.locator('.modal .field:visible', { has: page.locator('.field-label', { hasText: new RegExp(`^${label}$`) }) }).locator('input, select');
+  await inDialog('読み').fill('ぐれんざん');
+  await page.locator('.modal').getByRole('button', { name: '保存' }).click();
+  assert(await skillCard.locator('rt').textContent() === 'ぐれんざん', '技名：読みを直せる');
+  await page.locator('.idea-card', { hasText: '新しいアイデアのテスト' }).locator('button[title="その他"]').click();
+  await page.locator('.popmenu-item', { hasText: '編集' }).click();
+  assert(await inDialog('表記').count() === 0 && await inDialog('技の名前').count() === 0, '技名：ふつうのメモの編集には、名前の欄を出さない');
+  await inDialog('種類').selectOption('技名');
+  assert(await inDialog('技の名前').count() === 1 && await inDialog('使う人').count() === 1, '技名：種類を変えると、名前の欄が出る');
+  await page.locator('.modal').getByRole('button', { name: '保存' }).click();
+  assert(await page.evaluate(() => { const i = Tsuzuri.App.project.ideas.find((x) => x.word === '新しいアイデアのテスト'); return i && i.kind === '技名' && i.body === ''; }), '技名：ふつうのメモを、技名に変えられる');
+  // 設定資料にする：名前・読み・説明・分類が入り、使う人はメモに残る
+  await skillCard.locator('button[title="その他"]').click();
+  await page.locator('.popmenu-item', { hasText: '設定資料にする' }).click();
+  assert(await page.locator('.modal .chip.active').textContent() === '用語・アイテム', '技名：設定資料では「用語・アイテム」になる');
+  await page.locator('.modal').getByRole('button', { name: '作る' }).click();
+  await page.waitForTimeout(150);
+  assert(await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '紅蓮斬'); return e && e.type === 'term' && e.reading === 'ぐれんざん' && e.fields.kind === '技' && e.fields.desc === '炎をまとった剣で斬る' && e.notes === '使う人：リオ・アルベイン'; }), '技名：設定資料にすると、読み・説明・使う人も入る');
+  // 書く画面の「資料」から、ルビつきで本文へ
+  await page.locator('.nav-item[data-route="write"]').click();
+  await page.waitForSelector('.editor-input');
+  await page.locator('.panel-tabs .tab[data-tab="ref"]').click();
+  await page.locator('.skill-box summary').click();
+  assert((await page.locator('.skill-box summary').textContent()).trim() === '技名 4' && await page.locator('.skill-box .reading-row').count() === 4, '技名：書く画面の「資料」に並ぶ');
+  await page.evaluate(() => { const t = document.querySelector('.editor-input'); t.focus(); t.setSelectionRange(0, 0); });
+  await page.locator('.skill-box .reading-row', { hasText: 'ぐれんざん' }).click();
+  assert(await page.evaluate(() => document.querySelector('.editor-input').value.startsWith('|紅蓮斬《ぐれんざん》')), '技名：押すと、ルビつきで本文に入る');
+  await page.evaluate(() => { const t = document.querySelector('.editor-input'); t.setRangeText('', 0, '|紅蓮斬《ぐれんざん》'.length, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.locator('.panel-tabs .tab[data-tab="proof"]').click();
   await page.locator('.nav-item[data-route="plot"]').click();
   assert(await page.locator('.plot-card').count() >= 5, 'プロットカードが表示される');
   assert((await page.locator('.plot-summary').textContent()).replace(/\s+/g, '').includes('構想2執筆中1完成2') && await page.locator('.plot-card').first().locator('.plot-person').count() === 3, 'プロット：進み具合のまとめと、カードに登場する人物を出す');

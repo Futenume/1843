@@ -205,6 +205,39 @@ const long = (page) => page.evaluate(async () => {
     ok(!errs.length, 'エラーが出ない', errs.slice(0, 3));
     await ctx.close();
   }
+  for (const [name, dev] of [['縦のスマートフォン 360×740', phone(360, 740)], ['横にしたスマートフォン 780×360', phone(780, 360)], ['パソコン 1280×800', desk(1280, 800)]]) {
+    console.log('「資料」から本文に入れた言葉が、見える所に出る（' + name + '）');
+    const { ctx, page, errs } = await open(browser, dev, { kbd: !!dev.isMobile });
+    await sample(page);
+    const press = (l) => (dev.isMobile ? l.tap() : l.click());
+    const WAYS = [
+      ['技名', '|流星斬《ながれぼし》', async () => { const b = page.locator('.skill-box'); if (!(await b.evaluate((x) => x.open))) await press(b.locator('summary')); return b.locator('.reading-row').first(); }],
+      ['読み方', '', async () => { const b = page.locator('.panel-body .sub-section', { hasText: '登録した読み方' }).last(); if (!(await b.evaluate((x) => x.open))) await press(b.locator('summary')); return b.locator('.reading-row').first(); }],
+      ['人物の名前', 'リオ・アルベイン', async () => { const b = page.locator('.panel-body .ref-item').first(); if (!(await b.evaluate((x) => x.open))) await press(b.locator('summary')); return b.locator('.btn', { hasText: '本文に挿入' }); }],
+    ];
+    for (const [way, word, get] of WAYS) {
+      // 長い話の、まん中あたりにカーソルを置いてから、画面を先頭に戻しておく（入れる所は、いま見えていない）
+      const at = await page.evaluate(() => {
+        const t = document.querySelector('.editor-input'); const fill = Array.from({ length: 60 }, (_, i) => `　${i + 1}行め。街道は、どこまでもまっすぐに続いている。`).join('\n');
+        t.setRangeText(fill, 0, t.value.length, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); const i = t.value.indexOf('　40行め') + 6; t.focus({ preventScroll: true }); t.setSelectionRange(i, i); return i;
+      });
+      await page.waitForTimeout(500);
+      await page.evaluate(() => { document.activeElement.blur(); if (window.__kbd) window.__kbd.close(); document.querySelector('.editor-scroll').scrollTop = 0; }); await page.waitForTimeout(250);
+      if (!(await page.locator('.panel-tabs .tab[data-tab="ref"]').isVisible()) || await page.evaluate(() => { const r = document.querySelector('.panel-tabs .tab[data-tab="ref"]').getBoundingClientRect(); return r.left > innerWidth - 10 || r.right < 10; })) { await press(page.locator('.editor-toolbar button[title="添削パネルを表示/隠す"]')); await page.waitForTimeout(350); }
+      await press(page.locator('.panel-tabs .tab[data-tab="ref"]')); await page.waitForTimeout(150);
+      const b = await get(); await b.scrollIntoViewIfNeeded(); await press(b); await page.waitForTimeout(700);
+      const r = await page.evaluate((i) => {
+        const t = document.querySelector('.editor-input'); const k = window.__kbd; const end = t.selectionStart; const put = t.value.slice(i, end);
+        const c = k ? k.caret() : null; const s = document.querySelector('.editor-scroll').getBoundingClientRect(); const p = document.querySelector('.side-panel'); const pr = p && p.getClientRects().length ? p.getBoundingClientRect() : null;
+        const bottom = k ? k.pan() + innerHeight - (k.isOpen() ? k.height() : 0) : innerHeight; const x = (s.left + s.right) / 2; const y = c ? (c.top + c.bottom) / 2 : 0;
+        const top = c ? document.elementFromPoint(x, y) : null;
+        return { put, focus: document.activeElement === t, seen: !c || (c.top >= s.top - 2 && c.bottom <= Math.min(s.bottom, bottom) + 2), over: !!(top && top.closest('.side-panel')), panel: pr ? pr.left < innerWidth - 10 : false };
+      }, at);
+      ok((word ? r.put === word : /^\|.+《.+》$/.test(r.put)) && r.focus && r.seen && !r.over && r.panel === !dev.isMobile, `${way}：カーソルの所に入り、${dev.isMobile ? 'パネルがしまわれて、入った所が、キーボードの上に見える' : 'パネルは開いたまま'}`, r);
+    }
+    ok(!errs.length, 'エラーが出ない', errs.slice(0, 3));
+    await ctx.close();
+  }
   await browser.close();
   console.log(process.exitCode ? '失敗があります' : 'すべて通りました');
 })().catch((e) => { console.error('失敗:', e); process.exit(1); });
