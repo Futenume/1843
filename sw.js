@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'addd8719da52';
+const VERSION = '12962c1fcc39';
 const DATE = '2026-12-25';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "5f8e76f15804094d",
+  "index.html": "abc5a2285bf8867d",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "a07257d7c0c68a18",
-  "js/version.js": "67db411d0d665a3e",
+  "css/app.css": "de950424fd2af7dc",
+  "js/version.js": "012b40ba04d5b4ec",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "a9c5314691c4c89b",
@@ -46,7 +46,7 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "6d8f6f5ef0446492",
+  "js/util.js": "a6339fbbf117c988",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -56,26 +56,27 @@ const FILES = {
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "39d7ed1aeae1481a",
   "js/news.js": "b4967684539063da",
-  "js/app.js": "bf265322b667d18f",
+  "js/app.js": "a8d451263ebe82fe",
   "js/update.js": "7bb9780161fbed1e",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "9f9de4c90803c410",
-  "js/views/lore.js": "22bb0574c9af328b",
+  "js/views/lore.js": "1b1e363a1b7fad62",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c3833d612a8197cb",
   "js/views/map.js": "54a1572585d9d8da",
   "js/views/preview.js": "f9619c7d40335096",
-  "js/views/dict.js": "f83d1c7001906690",
+  "js/views/dict.js": "111f4e6cfe4c251f",
   "js/views/publish-dialog.js": "51a70ff82d461d5b",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "f1f76417aa4475b0",
-  "js/views/score.js": "bc61e7a0b38b819f",
-  "js/ai.js": "fb39042e768533bc",
+  "js/views/score.js": "4a23d360ca42f8a6",
+  "js/aicost.js": "e173200317f69184",
+  "js/ai.js": "6b6fae9a673e5fb8",
   "js/sample.js": "231fa56ee955f9f9",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "4dea057c654f71f5",
+  "js/tour.js": "e5729c4a8ea74867",
   "js/tips.js": "8322859f637eb919",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "c8704ba57b4ba6ce",
