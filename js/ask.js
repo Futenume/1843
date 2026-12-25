@@ -38,7 +38,7 @@
     ['たてがめん', '縦画面'], ['よこがめん', '横画面'], ['よこ画面', '横画面'], ['たて画面', '縦画面'], ['よこむき', '横向き'], ['よこ向き', '横向き'], ['たてむき', '縦向き'],
     ['るび', 'ルビ'], ['ふりがな', 'ルビ'], ['フリガナ', 'ルビ'], ['振り仮名', 'ルビ'], ['振りがな', 'ルビ'], ['ふり仮名', 'ルビ'], ['ぼうてん', '傍点'], ['圏点', '傍点'],
     ['スマートフォン', 'スマホ'], ['携帯', 'スマホ'], ['ケータイ', 'スマホ'], ['パーソナルコンピュータ', 'パソコン'], ['ノートpc', 'パソコン'], ['pc', 'パソコン'],
-    ['アンドロイド', 'android'], ['アイフォン', 'iphone'], ['アイフォーン', 'iphone'], ['アイパッド', 'ipad'], ['グーグル', 'google'], ['クローム', 'chrome'], ['サファリ', 'safari'],
+    ['アンドロイド', 'android'], ['ギャラクシー', 'android'], ['galaxy', 'android'], ['エクスペリア', 'android'], ['xperia', 'android'], ['アクオス', 'android'], ['aquos', 'android'], ['アイフォン', 'iphone'], ['アイフォーン', 'iphone'], ['アイパッド', 'ipad'], ['グーグル', 'google'], ['クローム', 'chrome'], ['サファリ', 'safari'],
     ['じしょ', '辞書'], ['ちず', '地図'], ['マップ', '地図'], ['ねんぴょう', '年表'], ['せっていしりょう', '設定資料'], ['せってい', '設定'], ['さくひん', '作品'], ['しょうせつ', '小説'], ['ノベル', '小説'],
     ['ほんぶん', '本文'], ['じんぶつ', '人物'], ['キャラクター', 'キャラ'], ['がめん', '画面'], ['もじ', '文字'], ['ほぞん', '保存'], ['セーブ', '保存'], ['いんさつ', '印刷'], ['むりょう', '無料'], ['ゆうりょう', '有料'],
     ['おかね', 'お金'], ['りょうきん', '料金'], ['つかいかた', '使い方'], ['つかい方', '使い方'], ['つくりかた', '作り方'], ['かきかた', '書き方'], ['やりかた', 'やり方'],
@@ -124,7 +124,7 @@
   const TIER = [1, 0.55, 0.3]; // 手がかり・それだけでは決め手にならない言葉・よく出る言葉
 
   // 点の付け方（tests/ask/measure.js で測りながら決めた）
-  const P = { key: 1, one: 0.7, two: 1, three: 0.7, low: 0.2, kin: 1.5, pair: 1, in: 0.05, out: 0.3, scale: 0.05 };
+  const P = { key: 1, one: 0.7, two: 1, three: 0.7, low: 0.2, kin: 1.5, pair: 1, in: 0.05, out: 0.3, scale: 0.05, twin: 1.5 };
 
   let kin = null;
   /** 文の中の、言葉の仲間（js/askwords.js の KIN）。左から順に、長い言葉を先に見る */
@@ -148,19 +148,38 @@
     return out;
   }
 
+  const EDGE = 'って|には|では|とは|する|して|した|です|ます|は|が|を|に|で|と|の|も|へ|や|か|な|ね|よ|だ';
+  const TRIM = new RegExp('^(?:' + EDGE + ')+|(?:' + EDGE + '|い)+$', 'g');
+  /** 質問から決まり文句と助詞を取った、中身だけの言葉（「辞書ってある？」→「辞書」）。見本とこれが同じなら、同じことを聞いている。「できない」は別の質問なので残す */
+  function core(n) {
+    const body = content(n); let out = '';
+    n.m.forEach((i, j) => { out += body[i] > 0 ? n.t[j] : ' '; });
+    return out.split(/ +/).map((x) => (/^[\u3041-\u3096]+$/.test(x) && x.length < 3 ? '' : x.replace(TRIM, ''))).filter(Boolean).join(' ') + (/でき(?:な|ませ|ず)/.test(n.t) ? '×' : '');
+  }
+
   let index = null; let model = null;
   /**
    * 見本から、特徴ごとに「どの答えのものか」を数えておく（Complement Naive Bayes）。
    *   model.post … 特徴 → [答えの番号, 足す点]　model.base … 特徴が見本にないときの、答えごとの点　model.idf … めずらしい特徴ほど重く
    */
   function learn(items) {
-    const N = items.length; const sum = items.map(() => new Map());
-    const add = (no, text, times) => grams(norm(text)).forEach((v, k) => sum[no].set(k, (sum[no].get(k) || 0) + v * times));
+    // いちばん後ろの1つは「夢筆と関係のない話」（天気・料理など）。これがいちばん合えば、答えを出さない
+    const N = items.length + 1; const sum = Array.from({ length: N }, () => new Map());
+    const cores = new Map();
+    const add = (no, text, say) => {
+      const n = norm(text);
+      grams(n).forEach((v, k) => sum[no].set(k, (sum[no].get(k) || 0) + v));
+      if (!say) return;
+      const c = core(n); if (!c) return;
+      if (!cores.has(c)) cores.set(c, new Map());
+      cores.get(c).set(no, Math.max(say, cores.get(c).get(no) || 0));
+    };
     items.forEach((item, no) => {
-      add(no, item.e.q, 1);
+      add(no, item.e.q, 2);
       ((NS.AskData.SAY && NS.AskData.SAY[item.e.id]) || []).forEach((x) => add(no, x, 1));
-      item.e.k.split('|')[0].trim().split(/\s+/).forEach((x) => add(no, x.split('+').join('、'), 1));
+      item.e.k.split('|')[0].trim().split(/\s+/).forEach((x) => add(no, x.split('+').join('、'), 0));
     });
+    ((NS.AskData.SAY && NS.AskData.SAY['-']) || []).forEach((x) => add(N - 1, x, 1));
     const df = new Map(); sum.forEach((m) => m.forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)));
     const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + N / n)));
     const all = new Map(); const tot = new Array(N).fill(0); let T = 0;
@@ -173,7 +192,7 @@
     }));
     const base = tot.map((x) => Math.log((T - x + P.out * V) / (x + P.in * V)));
     const mean = base.reduce((a, b) => a + b, 0) / N;
-    model = { idf, post, base: base.map((x) => x - mean), rare: Math.log(1 + N) };
+    model = { idf, cores, post, base: base.map((x) => x - mean), rare: Math.log(1 + N) };
   }
   /** 質問が、答えごとの見本にどれくらい合うか。known … 質問の特徴のうち、見本で見たことのあるものの割合（0〜1） */
   function match(q, count) {
@@ -279,9 +298,9 @@
 
   /**
    * 質問から答えを探す。
-   * 返り … { level, list }
+   * 返り … { level, sure, list }
    *   level 2 … 答えが見つかった　1 … たぶん、いちばん上のもの　0 … ぴったりの答えはない（list が空でなければ、近いもの）
-   *   list … 合いそうな順の答え（{ entry, score, … }）
+   *   sure … いちばん上が合っていそうな見込み（0〜1）　list … 合いそうな順の答え（{ entry, score, … }）
    */
   function search(text, max) {
     const q = norm(text);
@@ -290,7 +309,8 @@
     const body = content(q);
     const total = body.reduce((a, b) => a + b, 0);
     const items = build();
-    const m = match(q, items.length);
+    const m = match(q, items.length + 1); const other = m.fit[items.length];
+    const twin = (total && model.cores.get(core(q))) || new Map();
     const all = [];
     items.forEach((item, no) => {
       if (item.e.need && !item.e.need()) return;
@@ -300,14 +320,22 @@
       const share = whole ? Math.min(1, r.cover / whole) : 0;
       const raw = r.got * (0.5 + 0.5 * share) + same * 1.2;
       const key = raw / (raw + 1.5);
-      all.push({ entry: item.e, score: m.fit[no] + P.key * key, fit: m.fit[no], key, share, strong: r.strong, same, no });
+      all.push({ entry: item.e, score: m.fit[no] + P.key * key + (twin.has(no) ? P.twin * (twin.get(no) === 2 ? 1.5 : 1) : 0), twin: twin.get(no) || 0, key, share, strong: r.strong, same, no });
     });
     all.sort((a, b) => b.score - a.score || a.no - b.no);
     const top = all[0]; const next = all[1];
-    let level = 0;
-    if ((top.strong > 0 && top.share >= 0.5) || top.same >= 0.72) level = 2;
-    else if (top.strong >= 1.4 && (top.share >= 0.35 || !next || next.score < top.score * 0.75)) level = 1;
-    return { level, known: m.known, size: m.size, all, list: all.slice(0, max || 5) };
+    // どれくらい当たっていそうか（0〜1）。2番目との差・見たことのある言葉の割合・説明できた割合・「関係のない話」との差から。重さは、答えを見ないで測った結果から決めた
+    const gap = top.score - (next ? next.score : 0);
+    const z = -6.1 + 0.4 * gap + 1.22 * m.known + 2.76 * top.share + 1.52 * Math.max(-3, Math.min(3, top.score - other));
+    // 「使い方を教えて」「何ができる？」のように、決まり文句だけの質問は、見本との近さだけで決める
+    const sure = total ? 1 / (1 + Math.exp(-z)) : top.twin ? 0.9 : 0.6;
+    const level = sure >= 0.8 ? 2 : sure >= 0.5 ? 1 : 0;
+    // 上の答えに比べて、ずっと合わないものは出さない。関係のない話のほうに似ていたら、何も出さない
+    let list = sure < 0.15 ? [] : all.filter((x) => x.score > top.score - 4 && x.score > other - 1).slice(0, max || 5);
+    // 「章」「消す」のような短い言葉だけのとき：その言葉が題か手がかりに入っている答えを、近いものとして並べる
+    const word = q.t.replace(/[るすくうむつぐぶ]$/, '');
+    if (!list.length && q.t.length <= 4 && /[^\u3041-\u3096]/.test(q.t)) list = all.filter((x) => items[x.no].title.includes(word) || items[x.no].keys.some((k) => k.tier === 0 && k.parts[0].t.startsWith(word))).slice(0, max || 5);
+    return { level: list.length ? level : 0, sure, known: m.known, size: m.size, other, all, list };
   }
 
   /** 「ある？」「できる？」と聞いているか。答えの上に「あります」「できます」を大きく出すかどうかを決める */
@@ -328,5 +356,5 @@
     return { kind: 'yes', text: kind === 'dekiru' ? 'できます' : 'あります' };
   }
 
-  NS.Ask = { search, norm, content, asks, badge, dice, near, P, reset() { index = null; model = null; kin = null; fill = null; } };
+  NS.Ask = { search, norm, content, core, asks, badge, dice, near, P, reset() { index = null; model = null; kin = null; fill = null; } };
 })(window.Tsuzuri = window.Tsuzuri || {});
