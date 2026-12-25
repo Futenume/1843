@@ -221,7 +221,13 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(await cards.count() === 4 && (await page.locator('.modal .ai-model input:checked').inputValue()) === 'claude-opus-5-5', '使う AI は4つ。選んであるのは、これまでと同じ Opus 5.5');
   const c56 = await cards.filter({ hasText: 'Claude Opus 5.6' }).textContent();
   assert(c56.includes('Opus 5.5 と同じ') && c56.includes('Anthropic に30日間保存されます') && (await cards.filter({ hasText: '30日間保存' }).count()) === 1, 'Opus 5.6：料金と、送った文章が30日間保存されることを、選ぶ前に読める');
-  await cards.filter({ hasText: 'Claude Opus 5.6' }).click();
+  // 選ぶ所のすぐ上：動くのはボタンを押したときだけ（本人の要望：2026-12-25「APIキーを入れなければ使うAIは機能しないんですよね？」「それをちゃんと書いてください」）
+  const idle = page.locator('.modal .ai-idle');
+  assert(/AI が動くのは、「AI」と書いてあるボタンを押したときだけです.*選んだだけでは、何も送られません。料金もかかりません.*キーを消すと、AI は動かなくなります/.test(await idle.textContent()), 'キーがあるとき：使う AI の所に、押したときだけ動くこと・選んだだけでは何も起きないことを書く');
+  const before = [(await page.evaluate(() => window.__aiCalls)).length, String(await spent())];
+  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Opus 5.6']) await cards.filter({ hasText: name }).first().click();
+  await page.waitForTimeout(300);
+  assert((await page.evaluate(() => window.__aiCalls)).length === before[0] && String(await spent()) === before[1], 'キーがあるとき：AI を選び直しただけでは、何も送らず、回数も増えない');
   assert(await page.evaluate(() => JSON.parse(localStorage.getItem('tsuzuri.settings')).aiModel) === 'claude-opus-5-6', 'Opus 5.6 を選ぶと、覚える');
   const okTest = await press('__aiReply', null);
   const p56 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
@@ -243,6 +249,49 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   await page.reload();
   await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project);
   await page.waitForFunction(() => !document.getElementById('boot'));
+  // ───── キーを入れなければ、AI は動かない（画面に書いたとおりか、ひとつずつ確かめる） ─────
+  const sent = []; // Anthropic あての通信と、AI の部品の読み込み
+  page.on('request', (r) => { if (/anthropic/i.test(r.url())) sent.push(r.url()); });
+  assert(await page.evaluate(() => !Tsuzuri.AI.hasKey() && window.__aiCalls === undefined), 'キーを消して開き直すと、AI の部品は読み込まれていない');
+  await page.evaluate(() => Tsuzuri.App.openSettings('ai'));
+  const note = await page.evaluate(() => {
+    const q = (s) => document.querySelector('.modal ' + s); const h3 = [...document.querySelectorAll('.modal .ai-h')].find((x) => x.textContent === '使う AI'); const el = q('.ai-idle');
+    return { text: el.textContent, first: h3.nextElementSibling === el, next: el.nextElementSibling === q('.ai-models'), top: q('.ai-bill').textContent };
+  });
+  assert(note.first && note.next && /^APIキーを入れなければ、ここの AI は動きません/.test(note.text), 'キーがないとき：「使う AI」の題のすぐ下・選ぶ所のすぐ上に、「APIキーを入れなければ、ここの AI は動きません」と書く');
+  assert(note.text.includes('選んだだけでは、何も送られません。料金もかかりません') && note.text.includes('AI を使わない「添削」「設定チェック」は、キーがなくても使えます') && /AI は動きません。料金もかかりません/.test(note.top), 'キーがないとき：選んだだけでは何も起きないこと・キーなしで使えるものも書く。いちばん上にも書く');
+  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.6', 'Claude Opus 5.5']) await page.locator('.modal .ai-model').filter({ hasText: name }).first().click();
+  assert(await page.locator('.modal').getByRole('button', { name: 'AIの接続テスト' }).isDisabled(), 'キーがないとき：接続テストは押せない');
+  await page.keyboard.press('Escape');
+  const no = await page.evaluate(async () => {
+    const A = Tsuzuri.AI, p = Tsuzuri.App.project, e = p.entries.find((x) => x.type === 'creature'), out = {};
+    const ctx = { project: p, chapter: p.chapters[0], chapterNo: 1, getText: () => p.chapters[0].body, getSelection: () => null };
+    const tries = { proofread: () => A.proofread(ctx, 'all'), check: () => A.checkConsistency(ctx, 'all'), ask: () => A.ask(ctx, 'どう？', 'all'), word: () => A.askWord(p, '黄昏'), shape: () => A.creatureShape(p, e), eco: () => A.creatureEcology(p, e), synopsis: () => A.synopsis(p, 400), score: () => A.scoreNovel(p, {}) };
+    for (const k of Object.keys(tries)) { try { await tries[k](); out[k] = '動いた'; } catch (x) { out[k] = x.message; } }
+    return out;
+  });
+  assert(Object.keys(no).length === 8 && Object.values(no).every((m) => m.includes('APIキーが設定されていません')), 'キーがないとき：AI を使う8つの機能は、どれも送る前に止まる ' + JSON.stringify(Object.values(no).filter((m) => !m.includes('APIキーが設定されていません'))));
+  // 画面のボタン：書く画面・辞書・採点では、AI のボタンの代わりに案内が出る。設定資料では、押しても案内だけ
+  await page.evaluate(() => Tsuzuri.App.navigate('write'));
+  await page.waitForSelector('.panel-tabs');
+  await page.locator('.panel-tabs .tab[data-tab="ai"]').click();
+  assert(await page.locator('.ai-panel .ai-run').count() === 0 && (await page.locator('.ai-panel').textContent()).includes('APIキーを入れるまで、AI は動きません'), 'キーがないとき：書く画面の「AI」には、AI のボタンを出さず、動かないことを書く');
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'rules' }));
+  await page.getByRole('button', { name: '本文からあらすじを作る（AI）' }).click();
+  await page.waitForFunction(() => /APIキーを入れてください/.test(document.getElementById('toast').textContent));
+  // AI を使わないものは、そのまま動く
+  await page.evaluate(() => Tsuzuri.App.navigate('write'));
+  await page.waitForSelector('.panel-tabs');
+  const free = {};
+  for (const tab of ['proof', 'cons']) {
+    await page.locator(`.panel-tabs .tab[data-tab="${tab}"]`).click();
+    await page.locator('.editor-input').press('End');
+    await page.locator('.editor-input').pressSequentially(tab === 'proof' ? '\n見れる' : '\nリオは青い瞳で空を見た。');
+    await page.waitForTimeout(700);
+    free[tab] = await page.locator('.panel-body .issue-card').count();
+  }
+  assert(free.proof > 0 && free.cons > 0, `キーがなくても：書くこと・「添削」（${free.proof}件）・「設定チェック」（${free.cons}件）は、そのまま使える`);
+  assert(await page.evaluate(() => window.__aiCalls === undefined) && !sent.length, 'キーがないとき：ここまで、Anthropic へは何も送らず、AI の部品も読み込んでいない ' + sent.join(' '));
   // 色の読みやすさ（WCAG 2.2 の 1.4.3：小さい字は 4.5 以上）。後ろの色は、重なっている順にたどる
   const faint = (sel) => page.evaluate((s) => {
     const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
@@ -267,6 +316,13 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
     assert(zero.big === 'いまは 0円' && zero.size >= 24 && zero.seen && zero.first, `${name}：キーを入れていなければ、開いてすぐ、いちばん上に大きく「いまは 0円」と出る`);
     assert(/無料.*書く.*有料.*「AI」と書いてあるボタン.*だれが払う.*キーを入れていない人0円.*キーを入れた人その人が払う.*夢筆を作った人や、ほかの人0円/.test(zero.fee) && !zero.more, `${name}：無料のもの・有料のもの、だれが払うかを、表で見せる（細かいことは、たたんでおく）`);
     assert(zero.tab && !zero.small, `${name}：選んだ「AI」のタブが見えている・AI を選ぶ札は、どれも44px 以上`);
+    // 「使う AI」まで送ると、説明と、はじめの札が、いっしょに見える
+    const both = await page.evaluate(() => {
+      const top = document.querySelector('.modal .ai-bill'); [...document.querySelectorAll('.modal .ai-h')].find((x) => x.textContent === '使う AI').scrollIntoView({ block: 'start' });
+      const bd = document.querySelector('.modal .modal-body').getBoundingClientRect(), r = (s) => document.querySelector('.modal ' + s).getBoundingClientRect(); const a = r('.ai-idle'), b = r('.ai-model');
+      const ok = a.top >= bd.top && b.bottom <= bd.bottom && a.bottom < b.top; top.scrollIntoView({ block: 'nearest' }); return { ok, size: parseFloat(getComputedStyle(document.querySelector('.modal .ai-idle-big')).fontSize) };
+    });
+    assert(both.ok && both.size >= 16, `${name}：「使う AI」の所で、動かないことの説明と、選ぶ札が、いっしょに見える`);
     const at = await page.evaluate(() => {
       const c = document.querySelector('.modal .key-care'), k = document.querySelector('.modal input[aria-label="APIキー"]'), bd = document.querySelector('.modal .modal-body').getBoundingClientRect(), r = c.getBoundingClientRect();
       return { open: c.open, before: !!(c.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING), typing: document.activeElement === k, near: Math.round(k.getBoundingClientRect().top - r.bottom), side: document.querySelector('.modal .modal-body').scrollWidth - bd.width, text: c.textContent, links: [...c.querySelectorAll('a')].map((a) => a.href) };
@@ -289,7 +345,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
     for (const theme of ['light', 'sepia', 'dark']) {
       await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
       await page.waitForTimeout(400);
-      const f = await faint('.modal .ai-bill, .modal .ai-fees, .modal .ai-models');
+      const f = await faint('.modal .ai-bill, .modal .ai-fees, .modal .ai-idle, .modal .ai-models');
       const c = await page.evaluate(() => { const a = document.createElement('div'); a.id = 'cost-probe'; a.append(Tsuzuri.AI.costLine('本文と設定資料')); document.querySelector('.modal .modal-body').append(a); return true; }) && await faint('#cost-probe');
       await page.evaluate(() => document.getElementById('cost-probe').remove());
       assert(f.n > 25 && c.n >= 2 && !f.out.length && !c.out.length, `${name}・${theme}：キーを入れたあとの料金の画面と、ボタンのそばの案内も、読める濃さ${[...f.out, ...c.out].length ? ' 薄い：' + [...f.out, ...c.out].join('／') : ''}`);

@@ -715,7 +715,7 @@
       wrap.appendChild(h('div', { class: 'empty' },
         icon('sparkles', 32),
         h('p', null, 'Claude（AI）による添削・設定矛盾チェック・相談が使えます。'),
-        h('p', { class: 'ai-zero' }, h('strong', null, 'いまは 0円です。'), 'AI を使うには、Anthropic の APIキーを入れます。料金は使った分だけで、キーを入れた人が払います。'),
+        h('p', { class: 'ai-zero' }, h('strong', null, 'いまは 0円です。'), 'APIキーを入れるまで、AI は動きません。キーは、Anthropic のサイトで作れます。料金は使った分だけで、キーを入れた人が払います。'),
         h('p', { class: 'small ai-note' }, '「添削」「設定チェック」のタブは、AI を使わないので、ずっと無料です。'),
         vaultKeyGone() ? h('p', { class: 'small warn-text' }, VAULT_GONE + '。') : null,
         btn('APIキーを設定する', { icon: 'sliders', primary: true, onClick: () => openKeyDialog(() => ctx.rerender()) })));
@@ -976,6 +976,17 @@
         h('span', null, m.what),
         h('span', { class: 'ai-model-price' }, `料金：${m.price}`),
         m.keep ? h('span', { class: 'ai-model-keep' }, `送った文章は、Anthropic に${m.keep}日間保存されます（許可しないかぎり、AI の学習には使われません）`) : null))));
+    // 選ぶ所のすぐ上に、キーがなければ動かないことを、いつも書いておく（本人の要望：2026-12-25「APIキーを入れなければ使うAIは機能しないんですよね？」「それをちゃんと書いてください」）。
+    // 実際の動き：キーがないときは、送る前に ensureKey が止める。選ぶ欄は、選んだものを覚えるだけで、何も送らない（どちらも tests/e2e-ai-mock.js で確かめる）
+    const idleNote = () => {
+      const on = hasKey();
+      return h('div', { class: 'ai-idle' + (on ? ' has-key' : '') },
+        h('p', { class: 'ai-idle-big' }, (on ? ['AI が動くのは、', '「AI」と書いてあるボタンを', '押したときだけです'] : ['APIキーを入れなければ、', 'ここの AI は動きません']).map((t) => h('span', null, t))),
+        h('ul', null,
+          h('li', null, '下の AI を選んだだけでは、何も送られません。料金もかかりません。'),
+          on ? h('li', null, 'キーを消すと、AI は動かなくなります。') : null,
+          h('li', null, '小説を書くことや、AI を使わない「添削」「設定チェック」は、キーがなくても使えます。')));
+    };
     const effort = h('select', { class: 'input', onchange: (e) => { st.aiEffort = e.target.value; changed(); } },
       [['low', '速さ優先'], ['medium', '標準'], ['high', '丁寧']].map(([v, l]) => h('option', { value: v, selected: (st.aiEffort || 'medium') === v }, l)));
     const SPEND_URL = 'https://platform.claude.com/spending/spend-limits';
@@ -1003,7 +1014,7 @@
       if (!hasKey()) {
         return h('section', { class: 'ai-bill', tabindex: '-1', dataset: { focus: 'top' }, 'aria-label': 'AIの料金' },
           h('p', { class: 'ai-bill-big' }, 'いまは 0円'),
-          h('p', null, 'AI のキーを入れていないので、料金はかかりません。下に AI の名前が出ていても、0円のままです。'));
+          h('p', null, 'AI のキーを入れていないので、AI は動きません。料金もかかりません。下に AI の名前が出ていても、同じです。'));
       }
       fillSpent();
       return h('section', { class: 'ai-bill has-key', tabindex: '-1', dataset: { focus: 'top' }, 'aria-label': 'AIの料金' },
@@ -1070,6 +1081,7 @@
         hasKey() && !replacing ? statusBox() : entryBox(),
         tips,
         h('h3', { class: 'ai-h' }, '使う AI'),
+        idleNote(),
         modelList(),
         h('p', { class: 'small ai-note' }, 'Opus 5.6 のほかの AI では、送った文章は、ふつう保存されません。'),
         UI.field('考える深さ', effort, '「丁寧」にするほどよく考えます。その分、料金も高くなります。'),

@@ -383,6 +383,7 @@ APIキーはその端末のブラウザにだけ保存され、作品のバッ�
 
 - いちばん上に、いまの答え：キーがなければ「**いまは 0円**」、あれば「AI のボタンを押したときだけ、料金がかかります」と、今月この端末で使った分の目安（円）
 - 「無料のもの・有料のもの」と「だれが払う？」の表。払い方・返金・ほかの有料プランとの違い・エラーのときのことは、「料金のしくみを、もっとくわしく」にたたんであります
+- 「使う AI」を選ぶ所のすぐ上に、「**APIキーを入れなければ、ここの AI は動きません**」と書いてあります。選んだだけでは何も送られず、料金もかかりません。小説を書くことや、AI を使わない「添削」「設定チェック」は、キーがなくても使えます
 - AI のボタンのそばにも、押すと何が送られ、だれに料金がかかるか、前回と今月の目安を、いつも書いてあります（添削・設定チェック・相談・辞書・あらすじ・生き物の図と生態・採点）
 
 使った分の目安は、AI の返事に付いてくる量（トークン）に、公式の料金を掛け、1ドル160円として円にしたものです（`js/aicost.js`。正しい金額は [Claude Console の Cost](https://platform.claude.com/cost) で見られます）。途中でやめた回は金額が分からないので、「金額は不明」と書きます。料金の決まりは、2026-12-25 に Anthropic の公式の資料で確かめました：[料金の表](https://platform.claude.com/docs/en/about-claude/pricing)・[断られたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing)・[ほかの AI が代わりに答えたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing)・[払い方](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage)・[チャットの有料プランとの違い](https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console)・[有料プランの人のクレジット](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)。円の目安は、[日本銀行の外国為替市況](https://www.boj.or.jp/en/statistics/market/forex/fxdaily/fxlist/fx261216.pdf)（2026-12-16 は1ドル162円ほど）を見て決めました。

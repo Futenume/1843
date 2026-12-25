@@ -2318,6 +2318,13 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .ai-price caption { text-align: left; font-weight: 600; font-size: 13px; padding-bottom: 4px; }
 .ai-price th, .ai-price td { padding: 5px 16px 5px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
 .ai-price thead th { font-size: 13px; color: var(--ink-2); }
+/* キーがなければ動かないこと・選んだだけでは何も起きないこと（選ぶ所のすぐ上） */
+.ai-idle { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--free-bg); color: var(--ink); line-height: 1.75; }
+.ai-idle.has-key { background: var(--surface-2); }
+.ai-idle-big { font-size: 16px; font-weight: 700; line-height: 1.55; color: var(--free); }
+.ai-idle.has-key .ai-idle-big { color: var(--ink); }
+.ai-idle-big > span { display: inline-block; }
+.ai-idle ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .ai-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px; }
 .ai-model { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); cursor: pointer; line-height: 1.65; }
 .ai-model:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
