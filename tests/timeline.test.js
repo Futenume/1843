@@ -838,6 +838,126 @@ test('書いていない日に足すとき：時期は、近くの出来事の�
   assert.deepEqual([0, 1].map((k) => when([E('now', '', 'あ'), E('now', '五日後', 'い')], 0, (d) => d[k])), ['翌日', '二日後'], '日付が分からなければ、前の出来事から');
 });
 
+// ───── 月日（世界ごと） ─────
+const OWN = (n, days, names) => Object.assign({ kind: 'own', n, days }, names ? { names } : {});
+const TSUKI = ['雪の月', '風の月', '花の月', '雨の月', '麦の月', '星の月', '実りの月', '火の月', '雷の月', '霜の月', '霧の月', '夜の月'];
+/** 上の段が現代、下の段が異世界。cal … 異世界の月日 */
+const TWO = (cal, more) => [{ id: 'now', name: '現代' }, Object.assign({ id: 'other', name: '異世界' }, cal ? { cal } : {}, more)];
+/** 段ごとの月日：[決まり方, 月を書くか, 1年の月の数] */
+const calsOf = (rows, list, months) => { const B = T.bookOf(list.map(([r, w]) => E(rows[r].id, w, w)), rows, months || []); return rows.map((_, r) => { const q = B.main(r); return [q.why, q.show, q.n]; }); };
+
+test('月日の決まり：こわれた値は使わない（おまかせに戻る）。日数がどの月も同じなら、1つの数にまとめる', () => {
+  const of = (cal) => T.calOf({ cal });
+  [undefined, null, 'none', 5, [], {}, { kind: 'x' }, { kind: 'own' }, OWN(0, 30), OWN(25, 30), OWN(2.5, 30), OWN('12', 30), OWN(12, 0), OWN(12, 401), OWN(12, '30'), OWN(3, [30, 30]), OWN(3, [30, 0, 30]), OWN(3, [30, '30', 30]), OWN(3, [30, NaN, 30])].forEach((v) => assert.equal(of(v), null, JSON.stringify(v)));
+  assert.equal(T.calOf(null), null); assert.equal(T.calOf({}), null);
+  assert.deepEqual([of({ kind: 'none', n: 3, x: 1 }), of({ kind: 'earth', names: ['あ'] })], [{ kind: 'none' }, { kind: 'earth' }]);
+  assert.deepEqual([of(OWN(3, [30, 30, 30])), of(OWN(3, [30, 31, 30])), of(OWN(1, 400)), of(OWN(24, 1))], [OWN(3, 30), OWN(3, [30, 31, 30]), OWN(1, 400), OWN(24, 1)]);
+  assert.deepEqual(of(OWN(3, 30, [' 花の月 ', 5, 'あ'.repeat(30), '余り'])), OWN(3, 30, ['花の月', '', 'あ'.repeat(T.CAL.name)])); assert.deepEqual(of(OWN(2, 30, ['', ' '])), OWN(2, 30), '名前が1つもなければ、持たない');
+  assert.deepEqual(of(OWN(2, [30, 31, 99])), OWN(2, [30, 31]), '余った月は捨てる'); assert.deepEqual(of(of(OWN(3, [30, 31, 30], ['あ']))), of(OWN(3, [30, 31, 30], ['あ'])), '直したものを、もう一度直しても同じ');
+  assert.equal(T.yearOf(OWN(12, [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])), T.EARTH, '地球と同じ日数なら、地球の月日'); const y = T.yearOf(OWN(10, 40)); assert.deepEqual([y.n, y.len, y.at[1], y.at[10]], [10, 400, 40, 400]);
+});
+
+test('月日のおまかせ：月が書いてあるか、地球の年か、月の名前があるときだけ、月を書く。季節だけの異世界には、書かない', () => {
+  const none = ['none', false, 12]; const earth = ['earth', true, 12]; const wrote = ['wrote', true, 12];
+  assert.deepEqual(calsOf(ROWS, [[0, '2026年4月'], [1, '王国暦297年'], [1, '王国暦312年 春'], [1, '327年 秋'], [1, '3日後']]), [earth, none], '見本の年表：異世界には、月が書いていない');
+  assert.deepEqual(calsOf(ROWS, [[0, '2026年'], [1, '王国暦312年4月']]), [earth, wrote]);
+  // 「3か月後」「三月後」は、長さ。月の名前ではない。年のない「4月の祭り」は、月があると分かる
+  assert.deepEqual(calsOf(ROWS, [[0, '2026年'], [1, '王国暦312年'], [1, '3か月後'], [1, '三月後'], [1, '2月前'], [1, '月の夜']]), [earth, none]);
+  ['4月の祭り', '四月の祭り', '１２月', '王国暦313年 4月後半'].forEach((w) => assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年'], [1, w]])[1], wrote, w));
+  // 世界観ルールの、月の名前
+  assert.deepEqual(calsOf(ROWS, [[0, '2026年'], [1, '王国暦312年']], TSUKI), [earth, ['names', true, 12]]); assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年']], TSUKI.slice(0, 8))[1], ['names', true, 8]);
+  assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年 雨の月10日']], TSUKI)[1], wrote); assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年']], ['', ' ', ''])[1], none, '名前が空なら、無いのと同じ');
+  // 段の名前と、年の大きさから。名前のない「312年」だけでは、地球とは決めない
+  const name = (a, w) => calsOf([{ id: 'x', name: a }], [[0, w]])[0][0];
+  [['', '2026年'], ['', '令和8年'], ['', '紀元前44年'], ['', '西暦312年'], ['江戸', '天保3年'], ['', '天保3年'], ['学園', '3年'], ['現代', '312年'], ['', '1850年']].forEach(([a, w]) => assert.equal(name(a, w), 'earth', `${a}：${w}`));
+  [['', '312年'], ['異世界', '312年'], ['異世界', '2026年'], ['王都', '3年'], ['魔法学園', '王国暦3年'], ['', '王国暦2026年'], ['昔', '200年']].forEach(([a, w]) => assert.equal(name(a, w), 'none', `${a}：${w}`));
+  // 名前のある暦は、どの段に書いてあっても、同じ月日
+  assert.deepEqual(calsOf([{ id: 'a', name: '王都' }, { id: 'b', name: '辺境' }], [[0, '王国暦300年'], [1, '王国暦312年5月']]), [wrote, wrote]); assert.deepEqual(calsOf([{ id: 'a', name: '王都' }, { id: 'b', name: '辺境' }], [[0, '王国暦300年'], [1, '帝国暦12年5月']]), [none, wrote]);
+  assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年 13月2日']])[1], ['wrote', true, 13], '13月と書いてあれば、13か月の年'); assert.deepEqual(calsOf(ROWS, [[0, '2026年13月'], [1, '王国暦312年4月']]), [earth, wrote], '地球の年は、書きまちがいがあっても12か月');
+  assert.deepEqual(calsOf([], []), []); assert.equal(T.bookOf([], [], []).main(0).why, 'earth', '出来事がなくても、こわれない（何も分からなければ、これまでどおり）');
+});
+
+test('月日を決めた段：書いてあることより、決めたほうを使う。同じ暦の、決めていない段も、それに合わせる', () => {
+  const list = [[0, '2026年4月'], [1, '王国暦312年4月']]; const of = (cal) => calsOf(TWO(cal), list, TSUKI)[1];
+  assert.deepEqual([of(null), of({ kind: 'none' }), of({ kind: 'earth' }), of(OWN(10, 40))], [['wrote', true, 12], ['set', false, 12], ['set', true, 12], ['set', true, 10]]);
+  const three = [{ id: 'a', name: '王都' }, { id: 'b', name: '辺境', cal: OWN(8, 45, ['火の月']) }, { id: 'c', name: '帝都' }]; const B = T.bookOf([E('a', '王国暦300年', 'あ'), E('b', '王国暦312年', 'い'), E('c', '帝国暦5年', 'う')], three, []);
+  assert.deepEqual([0, 1, 2].map((r) => { const q = B.main(r); return [q.why, q.n, q.of]; }), [['same', 8, 1], ['set', 8, undefined], ['none', 12, undefined]]);
+  assert.equal(B.at(0, '帝国暦').why, 'none', '同じ段でも、暦が違えば別'); assert.equal(T.bookOf([], [], B), B, '帳面を渡せば、そのまま使う');
+  // 決めた月の名前で、時期を読む。年の長さが違っても、同じ日を指す
+  const w = B.read(1, '王国暦312年 火の月10日').w; assert.deepEqual([w.y, w.m, w.d], [312, 1, 10]); const S = T.bookOf([], TWO(OWN(10, 40)), []); assert.equal(S.read(1, '王国暦312年 春').w.m, (2 / 12) * 10 + 1, '10か月の年の春は、1年の同じところ');
+  assert.equal(S.at(1, '王国暦').speed, 400 / 365, '進み方を決めていなければ、1日の長さは同じ'); assert.equal(S.at(1, '王国暦').day, 1 / 365);
+});
+
+/** 見本の年表（異世界には、季節だけが書いてある） */
+const SAMPLE = () => [E('other', '王国暦297年', '封印'), E('now', '2010年', '生まれる'), E('now', '2026年4月', '事故', { sync: 's' }), E('other', '王国暦312年 春', '生まれ変わる', { sync: 's' }), E('now', '2030年', '墓参り'), E('other', '王国暦327年 秋', '弟子入り'), E('other', '王国暦330年', '旅立ち'), E('other', '3日後', '封印の間へ')];
+/** いろいろな大きさでの、段 r の目もりの字と、目もり1つ分の呼び名 */
+const inked = (ev, rows, r, months) => {
+  const a = T.arrange(ev, rows, months || []); const ax = T.axis(a, rows); const S = T.scales(ax, { unit: 96, room: 330 }); const out = { names: new Set(), texts: [] };
+  [S.low, S.std, ...S.stops, Math.sqrt(S.std * S.high), S.std * 3].forEach((z) => { const pos = S.lay(z); const t = T.ticksOf(pos.layer.ax, pos, r, [0, pos.end], -1, pos.end + 1); if (t) { out.names.add(t.name); out.texts.push(...t.list.map((o) => o.text).filter(Boolean)); } });
+  return out;
+};
+const words = (ev, rows, months) => { const a = T.arrange(ev, rows, months || []); return { gaps: a.order.map((t, i) => { const g = T.gapBefore(a.order, i, rows, a.book); return g ? `${t.title}＝${g.text}` : ''; }).filter(Boolean), here: a.periods.map((q) => rows.map((_, r) => (q.items.some((m) => m.r === r) ? '' : (a.here(r, q) || {}).text || '')).filter(Boolean).join()).filter(Boolean) }; };
+
+test('月日のない異世界：目もりにも、「〇年後」にも、「ほかの段ではいつ」にも、月を書かない。現代の段は、これまでどおり', () => {
+  [[null, []], [{ kind: 'none' }, []], [{ kind: 'none' }, TSUKI]].forEach(([cal, months]) => {
+    const say = JSON.stringify(cal) + months.length; const q = inked(SAMPLE(), TWO(cal), 1, months); assert.ok(q.texts.length > 10 && q.texts.every((t) => /^\d+年$/.test(t)), `${say}：${q.texts.filter((t) => !/^\d+年$/.test(t)).slice(0, 5)}`);
+    assert.ok(q.names.has('1年の4分の1') && !q.names.has('1か月'), [...q.names].join()); assert.ok(inked(SAMPLE(), TWO(cal), 0, months).texts.some((t) => t === '4月'), say + '：現代の段には、月を書く');
+    assert.deepEqual(words(SAMPLE(), TWO(cal), months), { gaps: ['事故＝16年後', '生まれ変わる＝15年後', '墓参り＝4年後', '弟子入り＝15年半後', '旅立ち＝3年後'], here: ['王国暦296年ごろ', '2011年ごろ', '王国暦316年ごろ', '2041年ごろ', '2044年ごろ'] }, say);
+  });
+  // 日付が書いてあっても、「月日はない」と決めたら、日数で言う。書いた時期の字は、変えない
+  const D = () => [E('now', '2026年4月7日', '入学式', { sync: 's' }), E('other', '王国暦312年4月7日', '目をさます', { sync: 's' }), E('now', '2026年4月18日', '葬式'), E('other', '王国暦312年7月20日', '祭り')];
+  assert.deepEqual(words(D(), TWO()).gaps, ['葬式＝11日後', '祭り＝3か月後']); assert.deepEqual(words(D(), TWO({ kind: 'none' })), { gaps: ['葬式＝11日後', '祭り＝104日後'], here: ['約11日後', '2026年7月ごろ'] });
+  assert.deepEqual(inked(D(), TWO({ kind: 'none' }), 1).texts.filter((t) => /月/.test(t)), []); const ev = D(); T.arrange(ev, TWO({ kind: 'none' }), []); assert.equal(ev[1].when, '王国暦312年4月7日');
+  // 長さの言葉
+  const N = Object.assign({}, T.EARTH, { show: false }); assert.deepEqual([3 / 365, 0.19, 0.3, 0.5, 0.6, 1, 1.5, 1.8, 15.4].map((y) => T.spanText(y, N)), ['3日', '70日', '110日', '半年', '220日', '1年', '1年半', '2年', '15年']);
+  assert.deepEqual([3 / 365, 0.19, 0.3, 0.5, 1, 1.5, 15.4].map((y) => T.spanText(y)), ['3日', '2か月', '4か月', '6か月', '1年', '1年6か月', '15年'], '月日があれば、これまでどおり'); assert.deepEqual([0.5, 1.5].map(T.spanText), ['6か月', '1年6か月'], 'map に、そのまま渡せる');
+});
+
+test('この世界の月日：決めた月の数・日数・名前で、目もりも、間の言葉も、日付の足し方も、そろう', () => {
+  const ten = TWO(OWN(10, 40)); assert.deepEqual(words(SAMPLE(), ten), { gaps: ['事故＝16年後', '生まれ変わる＝15年後', '墓参り＝4年後', '弟子入り＝15年5か月後', '旅立ち＝3年後'], here: ['王国暦316年ごろ', '2043年ごろ', '2046年ごろ'] }, '1年が400日なので、18年で、地球より1年と少し進む');
+  assert.ok(inked(SAMPLE(), TWO({ kind: 'earth' }), 1).texts.includes('4月')); assert.ok(inked(SAMPLE(), TWO(), 1, TSUKI).texts.includes('雨の月')); assert.ok(inked(SAMPLE(), TWO(OWN(12, 30, TSUKI)), 1).texts.includes('雨の月')); assert.deepEqual(inked(SAMPLE(), ten, 1).texts.filter((t) => /月/.test(t) && !/^[1-9]月|^10月/.test(t)), [], '10か月の年に、11月は無い');
+  const sp = T.bookOf([], ten, []).at(1, ''); const days = (w) => Math.round(T.laterBy(w, sp) * sp.len * 10) / 10;
+  assert.deepEqual(['3日後', '翌日', '1週間後', '3か月後', '翌月', '半年後', '1年後', '翌年'].map(days), [3, 1, 7, 120, 40, 200, 400, 400]); assert.deepEqual([4 / 400, 0.19, 0.3, 1, 1.3, 5.4].map((y) => T.spanText(y, sp)), ['4日', '2か月', '3か月', '1年', '1年3か月', '5年']);
+  // 日付を、近くの書き方に合わせて足す（月の名前・日数も、その世界のもの）
+  const names = ['火の月', '水の月', '風の月', '土の月', '木の月', '金の月', '光の月', '闇の月']; const to = (like, y, m, d) => T.dateLike(like, { y, m, d }, names, 8);
+  assert.deepEqual([to('王国暦312年 火の月10日', 312, 8, 45), to('王国暦三百十二年 火の月十日', 313, 2, 3)], ['王国暦312年 闇の月45日', '王国暦三百十三年 水の月三日']);
+  // 1日ずつの丸：前の月の最後の日・次の月の最初の日が、その世界のもの
+  const rows = [{ id: 'other', name: '異世界', cal: OWN(8, 45, names) }]; const ev = [E('other', '王国暦312年 土の月44日', 'あ'), E('other', '王国暦312年 木の月3日', 'い')]; const q = scaled(ev, rows); const d = q.S.lay(q.S.dayZoom(0)).layer.days.filter((o) => o.prev === xOf(q.a, 'あ'));
+  assert.deepEqual(d.map((o) => T.dayWhen(ev, 0, o)), ['王国暦312年 土の月45日', '王国暦312年 木の月1日', '王国暦312年 木の月2日']); assert.equal(T.gapBefore(ev, 1, rows, []).text, '4日後');
+  // 進み方が違う世界：1日＝1年なら、1年の日数に合わせて、1日の速さが変わる
+  const pace = { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }; const speed = (cal) => T.bookOf([], TWO(cal, { pace }), []).at(1, ''); assert.ok(Math.abs(speed(null).speed - 1 / 365) < 1e-12 && Math.abs(speed(OWN(10, 40)).speed - 1 / 365) < 1e-12 && Math.abs(speed(OWN(10, 40)).day - 1 / 365 / 400) < 1e-15);
+});
+
+test('進み方の読み取り：1年の日数が違うだけなら、同じ速さ。2組の「同じ時期」から、進み方を読む', () => {
+  const tied = (list, cal) => { const rows = TWO(cal); const ev = []; list.forEach(([a, b], i) => ev.push(E('now', a, 'あ' + i, { sync: 's' + i }), E('other', b, 'い' + i, { sync: 's' + i }))); return T.paceFromTies(T.arrange(ev, rows, []), 1, 0); };
+  assert.equal(tied([['2010年', '王国暦300年'], ['2020年', '王国暦310年']]), null); assert.equal(tied([['2010年', '王国暦300年'], ['2042年', '王国暦329年']], OWN(10, 40)), null, '32年＝1万1680日＝400日の年が29.2年');
+  assert.deepEqual([null, OWN(10, 40)].map((cal) => tied([['2026年7月20日', '王国暦312年1月1日'], ['2026年7月30日', '王国暦322年1月1日']], cal)), [{ base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }, { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }]); assert.ok(tied([['2010年', '王国暦300年'], ['2020年', '王国暦400年']], OWN(10, 40)), '10年で100年なら、進み方が違う');
+});
+
+test('いろいろな月日の世界 300通り：目もりに書いた日付は、その日付の出来事と同じ場所にある。月の名前・月の数も、その世界のもの', () => {
+  const rnd = random(225); const { pick, int } = rnd; let seen = 0;
+  for (let k = 0; k < 300; k++) {
+    const n = pick([1, 4, 8, 10, 12, 13, 24]); const days = rnd() < 0.5 ? int(1, 60) : Array.from({ length: n }, () => int(5, 50)); const names = rnd() < 0.5 ? Array.from({ length: n }, (_, i) => `${'甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥天地'[i]}の月`) : null; const cal = OWN(n, days, names); const rows = [{ id: 'other', name: '異世界', cal }]; const Y = T.yearOf(T.calOf({ cal }));
+    const at = (y, m, d) => y * Y.len + Y.at[m - 1] + d - 1; const say = (y, m, d) => `王国暦${y}年${names ? ` ${names[m - 1]}` : `${m}月`}${d}日`; const date = () => { const m = int(1, n); return [int(300, 303), m, int(1, Y.at[m] - Y.at[m - 1])]; };
+    const list = Array.from({ length: int(2, 5) }, date).sort((p, q) => at(...p) - at(...q)).filter((d, i, l) => !i || at(...d) !== at(...l[i - 1])); if (list.length < 2) continue; const ev = list.map((d, i) => E('other', say(...d), 'あ' + i));
+    const a = T.arrange(ev, rows, []); const ax = T.axis(a, rows); const S = T.scales(ax, { unit: 96, room: 330 });
+    [S.std, ...S.stops.filter((v) => v < S.high), S.std * 4].forEach((z) => {
+      const pos = T.lay(ax, z, { unit: 96, year: S.year, std: S.std }); const t = T.ticksOf(ax, pos, 0, [0, pos.end], -1, pos.end + 1); if (!t) return; const xs = list.map((d, i) => [at(...d), pos.xs[xOf(a, 'あ' + i)]]);
+      const where = (v) => { let i = 0; while (i < xs.length - 2 && xs[i + 1][0] <= v) i++; return xs[i][1] + ((v - xs[i][0]) / (xs[i + 1][0] - xs[i][0])) * (xs[i + 1][1] - xs[i][1]); };
+      let year = null; const cut = pos.cuts.length > 0;
+      t.list.forEach((o) => {
+        const m = /^(\d+)年$/.exec(o.text); if (m) year = +m[1]; if (!o.text || cut) return;
+        const q = m ? [year, 1, 1] : (() => { const g = /^(?:(.の月)|(\d+)月)(?:(\d+)日)?$/.exec(o.text); if (!g) return null; return [null, g[1] ? names.indexOf(g[1]) + 1 : +g[2], +(g[3] || 1)]; })(); if (!q) { assert.ok(/^\d+日$/.test(o.text), o.text); return; }
+        assert.ok(q[1] >= 1 && q[1] <= n && q[2] >= 1 && q[2] <= Y.at[q[1]] - Y.at[q[1] - 1], `${JSON.stringify(cal)}：${o.text}`);
+        const near = [300, 301, 302, 303, 304].map((y) => Math.abs(where(at(q[0] || y, q[1], q[2])) - o.x)); assert.ok(Math.min(...near) < 0.01, `${JSON.stringify(cal)}・${z}：${o.text} は ${o.x}（${Math.min(...near)}px ずれている）${list.map((d) => say(...d))}`); seen++;
+      });
+    });
+    // 並べ替え・間の言葉：古い順のまま。前後が、日数と合う
+    assert.deepEqual(T.sortByTime(ev.slice().reverse(), rows, []).list.map((x) => x.when), ev.map((x) => x.when)); ev.forEach((x, i) => { if (!i) return; const g = T.gapBefore(ev, i, rows, []); assert.ok(g && !g.back, `${ev[i - 1].when} → ${x.when}：${g && g.text}`); const far = at(...list[i]) - at(...list[i - 1]); const dd = /^(\d+)日後$/.exec(g.text); if (dd) assert.equal(+dd[1], far, `${ev[i - 1].when} → ${x.when}`); });
+  }
+  assert.ok(seen > 2000, `調べた目もり ${seen}本`);
+});
+
 // ───── 出来事の種類（丸の色と形） ─────
 test('種類：決めていなければ「重要」「些細な事」。こわれた値は直す。新しく足す種類は、ほかと違う色と形に', () => {
   assert.deepEqual(T.kindsOf({}).map((k) => k.name), ['重要', '些細な事']); assert.deepEqual(T.kindsOf({ timelineKinds: [] }), [], '全部消したら、消えたまま'); const own = [{ id: 'k1', name: '伏線', color: 'sky', shape: 'square' }]; assert.equal(T.kindsOf({ timelineKinds: own }), own);
@@ -884,4 +1004,20 @@ test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以
     assert.ok(ratio(hex(on), hex(pill[i])) >= 4.5, where + '：見出し');
     assert.ok(ratio(hex(ink2), band) >= 4.5, where + '：帯の上のうすい字');
   });
+});
+
+test('保存：段の月日は、正しい形のものだけを残す。もう一度整えても、変わらない', () => {
+  // 保存の部品（js/store.js）を読み込むための、ブラウザの代わり
+  const ls = new Map(); let seq = 0; globalThis.window = globalThis; globalThis.Tsuzuri.UI = { uid: (k) => `${k || 'id'}_${++seq}` };
+  globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: (k) => { ls.delete(k); }, key: (i) => [...ls.keys()][i] ?? null, get length() { return ls.size; } };
+  require('../js/store.js'); const { normalize } = globalThis.Tsuzuri.Store;
+  const own = { kind: 'own', n: 3, days: [30, 31, 32], names: ['火の月', '', '風の月'] };
+  const p = normalize({ id: 'x', title: 't', timeline: [{ id: 't1', when: '王国暦312年4月', title: 'あ', row: 'b' }], timelineRows: [
+    { id: 'a', name: '現代' }, { id: 'b', name: '異世界', cal: Object.assign({ more: '<img>' }, own), pace: { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' } }, { id: 'c', name: '魔界', cal: { kind: 'none', n: 5 } },
+    { id: 'd', cal: { kind: 'own', n: 0, days: 30 } }, { id: 'e', cal: { kind: 'own', n: 12, days: { a: 1 } } }, { id: 'f', cal: '<svg onload=alert(1)>' }, { id: 'g', cal: { kind: { toString: 'x' } } },
+  ], timelineCal: { kind: 'earth', x: 1 }, timelineRowsOld: [{ id: 'z', name: '前の段', cal: { kind: 'own', n: 10, days: 40, names: [1, { toString: 'x' }, '霜の月'] } }] });
+  assert.deepEqual(p.timelineRows.map((r) => r.cal || null), [null, own, { kind: 'none' }, null, null, null, null]); assert.ok(p.timelineRows[1].pace, 'ほかの決まりも残る');
+  assert.deepEqual(p.timelineCal, { kind: 'earth' }); assert.deepEqual(p.timelineRowsOld[0].cal, { kind: 'own', n: 10, days: 40, names: ['', '', '霜の月'] }, '段に分けるのをやめても、前の段の決まりは残る'); assert.equal(p.timeline[0].when, '王国暦312年4月', '書いた時期は、変えない');
+  const again = normalize(JSON.parse(JSON.stringify(p))); assert.deepEqual([again.timelineRows, again.timelineCal, again.timelineRowsOld], [p.timelineRows, p.timelineCal, p.timelineRowsOld]);
+  const plain = normalize({ id: 'y', title: 't', timeline: [], timelineCal: 'none' }); assert.ok(!('timelineCal' in plain), '決めていない・こわれているときは、おまかせ');
 });

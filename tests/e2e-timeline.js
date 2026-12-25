@@ -1,6 +1,6 @@
 // 設定資料の「年表」：世界（時代）ごとの段に分けて、同じ時期の出来事を縦にそろえる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-timeline.js
-//   一部だけ：E2E_ONLY=pc（段と出来事）・phone（同じことを、スマートフォンで）・circles（丸・種類・大きさ）・sideways（横画面）。いくつかなら「,」で区切る
+//   一部だけ：E2E_ONLY=pc（段と出来事）・phone（同じことを、スマートフォンで）・circles（丸・種類・大きさ）・sideways（横画面）・months（世界ごとの月日）。いくつかなら「,」で区切る
 // ・段に分けていない作品は、これまでどおりの縦の一覧（並べ替えを戻しても、あとで足した出来事が消えない）
 // ・段に分ける／段の名前・順番を変える／段を足す・なくす／分けるのをやめる。どれも、出来事は1つも消えない・元に戻せる
 // ・暦が違っていても「同じ時期」にすると縦にそろう。時期の書き方が同じなら自動でそろう。違う時期の丸は、縦にそろわない
@@ -18,6 +18,7 @@
 // ・横画面：端末を横にするか「横画面で見る」を押すと、表が画面いっぱいになり、2つの段と「同じ時期」と内容が、いちどに見える。「縦に戻す」か、年表を離れると、元の向き
 // ・段ごとに色と印が違い、どの画面の色でも字が読める。全体の図で、見ている所が分かり、押した所へ動く
 // ・どの段も同じ1本の時間の軸。同じ時期は、段をまたぐ帯で囲む。最後に内容を出した出来事からは、ほかの段まで点線を引き、そこではいつかを内容に書く
+// ・月のない世界（段）には、月を書かない。段ごとに、月日はない・地球と同じ・自分で決める（1年の月の数・1か月の日数・月の名前）を選べて、目もり・間の長さ・丸の下の日付が、それに合う
 // ・時間がまだそろっていない段は、知らせて、1組選べるようにする。段ごとに、時間の進み方（現代の1日＝異世界の1年など）を決められる
 const { chromium, devices } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
@@ -182,7 +183,7 @@ async function run(browser, name, dev) {
   await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item'); await pressText('.modal-footer .btn', 'この段に分ける'); await page.waitForSelector('.tlb');
   await pressText('.btn', '時期の順に並べ替え');
   b = await board();
-  ok(b.rows[1].cards.map((c) => c.t).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ' && /^15年後,15年6か月後/.test(b.rows[1].gaps.join()) && /前の出来事から三日後/.test(b.rows[1].cards[3].sr), '段の中で、時期の順に並べ替えられる。丸から丸への橋に「15年後」と出る（短い間は、読み上げと内容の欄で分かる）', b.rows[1]);
+  ok(b.rows[1].cards.map((c) => c.t).join() === '魔王が封じられる,写本師の家に生まれ変わる,王都の工房に弟子入り,封印がゆるむ' && /^15年後,15年半後/.test(b.rows[1].gaps.join()) && /前の出来事から三日後/.test(b.rows[1].cards[3].sr), '段の中で、時期の順に並べ替えられる。丸から丸への橋に「15年後」と出る（短い間は、読み上げと内容の欄で分かる）', b.rows[1]);
 
   // ── 出来事を足す ──
   const add = async (row, when, title) => {
@@ -273,7 +274,7 @@ async function run(browser, name, dev) {
 
   // ── 丸を押すと、内容が出る ──（出したままにする・いくつも並べるのは、circles で）
   v = await peek('王都の工房に弟子入り');
-  ok(v && v.row === '異世界' && v.title === '王都の工房に弟子入り' && /物語の今/.test(v.when) && /王国暦327年 秋/.test(v.when) && v.facts['いつ'] === '前の出来事から15年6か月後' && v.facts['場所'] === '王都ルーネ' && v.mates.join() === '現代「友人たちが墓参りをする」' && v.open.join() === v.title, '丸を押すと、表の下に内容が出る：段・時期・題・前の出来事からの間・場所・同じ時期の相手', v);
+  ok(v && v.row === '異世界' && v.title === '王都の工房に弟子入り' && /物語の今/.test(v.when) && /王国暦327年 秋/.test(v.when) && v.facts['いつ'] === '前の出来事から15年半後' && v.facts['場所'] === '王都ルーネ' && v.mates.join() === '現代「友人たちが墓参りをする」' && v.open.join() === v.title, '丸を押すと、表の下に内容が出る：段・時期・題・前の出来事からの間・場所・同じ時期の相手', v);
   v = await page.evaluate(() => { const e = document.querySelector('.tlb-panel'); const p = e.getBoundingClientRect(); const nav = window.T.all('nav').map((q) => q.getBoundingClientRect()).filter((r) => r.top > innerHeight / 2 && r.width > innerWidth / 2)[0]; const r = window.T.R(window.T.of('王都の工房に弟子入り')); return { top: p.top, bottom: p.bottom, floor: nav ? nav.top : innerHeight, wide: e.scrollWidth <= e.clientWidth + 1, circle: [r.top, r.bottom] }; });
   ok(v.top >= 0 && v.bottom <= v.floor + 1 && v.wide && v.circle[0] >= 0 && v.circle[1] <= v.floor, '押すと、内容の全部が見える所まで、画面が動く。押した丸も、見えたまま', v);
   v = await page.evaluate(() => { const o = window.T.dot(document.querySelector('.tlb-card[aria-expanded=true]')).x; return window.T.all('.tlb-then').map((e) => [e.hidden, Math.abs(e.getBoundingClientRect().left + 1 - o) < 1.5, getComputedStyle(e).borderLeftStyle]); });
@@ -744,7 +745,7 @@ async function circles(browser, name, dev) {
   const goodWords = (l) => l.flatMap((r) => r.spans).filter((s) => s.chip).every((s) => near2(s.chip.mid, (s.x1 + s.x2) / 2, 14.5) && s.chip.bottom <= s.to.y - s.to.r - 1 && near2((s.chip.top + s.chip.bottom) / 2, s.deck, 1.2) && s.chip.solid && s.chip.frame && (s.to.some || s.to.sr.includes('前の出来事から' + s.chip.t.replace(/後$/, '')) || s.to.sr.startsWith(s.chip.t)));
   v = await bridges(); const words = v.map((r) => r.spans.map((s) => (s.chip ? s.chip.t : '－')).join()).join('｜');
   ok(goodBridges(v) && v[0].spans.length === 5 && v[1].spans.length === 5, '丸から丸へ、橋をかける：丸から上がって、横に渡って、次の丸へ降りる。矢じりは付けない。となりの橋とは、つながらない', v);
-  ok(goodWords(v) && /^16年後,/.test(words) && /15年6か月後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
+  ok(goodWords(v) && /^16年後,/.test(words) && /15年半後/.test(words), `橋のまん中に、「16年後」のように書く（${words}）`, v.flatMap((r) => r.spans.filter((s) => s.chip).map((s) => [s.chip, s.x1, s.x2, s.deck])));
   for (const i of [1, 4, 4]) { const z = await tapZoom(i); v = await bridges(); ok(goodBridges(v) && goodWords(v) && !z.hit.length && !z.spill.length, `橋は、${z.u}倍でも、丸から丸へかかり、字は重ならない`, z.hit.concat(z.spill)); } await tapZoom(2);
 
   // ── 種類（丸の色と形） ──
@@ -986,6 +987,96 @@ async function sideways(browser) {
   await ctx.close();
 }
 
+/** その世界の月日：月がない世界には、月を書かない。段ごとに決められて、目もり・間の言葉・丸の下の日付が、それに合う */
+async function months(browser, name, dev) {
+  console.log(name);
+  const phone = !!dev.isMobile; const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, dev)); await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const page = await ctx.newPage(); const errs = []; const { init, press, pressText, undo, closed, tapZoom, make } = tools(page, phone);
+  await ready(page, true); await page.addInitScript(init); page.on('pageerror', (e) => errs.push(e.message)); await page.goto(BASE); await page.waitForSelector('.home-feedback'); await page.waitForFunction(() => !document.getElementById('boot')); // 起動の画面が消えてから（重なっている間は、押しても届かない）
+  const NAMES = ['霜の月', '雪解けの月', '芽吹きの月', '花の月', '若葉の月', '雨の月', '日照りの月', '実りの月', '落葉の月', '眠りの月']; const OWN = { kind: 'own', n: 10, days: 36, names: NAMES };
+  const EX = [[0, '2010年', '生まれる'], [0, '2026年4月', '高校に入る', { sync: 's1' }], [0, '2030年', '交通事故にあう'], [1, '王国暦297年', '魔王が封じられる'], [1, '王国暦312年 春', '生まれ変わる', { sync: 's1' }], [1, '王国暦327年 秋', '弟子入り'], [1, '王国暦330年', '賞をもらう'], [1, '3日後', '旅に出る']];
+  const cals = () => page.evaluate(() => ({ rows: Tsuzuri.App.project.timelineRows.map((r) => r.cal || null), all: Tsuzuri.App.project.timelineCal || null }));
+  const whens = () => page.evaluate(() => Tsuzuri.App.project.timeline.map((t) => t.when).join());
+  /** いろいろな大きさで、段ごとに書いてある字（目もりの数・丸の下・橋）を集める */
+  const inks = async () => {
+    const out = [new Set(), new Set()];
+    const take = async () => { for (const at of [0, 0.35, 0.7, 1]) { await page.evaluate((k) => { const w = document.querySelector('.tlb'); w.scrollLeft = (w.scrollWidth - w.clientWidth) * k; }, at); await page.waitForTimeout(40); (await page.evaluate(() => window.T.all('.tlb-row').map((r) => window.T.all('.tlb-no, .tlb-under, .tlb-gap', r).filter(window.T.shown).map((e) => e.textContent)))).forEach((l, r) => l.forEach((s) => out[r].add(s))); } };
+    await tapZoom(3); await page.waitForTimeout(80); await take(); for (let i = 0; i < 14 && !(await page.evaluate(() => document.querySelectorAll('.tlb-zoom')[0].getAttribute('aria-disabled') === 'true')); i++) { await tapZoom(0); await page.waitForTimeout(40); await take(); } await tapZoom(2);
+    return out.map((q) => [...q].filter(Boolean));
+  };
+  const openIt = async (sel) => { await press(sel || '.tlb-months'); await page.waitForSelector('.tl-cal'); await page.waitForTimeout(80); };
+  const choose = (k, text) => { const e = page.locator('.tl-cal').nth(k).locator('.tl-cal-kinds .chip', { hasText: text }); return phone ? e.tap() : e.click(); };
+  const put = async (k, key, v) => { await page.locator('.tl-cal').nth(k).locator(`[data-cal="${key}"]`).fill(v); await page.waitForTimeout(30); };
+  const said = (k) => page.locator('.tl-cal').nth(k).locator('.tl-say').textContent();
+  const seen = () => page.evaluate(() => window.T.all('.tl-cal').map((b) => ({ on: window.T.all('.tl-cal-kinds .chip[aria-pressed=true]', b).map((e) => e.textContent).join(), vals: window.T.all('[data-cal]', b).filter(window.T.shown).map((e) => e.dataset.cal + '=' + e.value).join('/'), names: window.T.all('.tl-cal-day > span:first-child', b).map((e) => e.textContent).join() })));
+  const save = async () => { await pressText('.modal-footer .btn', '保存'); await page.waitForTimeout(120); }; const cancel = async () => { await pressText('.modal-footer .btn', 'キャンセル'); await closed(); await page.waitForTimeout(60); };
+
+  await make('月のない異世界', ['現代', '異世界'], EX); let v = await inks(); const written = await whens();
+  ok(v[0].some((s) => /月/.test(s)) && v[1].length > 8 && !v[1].some((s) => /月/.test(s)), '月の書いていない異世界の段には、どの大きさでも、月を書かない（現代の段には書く）', v);
+  await openIt(); v = await page.evaluate(() => ({ boxes: window.T.all('.tl-cal').map((b) => [b.querySelector('.tl-pace-name').textContent, b.querySelector('.tl-say').textContent]), tag: document.activeElement.tagName, on: document.activeElement.textContent, inside: !!document.activeElement.closest('.modal') })); let s = await seen();
+  ok(s.map((o) => o.on).join() === 'おまかせ,おまかせ' && v.boxes[0].join() === '現代,地球と同じとみなして、1月〜12月で書きます。' && /^異世界,月が書いていないので、月日のない世界とみなしています。/.test(v.boxes[1].join()), '「月日を決める」：はじめは、どの段も「おまかせ」。なぜそう書くかが分かる', v);
+  ok(v.inside && v.tag === 'BUTTON' && v.on === 'おまかせ', '開いただけでは、キーボードを出さない', v);
+  if (phone) { v = await page.evaluate(() => ({ low: window.T.all('.modal button, .modal input, .modal textarea').filter(window.T.shown).filter((e) => !e.closest('.modal-header, .modal-footer')).map((e) => window.T.R(e).height).filter((h) => h < 43.5), wide: document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('.modal-body').scrollWidth <= document.querySelector('.modal-body').clientWidth + 1 })); ok(!v.low.length && v.wide, '押す所は、どれも 44px 以上。横にはみ出さない', v); }
+
+  // 自分で決める：月の数・日数・名前
+  await choose(1, '自分で決める'); s = await seen(); ok(s[1].on === '自分で決める' && s[1].vals === 'n=12/days=30/names=' && /1年は12か月・360日です。「4月10日」のように書きます。/.test(await said(1)) && s[0].on === 'おまかせ', '「自分で決める」を選ぶと、欄が出る', s);
+  await put(1, 'n', '１０'); await put(1, 'days', '３６'); await put(1, 'names', NAMES.join('、')); v = await said(1);
+  ok(/1年は10か月・360日です。「花の月10日」のように書きます。/.test(v) && /地球の1年（365日）より、5日短くなります。/.test(v), '全角の数字でも読める。書いたとおりの日付の例と、地球の1年との違いが出る', v);
+  if (phone) { v = await page.evaluate(() => window.T.all('.tl-cal button, .tl-cal input, .tl-cal textarea').filter(window.T.shown).map((e) => window.T.R(e).height).filter((h) => h < 43.5)); ok(!v.length, '欄も 44px 以上', v); }
+  v = await faint(page, '.tl-dlg p, .tl-dlg span, .tl-dlg .chip, .tl-dlg .btn, .tl-dlg .field'); ok(v.n > 20 && !v.bad.filter((q) => !/おまかせ|月日はない|地球と同じ|自分で決める/.test(q[2])).length, '画面の字は、どの色のテーマでも読める', v.bad);
+  await save(); await closed(); v = await cals(); ok(JSON.stringify(v.rows) === JSON.stringify([null, OWN]) && !v.all && await whens() === written, '保存すると、その段の月日が決まる。書いてある時期は、変わらない', v);
+  v = await inks(); ok(v[1].includes('雨の月') && v[1].some((q) => /か月後$/.test(q)) && !v[1].some((q) => /(^|[^の])1[12]月|(^|\D)\d+月/.test(q)), '目もりに、決めた月の名前が出る。間の長さも「か月」で書く', v[1].filter((q) => /月/.test(q)).slice(0, 30));
+  await undo(); v = await cals(); ok(!v.rows[1], '「元に戻す」で、決める前に戻る', v); v = await page.evaluate(() => window.T.all('.tlb-row').length); ok(v === 2, '表も、すぐに描き直す');
+
+  // まちがえたとき
+  await openIt(); await choose(1, '自分で決める'); const bad = async (key, val, re) => { await put(1, key, val); const t = await said(1); await save(); const at = await page.evaluate(() => [!!document.querySelector('.modal'), document.activeElement.dataset.cal || '', document.querySelectorAll('.tl-cal .error-text').length]); return re.test(t) && at[0] && at[1] === key && at[2] === 1 ? '' : [t, at]; };
+  v = [await bad('n', '0', /^1年の月の数は、1から24までの数を入れてください。$/), await bad('n', '二十五', /^1年の月の数は/)]; await put(1, 'n', '4'); v.push(await bad('days', '401', /^1か月の日数は、1から400までの数を入れてください。$/)); await put(1, 'days', '90'); v.push(await bad('names', '春月、夏月、秋月、冬月、余り月', /^月の名前が5個あり、月の数（4）より多くなっています。/));
+  ok(v.every((q) => !q), 'おかしな数・多すぎる名前は、わけを出して、その欄へ移る。保存しない', v);
+  await pressText('.tl-cal .tl-say .btn', '月の数を5にする'); s = await seen(); v = await said(1); ok(/^n=5\/days=90\//.test(s[1].vals) && /1年は5か月・450日です。「冬月10日」のように書きます。/.test(v), '「月の数を5にする」で直せる', [s, v]);
+
+  // 月ごとに日数を変える
+  await pressText('.tl-cal-each', '月ごとに日数を変える'); s = await seen(); ok(s[1].vals.startsWith('n=5/m0=90/m1=90/m2=90/m3=90/m4=90/') && s[1].names === '春月,夏月,秋月,冬月,余り月', '月ごとの日数の欄が、月の名前つきで出る', s);
+  await put(1, 'm4', '5'); await put(1, 'n', '6'); s = await seen(); ok(/\/m4=5\/m5=90\//.test(s[1].vals) && s[1].names === '春月,夏月,秋月,冬月,余り月,6月', '月の数を増やすと、欄も増える。書いた日数は残る', s); await put(1, 'n', '5');
+  v = await bad('m2', '', /^3か月目の日数は、1から400までの数を入れてください。$/); ok(!v, '日数を書いていない月も、教える', v); await put(1, 'm2', '90'); v = await said(1); await save(); await closed(); s = await cals();
+  ok(/1年は5か月・365日です。/.test(v) && !/地球の1年/.test(v) && JSON.stringify(s.rows[1]) === JSON.stringify({ kind: 'own', n: 5, days: [90, 90, 90, 90, 5], names: ['春月', '夏月', '秋月', '冬月', '余り月'] }), '月ごとに違う日数も、保存できる', [v, s]);
+  await openIt(); s = await seen(); ok(s[1].on === '自分で決める' && /^n=5\/m0=90\/.*m4=5\/names=春月、夏月、秋月、冬月、余り月$/.test(s[1].vals), '開き直すと、決めたとおりに出る', s);
+  await pressText('.tl-cal-each', 'どの月も同じ日数にする'); s = await seen(); ok(/^n=5\/days=90\/names=/.test(s[1].vals), '同じ日数に戻せる', s); await choose(1, '月日はない'); v = await said(1); await choose(0, '月日はない'); await cancel();
+  s = await cals(); ok(/^月は書きません。/.test(v) && s.rows[1].n === 5 && !s.rows[0], '「キャンセル」なら、何も変わらない', s);
+
+  // 月日はない・地球と同じ
+  await openIt(); await choose(0, '月日はない'); await choose(1, '地球と同じ'); await save(); await closed(); s = await cals(); v = await inks();
+  ok(s.rows[0].kind === 'none' && s.rows[1].kind === 'earth' && !v[0].some((q) => /月/.test(q)) && v[1].some((q) => /^(4|7|10)月$/.test(q)) && await whens() === written, '現代でも「月日はない」にでき、異世界でも「地球と同じ」にできる。書いてある「2026年4月」は、そのまま', [s, v[0].filter((q) => /月/.test(q))]);
+
+  // 1日ずつの丸の下にも、月の名前
+  const DAYS = [[0, '2026年4月7日', '入学式', { sync: 's' }], [1, '王国暦312年 花の月7日', '目をさます', { sync: 's' }], [0, '2026年4月18日', '葬式'], [1, '王国暦312年 若葉の月2日', '弟子になる'], [1, '3日後', '旅に出る'], [1, '王国暦312年 雨の月20日', '祭り']];
+  await make('月の名前のある異世界', ['現代', { name: '異世界', cal: OWN }], DAYS); await tapZoom(3); await page.waitForTimeout(120); const under = (t) => page.evaluate((q) => { const c = window.T.of(q); c.scrollIntoView({ block: 'nearest', inline: 'center' }); return c.querySelector('.tlb-date').textContent; }, t);
+  v = []; for (const t of ['入学式', '目をさます', '弟子になる', '旅に出る', '祭り']) v.push(await under(t)); await under('弟子になる'); await page.waitForTimeout(120);
+  s = await page.evaluate(() => { const l = window.T.all('.tlb-row')[1]; const o = window.T.all('.tlb-under', l).filter(window.T.shown).filter((e) => e.textContent).map((e) => [e.textContent, window.T.R(e)]).sort((a, b) => a[1].left - b[1].left); return { words: o.map((q) => q[0]), hit: o.filter((q, i) => i && o[i - 1][1].right > q[1].left - 0.5).map((q) => q[0]) }; });
+  ok(v.join() === '4/7,花の月7日,2日,若葉の月5日,雨の月20日' && s.words.includes('若葉の月1日') && s.words.includes('36') && !s.hit.length, '1日ずつの丸の下も、月の名前で書く。字は重ならない', [v, s]);
+  await page.evaluate(() => { window.T.all('.tlb-blank').find((b) => b.textContent === '若葉の月1日').setAttribute('data-hit', '1'); }); await press('.tlb-blank[data-hit]'); await page.waitForTimeout(150); v = await page.evaluate(() => { const e = document.querySelector('#tlb-cards'); return e.textContent; });
+  ok(/王国暦312年 若葉の月1日/.test(v), '書いていない日を押すと、その世界の日付で出る', v.slice(0, 80));
+
+  // 一覧・分けるのをやめる・分け直す
+  await pressText('.tl-tools .chip', '一覧で書く'); await page.waitForSelector('.tl-item'); v = await page.evaluate(() => window.T.all('.tl-gap').map((e) => e.textContent).join('/')); ok(/31日後/.test(v) && await page.locator('.tlb-months').count() === 1, '一覧でも、その世界の月日で間を数える。「月日を決める」もある', v);
+  await openIt(); s = await seen(); ok(s.length === 2 && s[1].on === '自分で決める', '一覧からも開ける', s); await cancel();
+  await page.evaluate(async () => { const q = Tsuzuri.App.project; await Tsuzuri.Store.saveProject(q); }); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.project && document.querySelector('.view-lore')); await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'timeline' })); await page.waitForTimeout(250);
+  s = await cals(); ok(JSON.stringify(s.rows[1]) === JSON.stringify(OWN), '保存して開き直しても、残っている', s);
+  v = await page.evaluate(() => { const p = Tsuzuri.App.project; const el = Tsuzuri.Lore.bookRoot(p, { character: true, timeline: true }); return { book: el.textContent, text: Tsuzuri.Lore.toText ? Tsuzuri.Lore.toText(p) : '' }; }); ok(/月日：1年＝10か月・360日（霜の月・雪解けの月/.test(v.book), '印刷する設定資料集にも、月日の決まりが出る', v.book.slice(-400));
+
+  // 段に分けていない年表
+  await page.evaluate(async () => { const q = Tsuzuri.Store.newProject('1つの年表'); q.timeline.push({ id: 'a', when: '王国暦312年4月', title: '弟子入り', desc: '' }, { id: 'b', when: '王国暦312年9月', title: '仕事', desc: '' }); q.rules.calendar.months = ['霜月', '雪月', '芽月', '花月', '若月', '雨月', '陽月', '実月', '葉月', '眠月']; await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); });
+  await page.waitForSelector('.tl-item'); await openIt(); s = await page.evaluate(() => ({ n: document.querySelectorAll('.tl-cal').length, name: document.querySelectorAll('.tl-cal .tl-pace-name').length, edge: getComputedStyle(document.querySelector('.tl-cal')).borderLeftWidth, say: document.querySelector('.tl-say').textContent }));
+  ok(s.n === 1 && !s.name && parseFloat(s.edge) >= 3 && /^出来事に「4月」のように書いてあるので/.test(s.say), '段に分けていない年表では、年表ぜんたいで1つ決める', s);
+  await choose(0, '自分で決める'); s = await seen(); ok(/^n=10\/days=30\/names=霜月、雪月、芽月/.test(s[0].vals), '世界観ルールに月の名前があれば、はじめから入っている', s); await put(0, 'names', '一の月'); await pressText('.tl-cal .chip', '世界観ルールの月の名前を使う'); s = await seen(); ok(/names=霜月、雪月/.test(s[0].vals), '書きかえても、「世界観ルールの月の名前を使う」で戻せる', s);
+  await save(); await closed(); s = await cals(); ok(!s.rows.length && s.all && s.all.n === 10, '決めたことが残る', s); await undo(); s = await cals(); ok(!s.all, '「元に戻す」', s); await openIt(); await choose(0, '自分で決める'); await save(); await closed();
+  await press('.tl-split .btn'); await page.waitForSelector('.tl-rows-item'); await pressText('.tl-dlg .chip', '現代・異世界'); await pressText('.modal-footer .btn', '分ける'); await closed(); await page.waitForTimeout(200); s = await cals(); const lane = await page.evaluate(() => { const p = Tsuzuri.App.project; return p.timelineRows.findIndex((r) => r.id === p.timeline[0].row); });
+  ok(s.rows.length === 2 && s.rows[lane] && s.rows[lane].n === 10 && !s.rows[1 - lane] && !s.all, '段に分けると、いまの出来事が入る段が、決めた月日を引きつぐ', [s, lane]);
+
+  // 世界観ルールから
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'rules' })); await page.waitForTimeout(200); await pressText('.btn', '年表の月日を決める'); await page.waitForSelector('.tl-cal'); s = await seen(); ok(s.length === 2 && await page.evaluate(() => !!document.querySelector('.tl-pane')), '世界観ルールの「暦」からも、開ける', s); await cancel();
+  ok(!errs.length, 'エラーなし', errs); await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   const only = (process.env.E2E_ONLY || '').split(',').filter(Boolean); const on = (k) => !only.length || only.includes(k);
@@ -994,6 +1085,7 @@ async function sideways(browser) {
   if (on('phone')) await run(browser, '【スマートフォン】', s9);
   if (on('circles')) { await circles(browser, '【丸・種類・大きさ（PC）】', pc); await circles(browser, '【丸・種類・大きさ（スマートフォン）】', s9); }
   if (on('sideways')) await sideways(browser);
+  if (on('months')) { await months(browser, '【月日を決める（PC）】', pc); await months(browser, '【月日を決める（スマートフォン）】', s9); }
   await browser.close();
   console.log(ng ? `\n${ng} 件失敗` : '\nすべて成功');
   process.exit(ng ? 1 : 0);
