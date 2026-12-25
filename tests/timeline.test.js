@@ -859,7 +859,7 @@ test('月日の決まり：こわれた値は使わない（おまかせに戻�
 
 test('月日のおまかせ：月が書いてあるか、地球の年か、月の名前があるときだけ、月を書く。季節だけの異世界には、書かない', () => {
   const none = ['none', false, 12]; const earth = ['earth', true, 12]; const wrote = ['wrote', true, 12];
-  assert.deepEqual(calsOf(ROWS, [[0, '2026年4月'], [1, '王国暦297年'], [1, '王国暦312年 春'], [1, '327年 秋'], [1, '3日後']]), [wrote, none], '見本の年表：異世界には、月が書いていない');
+  assert.deepEqual(calsOf(ROWS, [[0, '2026年4月'], [1, '王国暦297年'], [1, '王国暦312年 春'], [1, '327年 秋'], [1, '3日後']]), [earth, none], '見本の年表：異世界には、月が書いていない');
   assert.deepEqual(calsOf(ROWS, [[0, '2026年'], [1, '王国暦312年4月']]), [earth, wrote]);
   // 「3か月後」「三月後」は、長さ。月の名前ではない。年のない「4月の祭り」は、月があると分かる
   assert.deepEqual(calsOf(ROWS, [[0, '2026年'], [1, '王国暦312年'], [1, '3か月後'], [1, '三月後'], [1, '2月前'], [1, '月の夜']]), [earth, none]);
@@ -873,7 +873,7 @@ test('月日のおまかせ：月が書いてあるか、地球の年か、月�
   [['', '312年'], ['異世界', '312年'], ['異世界', '2026年'], ['王都', '3年'], ['魔法学園', '王国暦3年'], ['', '王国暦2026年'], ['昔', '200年']].forEach(([a, w]) => assert.equal(name(a, w), 'none', `${a}：${w}`));
   // 名前のある暦は、どの段に書いてあっても、同じ月日
   assert.deepEqual(calsOf([{ id: 'a', name: '王都' }, { id: 'b', name: '辺境' }], [[0, '王国暦300年'], [1, '王国暦312年5月']]), [wrote, wrote]); assert.deepEqual(calsOf([{ id: 'a', name: '王都' }, { id: 'b', name: '辺境' }], [[0, '王国暦300年'], [1, '帝国暦12年5月']]), [none, wrote]);
-  assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年 13月2日']])[1], ['wrote', true, 13], '13月と書いてあれば、13か月の年'); assert.deepEqual(calsOf(ROWS, [[0, '2026年13月'], [1, '王国暦312年4月']]), [['wrote', true, 12], wrote], '地球の年は、書きまちがいがあっても12か月');
+  assert.deepEqual(calsOf(ROWS, [[1, '王国暦312年 13月2日']])[1], ['wrote', true, 13], '13月と書いてあれば、13か月の年'); assert.deepEqual(calsOf(ROWS, [[0, '2026年13月'], [1, '王国暦312年4月']]), [earth, wrote], '地球の年は、書きまちがいがあっても12か月');
   assert.deepEqual(calsOf([], []), []); assert.equal(T.bookOf([], [], []).main(0).why, 'earth', '出来事がなくても、こわれない（何も分からなければ、これまでどおり）');
 });
 
@@ -1004,4 +1004,20 @@ test('「同じ時期」の帯の色：ふちは地と帯の両方から 3:1 以
     assert.ok(ratio(hex(on), hex(pill[i])) >= 4.5, where + '：見出し');
     assert.ok(ratio(hex(ink2), band) >= 4.5, where + '：帯の上のうすい字');
   });
+});
+
+test('保存：段の月日は、正しい形のものだけを残す。もう一度整えても、変わらない', () => {
+  // 保存の部品（js/store.js）を読み込むための、ブラウザの代わり
+  const ls = new Map(); let seq = 0; globalThis.window = globalThis; globalThis.Tsuzuri.UI = { uid: (k) => `${k || 'id'}_${++seq}` };
+  globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: (k) => { ls.delete(k); }, key: (i) => [...ls.keys()][i] ?? null, get length() { return ls.size; } };
+  require('../js/store.js'); const { normalize } = globalThis.Tsuzuri.Store;
+  const own = { kind: 'own', n: 3, days: [30, 31, 32], names: ['火の月', '', '風の月'] };
+  const p = normalize({ id: 'x', title: 't', timeline: [{ id: 't1', when: '王国暦312年4月', title: 'あ', row: 'b' }], timelineRows: [
+    { id: 'a', name: '現代' }, { id: 'b', name: '異世界', cal: Object.assign({ more: '<img>' }, own), pace: { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' } }, { id: 'c', name: '魔界', cal: { kind: 'none', n: 5 } },
+    { id: 'd', cal: { kind: 'own', n: 0, days: 30 } }, { id: 'e', cal: { kind: 'own', n: 12, days: { a: 1 } } }, { id: 'f', cal: '<svg onload=alert(1)>' }, { id: 'g', cal: { kind: { toString: 'x' } } },
+  ], timelineCal: { kind: 'earth', x: 1 }, timelineRowsOld: [{ id: 'z', name: '前の段', cal: { kind: 'own', n: 10, days: 40, names: [1, { toString: 'x' }, '霜の月'] } }] });
+  assert.deepEqual(p.timelineRows.map((r) => r.cal || null), [null, own, { kind: 'none' }, null, null, null, null]); assert.ok(p.timelineRows[1].pace, 'ほかの決まりも残る');
+  assert.deepEqual(p.timelineCal, { kind: 'earth' }); assert.deepEqual(p.timelineRowsOld[0].cal, { kind: 'own', n: 10, days: 40, names: ['', '', '霜の月'] }, '段に分けるのをやめても、前の段の決まりは残る'); assert.equal(p.timeline[0].when, '王国暦312年4月', '書いた時期は、変えない');
+  const again = normalize(JSON.parse(JSON.stringify(p))); assert.deepEqual([again.timelineRows, again.timelineCal, again.timelineRowsOld], [p.timelineRows, p.timelineCal, p.timelineRowsOld]);
+  const plain = normalize({ id: 'y', title: 't', timeline: [], timelineCal: 'none' }); assert.ok(!('timelineCal' in plain), '決めていない・こわれているときは、おまかせ');
 });

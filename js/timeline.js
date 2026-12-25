@@ -49,6 +49,8 @@
   /** この段の1年が、ふつうの段の何年にあたるか（1 … 同じ速さ） */
   const speedOf = (r) => { const q = paceOf(r); return q ? (q.base * unitOf(q.baseUnit)[2]) / (q.own * unitOf(q.ownUnit)[2]) : 1; };
   const amount = (n, unit) => `${n}${unitOf(unit)[1]}`;
+  /** 単位1つ分の日数（sp … その世界の月日。1か月・1年の長さは、世界によって違う） */
+  const daysIn = (sp, unit) => (unit === 'y' ? sp.len : unit === 'm' ? sp.len / sp.n : unitOf(unit)[2] * 365);
   /** もとになる段（速さを変えていない、いちばん上の段）。無ければ -1 */
   const baseRow = (rows) => rows.findIndex((r) => !paceOf(r));
   /** もとの段の1年が、この段の k 年にあたるとき、それを切りのよい数と単位で（365 → 1日＝1年、100 → 1年＝100年）。ほとんど同じ速さなら null */
@@ -128,7 +130,7 @@
   /**
    * 段ごとの月日をまとめた「暦の帳面」。arrange などの months には、月の名前（世界観ルールの、暦の設定）か、これを渡す（続けて何度も使うときは、先に作っておくと速い）
    *   at(r, era)   … 段 r の、暦 era の月日 { n, at, len, key, show: 月を書くか, names: 書くときの月の名前, read: 読むときの月の名前, speed: 1年が、目盛りの何年（365日）にあたるか, day: 1日が、目盛りの何年にあたるか, why }
-   *                  why … 'set' 本人が決めた、'same' 同じ暦の段（of）に合わせた、'wrote' 月が書いてある、'names' 世界観ルールに月の名前がある、'earth' 地球の年、'none' どれでもない（月は書かない）
+   *                  why … 'set' 本人が決めた、'same' 同じ暦の段（of）に合わせた、'earth' 地球の年、'wrote' 月が書いてある、'names' 世界観ルールに月の名前がある、'none' どれでもない（月は書かない）
    *   main(r)      … 段 r で、いちばん多く使っている暦の月日
    *   read(r, when) … その段の月日で、時期を読む（readTime）
    */
@@ -147,7 +149,7 @@
     });
     const from = new Map(); set.forEach((q, r) => { if (q) lanes[r].eras.forEach((_, era) => { if (era && !from.has(era)) from.set(era, r); }); }); // 名前のある暦 → 月日を決めてある段
     const made = new Map(); const mains = []; const kept = new Map(); const base = baseRow(rows);
-    const plain = (sp) => !sp.key && sp.n === 12; const daysIn = (sp, unit) => (unit === 'y' ? sp.len : unit === 'm' ? sp.len / sp.n : unitOf(unit)[2] * 365);
+    const plain = (sp) => !sp.key && sp.n === 12;
     const rate = (r, sp) => {
       const q = paceOf(rows[r]); if (!q) return plain(sp) ? 1 : sp.len / 365;
       const b = base >= 0 ? main(base) : EARTH; return plain(sp) && plain(b) ? speedOf(rows[r]) : (((q.base * daysIn(b, q.baseUnit)) / (q.own * daysIn(sp, q.ownUnit))) * sp.len) / 365;
@@ -162,7 +164,7 @@
     const guess = (r, era) => {
       const e = (era ? all : lanes[r].eras).get(era); const other = foreign(r, era); const wrote = lanes[r].loose || (!!e && e.wrote); const most = e ? e.most : 0;
       // 月の数：月の名前の数（4つより少なければ、まだ全部は決めていないとみなす）か、書いてある、いちばん大きい月
-      return Object.assign({}, evenly(!other ? 12 : known >= 4 && names.length >= most ? names.length : Math.max(12, most)), { show: wrote || !other || known > 0, names: other || (era && !mixed && names.length === 12) ? names : [], read: names, why: wrote ? 'wrote' : !other ? 'earth' : known ? 'names' : 'none' });
+      return Object.assign({}, evenly(!other ? 12 : known >= 4 && names.length >= most ? names.length : Math.max(12, most)), { show: wrote || !other || known > 0, names: other || (era && !mixed && names.length === 12) ? names : [], read: names, why: !other ? 'earth' : wrote ? 'wrote' : known ? 'names' : 'none' });
     };
     const at = (r, era) => {
       const id = `${r}|${era}`; let sp = made.get(id); if (sp) return sp;
@@ -973,7 +975,7 @@
    *   times   … 列ごとの、目盛りの上の場所 { t: もとになる段の年の数, w: 書いてある細かさ, g: 比べられるまとまり, soft: 「3日後」のような、前の出来事から数えたもの }（分からなければ null）
    *   yearsIn(r) … 段 r の線に、年を書くときの数え方
    *   skipped … 「同じ時期」と決めてあるのに、順番が入れ違っていて、そろえられなかった出来事
-   *   on(t)   … 目盛りの上の場所 { t, w, group } か null（w … 書いてある細かさ。group が同じ出来事どうしは、比べられる）
+   *   on(t)   … 目盛りの上の場所 { t, w, group, c } か null（w … 書いてある細かさ。group が同じ出来事どうしは、比べられる。c … どの暦か。同じなら、年を引き算できる）
    *   here(r, q) … r 番目の段で、列 q の時期が、いつにあたるか { text: '王国暦296年ごろ', from } 。分からなければ null
    *                年や月で書けないほど近いときは text が「約15日後」になり、from に、もとにした出来事が入る
    *   apart   … いつとも比べられない段 [{ r, to }]（年の書いてある出来事があるのに、「同じ時期」が1組もなく、上の段 to とそろえられない）
@@ -1167,7 +1169,7 @@
 
     return {
       periods, order: [].concat(...periods.map((q) => q.items.map((m) => m.t))), ends, units: x, times, skipped, here, yearsIn, apart, book: B,
-      on: (t) => { const o = S.on[index.get(t)]; return o ? { t: o.t, w: o.w, group: o.c.group } : null; },
+      on: (t) => { const o = S.on[index.get(t)]; return o ? { t: o.t, w: o.w, group: o.c.group, c: o.c } : null; },
     };
   }
 
@@ -1332,5 +1334,5 @@
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, EARTH, CAL, calOf, yearOf, bookOf, paceFromTies, amount, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, EARTH, CAL, calOf, yearOf, bookOf, paceFromTies, amount, daysIn, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
