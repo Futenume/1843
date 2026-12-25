@@ -310,6 +310,7 @@
     };
     const footer = h('div', { class: 'modal-footer' });
     (opts.actions || []).forEach((a) => {
+      if (a && a.nodeType) { footer.appendChild(a); return; } // でき上がったボタンやリンクは、そのまま並べる
       footer.appendChild(btn(a.label, {
         primary: a.primary, danger: a.danger, ghost: a.ghost,
         onClick: async () => {
