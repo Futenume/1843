@@ -1646,6 +1646,7 @@
       }
     } });
     secBase.appendChild(UI.field('作品のあらすじ', h('div', { class: 'stack-sm' }, synIn, h('div', { class: 'row wrap syn-row' }, synLen, synChars, synBtn))));
+    if (NS.AI) secBase.appendChild(NS.AI.costLine('全話の本文と設定資料', 'synopsis'));
 
     // 舞台（どこの世界か・惑星の性質）と、設定どうしの食い違い
     secStage(section('stage', '舞台', '舞台（どこの世界か・惑星）', false, '設定の矛盾チェック'));
@@ -3567,7 +3568,8 @@
         b.textContent = label;
       }
     } });
-    return h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます'));
+    return h('div', { class: 'stack-sm' }, h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます')),
+      NS.AI ? NS.AI.costLine(e.art ? 'この生き物の設定と絵、世界観の文' : 'この生き物の設定と、世界観の文', 'eco') : null);
   }
 
   /**
@@ -3998,6 +4000,7 @@
         btn('画像で保存（PNG）', { small: true, icon: 'download', onClick: () => saveFigure(e, 'png') }),
         btn('SVGで保存', { small: true, ghost: true, icon: 'download', onClick: () => saveFigure(e, 'svg') }),
         aiBtn));
+      if (aiBtn && NS.AI) tools.appendChild(NS.AI.costLine('この生き物の設定', 'shape'));
     };
     box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます。自分の絵も貼れます')), stage, note, pinList, tools);
     renderTools();

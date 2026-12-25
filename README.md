@@ -382,7 +382,27 @@ Anthropic の APIキーを「設定 → AI」に入れると、Claude による�
 - **AIに相談**：「この展開に無理はない？」「ラストのアイデアを3つ」など自由に相談
 - **応募用のあらすじ**：設定資料の「世界観ルール」の「作品のあらすじ」で「本文からあらすじを作る（AI）」を押すと、全話の本文と設定資料から、新人賞の応募書類向けに**結末まで書いた**あらすじを400・800・1200・2000字から選んだ長さで作ります（前のあらすじは下に残します。字数も表示）
 
-モデルは Claude Opus 5.5（標準）／Sonnet 5.5／Haiku 5.5 から選べます。利用料はAPIキーの持ち主に従量課金されます。APIキーはその端末のブラウザにだけ保存され、作品のバックアップには含まれません。AI機能を使ったときだけ、本文と設定資料が Anthropic の API に送信されます。
+APIキーはその端末のブラウザにだけ保存され、作品のバックアップには含まれません。AI機能を使ったときだけ、本文と設定資料が Anthropic の API に送信されます。
+
+**料金は、キーを入れて、AI のボタンを押した人だけにかかります。** 使った分だけ、その人が Anthropic に払います。キーを入れていない人は、画面に AI の名前が出ていても0円です。夢筆を作った人や、ほかの人に請求されることはありません。「設定 → AI」を開くと、次のことがひと目で分かります。
+
+- いちばん上に、いまの答え：キーがなければ「**いまは 0円**」、あれば「AI のボタンを押したときだけ、料金がかかります」と、今月この端末で使った分の目安（円）
+- 「無料のもの・有料のもの」と「だれが払う？」の表。払い方・返金・ほかの有料プランとの違い・エラーのときのことは、「料金のしくみを、もっとくわしく」にたたんであります
+- 「使う AI」を選ぶ所のすぐ上に、「**APIキーを入れなければ、ここの AI は動きません**」と書いてあります。選んだだけでは何も送られず、料金もかかりません。小説を書くことや、AI を使わない「添削」「設定チェック」は、キーがなくても使えます
+- AI のボタンのそばにも、押すと何が送られ、だれに料金がかかるか、前回と今月の目安を、いつも書いてあります（添削・設定チェック・相談・辞書・あらすじ・生き物の図と生態・採点）
+
+使った分の目安は、AI の返事に付いてくる量（トークン）に、公式の料金を掛け、1ドル160円として円にしたものです（`js/aicost.js`。正しい金額は [Claude Console の Cost](https://platform.claude.com/cost) で見られます）。途中でやめた回は金額が分からないので、「金額は不明」と書きます。料金の決まりは、2026-12-25 に Anthropic の公式の資料で確かめました：[料金の表](https://platform.claude.com/docs/en/about-claude/pricing)・[断られたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing)・[ほかの AI が代わりに答えたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing)・[払い方](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage)・[チャットの有料プランとの違い](https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console)・[有料プランの人のクレジット](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)。円の目安は、[日本銀行の外国為替市況](https://www.boj.or.jp/en/statistics/market/forex/fxdaily/fxlist/fx261216.pdf)（2026-12-16 は1ドル162円ほど）を見て決めました。
+
+使う AI は、次の4つから選べます（はじめの設定は Opus 5.5。[AI の一覧](https://platform.claude.com/docs/en/about-claude/models/overview)）。
+
+| AI | 向いている所 | 料金（100万トークン：送る分／答え） | 送った文章 |
+|---|---|---|---|
+| Claude Opus 5.6 | いちばん新しい Opus。Anthropic が「迷ったら、まずこれ」としている | 4ドル／20ドル | Anthropic に**30日間保存**（許可しないかぎり、学習には使われない） |
+| Claude Opus 5.5（はじめの設定） | 細かい添削・むずかしい相談 | 4ドル／20ドル | ふつうは保存されない |
+| Claude Sonnet 5.5 | 速くて、Opus の半分の料金 | 2ドル／10ドル | ふつうは保存されない |
+| Claude Haiku 5.5 | いちばん安い。かんたんな確かめ | 0.1ドル／0.5ドル（送る分が10万トークンを超えると 0.5ドル／2.5ドル） | ふつうは保存されない |
+
+送った文章がどう扱われるかは、[Anthropic のデータの保存の決まり](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)で確かめました。Opus 5.6 へ送る形は、[5.6 への移り方](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide)に合わせています。
 
 **APIキーは、人に見せないでください。** キーを知っている人は、だれでも AI を使え、料金はキーの持ち主にかかります。キーを入れる画面（設定 → AI）の、欄のすぐ前に、次の3つを書いています。
 
@@ -1043,7 +1063,8 @@ js/people.js        人物の種族・国籍・ギフトの計算（国籍の書
 js/tidy.js          手で描いた線を整える（ふるえを取る・角を見つける・直線や丸や弧に合わせる・線どうしをそろえる）と、書き順（画の数え方・番号と矢印の置き場所・動きの長さ・書き順の図）。Node.js でも動く
 js/sigil.js         造語の文字と魔法陣（線の整え方・言葉を文字で組む・理論から層を組み立てる・図形の列と SVG・設定との照らし合わせ。Node.js でも動く）
 js/timeline.js      年表を段に分けたときの並べ方（どの段の暦も1本の時間の軸に置き、段の中の順番・同じ時期・前後から、左から右への並びと、ほかの段ではいつにあたるかを決める。線の長さ・目もり・札の置き場所、小さくしたときの1週間・1か月のまとまり、大きくしたときの1日ずつの丸も決める。画面にはさわらない計算だけ）と、段ごとの時間の進み方・その世界の月日・色・印、出来事の種類〔色と形〕の決め方
-js/ai.js            Claude API 連携（公式 SDK をブラウザで読み込み）・APIキーの保管
+js/aicost.js        選べる AI の一覧と、料金の計算（返事に付いてくる量 → ドル → 円の目安・今月の合計。画面にはさわらない計算だけ。Node.js でも動く）
+js/ai.js            Claude API 連携（公式 SDK をブラウザで読み込み）・APIキーの保管・料金の画面と、ボタンのそばの料金の案内
 js/secure.js        パスワードでの暗号化（Web Crypto）・アプリのロックの鍵（DEK と KEK）・ログインのメールアドレス（そろえ方・形・一部だけの形）・打ち間違いの待ち時間・パスワードとAPIキーの確かめ・パスワードとログインの画面
 js/vendor/common-passwords.js よく使われるパスワードの一覧（SecLists から tools/make-common-passwords.mjs で作る。手で書き換えない）
 js/store.js         保存（IndexedDB）・アプリのロック中の暗号化と、タブどうしの食い違いを防ぐ仕組み
@@ -1069,11 +1090,11 @@ tests/              テスト
 ```
 
 ```
-npm test            # 添削・設定チェック・語り手・読み方・地図データ・辞書・投稿用書き出し・採点・アプリのロック（暗号化・タブどうし・打ち間違いの待ち時間・メールアドレスのログイン・メールアドレスあり／なしの変更）・造語の文字と魔法陣・手描きの線を整える計算と書き順・年表の段の並べ方・線の長さ・目もり・札の置き場所・まとまった丸と1日ずつの丸・世界ごとの月日・出来事の種類・色（読める濃さ・色覚が違っても見分けやすいか）・練習で書く言葉の見分け方・人物の種族と国籍とギフトのテスト（Node.js のみで実行）
+npm test            # 添削・設定チェック・語り手・読み方・地図データ・辞書・投稿用書き出し・採点・アプリのロック（暗号化・タブどうし・打ち間違いの待ち時間・メールアドレスのログイン・メールアドレスあり／なしの変更）・造語の文字と魔法陣・手描きの線を整える計算と書き順・年表の段の並べ方・線の長さ・目もり・札の置き場所・まとまった丸と1日ずつの丸・世界ごとの月日・出来事の種類・色（読める濃さ・色覚が違っても見分けやすいか）・練習で書く言葉の見分け方・人物の種族と国籍とギフト・AI の料金の計算のテスト（Node.js のみで実行）
 npm run build       # dist/tsuzuri.html を作り直す
 npm run serve       # http://localhost:8765 で起動
 npm run e2e         # ブラウザでの動作確認（Playwright が必要。先に serve を起動）
-node tests/e2e-ai-mock.js   # AI機能の結合テスト（APIキー不要）
+node tests/e2e-ai-mock.js   # AI機能の結合テスト（APIキー不要。料金の画面・ボタンのそばの案内・5.6 へ送る形・途中で切れたときの数え方・字の濃さも）
 node tests/e2e-sweep.js     # 全画面を巡回し、null などの表示崩れがないか確認
 node tests/e2e-security.js  # CSP・Trusted Types・APIキーの暗号化・パスワード付きバックアップ・細工したデータの読み込み・ネット辞書の安全確認（先に npm run build）
 node tests/e2e-pwa.js       # アプリ（PWA）として入れられるか・オフラインで使えるか

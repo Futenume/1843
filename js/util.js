@@ -152,6 +152,7 @@
     save: 'M5 3h11l3 3v15H5z|M8 3v5h7|M8 21v-7h8v7',
     file: 'M14 3H6v18h12V7z|M14 3v4h4|M9 13h6|M9 17h6',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 7v5l3 2',
+    yen: 'M6 4l6 8 6-8|M12 12v8|M7.5 12.5h9|M7.5 16.5h9',
     sidebar: 'M3 4h18v16H3z|M9 4v16',
     panel: 'M3 4h18v16H3z|M15 4v16',
     compass: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M16 8l-2 6-6 2 2-6z',
