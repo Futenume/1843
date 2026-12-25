@@ -1856,19 +1856,27 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .genko-body { position: absolute; writing-mode: vertical-rl; display: block; }
-.genko-line { box-sizing: border-box; white-space: nowrap; overflow: visible; background-clip: content-box; background-origin: content-box; }
+/* --gc＝1マスの大きさ、--gp＝行の送り。字は続けて並べ、字の間をあけて、1字をちょうど1マスにする（半角の字などは .gc で1つずつマスに入れる） */
+.genko-line {
+  box-sizing: border-box; block-size: var(--gp); inline-size: 100%; padding: 0 calc((var(--gp) - var(--gc)) / 2); white-space: nowrap; overflow: visible; background-clip: content-box; background-origin: content-box;
+  font-size: calc(var(--gc) * 0.86); line-height: var(--gc); letter-spacing: calc(var(--gc) * 0.14); text-indent: calc(var(--gc) * 0.07);
+  font-kerning: none; font-feature-settings: normal; text-spacing-trim: space-all; text-autospace: no-autospace;
+}
 .genko-grid .genko-line {
   background-image:
     linear-gradient(to right, #c9776a 0, #c9776a 0.25mm, transparent 0.25mm, transparent calc(100% - 0.25mm), #c9776a calc(100% - 0.25mm)),
     repeating-linear-gradient(to bottom, #c9776a 0, #c9776a 0.2mm, transparent 0.2mm, transparent 100%),
     linear-gradient(to top, #c9776a 0, #c9776a 0.25mm, transparent 0.25mm);
-  background-size: 100% 100%, 100% calc(100% / var(--genko-chars, 20)), 100% 100%;
+  background-size: 100% 100%, 100% var(--gc), 100% 100%;
 }
-.genko-hashira { display: block; }
+.genko-hashira { display: block; block-size: var(--gp); }
 .genko-grid .genko-hashira { background: linear-gradient(to right, transparent 45%, #c9776a 45%, #c9776a 55%, transparent 55%) center / 100% 0.4mm no-repeat; }
-.genko-line .gc { display: inline-block; text-align: center; vertical-align: top; }
+.genko-line .gc { display: inline-block; inline-size: var(--gc); block-size: var(--gc); margin-inline: calc(var(--gc) * -0.07) calc(var(--gc) * 0.07); letter-spacing: 0; text-indent: 0; text-align: center; vertical-align: top; }
+.genko-line .gc.two { font-size: calc(var(--gc) * 0.5); }
 .genko-line .gc.tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
-.genko-line .gc.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; }
+.genko-line .gc.side { text-align: start; white-space: pre; font-size: calc(var(--gc) * 0.8); }
+/* 傍点：印の分だけ字が横にずれないように、行の送りを広く取って、その分を戻す */
+.genko-line .gc.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; line-height: calc(var(--gc) * 2); position: relative; left: calc(var(--gc) * 0.5); }
 .genko-no { position: absolute; left: 0; right: 0; bottom: 8mm; text-align: center; font-size: 9pt; color: #555; font-family: var(--font-sans, sans-serif); }
 .genko-print { display: none; }
 .genko-preview { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #e9e6df; padding: 10px; }
@@ -1881,6 +1889,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
   body.printing-genko .pv-print { display: none !important; }
   body.printing-genko .genko-print { display: block; }
   body.printing-genko .genko-page { break-after: page; page-break-after: always; }
+  body.printing-genko .genko-page:last-child { break-after: auto; page-break-after: auto; }
 }
 
 /* ───── お知らせの「元に戻す」・ごみ箱 ───── */
