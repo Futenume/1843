@@ -17,15 +17,15 @@
 (function (NS) {
   'use strict';
 
-  const isKanji = (c) => /[\u3400-\u9fff々〆]/.test(c);
-  const isKata = (c) => /[\u30a1-\u30fa]/.test(c);
-  const isHira = (c) => /[\u3041-\u3096]/.test(c);
-  const isLatin = (c) => /[a-z0-9]/.test(c);
+  const isKanji = (c) => (c >= '\u3400' && c <= '\u9fff') || c === '々' || c === '〆';
+  const isKata = (c) => c >= '\u30a1' && c <= '\u30fa';
+  const isHira = (c) => c >= '\u3041' && c <= '\u3096';
+  const isLatin = (c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
   /** 1文字の重さ：漢字・カタカナ・英数字は中身の言葉、ひらがなは送りがなや助詞が多いので軽く */
   const weightOf = (c) => (isKanji(c) ? 1 : isKata(c) ? 0.7 : isLatin(c) ? 0.5 : isHira(c) ? 0.25 : 0);
 
   // かなだけで書いた言葉・別の書き方を、答えの「ことば」と同じ書き方にそろえる（長いものから先に）
-  const SAME = [
+  const SAME_LIST = [
     ['たてがき', '縦書き'], ['たて書き', '縦書き'], ['タテ書き', '縦書き'], ['縦がき', '縦書き'], ['よこがき', '横書き'], ['よこ書き', '横書き'], ['ヨコ書き', '横書き'],
     ['たてがめん', '縦画面'], ['よこがめん', '横画面'], ['よこ画面', '横画面'], ['たて画面', '縦画面'], ['よこむき', '横向き'], ['よこ向き', '横向き'], ['たてむき', '縦向き'],
     ['るび', 'ルビ'], ['ふりがな', 'ルビ'], ['フリガナ', 'ルビ'], ['振り仮名', 'ルビ'], ['振りがな', 'ルビ'], ['ふり仮名', 'ルビ'], ['ぼうてん', '傍点'], ['圏点', '傍点'],
@@ -41,7 +41,8 @@
     ['おおきく', '大きく'], ['ちいさく', '小さく'], ['おおきさ', '大きさ'], ['かえたい', '変えたい'], ['かえる', '変える'], ['変更', '変え'], ['ついか', '追加'], ['さくじょ', '削除'], ['セリフ', '台詞'], ['せりふ', '台詞'], ['科白', '台詞'],
     ['アイディア', 'アイデア'], ['ホームぺージ', 'ホームページ'], ['出来る', 'できる'], ['出来ます', 'できます'], ['出来ない', 'できない'], ['出来ません', 'できません'], ['出来た', 'できた'], ['無い', 'ない'], ['有る', 'ある'], ['有り', 'あり'],
     ['下さい', 'ください'], ['欲しい', 'ほしい'], ['為', 'ため'], ['人工知能', 'ai'], ['生成ai', 'ai'], ['貰え', 'もらえ'], ['見れ', '見られ'], ['一太郎', '一太郎'],
-  ].sort((a, b) => b[0].length - a[0].length);
+  ];
+  const SAME = SAME_LIST.map(([a, b]) => [a.toLowerCase(), b]).sort((a, b) => b[0].length - a[0].length);
 
   // 聞き方の決まり文句。何について聞いているのかには関わらないので、質問の中身の重さには入れない
   const FILLER = ['どうやって', 'どうすれば', 'どうしたら', 'どうやれば', 'どうやったら', 'どうやる', 'どうする', 'どうしたい', 'どうなる', 'どうにか', 'どこから', 'どこで', 'どこに', 'どこ', 'いつ', 'なぜ', 'なんで',
@@ -56,7 +57,7 @@
    */
   function norm(text) {
     let s = String(text == null ? '' : text).normalize('NFKC').toLowerCase();
-    for (const [from, to] of SAME) { const f = from.toLowerCase(); if (s.includes(f)) s = s.split(f).join(to); }
+    for (const [from, to] of SAME) if (s.includes(from)) s = s.split(from).join(to);
     // 記号と空白は取る（「ー」と「々」は言葉の一部）
     const src = [...s].filter((x) => isKanji(x) || isKata(x) || isHira(x) || isLatin(x) || x === 'ー');
     const hard = (x) => !!x && (isKanji(x) || isKata(x) || isLatin(x) || x === 'ー');
@@ -114,7 +115,60 @@
 
   const TIER = [1, 0.55, 0.3]; // 手がかり・それだけでは決め手にならない言葉・よく出る言葉
 
-  let index = null;
+  // 点の付け方（tests/ask/measure.js で測りながら決めた）
+  const P = { key: 1, soft: 1.5, centre: 1, nearest: 1, one: 0.5, two: 1, three: 0.7, low: 0.12 };
+
+  /** 文の特徴：漢字1文字・2文字ずつ・3文字ずつと、その重さ（決まり文句は軽く） */
+  function grams(n, body) {
+    const w = n.m.map((i) => Math.max(body[i], n.w[i] * P.low)); const t = n.t; const out = new Map();
+    const put = (g, v) => { if (v > 0) out.set(g, (out.get(g) || 0) + v); };
+    for (let i = 0; i < t.length; i++) {
+      if (isKanji(t[i])) put(t[i], w[i] * P.one);
+      if (i + 1 < t.length) put(t.slice(i, i + 2), (w[i] + w[i + 1]) / 2 * P.two);
+      if (i + 2 < t.length) put(t.slice(i, i + 3), (w[i] + w[i + 1] + w[i + 2]) / 3 * P.three);
+    }
+    return out;
+  }
+  const unit = (map) => { let n = 0; map.forEach((v) => { n += v * v; }); n = Math.sqrt(n) || 1; map.forEach((v, g) => map.set(g, v / n)); return map; };
+
+  let index = null; let table = null;
+  /** 聞き方の見本を、特徴の表にしておく。table.idf … めずらしい言葉ほど重く、table.post … 特徴ごとの「どの見本に出るか」 */
+  function learn(items) {
+    const df = new Map(); const rows = [];
+    items.forEach((item, no) => {
+      const seen = new Set();
+      item.says = [item.e.q].concat((NS.AskData.SAY && NS.AskData.SAY[item.e.id]) || []).map((x) => { const n = norm(x); return grams(n, content(n)); });
+      item.says.forEach((g) => { rows.push([no, g]); g.forEach((v, k) => seen.add(k)); });
+      seen.forEach((k) => df.set(k, (df.get(k) || 0) + 1));
+    });
+    const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + items.length / n)));
+    const weigh = (g) => { const m = new Map(); g.forEach((v, k) => { if (idf.has(k)) m.set(k, v * idf.get(k)); }); return m; };
+    const post = new Map(); const mid = new Map();
+    const push = (to, k, x) => { if (!to.has(k)) to.set(k, []); to.get(k).push(x); };
+    rows.forEach(([no, g], r) => unit(weigh(g)).forEach((v, k) => push(post, k, [r, v])));
+    items.forEach((item, no) => {
+      const sum = new Map(); item.says.forEach((g) => g.forEach((v, k) => sum.set(k, (sum.get(k) || 0) + v)));
+      sum.forEach((v, k) => sum.set(k, Math.sqrt(v)));
+      unit(weigh(sum)).forEach((v, k) => push(mid, k, [no, v]));
+    });
+    table = { idf, post, mid, owner: rows.map((x) => x[0]) };
+  }
+  /** 質問が、答えごとの見本にどれくらい似ているか。centre … 見本ぜんたいと、nearest … いちばん似ている1つと（どちらも 0〜1） */
+  function likeness(q, body, count) {
+    const all = grams(q, body); let whole = 0; let known = 0; const g = new Map();
+    const rare = Math.log(1 + count);
+    all.forEach((v, k) => { const i = table.idf.get(k); const x = v * (i || rare); whole += x * x; if (i) { known += x * x; g.set(k, x); } });
+    const n = Math.sqrt(whole) || 1;
+    const centre = new Array(count).fill(0); const row = new Map();
+    g.forEach((v, k) => {
+      (table.mid.get(k) || []).forEach(([no, x]) => { centre[no] += x * v / n; });
+      (table.post.get(k) || []).forEach(([r, x]) => row.set(r, (row.get(r) || 0) + x * v / n));
+    });
+    const nearest = new Array(count).fill(0);
+    row.forEach((v, r) => { const no = table.owner[r]; if (v > nearest[no]) nearest[no] = v; });
+    return { centre, nearest, known: whole ? known / whole : 0 };
+  }
+
   /** 答えの「ことば」を、比べる形にしておく（はじめて探すときに1回だけ） */
   function build() {
     if (index) return index;
@@ -128,6 +182,7 @@
       keys.sort((a, b) => b.size - a.size);
       return { e, keys, title: norm(e.q).t };
     });
+    learn(index);
     return index;
   }
 
@@ -140,12 +195,14 @@
     return 2 * n / (A.size + B.size);
   }
 
+  let fill = null; // 決まり文句を、比べる形にしたもの（何千回も使うので、1回だけ作る）
   /** 質問の中身の重さ（決まり文句を除き、よくある動作の言葉は軽く） */
   function content(q) {
+    if (!fill) fill = FILLER.map((f) => norm(f).t).filter(Boolean);
     const w = q.w.map((x, i) => (LIGHT.includes(q.c[i]) ? x * 0.4 : x));
-    for (const f of FILLER) {
-      const x = norm(f).t; let at = -1;
-      while (x && (at = q.t.indexOf(x, at + 1)) >= 0) for (let i = at; i < at + x.length; i++) w[q.m[i]] = 0;
+    for (const x of fill) {
+      let at = -1;
+      while ((at = q.t.indexOf(x, at + 1)) >= 0) for (let i = at; i < at + x.length; i++) w[q.m[i]] = 0;
     }
     return w;
   }
@@ -217,14 +274,18 @@
     const body = content(q);
     const total = body.reduce((a, b) => a + b, 0);
     const all = [];
-    build().forEach((item, no) => {
+    const items = build();
+    const like = likeness(q, body, items.length);
+    items.forEach((item, no) => {
       if (item.e.need && !item.e.need()) return;
       const r = scoreOf(item, q, body);
       const same = dice(q.t, item.title);
       const whole = total + r.extra;
       const share = whole ? Math.min(1, r.cover / whole) : 0;
-      const score = r.got * (0.5 + 0.5 * share) + same * 1.2;
-      if (r.got > 0 || same >= 0.34) all.push({ entry: item.e, score, share, strong: r.strong, same, no, words: r.words });
+      const raw = r.got * (0.5 + 0.5 * share) + same * 1.2;
+      const key = raw / (raw + P.soft);
+      const score = P.key * key + P.centre * like.centre[no] + P.nearest * like.nearest[no];
+      if (score > 0.05) all.push({ entry: item.e, score, key, centre: like.centre[no], nearest: like.nearest[no], share, strong: r.strong, same, no, words: r.words });
     });
     if (!all.length) return none;
     all.sort((a, b) => b.score - a.score || a.no - b.no);
@@ -232,11 +293,8 @@
     let level = 0;
     if ((top.strong > 0 && top.share >= 0.5) || top.same >= 0.72) level = 2;
     else if (top.strong >= 1.4 && (top.share >= 0.35 || !next || next.score < top.score * 0.75)) level = 1;
-    // 決め手になる言葉が1つもなく、中身もほとんど説明できないときは、近いものも出さない（分かったふりをしない）
-    else if (top.same < 0.34 && top.strong < 0.9 && top.share < 0.6) return none;
-    // 上の答えに比べて、ずっと弱いものは出さない
-    const floor = Math.max(0.5, top.score * 0.3);
-    return { level, list: all.filter((x) => x.score >= floor).slice(0, max || 5) };
+    const floor = top.score * 0.4;
+    return { level, known: like.known, list: all.filter((x) => x.score >= floor).slice(0, max || 5) };
   }
 
   /** 「ある？」「できる？」と聞いているか。答えの上に「あります」「できます」を大きく出すかどうかを決める */
@@ -257,5 +315,5 @@
     return { kind: 'yes', text: kind === 'dekiru' ? 'できます' : 'あります' };
   }
 
-  NS.Ask = { search, norm, asks, badge, dice, near, reset() { index = null; } };
+  NS.Ask = { search, norm, asks, badge, dice, near, P, reset() { index = null; } };
 })(window.Tsuzuri = window.Tsuzuri || {});
