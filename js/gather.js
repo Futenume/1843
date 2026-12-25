@@ -189,7 +189,7 @@
     if (SOFT.has(w)) return { s: 0, e: w.length, soft: true };
     if (SPLIT_STOP.has(w) || KANJI_STOP.has(w) || W.PEOPLE.has(w)) return null;
     if (!SURN.has(w)) {
-      let m; let g = 0; // 「別段古賀」「結果奥」のように、前の言葉とくっついているもの
+      let m; let g = 0; const nd = /^[〇一二三四五六七八九十百千]+(?:日|月|年|時|分|度|回|人|番|つ)/.exec(w); if (nd && w.length - nd[0].length >= 2 && !surnameOf(w)) { s += nd[0].length; w = w.slice(nd[0].length); } // 「別段古賀」「結果奥」のように、前の言葉とくっついているもの
       if (/(?:同様|多様|一様|異様|各様|模様|仕様|有様|何様|某氏|源氏|平氏|両氏|諸氏|同氏|諸君|家屋)$/.test(w)) return null;
       while (g++ < 3 && w.length > 2 && (m = LEAD_RE.exec(w)) && w.length - m[0].length >= 1 && (m[0].length > 1 || !surnameOf(w) || (surnameOf(w) === m[0] && !givenKanji(w.slice(1))))) { s += m[0].length; w = w.slice(m[0].length); }
       if (KANJI_STOP.has(w) || W.PEOPLE.has(w) || SPLIT_STOP.has(w)) return null;
@@ -277,7 +277,7 @@
       }
       if (m[2]) { // 漢字
         const r = m[2]; const nx = x[e] || '';
-        const of = RE_PLACE_OF.exec(x.slice(e, e + 6)); if (of && r.length <= 5 && (quoted(s, e + 1 + of[1].length) || (!OF_HEAD_STOP.test(r) && !/[のなたいる]$/.test(x.slice(Math.max(0, s - 1), s))))) ofPlace(r + 'の' + of[1], s, e + 1 + of[1].length);
+        const of = RE_PLACE_OF.exec(x.slice(e, e + 6)); if (of && r.length <= 5 && (quoted(s, e + 1 + of[1].length) || (!OF_HEAD_STOP.test(r) && !isGeneric(r) && r !== '剣' && !/[のなたいる]$/.test(x.slice(Math.max(0, s - 1), s))))) ofPlace(r + 'の' + of[1], s, e + 1 + of[1].length);
         if (IS_KATA.test(nx) && nx !== 'ー') continue; // うしろのカタカナの番で見る
         const pv = x[s - 1] || '';
         if (r.length === 1 && pv === 'お' && !O_STOP.test(r) && (!IS_HIRA.test(x[s - 2] || '') || /^(?:さん|ちゃん)/.test(x.slice(e, e + 3)) || (/[のとにはがもをやへでらり]/.test(x[s - 2]) && G1.has(r) && /^(?:さま|が|は|も|を|に|と|の|へ|、|。|」)/.test(x.slice(e, e + 2)))) ) { add('お' + r, 'o', s - 1, e); continue; }
@@ -286,7 +286,7 @@
         if (r.length > 1 && /^って(?:[、。」]|の)/.test(x.slice(e, e + 3))) { if (!nameLikeK(r)) continue; } else if (IS_HIRA.test(nx) && !NOUN_NEXT.test(x.slice(e, e + 5)) && !(SURN.has(r) && givenAfter(x, e))) continue;
         const t = trimKanji(r, nx); if (!t) { if (W.PEOPLE.has(r)) extra.people.set(r, (extra.people.get(r) || 0) + 1); continue; }
         const w = r.slice(t.s, t.e); const s1 = s + t.s; const e1 = s + t.e;
-        if (w.length > 7 || /^[〇一二三四五六七八九十百千万]+$/.test(w)) continue;
+        if (w.length > 7 || /^[〇一二三四五六七八九十百千万億何幾数]+$/.test(w)) continue;
         if (!SURN.has(w) && !givenKanji(w) && /[一二三四五六七八九十百千万数何第半毎〇][年月日時分秒回度目本枚個人匹頭冊台軒階番歳才点円倍割部章話巻丁号級位等代周段泊杯着足羽尾艘機隻両]/.test(w)) continue;
         if (t.soft) { const c = add(w, 'kanji', s1, e1); c.soft = true; if (SURN.has(w)) c.isS = true; continue; }
         if (t.title || t.hon) { const c0 = bagAdd(bag, w, 'kanji'); if (DEITY.has(w)) c0.deity = true; if (SURN.has(w)) c0.isS = true; const c = add(w, 'kanji', s1, e1, { hon: t.hon, title: t.title }); const su = surnameOf(w); if (su && !SURN.has(w)) { c.sur = su; c.giv = w.slice(su.length); } if (t.title) role(c, t.title); continue; }
@@ -308,12 +308,12 @@
         if (og || pl) {
           const tl = (og ? ORG_TAIL : PLACE_TAIL).exec(w)[0]; const hd = w.slice(0, -tl.length);
           if (hd && !W.COMMON_HEAD.test(hd) && !isS && !(su && w.length - su.length <= 2 && tl.length === 1) && !W.PLACE_STOP.has(w.slice(-2)) && !NOT_PLACE.test(w)) {
-            const c = add(w, 'compound', s1, e1); c.tail = tl; c.head = hd; const gen = GENERIC_HEAD.test(hd); c.generic = gen;
+            const c = add(w, 'compound', s1, e1); c.tail = tl; c.head = hd; const gen = isGeneric(hd); c.generic = gen;
             hit(c, og && !(pl && /(?:教会|学院|学園)$/.test(w)) ? 'o' : 'l', gen ? 1 : hd.length >= 2 ? 2.6 : 1.4, 'suffix'); if (!gen && hd.length >= 2) c.strong++;
             continue;
           }
         }
-        if (cr) { const c = add(w, 'compound', s1, e1); c.tail = BEAST_TAIL.exec(w)[0]; hit(c, 'b', 1.6, 'suffix'); continue; }
+        if (cr && !BEAST_STOP.has(w)) { const c = add(w, 'compound', s1, e1); c.tail = BEAST_TAIL.exec(w)[0]; hit(c, 'b', 1.6, 'suffix'); continue; }
         if (!isS && ROLE_RUN.test(w)) { extra.people.set(w, (extra.people.get(w) || 0) + 1); continue; }
         if (KANJI_STOP.has(w)) continue;
         const c0 = bagAdd(bag, w, 'kanji'); if (isS) c0.isS = true; else if (su && (givenKanji(w.slice(su.length)) || (su.length > 1 && !KANJI_STOP.has(w.slice(su.length))))) { c0.sur = su; c0.giv = w.slice(su.length); } if (DEITY.has(w)) c0.deity = true;
@@ -356,11 +356,15 @@
       }
     }
   }
+  const isGeneric = (h) => GENERIC_HEAD.test(h) || KANJI_STOP.has(h) || W.PEOPLE.has(h) || W.LOAN.has(h);
   const NOT_PLACE = /(?:布団|蒲団|要領|占領|受領|横領|統領|頭領|首領|大統領|万国|番号|年号|記号|信号|称号|暗号|光沢|潤沢|贅沢|下宿|野宿|合宿|民宿|定宿|辞林|肉林|書林|植林|模様|白湯|茶湯|蕎麦湯|重湯|熱湯|殿堂|正堂|都会|会堂|空港|開港|寄港|出港|入港|帰国|出国|入国|外国|全国|各国|諸国|本国|自国|他国|異国|故国|愛国|戦国|建国|開国|鎖国|万里|千里|百里|十里|一里|二里|三里|何里|郷里|人里|海里|朝市|魚市|都市|城市|人海|航海|後悔|公海|深海|沿海|内海|外海|近海|遠海|大海|四海|領海|制海|水泡|気泡|発泡|警報|情報|脳病院|石橋|鉄橋|陸橋|木橋|土橋|吊橋|小川|大川|谷川|河川|氷山|火山|鉱山|登山|下山|本山|深山|高山|遠山|築山|裏山|雪山|冬山|夏山|岩山|禿山|砂山|小山|半島|群島|離島|孤島|小島|無人島|目星|図星|流星|明星|彗星|惑星|恒星|衛星|新星|巨星|軒|数軒|番地|各地|当地|現地|土地|用地|陸地|平地|空地|団地|基地|墓地|敷地|産地|緑地|湿地|盆地|台地|山地|領地|戦地|旧領|家領|安宿|木賃宿)$/;
+  const BEAST_STOP = new Set(words('獅子 駄馬 牧馬 野馬 馬車馬 荷馬 老馬 青馬 白馬 黒馬 赤馬 愛馬 名馬 駿馬 競馬 木馬 竹馬 人馬 命馬 人鳥 白蛇 青蛇 大蛇 毒蛇 熊鷹 蝙蝠 小鳥 白鳥 水鳥 渡鳥 海鳥 山鳥 飼犬 愛犬 飼猫 愛猫 仔犬 仔猫 金魚 川魚 小魚 雑魚 焼魚 煮魚 風馬牛 乳牛 水牛 黄牛 駝鳥 大魚 人魚 鮎魚 白兎 野兎 仔馬 仔牛 子馬 子牛 子鹿 子熊 子豚 子羊 猛犬 名犬 牡牛 牝牛 牡馬 牝馬 乗馬 落馬 下馬 出馬 騎馬 軍馬 絵馬 但馬 相馬 有馬 対馬 群馬 桂馬 丁馬 鬼 赤鬼 青鬼 餓鬼 邪鬼 疑心暗鬼 百鬼 殺人鬼 妖 面妖'));
   const O_STOP = /^[星月日天雛地茶金湯店城前腹父母兄姉嬢客宅皿酒米水花墓寺盆札守供礼昼団爺婆上局偉供手足目耳口顔体尻腰肩声話願世大小子陰互先次日月年正節彼尋粥椀膳箸椅机部屋風呂題値勘勧薦知告断詫詣参祝祭祈神仏使遣遊休菓芋餅餡鍋釜櫃針裁召着洒化粧抱負世家国庭池車馬犬猫鳥魚虫袋帽財布鏡札賽銭]$/;
   const GENERIC_HEAD = /^(?:魔法|魔術|魔導|騎士|貴族|士官|兵士|古代|地下|地上|海底|大衆|雑貨|古書|学生|城壁|商業|交易|工業|農業|軍事|剣術|冒険者|王立|国立|私立|公立|市立|県立|都立|女子|男子|総合|大学|中央|第一|第二|第三|第四|第五|第[一二三四五六七八九十]+|宇宙|人工|海上|空中|水上|山岳|森林|高層|超高層|木造|高級|老舗|温泉|露天|共同|公衆|高速|私設|秘密|特殊|特別|連合|合同|統一|自由|民主|正規|精鋭|親衛|近衛|護衛|警備|警察|消防|救急|捜査|特捜|機動|偵察|先遣|討伐|防衛|義勇|傭兵|盗賊|海賊|山賊|反乱|革命|解放|調査|開発|研究|生徒|学級|文化|体育|図書|保健|風紀|実行|園芸|放送|新聞|写真|美術|音楽|吹奏楽|演劇|文芸|茶道|華道|書道|弓道|剣道|柔道|野球|卓球|水泳|陸上|体操|登山|山岳|天文|科学|化学|物理|生物|数学|英語|国語|家庭|料理|手芸|囲碁|将棋|漫画|映画|軽音|合唱|企画|営業|総務|人事|経理|広報|編集|技術|製造|販売|宣伝|法務|情報|秘書|庶務|管理|財務|資材|購買|品質|設計|生産|国際|海外|国内|商品|法人|個人|市民|町民|村民|住宅|繁華|歓楽|貧民|高級住宅|新興住宅|閑静|周辺|近隣|辺境|開拓|鉱山|炭鉱|漁師|農民|職人|鍛冶|花|風|朝|夜|星|砂|雪)$/;
 
   // ───── 4. 集めた言葉を、種類に分ける ─────
+  // 場所のふつうの呼び方（名前ではない）
+  const PLACE_WORD = new RegExp('^(?:' + W.PLACE_NOUN + '|座敷|書斎|大学|書物|傍|側|道|縁側|茶の間|寝室|居間|客間|書庫|倉庫|納屋|物置|控室|応接間|教員室|職員室|運動場|停車場|停留所|波止場|桟橋|船着場|交差点|踏切|歩道|車道|裏道|近道|小道|細道|夜道|山道|坂道|帰り道|別荘|実家|生家|本家|分家|我家|自宅|他家|隣家|人家|民家|空家|借家)$');
   // 同じ言葉が何度も出るほど、手がかりの割合は下がる（いつも「〜は言った」と書くわけではない）
   const easy = (n) => Math.min(1, Math.max(0.35, Math.sqrt(9 / n)));
   const STRONG = ['hon', 'said', 'line', 'named', 'self', 'title', 'age'];
@@ -373,7 +377,7 @@
     if (c.deity && !(c.ev.does >= 2 && (c.ev.says || c.ev.said || c.ev.line || c.ev.voc))) return none;
     const pr = c.p / n; let need = 3; let rate = 0.35;
     if (c.shape === 'compound') {
-      if (c.b >= Math.max(c.l, c.o) && c.b > 0) { if (c.p > c.b + 4 && st) return { kind: 'p', sure: true }; return { kind: 'b', sure: c.b >= 3 || c.n >= 2 }; }
+      if (c.b >= Math.max(c.l, c.o) && c.b > 0) { if (c.p > c.b + 4 && st) return { kind: 'p', sure: true }; if (c.n < 2 && c.name.length < 3 && c.b < 3) return none; return { kind: 'b', sure: c.b >= 3 || c.n >= 2 }; }
       const best = c.o > c.l ? 'o' : 'l'; const v = Math.max(c.o, c.l);
       if (c.generic) return v + (c.ev.go || 0) + (c.ev.named || 0) * 2 >= 1 && c.n >= 2 ? { kind: best, sure: c.n >= 3 } : none;
       return v >= 2.5 ? { kind: best, sure: true } : v >= 1.4 && c.n >= 2 ? { kind: best, sure: c.n >= 3 } : none;
@@ -384,8 +388,8 @@
     if (c.b >= 3 && c.kind) return { kind: 'b', sure: true };
     if (c.b >= 4 && c.b > c.p) return { kind: 'b', sure: true };
     if (c.o >= 3 && c.o > c.p) return { kind: 'o', sure: true };
-    if (c.t >= 3 && c.t > c.p && c.t >= c.l && (c.kind || c.ev.named || c.ev.quoted || c.ev.towa)) return { kind: 't', sure: true };
-    if (c.l > c.p && c.l >= 2.2 && !c.loan && c.shape !== 'mix' && c.shape !== 'full' && c.shape !== 'o') { if (c.shape === 'kanji' && !(c.ev.named && (c.l >= 4 || c.ev.named > 1)) && !(c.ev.kind && c.ev.go) && !(c.geo && c.l >= 2.8)) return none; if (c.shape === 'kata' && c.l < 2.8) return none; return { kind: 'l', sure: c.l >= 3 }; }
+    if (c.t >= 3 && c.t > c.p && c.t >= c.l && (c.kind || (c.ev.named && !KANJI_STOP.has(c.name)) || c.ev.quoted >= 2 || (c.ev.quoted && (c.ev.use || c.ev.named)) || (c.ev.towa && c.shape === 'kata' && !c.loan && c.n >= 3 && c.ev.quoted))) return { kind: 't', sure: true };
+    if (c.l > c.p && c.l >= 2.2 && !c.loan && c.shape !== 'mix' && c.shape !== 'full' && c.shape !== 'o') { if (c.shape === 'kanji' && (c.name.length < 2 || PLACE_WORD.test(c.name) || (!(c.ev.named && (c.l >= 3.9 || c.ev.named > 1)) && !(c.ev.kind && c.ev.go) && !(c.geo && c.l >= 2.8)))) return none; if (c.shape === 'kata' && c.l < 2.8) return none; return { kind: 'l', sure: c.l >= 3 }; }
     if (c.loan) { if (!(st >= 1 && pr >= 0.6 && c.p >= 3.5) || (common > n * 0.2)) return none; return { kind: 'p', sure: st >= 2 || c.ev.self > 0 || c.ev.named > 0 }; }
     if (c.soft && !(st && c.p >= 3 && pr >= 0.3)) return none;
     if (common > n * 0.34 && st < 2 && !(st && ((c.sur && c.giv && givenKanji(c.giv)) || c.sur2))) return none;
