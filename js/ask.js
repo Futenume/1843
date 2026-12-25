@@ -1,0 +1,261 @@
+/*
+ * 夢筆 — 「質問する」の探しかた（言葉から、用意してある答えを見つける）
+ *
+ * 質問の文を、この端末の中だけで調べる（どこにも送らない・お金もかからない）。答えの文は js/askdata.js。
+ *
+ *  1. そろえる … 大文字と小文字・全角と半角・ひらがなとカタカナ・助詞のあるなし・「ー」の書き方・かなで書いた言葉のちがいをなくす
+ *  2. 見つける … 答えごとの「ことば」が、質問の中にあるかを見る。長いことばから先に、同じ所を2回数えないようにする。
+ *                 4文字以上のことばは、打ちまちがい（1〜2文字のちがい）でも見つける
+ *  3. 比べる   … 質問の中身（漢字・カタカナを重く、ひらがなを軽く数える）を、いちばん多く説明できる答えを上にする
+ *  4. 決める   … 中身の半分より多くを説明できなければ「ぴったりの答えは見つかりませんでした」、ほとんど重ならなければ「見つかりません」。
+ *                 分からないときに、分かったふりをしない
+ *
+ * 根拠：W3C「Making Content Usable for People with Cognitive and Learning Disabilities」の「Provide Search」
+ *       （言葉のゆれを許す・ふつうの質問で、求めているものが見つかる）。
+ *       日本語は分かち書きをしないので、似ているかどうかは2文字ずつ比べる（Apache Lucene の CJKBigramFilter と同じ考え方）。
+ */
+(function (NS) {
+  'use strict';
+
+  const isKanji = (c) => /[\u3400-\u9fff々〆]/.test(c);
+  const isKata = (c) => /[\u30a1-\u30fa]/.test(c);
+  const isHira = (c) => /[\u3041-\u3096]/.test(c);
+  const isLatin = (c) => /[a-z0-9]/.test(c);
+  /** 1文字の重さ：漢字・カタカナ・英数字は中身の言葉、ひらがなは送りがなや助詞が多いので軽く */
+  const weightOf = (c) => (isKanji(c) ? 1 : isKata(c) ? 0.7 : isLatin(c) ? 0.5 : isHira(c) ? 0.25 : 0);
+
+  // かなだけで書いた言葉・別の書き方を、答えの「ことば」と同じ書き方にそろえる（長いものから先に）
+  const SAME = [
+    ['たてがき', '縦書き'], ['たて書き', '縦書き'], ['タテ書き', '縦書き'], ['縦がき', '縦書き'], ['よこがき', '横書き'], ['よこ書き', '横書き'], ['ヨコ書き', '横書き'],
+    ['たてがめん', '縦画面'], ['よこがめん', '横画面'], ['よこ画面', '横画面'], ['たて画面', '縦画面'], ['よこむき', '横向き'], ['よこ向き', '横向き'], ['たてむき', '縦向き'],
+    ['るび', 'ルビ'], ['ふりがな', 'ルビ'], ['フリガナ', 'ルビ'], ['振り仮名', 'ルビ'], ['振りがな', 'ルビ'], ['ふり仮名', 'ルビ'], ['ぼうてん', '傍点'], ['圏点', '傍点'],
+    ['スマートフォン', 'スマホ'], ['携帯', 'スマホ'], ['ケータイ', 'スマホ'], ['パーソナルコンピュータ', 'パソコン'], ['ノートpc', 'パソコン'], ['pc', 'パソコン'],
+    ['アンドロイド', 'android'], ['アイフォン', 'iphone'], ['アイフォーン', 'iphone'], ['アイパッド', 'ipad'], ['グーグル', 'google'], ['クローム', 'chrome'], ['サファリ', 'safari'],
+    ['じしょ', '辞書'], ['ちず', '地図'], ['マップ', '地図'], ['ねんぴょう', '年表'], ['せっていしりょう', '設定資料'], ['せってい', '設定'], ['さくひん', '作品'], ['しょうせつ', '小説'], ['ノベル', '小説'],
+    ['ほんぶん', '本文'], ['じんぶつ', '人物'], ['キャラクター', 'キャラ'], ['がめん', '画面'], ['もじ', '文字'], ['ほぞん', '保存'], ['セーブ', '保存'], ['いんさつ', '印刷'], ['むりょう', '無料'], ['ゆうりょう', '有料'],
+    ['おかね', 'お金'], ['りょうきん', '料金'], ['つかいかた', '使い方'], ['つかい方', '使い方'], ['つくりかた', '作り方'], ['かきかた', '書き方'], ['やりかた', 'やり方'],
+    ['とうこう', '投稿'], ['しもん', '指紋'], ['よみあげ', '読み上げ'], ['読上げ', '読み上げ'], ['しめきり', '締め切り'], ['〆切', '締め切り'], ['締切', '締め切り'], ['もくひょう', '目標'], ['さいてん', '採点'],
+    ['ごじだつじ', '誤字脱字'], ['ごじ', '誤字'], ['むじゅん', '矛盾'], ['ふくせん', '伏線'], ['なまえ', '名前'], ['いせかい', '異世界'], ['せかい', '世界'], ['げんこう', '原稿'],
+    ['きえた', '消えた'], ['きえちゃ', '消えちゃ'], ['きえて', '消えて'], ['けしたい', '消したい'], ['けした', '消した'], ['けす', '消す'], ['もどしたい', '戻したい'], ['もどせ', '戻せ'], ['もどす', '戻す'],
+    ['うごかない', '動かない'], ['ひらかない', '開かない'], ['ひらけない', '開けない'], ['おもい', '重い'], ['おもたい', '重たい'], ['おそい', '遅い'], ['わすれた', '忘れた'], ['わすれ', '忘れ'],
+    ['おおきく', '大きく'], ['ちいさく', '小さく'], ['おおきさ', '大きさ'], ['かえたい', '変えたい'], ['かえる', '変える'], ['変更', '変え'], ['ついか', '追加'], ['さくじょ', '削除'], ['セリフ', '台詞'], ['せりふ', '台詞'], ['科白', '台詞'],
+    ['アイディア', 'アイデア'], ['ホームぺージ', 'ホームページ'], ['出来る', 'できる'], ['出来ます', 'できます'], ['出来ない', 'できない'], ['出来ません', 'できません'], ['出来た', 'できた'], ['無い', 'ない'], ['有る', 'ある'], ['有り', 'あり'],
+    ['下さい', 'ください'], ['欲しい', 'ほしい'], ['為', 'ため'], ['人工知能', 'ai'], ['生成ai', 'ai'], ['貰え', 'もらえ'], ['見れ', '見られ'], ['一太郎', '一太郎'],
+  ].sort((a, b) => b[0].length - a[0].length);
+
+  // 聞き方の決まり文句。何について聞いているのかには関わらないので、質問の中身の重さには入れない
+  const FILLER = ['どうやって', 'どうすれば', 'どうしたら', 'どうやれば', 'どうやったら', 'どうやる', 'どうする', 'どうしたい', 'どうなる', 'どうにか', 'どこから', 'どこで', 'どこに', 'どこ', 'いつ', 'なぜ', 'なんで',
+    'やり方', '仕方', '方法', '使い方', '手順', '教えて', 'おしえて', 'ください', 'お願い', 'おねがい', 'ありますか', 'ありませんか', 'ありません', 'あります', 'ある', 'できますか', 'できません', 'できます', 'できる', 'できない',
+    'したいです', 'したい', 'ほしい', '機能', '夢筆', '綴り', 'アプリ', 'サイト', '場合', '質問', '知りたい', '必要', '可能', '対応', '自分', '私', '僕', '俺', '今', '何', '時', '方', '際', '人', '事', '物', '所', '中', '気', '見', '使', '分か', '簡単', '全然', '急に', '勝手に', '普通', '本当', '結局', '一応', 'オリジナル', '独自', '自作', 'すみません', 'すいません', '思', '押', '行', '困'];
+  // よくある動作の言葉。ほかの言葉で何のことか分かれば、これが説明できなくても困らないので、軽く数える
+  const LIGHT = '書作見使出入変決増始足付置選読開閉切知言聞教来取持合会無有新前後全部的用意手間違確認';
+
+  /**
+   * 文を、比べやすい形にそろえる。
+   * c … 文字、w … 文字ごとの重さ、o … 助詞など、あってもなくてもよい文字、k … 元がカタカナか、t … o を除いた文、m … t の何文字目が c の何文字目か
+   */
+  function norm(text) {
+    let s = String(text == null ? '' : text).normalize('NFKC').toLowerCase();
+    for (const [from, to] of SAME) { const f = from.toLowerCase(); if (s.includes(f)) s = s.split(f).join(to); }
+    // 記号と空白は取る（「ー」と「々」は言葉の一部）
+    const src = [...s].filter((x) => isKanji(x) || isKata(x) || isHira(x) || isLatin(x) || x === 'ー');
+    const hard = (x) => !!x && (isKanji(x) || isKata(x) || isLatin(x) || x === 'ー');
+    const c = []; const w = []; const o = []; const k = [];
+    let kata = false;
+    const add = (x, weight, may) => { c.push(x); w.push(may ? 0 : weight); o.push(!!may); k.push(kata); };
+    for (let i = 0; i < src.length; i++) {
+      const x = src[i]; const prev = src[i - 1]; const next = src[i + 1];
+      kata = isKata(x) || (x === 'ー' && kata);
+      if (x === 'ー') {
+        // 「フォルダー」と「フォルダ」を同じに：カタカナの言葉の終わりの「ー」は、前に3文字以上あれば取る（「エラー」「コピー」は残す）
+        let n = 0; while (i - 1 - n >= 0 && (isKata(src[i - 1 - n]) || src[i - 1 - n] === 'ー')) n++;
+        if (n >= 3 && !(next && isKata(next))) continue;
+        add(x, prev && (isKata(prev) || prev === 'ー') ? 0.7 : 0.1);
+        continue;
+      }
+      // 助詞は、あってもなくても同じに見る：「を」はいつも、ほかは漢字・カタカナ・英数字にはさまれたとき（「作品の作り方」と「作品作り方」）
+      if (x === 'を') { add(x, 0, true); continue; }
+      if ('のはがにでとへもや'.includes(x) && hard(prev) && hard(next)) { add(x, 0, true); continue; }
+      if (('にで'.includes(x) && next === 'は') || (x === 'っ' && next === 'て')) {
+        if (hard(prev) && hard(src[i + 2])) { add(x, 0, true); add(next, 0, true); i++; continue; }
+      }
+      add(isKata(x) ? String.fromCharCode(x.charCodeAt(0) - 0x60) : x, weightOf(x));
+    }
+    const m = []; let t = '';
+    c.forEach((x, i) => { if (!o[i]) { t += x; m.push(i); } });
+    return { c, w, o, k, t, m };
+  }
+
+  /** a の中から、b に近い所を探す（打ちまちがい max 文字まで）。見つかれば [はじめ, 終わり] */
+  function near(a, b, max) {
+    const n = a.length; const m = b.length;
+    let prev = new Array(n + 1).fill(0); let from = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let j = 1; j <= m; j++) {
+      const cur = [j]; const f2 = [0];
+      for (let i = 1; i <= n; i++) {
+        const hit = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = prev[i - 1] + hit; let s = from[i - 1];
+        if (prev[i] + 1 < v) { v = prev[i] + 1; s = from[i]; }
+        if (cur[i - 1] + 1 < v) { v = cur[i - 1] + 1; s = f2[i - 1]; }
+        cur.push(v); f2.push(s);
+      }
+      prev = cur; from = f2;
+    }
+    let best = null;
+    for (let i = 1; i <= n; i++) if (prev[i] <= max && (!best || prev[i] < best[2])) best = [from[i], i, prev[i]];
+    return best && best[1] > best[0] ? best : null;
+  }
+
+  /** 打ちまちがいを何文字まで許すか。カタカナ・英字の長い言葉だけ（漢字や送りがなは、1文字ちがうと別の言葉になる：「登録したい」と「登録しない」） */
+  function looseOf(word) {
+    const n = [...String(word).normalize('NFKC')].filter((c) => isKata(c) || c === 'ー' || /[a-z]/i.test(c)).length;
+    return n >= 9 ? 2 : n >= 5 ? 1 : 0;
+  }
+
+  const TIER = [1, 0.55, 0.3]; // 手がかり・それだけでは決め手にならない言葉・よく出る言葉
+
+  let index = null;
+  /** 答えの「ことば」を、比べる形にしておく（はじめて探すときに1回だけ） */
+  function build() {
+    if (index) return index;
+    index = NS.AskData.LIST.map((e) => {
+      const keys = [];
+      e.k.split('|').forEach((part, tier) => part.trim().split(/\s+/).filter(Boolean).forEach((word) => {
+        const parts = word.split('+').map((x) => Object.assign(norm(x), { loose: looseOf(x) })).filter((x) => x.t);
+        if (parts.length) keys.push({ parts, tier, size: parts.reduce((n, x) => n + x.w.reduce((a, b) => a + b, 0), 0) });
+      }));
+      // 中身の多いことばから先に見る（「主人公+何歳」を「何歳だった」より先に）
+      keys.sort((a, b) => b.size - a.size);
+      return { e, keys, title: norm(e.q).t };
+    });
+    return index;
+  }
+
+  const pairs = (t) => { const s = new Set(); for (let i = 0; i < t.length - 1; i++) s.add(t.slice(i, i + 2)); return s; };
+  /** 2つの文が、2文字ずつでどれくらい重なるか（0〜1） */
+  function dice(a, b) {
+    const A = pairs(a); const B = pairs(b);
+    if (!A.size || !B.size) return 0;
+    let n = 0; A.forEach((x) => { if (B.has(x)) n++; });
+    return 2 * n / (A.size + B.size);
+  }
+
+  /** 質問の中身の重さ（決まり文句を除き、よくある動作の言葉は軽く） */
+  function content(q) {
+    const w = q.w.map((x, i) => (LIGHT.includes(q.c[i]) ? x * 0.4 : x));
+    for (const f of FILLER) {
+      const x = norm(f).t; let at = -1;
+      while (x && (at = q.t.indexOf(x, at + 1)) >= 0) for (let i = at; i < at + x.length; i++) w[q.m[i]] = 0;
+    }
+    return w;
+  }
+
+  /** 質問 q の s 文字目から、ことば part が続いているか。続いていれば、終わりの位置。助詞は、どちらかにだけあってもよい */
+  function runs(q, part, s) {
+    let i = s; let j = 0; const n = q.c.length; const m = part.c.length;
+    const short = part.t.length <= 2; // 2文字までのことばは、ひらがなとカタカナを分ける（「おすすめのラーメン」の「のラ」を「ノラ」と読まない）
+    while (j < m) {
+      if (i < n && q.c[i] === part.c[j] && !(short && q.k[i] !== part.k[j])) { i++; j++; } else if (part.o[j]) j++; else if (i < n && q.o[i] && i > s) i++; else return -1;
+    }
+    return i;
+  }
+  /** ことばを、質問の中から探す（もう数えた所 used は使わない）。返り … [はじめ, 終わり, ちがう文字の数] */
+  function find(q, part, used) {
+    const free = (a, b) => { for (let i = a; i < b; i++) if (used[i]) return false; return true; };
+    for (let s = 0; s < q.c.length; s++) {
+      if (q.o[s] || used[s]) continue;
+      const e = runs(q, part, s);
+      if (e > s && free(s, e)) return [s, e, 0];
+    }
+    if (part.loose) {
+      const hit = near(q.t, part.t, part.loose);
+      if (hit) { const a = q.m[hit[0]]; const b = q.m[hit[1] - 1] + 1; if (free(a, b)) return [a, b, hit[2]]; }
+    }
+    return null;
+  }
+
+  /** 1つの答えが、質問をどれだけ説明できるか */
+  function scoreOf(item, q, body) {
+    const used = new Array(q.c.length).fill(0);
+    let got = 0; let cover = 0; let extra = 0; let strong = 0; const words = [];
+    for (const key of item.keys) {
+      const spans = []; let miss = false; const mark = used.slice();
+      for (const part of key.parts) {
+        const hit = find(q, part, mark);
+        if (!hit) { miss = true; break; }
+        for (let i = hit[0]; i < hit[1]; i++) mark[i] = 1;
+        spans.push(hit);
+      }
+      if (miss) continue;
+      let wide = 0; let typo = 0;
+      spans.forEach(([s, e, err]) => {
+        typo += err;
+        for (let i = s; i < e; i++) {
+          used[i] = 1; wide += Math.max(q.w[i], 0.1); cover += body[i];
+          // 「ボタンが見当たらない」「初心者」のように、決まり文句でも手がかりになっているときは、中身に入れる
+          if (key.tier === 0) { cover += q.w[i] - body[i]; extra += q.w[i] - body[i]; }
+        }
+      });
+      const f = TIER[key.tier] * (typo ? 0.7 : 1);
+      got += wide * f;
+      if (key.tier === 0) strong += wide * (typo ? 0.7 : 1);
+      words.push(key.parts.map((x) => x.t).join('+'));
+    }
+    return { got, cover, extra, strong, words };
+  }
+
+  /**
+   * 質問から答えを探す。
+   * 返り … { level, list }
+   *   level 2 … 答えが見つかった　1 … たぶん、いちばん上のもの　0 … ぴったりの答えはない（list が空でなければ、近いもの）
+   *   list … 合いそうな順の答え（{ entry, score, … }）
+   */
+  function search(text, max) {
+    const q = norm(text);
+    const none = { level: 0, list: [] };
+    if (!q.t) return none;
+    const body = content(q);
+    const total = body.reduce((a, b) => a + b, 0);
+    const all = [];
+    build().forEach((item, no) => {
+      if (item.e.need && !item.e.need()) return;
+      const r = scoreOf(item, q, body);
+      const same = dice(q.t, item.title);
+      const whole = total + r.extra;
+      const share = whole ? Math.min(1, r.cover / whole) : 0;
+      const score = r.got * (0.5 + 0.5 * share) + same * 1.2;
+      if (r.got > 0 || same >= 0.34) all.push({ entry: item.e, score, share, strong: r.strong, same, no, words: r.words });
+    });
+    if (!all.length) return none;
+    all.sort((a, b) => b.score - a.score || a.no - b.no);
+    const top = all[0]; const next = all[1];
+    let level = 0;
+    if ((top.strong > 0 && top.share >= 0.5) || top.same >= 0.72) level = 2;
+    else if (top.strong >= 1.4 && (top.share >= 0.35 || !next || next.score < top.score * 0.75)) level = 1;
+    // 決め手になる言葉が1つもなく、中身もほとんど説明できないときは、近いものも出さない（分かったふりをしない）
+    else if (top.same < 0.34 && top.strong < 0.9 && top.share < 0.6) return none;
+    // 上の答えに比べて、ずっと弱いものは出さない
+    const floor = Math.max(0.5, top.score * 0.3);
+    return { level, list: all.filter((x) => x.score >= floor).slice(0, max || 5) };
+  }
+
+  /** 「ある？」「できる？」と聞いているか。答えの上に「あります」「できます」を大きく出すかどうかを決める */
+  function asks(text) {
+    const s = String(text || '').normalize('NFKC');
+    if (/(ある|あります|あるの|ありますか|ないの|ない|ありません)(か|の|かな|でしょうか|んですか)?[?？。\s]*$/.test(s) && !/(でき|出来|られ|れ|が|は|消え|開か|動か|分から|わから)ない|できません/.test(s)) return 'aru';
+    if (/(でき|出来|可能|対応|使え|られ|れる|れます|せる|せます|ける|けます|める|めます)/.test(s) && !/(でき|出来|られ|れ|け|せ|め)(ない|ません|なく|なか)/.test(s)) return 'dekiru';
+    return '';
+  }
+
+  /** 答えの上に出す短い返事。has … 'yes' | 'no' | 'alt' | null */
+  function badge(entry, text) {
+    if (!entry.has) return null;
+    const kind = asks(text) || asks(entry.q);
+    if (entry.has === 'alt') return { kind: 'alt', text: '別のやり方でできます' };
+    if (entry.has === 'no') return { kind: 'no', text: kind === 'dekiru' ? 'できません' : 'ありません' };
+    if (!asks(text)) return null;
+    return { kind: 'yes', text: kind === 'dekiru' ? 'できます' : 'あります' };
+  }
+
+  NS.Ask = { search, norm, asks, badge, dice, near, reset() { index = null; } };
+})(window.Tsuzuri = window.Tsuzuri || {});
