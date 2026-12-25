@@ -687,7 +687,7 @@
         if (kind !== 'd') { put(i * one, i % every === 0, step === 1 && i % 5 === 0, i % every ? '' : yearText(c, i * one, sp)); continue; }
         // 日の目もりの数は、1日・5日・10日…に（月の終わりの近くは、次の月の「1日」と重なるので書かない）。月のない世界では、年の初めにだけ
         const { d, left } = dayOf(c, i * one); if (!sp.show) { const k = i - Math.round(Math.floor(i * one + 1e-6) * c.len); put(i * one, !k, k % 10 === 0, k ? '' : yearText(c, i * one, sp)); continue; }
-        const big = d === 1 || (d % every === 0 && left >= 0.6 * every - 1e-9); put(i * one, big, d % 5 === 0, big && yearText(c, i * one, sp, 'd', short && d > 1));
+        const big = d === 1 || (d % every === 0 && (every === 1 || left >= 0.6 * every - 1e-9)); put(i * one, big, d % 5 === 0, big && yearText(c, i * one, sp, 'd', short && d > 1));
       }
     };
     const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
