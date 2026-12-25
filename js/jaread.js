@@ -137,7 +137,8 @@
     return '';
   }
   const ME = /^(?:私|僕|俺|儂|我|余|拙者|吾輩|我輩|自分|わたし|わたくし|あたし|あたい|ぼく|おれ|わし|おいら|うち|オレ|ボク|ワシ|アタシ|ワタシ)$/;
-  const isPerson = (c) => !c.ent && ME.test(c.c) || !c.ent && ((c.kind !== 'v' && RE_PERSON.test(c.c)) || /^(?:子)$/.test(c.c) && /^ども/.test(c.t) || /^(?:やつ|あいつ|こいつ|そいつ|みんな|わたし|ぼく|おれ|あたし|だれか)/.test(c.t) && !c.c);
+  const isKnown = (w) => !!(w && NS.GatherWords && NS.GatherWords.PEOPLE.has(w) && !/^受付$|.屋$/.test(w));
+  const isPerson = (c) => !c.ent && ME.test(c.c) || !c.ent && ((c.kind !== 'v' && (RE_PERSON.test(c.c) || isKnown(c.c))) || /^(?:子)$/.test(c.c) && /^ども/.test(c.t) || /^(?:やつ|あいつ|こいつ|そいつ|みんな|わたし|ぼく|おれ|あたし|だれか)/.test(c.t) && !c.c);
   const isSubj = (c) => c.kind === 'n' && /^(?:たち|ら)?(?:は|が|も|には|にも|では|こそ|だけが|だけは|とは|からは|までは|にとって)/.test(c.p);
 
   /**

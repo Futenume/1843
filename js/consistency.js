@@ -423,12 +423,20 @@
     let narrChars = 0;
     const words = {};
     for (let i = 0; i < m.length; i++) if (!a.inDialogue[i] && !/\s/.test(m[i])) narrChars++;
+    // （俺はどうすれば……）のような、かっこの中の心の声は、地の文の語りに数えない
+    const thought = [];
+    { const re = /（[^（）\n]{4,}）/g; let t; while ((t = re.exec(m)) !== null) thought.push([t.index, t.index + t[0].length]); }
+    let ti = 0;
     RE_NARR_FP.lastIndex = 0;
     let mm;
     while ((mm = RE_NARR_FP.exec(m)) !== null) {
       if (a.inDialogue[mm.index]) continue;
+      while (ti < thought.length && thought[ti][1] <= mm.index) ti++;
+      if (ti < thought.length && thought[ti][0] < mm.index) continue;
       // 「私立」「僕の」などの直前が漢字の語（「公私」など）は数えない
       if (mm.index > 0 && /[一-龠々]/.test(m[mm.index - 1]) && mm[1] === '私') continue;
+      // 「いわしの」「しおれと」など、ほかの言葉の一部も数えない
+      if (mm.index > 0 && /^(?:わし|おれ|ぼく)$/.test(mm[1]) && /[ぁ-ん]/.test(m[mm.index - 1]) && !/[はがのをにもとへでやよねかてたるなら]/.test(m[mm.index - 1])) continue;
       count++;
       words[mm[1]] = (words[mm[1]] || 0) + 1;
     }
