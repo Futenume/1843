@@ -539,6 +539,33 @@ test('取り込み：pixiv の傍点・アルファポリスのルビ・「・�
   ['narou', 'kakuyomu'].forEach((f) => assert.equal(view(norm(Publish.convert('東京都｜《とうきょうと》', f).text)), '東京都《とうきょうと》', f));
 });
 
+test('投稿サイト用の書き出し：投稿の画面のアドレスは、決まった4つだけ', () => {
+  const sites = Object.entries(Publish.FORMATS).filter(([, f]) => f.site);
+  assert.deepEqual(sites.map(([k]) => k), ['narou', 'kakuyomu', 'alphapolis', 'pixiv']);
+  const host = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.net' };
+  const help = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.help' };
+  for (const [k, { site }] of sites) {
+    const u = new URL(site.url); const g = new URL(site.help);
+    assert.equal(u.protocol, 'https:', k); assert.equal(u.hostname, host[k]); assert.equal(u.search + u.hash + u.username, '', `${k}：何も足さない`);
+    assert.equal(g.protocol, 'https:', k); assert.equal(g.hostname, help[k]);
+    assert.ok(site.short && site.page && site.how.length >= 2 && site.how.every((l) => l.length === 2 && l.every(Boolean)), `${k}：説明がそろっている`);
+  }
+});
+
+test('投稿サイト用の書き出し：投稿する前の注意（全話・字数・絵文字）', () => {
+  const say = (t, f, n) => Publish.siteNotes(t, f, n).map((x) => x.text).join('／');
+  assert.equal(say('あ'.repeat(70000), 'narou', 1), '', '70,000字ちょうどは、入る');
+  assert.match(say('あ'.repeat(70001), 'narou', 1), /1話 70,000字まで.*70,001字/);
+  assert.equal(say(('あ'.repeat(100) + '\n').repeat(700), 'narou', 1), '', '改行は数えない');
+  assert.match(say('あ'.repeat(100001), 'alphapolis', 1), /1話 100,000字まで/);
+  assert.equal(say('あ'.repeat(200000), 'kakuyomu', 1), '', '公式の説明にない上限は、言わない');
+  assert.match(say('やあ😀😀', 'narou', 1), /絵文字が 2つ/);
+  assert.equal(say('やあ😀', 'kakuyomu', 1), '');
+  assert.match(say('本文', 'narou', 3), /1話ずつ投稿/);
+  assert.equal(say('本文', 'pixiv', 3), '');
+  assert.equal(say('本文', 'plain', 3), '');
+});
+
 test('投稿サイト用の書き出し：字下げ・空行・記号・複数話', () => {
   const src = '地の文。\n「台詞!?」\n\n\n　続き。';
   assert.equal(Publish.convert(src, 'plain', { indent: 'add', fullwidthMarks: true }).text, '　地の文。\n「台詞！？」\n\n\n　続き。');

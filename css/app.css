@@ -1324,8 +1324,15 @@ ruby rt { font-size: 0.5em; }
 .map-hint {
   position: absolute; left: 12px; bottom: 12px; max-width: min(560px, calc(100% - 24px)); padding: 6px 10px; border-radius: 8px;
   background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--ink-2); font-size: 12px; pointer-events: none; box-shadow: var(--shadow);
+  word-break: auto-phrase;
 }
 .map-hint:empty { display: none; }
+.map-inspector .tool-hint { color: var(--ink-2); }
+/* 「消す」で消えない物の消し方（押すと、その道具に替わる） */
+.erase-ways { padding: 8px 12px 10px; border-radius: 10px; background: var(--surface-2); color: var(--ink); line-height: 1.7; }
+.erase-ways ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.erase-ways li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+@media (pointer: coarse) { .erase-ways .btn { min-height: 44px; } }
 .map-draftbar {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 8px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); z-index: 5; max-width: calc(100% - 16px); flex-wrap: wrap;
@@ -1505,7 +1512,27 @@ ruby rt { font-size: 0.5em; }
 .publish-out { font-family: var(--font-sans); font-size: 13px; line-height: 1.7; min-height: 220px; resize: vertical; white-space: pre-wrap; }
 .publish-info { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .publish-info .warn { color: var(--danger); }
-@media (max-width: 759px) { .publish-opts { grid-template-columns: minmax(0, 1fr); } }
+.publish [data-focus="top"]:focus { outline: none; }
+.publish .muted { color: var(--ink-2); }
+/* 投稿サイトへ移る：何が開いて、何をするか（ボタンは、いつも見えている下の列に置く） */
+.publish-guide { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); line-height: 1.75; word-break: auto-phrase; }
+.publish-guide summary { padding: 6px 0 2px; font-weight: 600; cursor: pointer; }
+.publish-guide ul { margin: 4px 0 6px; padding-left: 1.3em; display: grid; gap: 4px; }
+.publish-guide a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.publish-go { position: relative; text-decoration: none; }
+.publish-go .icon { opacity: .8; }
+.publish-go-say > span { display: inline-block; }
+@media (pointer: coarse) {
+  .publish .chips { gap: 8px; }
+  .publish .chips .chip { min-height: 40px; padding: 0 14px; border-radius: 20px; }
+  .publish-guide { padding-bottom: 0; }
+  .publish-guide summary, .publish-guide a { min-height: 44px; padding: 10px 0; }
+  .publish-go { min-height: 44px; }
+}
+@media (max-width: 759px) {
+  .publish-opts { grid-template-columns: minmax(0, 1fr); }
+  .publish-go { flex: 1 1 100%; min-width: 0; min-height: 44px; justify-content: center; white-space: normal; text-align: center; line-height: 1.4; }
+}
 
 /* ───── 読み上げ ───── */
 .editor-backdrop mark.mk-speak { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; text-decoration: none; }
@@ -2715,6 +2742,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
   /* 下のメニューに重ならないよう、知らせはその上に出す */
   #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+/* 地図の道具の列が下にあるとき：知らせは、道具の上に出す（知らせの中で「〇〇を使って」と案内した道具を、隠さないため） */
+@media (max-width: 899px) { html.on-map #toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 759px) { html.on-map #toast { bottom: calc(134px + env(safe-area-inset-bottom)); } }
 
 /* ───── 画面のキーボードが出ている間（スマートフォン。js/keyboard.js が html に kbd-up を付ける） ─────
    キーボードの上に残る見えている所（上から --vv-top、高さ --vv-h）にアプリを合わせ、文字を書く所を広く取る。
@@ -3202,7 +3232,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   #main { grid-row: 1; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
   #topbar { height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 12px; gap: 8px; }
   .view-title { display: none; }
-  #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #toast, html.on-map #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
   .update-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }
   .conflict-bar { top: calc(52px + env(safe-area-inset-top)); }
   /* ダイアログ：上下の余白と、見出し・ボタンの段を細くして、中身を広く */
