@@ -76,6 +76,7 @@
     docx: { path: '「Word（.docx）で書き出す」', work: true, go: () => NS.PublishDialog.openDocx(chapter()) },
     epub: { path: '「電子書籍（EPUB）で書き出す」', work: true, go: () => NS.PublishDialog.openEpub(chapter()) },
     manuscript: { path: '「原稿用紙・応募書式で印刷」', work: true, go: () => NS.Manuscript.open() },
+    prize: { path: '「新人賞に応募する」', go: () => NS.PrizeDialog.open() },
 
     // 設定
     view: { path: '設定の「表示・入力」', go: settings('view') },

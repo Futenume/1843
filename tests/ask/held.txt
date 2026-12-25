@@ -185,7 +185,7 @@ genko｜コンビニで印刷するには
 genko｜紙に印刷して読み返したい
 synopsis｜応募用のあらすじを書きたい
 prize｜小説大賞に出してみたい
-prize｜芥川賞に応募できる？
+prize-akutagawa｜芥川賞に応募できる？
 where-saved｜小説のデータはサーバーにあるの？
 backup｜念のため控えを取っておきたい
 backup｜スマホが壊れたらどうしよう
