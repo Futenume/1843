@@ -8,6 +8,7 @@ const ls = new Map();
 globalThis.window = globalThis;
 globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: (k) => { ls.delete(k); }, key: (i) => [...ls.keys()][i] ?? null, get length() { return ls.size; } };
 require('../js/worldrules.js');
+require('../js/timeline.js'); // 保存の部品が、年表の月日を整えるのに使う
 require('../js/people.js');
 const Pe = globalThis.Tsuzuri.People;
 let seq = 0;
