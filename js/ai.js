@@ -1021,7 +1021,7 @@
         feeRow('有料', '「AI」と書いてあるボタンを押したとき（キーを入れていなければ、押しても0円）', true))),
       h('table', { class: 'ai-fee ai-who' }, h('caption', null, 'だれが払う？'), h('tbody', null,
         whoRow('キーを入れていない人', '0円', '夢筆は、無料で使えます'),
-        whoRow('キーを入れて、AI を使う人', 'その人が払う', 'Anthropic に、使った分だけ', true),
+        whoRow('キーを入れた人', 'その人が払う', 'Anthropic に、使った分だけ', true),
         whoRow('夢筆を作った人や、ほかの人', '0円', 'だれが使っても、請求されません'))));
     const usd = (n) => `${n}ドル`;
     const more = () => h('details', { class: 'ai-more' },
@@ -1033,10 +1033,10 @@
         h('li', null, '1回の料金は、送る文章と答えの長さで決まります。長い話を送るほど、高くなります。「考える深さ」を「丁寧」にしても、高くなります。'),
         h('li', null, 'エラーで終わった分には、料金はかかりません。途中で「中止」を押したときと、AI が答えの途中で断ったときは、かかることがあります。'),
         h('li', null, '自分のキーを人に教えると、その人が使った分も、自分に請求されます。')),
-      h('div', { class: 'ai-price-wrap' }, h('table', { class: 'ai-price' }, h('caption', null, '100万トークンの料金（2026年12月25日に確かめたもの）'),
+      h('div', { class: 'ai-price-wrap' }, h('table', { class: 'ai-price' }, h('caption', null, '100万トークンの料金'),
         h('thead', null, h('tr', null, ['AI', '送る分', '答え'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', null, MODELS.map((m) => { const p = Cost.PRICE[m.id]; return h('tr', null, h('th', { scope: 'row' }, m.name.replace('Claude ', '')), h('td', null, usd(p.in)), h('td', null, usd(p.out))); })))),
-      h('p', { class: 'small ai-note' }, `トークンは、AI が文章を数えるときの単位です。Haiku 5.5 で、送る分が10万トークンを超えるときは、送る分が${usd(Cost.PRICE['claude-haiku-5-5'].long.in)}、答えが${usd(Cost.PRICE['claude-haiku-5-5'].long.out)}になります。`),
+      h('p', { class: 'small ai-note' }, `2026年12月25日に確かめた料金です。トークンは、AI が文章を数えるときの単位です。Haiku 5.5 で、送る分が10万トークンを超えるときは、送る分が${usd(Cost.PRICE['claude-haiku-5-5'].long.in)}、答えが${usd(Cost.PRICE['claude-haiku-5-5'].long.out)}になります。`),
       h('p', { class: 'small ai-note' }, '参考：', link('https://platform.claude.com/docs/en/about-claude/pricing', '料金の表（英語・Anthropic）'), '・', link('https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage', '払い方（英語・Anthropic）')));
     // いちばん大事な注意（本人の要望：2026-12-22）。キーを入れる欄の前に置き、入れる前は開いておく。入れたあとは、題だけを残してたたむ。
     // 画面を開いたときは、キーの欄ではなく、いちばん上の料金の所へ移る（data-focus="top"）：先に欄へ移ると、スマホでは注意が画面の上へ隠れ、キーボードも出てしまうため

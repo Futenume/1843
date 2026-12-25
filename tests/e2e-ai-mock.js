@@ -33,8 +33,13 @@ export default class Anthropic {
         : { summary: 'テンポのよい導入です。', items: [{ quote: '違和感を感じたのは', suggestion: '違和感を覚えたのは', reason: '「違和感」と「感じる」が重複', category: '表現', severity: 'warning' }, { quote: '存在しない引用', suggestion: '', reason: 'テスト', category: 'その他', severity: 'info' }] });
       const handlers = {};
       return { on(ev, fn) { handlers[ev] = fn; return this; },
-        async finalMessage() { if (window.__aiFail) { const f = window.__aiFail; window.__aiFail = null; const E = { 400: BadRequestError, 429: RateLimitError }[f.status]; throw Object.assign(new E(f.message), { status: f.status }, f.code ? { errorCode: f.code } : {}); }
-          if (handlers.text) handlers.text(payload.slice(0, 10), payload); return { stop_reason: 'end_turn', content: [{ type: 'text', text: payload }] }; } };
+        async finalMessage() { if (window.__aiFail) { const f = window.__aiFail; window.__aiFail = null; const E = { 400: BadRequestError, 402: APIError, 429: RateLimitError, 0: APIConnectionError }[f.status]; throw Object.assign(new E(f.message), { status: f.status }, f.code ? { errorCode: f.code } : {}); }
+          if (handlers.connect) handlers.connect();
+          if (window.__aiCut) { window.__aiCut = null; throw new Error('terminated'); } // 答えの途中で、つながりが切れた（本物の SDK は、APIError ではない誤りで知らせる）
+          if (window.__aiHold) { window.__aiHold = null; await new Promise((ok, ng) => ro.signal.addEventListener('abort', () => ng(new APIUserAbortError('Request was aborted.')))); }
+          if (handlers.text) handlers.text(payload.slice(0, 10), payload);
+          const more = window.__aiReply || {}; window.__aiReply = null;
+          return Object.assign({ model: params.model, stop_reason: 'end_turn', usage: { input_tokens: 6200, output_tokens: 1450, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, content: [{ type: 'text', text: payload }] }, more); } };
     } } };
   }
 }
@@ -65,6 +70,11 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(calls[0].opts.dangerouslyAllowBrowser === true && calls[0].opts.apiKey === 'sk-ant-test', 'ブラウザ用の設定でキーを渡す');
   assert(p.messages[0].content.includes('<manuscript>') && p.messages[0].content.includes('王都ルーネの朝'), '本文を送る');
   assert(await page.locator('.ai-card').count() === 2, 'AIの指摘がカードで表示される');
+  // 料金の案内：ボタンのそばに、押す前から出ていて、使うと「前回・今月」が変わる（6200＋1450トークン＝0.0538ドル＝約9円）
+  const costOf = (sel) => page.locator(sel + ' .ai-cost').first().textContent();
+  const says = async (sel, what, name) => { const t = await costOf(sel); assert(t.includes(`押すと、${what}が Anthropic に送られ`) && t.includes('キーを入れた人（あなた）に料金がかかります') && /今月 約[\d,]+円（\d+回）/.test(t), `料金の案内：${name}のボタンのそばに、送るものと、だれが払うかが書いてある（${t.slice(-24)}）`); };
+  await says('.ai-panel', '本文と設定資料', 'AIで添削・AIに相談');
+  assert((await costOf('.ai-panel')).endsWith('前回 約9円・今月 約9円（1回）'), '料金の案内：使うと、前回と今月の目安が出る');
   assert(await page.locator('.editor-backdrop .mk-ai').count() >= 1, 'AIの指摘が本文にハイライトされる');
   assert((await page.locator('.ai-card').nth(1).textContent()).includes('本文中に見つかりません'), '見つからない引用はその旨を表示');
   await page.screenshot({ path: OUT + 'ai-proof.png' });
@@ -85,8 +95,10 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   await page.locator('.panel-tabs .tab[data-tab="dict"]').click();
   await page.locator('.dict-search input').fill('黄昏');
   await page.locator('.dict-search button').click();
+  assert(/^AIに/.test(await page.getByRole('button', { name: /の意味・例文・言い換えを聞く/ }).textContent()), '有料のボタンの名前には、どれも「AI」が入っている（辞書）');
   await page.getByRole('button', { name: /の意味・例文・言い換えを聞く/ }).click();
   await page.waitForTimeout(500);
+  await says('.dict-panel, .panel-body', '調べる言葉だけ', '辞書の「AIに聞く」');
   const c3 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
   assert(c3.system.includes('国語辞典') && c3.messages[0].content.includes('黄昏') && c3.output_config.effort === 'low', '辞書から語の意味をAIに聞ける');
   assert((await page.locator('.dict-ai .ai-answer').textContent()).length > 5, '辞書にAIの回答を表示');
@@ -100,6 +112,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   await page.waitForTimeout(600);
   const c4 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
   assert(c4.system.includes('幻想生物') && c4.messages[0].content.includes('赤い鱗') && c4.output_config.format.schema.properties.preset.enum.includes('wyvern'), '生物の説明を送り、形のひな形から選ばせる');
+  await says('.cf-tools, .lore-detail', 'この生き物の設定', '説明から形を決める');
   const fig = await page.evaluate(() => { const e = Tsuzuri.App.project.entries.find((x) => x.name === '紅の翼竜'); return { figure: e.figure, length: e.fields.length }; });
   assert(fig.figure.preset === 'wyvern' && fig.figure.horns === 'ram' && fig.figure.color === '#8a2f2a' && fig.length === '20m', 'AIの答えで図の形・色・全長が決まる');
   assert((await page.locator('.cf-stage').textContent()).includes('全長 20m'), '決まった形と大きさで図を描き直す');
@@ -130,6 +143,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   await page.getByRole('button', { name: '本文からあらすじを作る（AI）' }).click();
   await page.locator('.modal').getByRole('button', { name: '作る' }).click().catch(() => {});
   await page.waitForTimeout(600);
+  await says('.view-lore', '全話の本文と設定資料', 'あらすじ');
   const c5 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
   assert(c5.system.includes('結末まで隠さずに書く') && c5.system.includes('400字前後') && c5.messages[0].content.includes('第1話') && c5.messages[0].content.includes('<settings>'), 'あらすじ：全話の本文と設定資料を送り、字数と「結末まで書く」を指定');
   const syn = await page.evaluate(() => Tsuzuri.App.project.synopsis);
@@ -142,6 +156,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(await page.locator('.sc-quick .sc-verdict').count() === 1, '採点：売れるかの判定が出る');
   await page.getByRole('button', { name: 'AI でくわしく採点する' }).click();
   await page.waitForSelector('.sc-ai-result');
+  await says('.sc-ai', '本文と設定資料', 'くわしい採点');
   const c6 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
   assert(c6.system.includes('「売れるか」') && c6.system.includes('博士の愛した数式') && c6.system.includes('ソードアート・オンライン') && c6.messages[0].content.includes('<manuscript>') && c6.messages[0].content.includes('<settings>'), '採点：原稿・設定資料と、基準の人気作の一覧を送る');
   assert(c6.output_config.format.schema.properties.similar.items.properties.title.enum.length >= 20, '採点：近い作品は一覧の中から選ばせる');
@@ -163,12 +178,13 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   await care.locator('summary').click();
   assert(await care.locator('ol').isVisible(), 'キーの注意：押すと、中身が読める');
   // 上限に達したとき：混み合っているときとは違う言い方で、いつまで・どうすればよいかを言う
-  const test = async (fail) => {
-    await page.evaluate((f) => { window.__aiFail = f; }, fail);
+  const press = async (flag, value) => {
+    await page.evaluate(([f, v]) => { window[f] = v; document.querySelector('.modal .ai-settings > [role="status"]').textContent = ''; }, [flag, value]);
     await page.locator('.modal').getByRole('button', { name: '接続テスト' }).click();
-    await page.waitForFunction(() => { const t = [...document.querySelectorAll('.modal .row .small.muted')].map((e) => e.textContent).join(''); return t && !t.includes('確認中'); });
-    return page.evaluate(() => [...document.querySelectorAll('.modal .row .small.muted')].map((e) => e.textContent).join(''));
+    await page.waitForFunction(() => { const t = document.querySelector('.modal .ai-settings > [role="status"]').textContent; return t && !t.includes('確認中'); });
+    return page.locator('.modal .ai-settings > [role="status"]').textContent();
   };
+  const test = (fail) => press('__aiFail', fail);
   const own = await test({ status: 400, message: '400 {"type":"error","error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}}' });
   assert(own.includes('Claude Console で決めた、今月の上限に達しました') && own.includes('2027年1月1日ごろ') && own.includes('Spend limits'), '自分で決めた上限に達したとき：いつまた使えるか・どこで変えるかを言う（' + own + '）');
   const ws = await test({ status: 400, message: 'You have reached your specified workspace API usage limits.' });
@@ -179,21 +195,106 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(busy.includes('混み合っています'), '混み合っているだけのときは、これまでどおり');
   const bad = await test({ status: 400, message: 'max_tokens: something' });
   assert(bad.includes('受け付けられませんでした'), 'ほかの 400 は、これまでどおり');
+  const pay = await test({ status: 402, message: '402 billing_error' });
+  assert(pay.includes('先に買った分がなくなった') && pay.includes('Billing') && !/billing_error/.test(pay), '支払いのことで止まったとき：日本語で、どこで確かめるかを言う');
+  const pay2 = await test({ status: 400, message: 'Your credit balance is too low to access the Anthropic API.' });
+  assert(pay2.includes('先に買った分がなくなった'), '先に買った分がなくなったとき（400 で返る場合）も、同じ言い方');
+  const keep = await test({ status: 400, message: 'In order to access this model, your organization or workspace must have data retention enabled.' });
+  assert(keep.includes('30日間保存する決まり') && keep.includes('ほかの AI を選んで'), '「保存しない」契約の人が Opus 5.6 を選んだとき：理由と、どうすればよいかを言う');
+  // ───── 料金の画面：だれに、いくらかかるか（本人の要望：2026-12-25「ひと目でわかるように」） ─────
+  const spent = () => page.evaluate(() => { const s = Tsuzuri.AICost.spent(); return [s.n, s.blind]; });
+  const bill = page.locator('.modal .ai-bill');
+  const calls1 = (await page.evaluate(() => window.__aiCalls)).length;
+  const [n1, b1] = await spent();
+  assert(n1 === calls1 - 8 && b1 === 0, `今月の回数：答えが返った${n1}回だけを数える（Anthropic がエラーを返した8回は、料金がかからないので数えない）`);
+  const say1 = await bill.textContent();
+  assert(say1.includes('AI のボタンを押したときだけ、料金がかかります') && say1.includes('払うのは、キーを入れた人（あなた）です') && say1.includes(`約${Math.round(n1 * 0.0538 * 160)}円（${n1}回）`), `設定の「AI」のいちばん上：押したときだけかかること・払う人・今月の目安（約${Math.round(n1 * 0.0538 * 160)}円・${n1}回）`);
+  const quiet = await test({ status: 0, message: 'Connection error.' });
+  assert(quiet.includes('接続できませんでした') && String(await spent()) === String([n1, 0]), 'はじめからつながらなかったときは、数えない');
+  const lost = await press('__aiCut', true);
+  assert(lost.includes('答えの途中で、つながりが切れました') && String(await spent()) === String([n1 + 1, 1]), '答えの途中で切れたとき：日本語で知らせ、「金額が分からない回」として数える');
+  assert((await bill.textContent()).includes('金額が分からない1回分は入っていません'), '金額が分からない回があれば、そのことを書く');
+  const broken = await press('__aiReply', { stop_reason: 'schema_enforcement_failed', content: [] });
+  assert(broken.includes('答えの形がくずれていました') && String(await spent()) === String([n1 + 2, 1]), '答えの形がくずれたとき（Opus 5.6 で加わった止まり方）：知らせて、料金も数える');
+  // 使う AI：5.6 を足した。はじめの設定（5.5）は変えない。選ぶ前に、料金と、送った文章がどうなるかを読める
+  const cards = page.locator('.modal .ai-model');
+  assert(await cards.count() === 4 && (await page.locator('.modal .ai-model input:checked').inputValue()) === 'claude-opus-5-5', '使う AI は4つ。選んであるのは、これまでと同じ Opus 5.5');
+  const c56 = await cards.filter({ hasText: 'Claude Opus 5.6' }).textContent();
+  assert(c56.includes('Opus 5.5 と同じ') && c56.includes('Anthropic に30日間保存されます') && (await cards.filter({ hasText: '30日間保存' }).count()) === 1, 'Opus 5.6：料金と、送った文章が30日間保存されることを、選ぶ前に読める');
+  await cards.filter({ hasText: 'Claude Opus 5.6' }).click();
+  assert(await page.evaluate(() => JSON.parse(localStorage.getItem('tsuzuri.settings')).aiModel) === 'claude-opus-5-6', 'Opus 5.6 を選ぶと、覚える');
+  const okTest = await press('__aiReply', null);
+  const p56 = (await page.evaluate(() => window.__aiCalls)).slice(-1)[0].params;
+  assert(/接続できました/.test(okTest) && p56.model === 'claude-opus-5-6' && p56.fallbacks === 'default' && p56.betas[0] === 'server-side-fallback-2026-07-01' && Object.keys(p56).sort().join() === 'betas,fallbacks,max_tokens,messages,model,output_config,system', 'Opus 5.6 へ送る形：受け付けない指定（考える量・温度・使う道具の強制など）を入れない');
+  assert(p56.max_tokens >= 1024 && p56.output_config.effort === 'low', '接続テスト：考える分で切れないように、答えの長さに余裕を持たせる');
+  await page.screenshot({ path: OUT + 'ai-settings.png' });
   await page.keyboard.press('Escape');
+  // 途中でやめたとき（書く画面の「中止」）
+  await page.evaluate(() => { Tsuzuri.App.navigate('write'); });
+  await page.waitForSelector('.panel-tabs');
+  await page.locator('.panel-tabs .tab[data-tab="ai"]').click();
+  assert((await page.locator('.ai-panel').textContent()).includes('使う AI：Claude Opus 5.6'), '書く画面にも、いま選んでいる AI の名前が出る');
+  await page.evaluate(() => { window.__aiHold = true; });
+  await page.getByRole('button', { name: 'AIで添削' }).click();
+  await page.getByRole('button', { name: '中止' }).click();
+  await page.waitForFunction(() => Tsuzuri.AICost.spent().blind === 2);
+  assert((await costOf('.ai-panel')).includes('前回 金額は不明・今月 約'), '途中でやめたとき：料金がかかることがあるので、「金額は不明」と書く（0円とは言わない）');
   await page.evaluate(() => { localStorage.removeItem('tsuzuri.apiKey'); });
   await page.reload();
   await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && window.Tsuzuri.App.project);
+  await page.waitForFunction(() => !document.getElementById('boot'));
+  // 色の読みやすさ（WCAG 2.2 の 1.4.3：小さい字は 4.5 以上）。後ろの色は、重なっている順にたどる
+  const faint = (sel) => page.evaluate((s) => {
+    const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+    const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+    const back = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.length === 3 || c[3] === 1) return c; } return [255, 255, 255]; };
+    const out = []; let n = 0;
+    document.querySelectorAll(s).forEach((root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const e = t.parentElement; if (!t.data.trim() || !e.checkVisibility() || e.closest('[disabled]')) continue;
+      const a = lum(rgb(getComputedStyle(e).color)), b = lum(back(e)); const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); n += 1; if (r < 4.5) out.push(`${t.data.trim().slice(0, 14)} ${r.toFixed(2)}`); } });
+    return { n, out };
+  }, sel);
   for (const [name, w, hh] of [['パソコン', 1440, 900], ['スマートフォン', 360, 780]]) {
     await page.setViewportSize({ width: w, height: hh });
     await page.evaluate(() => Tsuzuri.App.openSettings('ai'));
     await page.waitForTimeout(200);
+    // 開いたときに見えるのは、「いまは 0円」。その下に、無料と有料・だれが払うか
+    const zero = await page.evaluate(() => {
+      const bd = document.querySelector('.modal .modal-body').getBoundingClientRect(); const q = (s) => document.querySelector('.modal ' + s); const box = (s) => q(s).getBoundingClientRect();
+      const tab = [...document.querySelectorAll('.modal .tab')].find((t) => t.textContent === 'AI').getBoundingClientRect(); const bar = tab && document.querySelector('.modal .tab.active').parentElement.getBoundingClientRect();
+      return { big: q('.ai-bill-big').textContent, size: parseFloat(getComputedStyle(q('.ai-bill-big')).fontSize), seen: box('.ai-bill').top >= bd.top - 1 && box('.ai-bill').bottom <= bd.bottom, first: document.activeElement === q('.ai-bill'), fee: q('.ai-fees').textContent, tab: tab.left >= bar.left - 1 && tab.right <= bar.right + 1, more: q('.ai-more').open, small: [...document.querySelectorAll('.modal .ai-model')].filter((e) => e.getBoundingClientRect().height < 44).length };
+    });
+    assert(zero.big === 'いまは 0円' && zero.size >= 24 && zero.seen && zero.first, `${name}：キーを入れていなければ、開いてすぐ、いちばん上に大きく「いまは 0円」と出る`);
+    assert(/無料.*書く.*有料.*「AI」と書いてあるボタン.*だれが払う.*キーを入れていない人0円.*キーを入れた人その人が払う.*夢筆を作った人や、ほかの人0円/.test(zero.fee) && !zero.more, `${name}：無料のもの・有料のもの、だれが払うかを、表で見せる（細かいことは、たたんでおく）`);
+    assert(zero.tab && !zero.small, `${name}：選んだ「AI」のタブが見えている・AI を選ぶ札は、どれも44px 以上`);
     const at = await page.evaluate(() => {
       const c = document.querySelector('.modal .key-care'), k = document.querySelector('.modal input[aria-label="APIキー"]'), bd = document.querySelector('.modal .modal-body').getBoundingClientRect(), r = c.getBoundingClientRect();
-      return { open: c.open, before: !!(c.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING), top: r.top >= bd.top - 1 && r.top < bd.bottom - 60, typing: document.activeElement === k, side: document.querySelector('.modal .modal-body').scrollWidth - bd.width, text: c.textContent, links: [...c.querySelectorAll('a')].map((a) => a.href) };
+      return { open: c.open, before: !!(c.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING), typing: document.activeElement === k, near: Math.round(k.getBoundingClientRect().top - r.bottom), side: document.querySelector('.modal .modal-body').scrollWidth - bd.width, text: c.textContent, links: [...c.querySelectorAll('a')].map((a) => a.href) };
     });
-    assert(at.open && at.before && at.top && !at.typing, `${name}：キーを入れる前は、注意書きが開いていて、欄より先に目に入る（欄へは自動で移らない）`);
+    assert(at.open && at.before && at.near >= 0 && at.near < 90 && !at.typing, `${name}：キーを入れる前は、注意書きが開いていて、欄のすぐ前にある（欄へは自動で移らない）`);
     assert(/人に送ったり、画面の写真に写したりしない/.test(at.text) && /1か月に使える金額の上限/.test(at.text) && /すぐに消してください/.test(at.text) && at.side <= 0, `${name}：人に見せない・月の上限を決める・知られたら消す、の3つを書く`);
     assert(at.links.join(' ') === 'https://platform.claude.com/spending/spend-limits https://platform.claude.com/settings/keys', `${name}：上限を決める所と、キーを消す所へ行ける`);
+    await page.evaluate(() => { document.querySelector('.modal .ai-more').open = true; });
+    const detail = await page.locator('.modal .ai-more').textContent();
+    assert(/5ドルから/.test(detail) && /返金もありません/.test(detail) && /チャットの Claude（claude.ai）の有料プランとは、料金が別/.test(detail) && /エラーで終わった分には、料金はかかりません/.test(detail) && /自分のキーを人に教えると/.test(detail) && await page.evaluate(() => document.querySelector('.modal .modal-body').scrollWidth <= document.querySelector('.modal .modal-body').clientWidth), `${name}：「もっとくわしく」を開くと、払い方・返金・ほかのプランとの違い・エラーのときのことが読める（横にはみ出さない）`);
+    for (const theme of ['light', 'sepia', 'dark']) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await page.waitForTimeout(400);
+      const f = await faint('.modal .ai-settings');
+      assert(f.n > 60 && !f.out.length, `${name}・${theme}：料金の画面の字は、どれも読める濃さ（${f.n}か所）${f.out.length ? ' 薄い：' + f.out.join('／') : ''}`);
+    }
+    // キーを入れたあとの画面と、書く画面の「AI」のタブ
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { localStorage.setItem('tsuzuri.apiKey', 'sk-ant-api03-' + 'x'.repeat(80) + 'XyZ1'); Tsuzuri.App.openSettings('ai'); });
+    for (const theme of ['light', 'sepia', 'dark']) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await page.waitForTimeout(400);
+      const f = await faint('.modal .ai-bill, .modal .ai-fees, .modal .ai-models');
+      const c = await page.evaluate(() => { const a = document.createElement('div'); a.id = 'cost-probe'; a.append(Tsuzuri.AI.costLine('本文と設定資料')); document.querySelector('.modal .modal-body').append(a); return true; }) && await faint('#cost-probe');
+      await page.evaluate(() => document.getElementById('cost-probe').remove());
+      assert(f.n > 25 && c.n >= 2 && !f.out.length && !c.out.length, `${name}・${theme}：キーを入れたあとの料金の画面と、ボタンのそばの案内も、読める濃さ${[...f.out, ...c.out].length ? ' 薄い：' + [...f.out, ...c.out].join('／') : ''}`);
+    }
+    await page.evaluate(() => { localStorage.removeItem('tsuzuri.apiKey'); });
     await page.keyboard.press('Escape');
   }
   assert(errs.length === 0, 'エラーなし ' + errs.join('/'));

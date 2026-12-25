@@ -2295,6 +2295,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .ai-bill-big { font-size: 26px; font-weight: 700; line-height: 1.4; color: var(--free); word-break: auto-phrase; }
 .ai-bill.has-key .ai-bill-big { font-size: 17px; color: var(--paid); }
 .ai-bill-big > span { display: inline-block; }
+.ai-settings { word-break: auto-phrase; }
+.ai-settings :is(p, li, .ai-model-text > span) { text-wrap: pretty; }
 .ai-settings :is(.muted, .field-hint) { color: var(--ink-2); }
 .ai-bill .ai-note { color: var(--ink); }
 .ai-spent { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--surface); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
