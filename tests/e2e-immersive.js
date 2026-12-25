@@ -62,7 +62,21 @@ function fakeMedia(ctx, answers) {
   const active = (page) => page.locator('.immersive-settings .chip.active').allTextContents();
   const state = (page) => page.locator('.immersive-state').textContent();
   const again = async (page) => { await page.reload(); await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && !document.querySelector('.boot'), null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(500); };
-  const touch = async (page) => { await page.touchscreen.tap(200, 120); await page.waitForTimeout(600); };
+  /**
+   * 画面の、ボタンでない所（見出しや余白）に触れる。作品一覧に置くものが増えても、ボタンを押してしまわないように、場所は、その場で探す
+   * まわり18pxにも、ボタンがない所にする（ボタンのすぐ横に触れると、Chrome は、そのボタンを押したことにする）
+   */
+  const tapBlank = async (page) => {
+    const at = await page.evaluate(() => {
+      const free = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && !e.closest('button, a, input, select, textarea, label, summary, [role="button"], .modal-overlay'); };
+      const near = [-18, 0, 18];
+      for (let y = 90; y < innerHeight - 90; y += 6) for (const x of [200, 30]) if (near.every((dy) => near.every((dx) => free(x + dx, y + dy)))) return [x, y];
+      return null;
+    });
+    if (!at) throw new Error('確認失敗: 画面に、触れてよい余白がない');
+    await page.touchscreen.tap(at[0], at[1]);
+  };
+  const touch = async (page) => { await tapBlank(page); await page.waitForTimeout(600); };
 
   console.log('スマホのブラウザで開いたとき（ほかのアプリの中のブラウザも）：自分からは全画面にしない');
   {
@@ -133,7 +147,7 @@ function fakeMedia(ctx, answers) {
     const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(display-mode:standalone)': true });
     ok(!(await isFs(page)), '開いただけでは全画面にしない（全画面は操作の中でしか頼めない）');
     ok(await page.evaluate(() => Tsuzuri.Immersive.wanted()), 'アプリでは全画面を使う（初めの設定）');
-    await page.touchscreen.tap(30, 200);
+    await tapBlank(page);
     await waitFs(page, true);
     ok(await isFs(page), '画面に触れると全画面になる');
     // 印は fullscreenchange の知らせで付く（全画面になった直後の描画のときに届く。重いときは少し遅れる）
@@ -180,13 +194,13 @@ function fakeMedia(ctx, answers) {
     ok(await page.evaluate(() => Tsuzuri.App.settings.immersive === false), '選んだ設定が保存される');
     ok((await state(page)).includes('自分からは、全画面になりません'), '「しない」のときの説明が出る');
     await closeModal(page);
-    await page.touchscreen.tap(200, 120);
+    await tapBlank(page);
     await page.waitForTimeout(500);
     ok(!(await isFs(page)), '「しない」なら、触れても全画面にしない');
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('.boot'), null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500);
-    await page.touchscreen.tap(200, 120);
+    await tapBlank(page);
     await page.waitForTimeout(500);
     ok(!(await isFs(page)), '開き直しても、「しない」のまま');
     await settingsView(page);
@@ -224,7 +238,7 @@ function fakeMedia(ctx, answers) {
     const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true, '(display-mode:standalone)': true });
     ok(await page.evaluate(() => matchMedia('(hover: hover)').matches && !matchMedia('(pointer: coarse)').matches), '（まね：マウスがあるように答える）');
     ok(await page.evaluate(() => Tsuzuri.Immersive.touchDevice() && Tsuzuri.Immersive.wanted()), '指で触れる Android は、スマホとして全画面を使う');
-    await page.touchscreen.tap(30, 200);
+    await tapBlank(page);
     await waitFs(page, true);
     ok(await isFs(page), '画面に触れると全画面になる');
     ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
@@ -254,7 +268,7 @@ function fakeMedia(ctx, answers) {
     await page.waitForTimeout(300);
     ok(await page.evaluate(() => navigator.clipboard.readText()) === 'chrome://webapks', '「コピー」で chrome://webapks を写せる');
     await closeModal(page);
-    await page.touchscreen.tap(30, 200);
+    await tapBlank(page);
     await page.waitForTimeout(700);
     ok(!(await isFs(page)), '全画面 API を重ねない（Chrome の没入モードと取り合いになり、出した帯がすぐ消えることがあるため）');
     await page.reload();
