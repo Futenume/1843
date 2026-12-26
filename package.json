@@ -4,7 +4,7 @@
   "description": "夢筆 — 小説だけに特化した執筆アプリ（添削・設定資料・設定矛盾チェック・アイデア帳・プロット・空想地図）",
   "private": true,
   "scripts": {
-    "test": "node --test tests/engines.test.js tests/vault.test.js tests/sigil.test.js tests/timeline.test.js tests/wordcheck.test.js tests/backupguide.test.js tests/tidy.test.js tests/people.test.js tests/news.test.js tests/aicost.test.js tests/ask.test.js tests/prizes.test.js",
+    "test": "node --test tests/engines.test.js tests/vault.test.js tests/sigil.test.js tests/timeline.test.js tests/wordcheck.test.js tests/backupguide.test.js tests/tidy.test.js tests/people.test.js tests/news.test.js tests/aicost.test.js tests/ask.test.js tests/prizes.test.js tests/gather.test.js tests/notes.test.js tests/checkup.test.js tests/unreadable.test.js tests/maintenance.test.js",
     "build": "node tools/build.mjs",
     "serve": "python3 -m http.server 8765",
     "e2e": "node tests/e2e-smoke.js",
@@ -26,6 +26,8 @@
     "e2e:ask": "node tests/e2e-ask.js",
     "e2e:sites": "node tests/e2e-sites.js",
     "e2e:map": "node tests/e2e-map.js",
-    "e2e:prize": "node tests/e2e-prize.js"
+    "e2e:prize": "node tests/e2e-prize.js",
+    "e2e:notes": "node tests/e2e-notes.js",
+    "e2e:maintenance": "node tests/e2e-maintenance.js"
   }
 }
