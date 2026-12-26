@@ -1988,5 +1988,5 @@
     if (/^(?:ev:|span:|pace:|weekday)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
   }
 
-  NS.CrossCheck = { compile, check, say, ruleOf, flashAt, sentence, context };
+  NS.CrossCheck = { compile, check, say, ruleOf, flashAt, sentence, context, verbs };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
