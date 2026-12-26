@@ -17,6 +17,8 @@
   const LABEL = {}; GROUPS.forEach(([k, l]) => { LABEL[k] = l; });
   const LETTER = { character: 'p', place: 'l', org: 'o', term: 't', creature: 'b' };
   const LISTS = [['places', 'place'], ['orgs', 'org'], ['things', 'term'], ['creatures', 'creature']];
+  /** 種類を決めていないカード（「そのほか」）の印。画面の種類の名前と、ぶつからないように */
+  const NONE = '\n';
   /** この値より下の「確かさ」は、「もしかすると」に入れる */
   const SURE = 0.7;
   /** 続けて動かす長さ（ミリ秒）。これを過ぎたら、画面に順番をゆずる */
@@ -125,12 +127,12 @@
       if (!(e > s)) { const x = d.text; s = Math.max(x.lastIndexOf('\n', w.s - 1), x.lastIndexOf('。', w.s - 1)) + 1; const z = x.slice(w.s).search(/[。\n]/); e = z < 0 ? x.length : w.s + z + 1; if (w.s === 0 && w.e === 0) return null; }
       while (s < e && /[\s　]/.test(d.text[s])) s++;
       const text = tidy(d.text.slice(s, e)); if (!text) return null;
-      return { id: texts[w.ch].id, no: w.ch, s: G.rawPos(d, s), e: G.rawPos(d, e), text };
+      const rs = G.rawPos(d, s); const re = G.rawPos(d, e); return { id: texts[w.ch].id, no: w.ch, s: rs, e: re, text, raw: texts[w.ch].body.slice(rs, re) }; // raw … もとの本文のまま（書き直したあとに、探すとき）
     };
     const spots = (l) => { const out = []; (l || []).slice().sort((a, b) => a.ch - b.ch || a.s - b.s).forEach((w) => { if (out.length >= 4) return; const q = spot(w); if (q && !out.some((z) => z.no === q.no && z.s < q.e && q.s < z.e)) out.push(q); }); return out; };
     const ORDER = NS.GatherFacts.ORDER; const byId = {}; R.people.forEach((g) => { byId[g.id] = g; });
     const people = R.people.map((g) => {
-      const facts = [];
+      const facts = g.sex ? [{ k: 'sex', label: '性別', val: g.sex, norm: g.sex, note: '', sure: 1, at: [] }] : [];
       ORDER.forEach((k) => (g.facts[k] || []).forEach((f) => { facts.push({ k, label: LAB[k], val: valText(f), norm: f.norm, note: f.was ? '昔' : f.seems ? '見た目' : '', sure: f.sure, at: spots(f.at) }); }));
       return {
         type: 'character', name: g.name, forms: g.forms.slice(), reading: g.reading || '', n: g.n, sure: !!g.sure, nameless: !!g.nameless, narrator: !!g.narrator || !!g.nameless, sex: g.sex || '',
@@ -149,7 +151,8 @@
   const valText = (f) => String(f.val || '') + (f.lived && !/生き/.test(f.val) ? '（生きてきた長さ）' : '');
   function absorb(V, to, g) {
     g.facts.forEach((f) => { const o = to.facts.find((z) => z.k === f.k && String(z.norm) === String(f.norm)); if (o) { o.sure = Math.max(o.sure, f.sure); o.at = o.at.concat(f.at).slice(0, 4); } else to.facts.push(f); });
-    const ORDER = NS.GatherFacts.ORDER; to.facts.sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
+    const ORDER = ['sex'].concat(NS.GatherFacts.ORDER); if (to.facts.filter((f) => f.k === 'sex').length > 1) to.facts.splice(to.facts.findIndex((f) => f.k === 'sex'), 1);
+    to.facts.sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
     g.rels.forEach((r) => { if (r.name !== to.name && !to.rels.some((z) => z.name === r.name)) to.rels.push(r); }); to.n += g.n; to.narrator = true; to.merged = (to.merged || []).concat(g.name); if (!to.sex) to.sex = g.sex;
     to.chs = Array.from(new Set(to.chs.concat(g.chs))).sort((a, b) => a - b); V.people.splice(V.people.indexOf(g), 1);
     V.people.forEach((h) => { h.rels = h.rels.filter((r) => !(h === to && r.name === g.name)); h.rels.forEach((r) => { if (r.name === g.name) { r.text = r.text.replace(g.name, to.name); r.name = to.name; } }); });
@@ -172,6 +175,9 @@
   const entryOf = (p, g) => { const l = (p.entries || []).filter((e) => [e.name].concat(e.aliases || []).some((w) => w && g.forms.includes(w))); return l.find((e) => e.type === g.type) || null; };
   const cardOf = (p, g) => of(p).cards.find((c) => c.from && c.group === g.type && g.forms.includes(c.from)) || null;
 
+  /** 本文から抜き出した文（「これはちがう」とした文は出さない） */
+  const quotes = (p, g) => g.quotes.filter((q) => !hidden(p, g, 'quote', q.text));
+
   /**
    * 種類ごとの、画面に出すもの
    * { type, label, found: [読み取ったもの（まだ書き足していない）], own: [自分で書いたカード], names: [名前だけの人物] }
@@ -182,13 +188,13 @@
     const list = { character: 'people' }; LISTS.forEach(([k, t]) => { list[t] = k; });
     GROUPS.forEach(([type, label]) => {
       const own = cards.filter((c) => c.group === type); const all = V && list[type] ? V[list[type]].filter((g) => g.sure && !f.ignore.includes(g.name) && !cardOf(p, g)) : [];
-      const facts = (g) => g.facts.filter((x) => !hidden(p, g, x.k, x.val)).length + g.rels.filter((r) => !hidden(p, g, 'rel', r.text)).length + (g.quotes.length ? 1 : 0);
+      const facts = (g) => g.facts.filter((x) => x.k !== 'sex' && !hidden(p, g, x.k, x.val)).length + g.rels.filter((r) => !hidden(p, g, 'rel', r.text)).length + quotes(p, g).length;
       const found = type === 'character' ? all.filter((g) => facts(g) || g.nameless) : all; const names = type === 'character' ? all.filter((g) => !facts(g) && !g.nameless) : [];
       const world = V && type === 'world' ? V.world.filter((q) => !f.hide.includes(factKey('', 'world', q.text)) && !own.some((c) => c.body.includes(q.text))) : [];
       out.push({ type, label, own, found, names, world, count: own.length + found.length + names.length + world.length });
     });
     const more = []; cards.forEach((c) => { if (!LABEL[c.group] && !more.includes(c.group)) more.push(c.group); });
-    more.forEach((g) => { const own = cards.filter((c) => c.group === g); out.push({ type: g, label: g || 'そのほか', own, found: [], names: [], world: [], free: true, count: own.length }); });
+    more.forEach((g) => { const own = cards.filter((c) => c.group === g); out.push({ type: g || NONE, label: g || 'そのほか', own, found: [], names: [], world: [], free: true, count: own.length }); });
     return out;
   }
   /** まだ種類の分からない言葉（読み取りが、はっきり決められなかったもの） */
@@ -200,11 +206,15 @@
   }
   /** 書き足したカードにまだ無い、本文から見つかったこと */
   function news(p, card) {
-    const V = isOn(p) ? result(p) : null; if (!V || !card.from || !LETTER[card.group]) return [];
-    const list = card.group === 'character' ? V.people : V[LISTS.find(([, t]) => t === card.group)[0]]; const g = list.find((x) => x.forms.includes(card.from)); if (!g) return [];
+    const g = foundOf(p, card); if (!g) return [];
     const text = card.rows.map((r) => r.v).concat(card.body).join('\n'); const known = (v) => text.includes(v.replace(/（昔）|（見た目）/g, ''));
-    return g.facts.filter((x) => x.sure >= SURE && !hidden(p, g, x.k, x.val) && !known(x.val)).map((x) => ({ g, k: x.k, label: x.label, val: x.val, at: x.at }))
-      .concat(g.rels.filter((r) => r.sure >= SURE && !hidden(p, g, 'rel', r.text) && !known(r.text)).map((r) => ({ g, k: 'rel', label: 'つながり', val: r.text, at: r.at })));
+    return g.facts.filter((x) => x.sure >= SURE && !hidden(p, g, x.k, x.val) && !known(x.val)).map((x) => ({ label: x.label, val: x.val + (x.note ? `（${x.note}）` : '') }))
+      .concat(g.rels.filter((r) => r.sure >= SURE && !hidden(p, g, 'rel', r.text) && !known(r.text)).map((r) => ({ label: 'つながり', val: r.text })));
+  }
+  /** 書き足したカードの元になった、本文から見つかったもの */
+  function foundOf(p, card) {
+    const V = isOn(p) ? result(p) : null; if (!V || !card.from || !LETTER[card.group]) return null;
+    const l = card.group === 'character' ? V.people : V[LISTS.find(([, t]) => t === card.group)[0]]; return l.find((x) => x.forms.includes(card.from)) || null;
   }
 
   // ───── 添削で使う名前 ─────
@@ -223,21 +233,20 @@
 
   // ───── テキスト ─────
   function toText(p) {
-    const f = of(p); const out = [`# ${p.title}　創作ノート`, '']; const V = f.on ? result(p) : null;
-    if (V) out.push('本文から自動で書き出したものと、自分で書いたものです。自動の分には、見落としやまちがいもあります。', '');
-    const ch = (q) => `第${q.no + 1}話`;
+    const f = of(p); const out = [`${p.title || '無題'}　創作ノート`, '']; const V = f.on ? result(p) : null;
+    if (V) out.push('夢筆が本文を読んで自動で書き出したものと、自分で書いたものです。', '自動の分には、見落としやまちがいもあります。「？」は、はっきりしないものです。', '');
+    const ch = (q) => `第${q.no + 1}話`; const head = (name, yomi, note) => `■ ${name || '（無題）'}${yomi ? `（${yomi}）` : ''}${note ? '　' + note : ''}`;
     sections(p).forEach((s) => {
-      if (!s.count) return; out.push(`## ${s.label}`, '');
-      s.own.forEach((c) => { out.push(`### ${c.title}${c.reading ? `（${c.reading}）` : ''}`, ''); c.rows.forEach((r) => { if (r.k || r.v) out.push(`- ${r.k || '（項目）'}：${r.v}`); }); if (c.rows.length) out.push(''); if (c.body.trim()) out.push(c.body.trim(), ''); });
+      if (!s.count) return; out.push(`【${s.label}】`, '');
+      s.own.forEach((c) => { out.push(head(c.title, c.reading, '')); c.rows.forEach((r) => { if (r.k || r.v) out.push(`　${r.k || '（項目）'}：${r.v.replace(/\n/g, '\n　　')}`); }); if (c.body.trim()) out.push(c.body.trim()); out.push(''); });
       s.found.forEach((g) => {
-        out.push(`### ${g.name}${g.reading ? `（${g.reading}）` : ''}`, ''); const L = []; if (g.sex) L.push(`- 性別：${g.sex}`);
-        rows(p, g).forEach((r) => L.push(`- ${r.label}：${r.vals.map((v) => v.text + (v.sure < SURE ? '（もしかすると）' : '')).join('、')}`)); if (g.kind) L.push(`- 種類：${g.kind}`);
-        g.quotes.forEach((q) => L.push(`- 「${q.text}」（${ch(q)}）`)); out.push(...(L.length ? L : ['（まだ何も書いてありません）']), '');
+        out.push(head(g.name, g.reading, g.kind)); rows(p, g).forEach((r) => out.push(`　${r.label}：${r.vals.map((v) => v.text + (v.sure < SURE ? '？' : '')).join('、')}`));
+        if (g.calls.length) out.push(`　呼ばれ方：${g.calls.join('、')}`); quotes(p, g).forEach((q) => out.push(`　「${q.text}」（${ch(q)}）`)); out.push('');
       });
       if (s.names.length) out.push('ほかに名前が出てくる人物：' + s.names.map((g) => g.name).join('、'), '');
-      s.world.forEach((q) => out.push(`- ${q.text}（${ch(q)}）`)); if (s.world.length) out.push('');
+      s.world.forEach((q) => out.push(`・${q.text}（${ch(q)}）`)); if (s.world.length) out.push('');
     });
-    return out.join('\n').replace(/\n{3,}/g, '\n\n');
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
   }
   /** 1人（1つ）の、項目ごとの行。確かなものが先、「もしかすると」はあと */
   function rows(p, g) {
@@ -249,5 +258,5 @@
     return out;
   }
 
-  NS.Notes = { ENGINE, GROUPS, LABEL, LETTER, SURE, of, data, isOn, load, read, stop, forget, result, fresh, progress, watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn); }, options, sections, unsure, news, rows, names, skim, sureNames, entryOf, cardOf, factKey, hidden, toText, isNarr };
+  NS.Notes = { ENGINE, GROUPS, LABEL, LETTER, SURE, NONE, of, data, isOn, load, read, stop, forget, result, fresh, progress, watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn); }, options, sections, unsure, news, foundOf, rows, quotes, names, skim, sureNames, entryOf, cardOf, factKey, hidden, toText, isNarr };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
