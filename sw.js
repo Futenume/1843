@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'b7d0b13ce74e';
+const VERSION = '2e46d959a3c6';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "eeef34696c6e4fb4",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "957df5da93d436d7",
-  "js/version.js": "5a01f3d292ce715f",
+  "js/version.js": "e4cba254c837c0ed",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -71,7 +71,7 @@ const FILES = {
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c9eac2eaf759abf8",
-  "js/views/notes.js": "6d602fcd858b0d12",
+  "js/views/notes.js": "af0f4325c76f9ea0",
   "js/views/map.js": "8633ea453a243190",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
@@ -94,7 +94,7 @@ const FILES = {
   "js/gather-words.js": "1894dea76fd8fa7a",
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
-  "js/gather-facts.js": "c981785e3f296226",
+  "js/gather-facts.js": "f898e0358ce26485",
   "privacy.html": "dcb0390a912d2113",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
