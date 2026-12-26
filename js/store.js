@@ -410,7 +410,7 @@
    * 文の長さは切らない（書いたものを失わないように）。数と名前の長さだけ、決めておく
    */
   function normFree(v) {
-    const f = obj(v); const name = (w) => str(w).trim().slice(0, 80);
+    const f = obj(v); const name = (w) => (typeof w === 'string' ? w.trim().slice(0, 80) : '');
     const words = (l, n) => Array.from(new Set(arr(l).map(name).filter(Boolean))).slice(0, n);
     const map = (o, ok) => { const to = {}; Object.keys(obj(o)).slice(0, 3000).forEach((k) => { const w = name(o[k]); if (k && k === name(k) && k !== '__proto__' && w && (!ok || ok.includes(w))) to[k] = w; }); return to; };
     const time = (t) => (Number.isFinite(+t) && +t > 0 ? +t : Date.now());

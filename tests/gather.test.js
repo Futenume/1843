@@ -37,6 +37,10 @@ test('ふつうの言葉を、人物や場所にしない', () => {
   const R = one('　彼女はコーヒーを飲み、テーブルにカップを置いた。スマートフォンが鳴った。「もしもし」と彼女は言った。\n　ドアを開けると、駅前の道はもう暗い。先生はため息をついた。「ありがとう」と少年が言った。');
   ['コーヒー', 'テーブル', 'カップ', 'スマートフォン', 'ドア', 'ため息', '彼女', '先生', '少年', '駅前'].forEach((w) => assert.ok(!who(R, w) && !R.places.concat(R.orgs, R.things, R.creatures).some((c) => c.name === w), w));
 });
+test('「黒の森」「白の塔」のような場所は、2回出てくれば見つける。「夜の森」「氷の城」は、はっきりしない言葉にする', () => {
+  const S = (w, n) => one(`　リオは${w}へ入った。${w}は、昼でも暗い。${n > 2 ? `${w}には魔獣がいる。` : ''}\n　リオは笑った。`).places.find((c) => c.name === w); ['黒の森', '白の塔', '嘆きの森'].forEach((w) => assert.equal(S(w, 2)?.sure, true, w));
+  ['夜の森', '氷の城'].forEach((w) => { assert.ok(!S(w, 2), w); assert.equal(S(w, 3)?.sure, false, w); });
+});
 test('語り手（俺・わたくしなど）の名前が分からないときは、「語り手」として出す', () => {
   const R = one('　俺は走った。息が苦しい。俺は立ち止まり、空を見上げた。俺の手は震えていた。俺は十八歳だ。\n　空は青かった。俺はもう一度走り出した。'); const p = R.people.find((g) => g.narrator); assert.ok(p, '語り手'); assert.ok(p.nameless); assert.equal(p.facts.age[0].norm, 18);
 });

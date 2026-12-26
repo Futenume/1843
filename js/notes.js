@@ -105,8 +105,8 @@
           if (now() - t > SLICE) { me.at = r.value; tell(); await rest(); if (me.stop) return null; t = now(); }
           r = it.next();
         }
-        if (me.stop) return null;
-        const view = digest(r.value, texts, p);
+        await rest(); if (me.stop) return null; // まとめ・画面を作るのは、それぞれ別の番に（1回の仕事を長くしない）
+        const view = digest(r.value, texts, p); await rest(); if (me.stop) return null;
         last = { id: p.id, texts, opts, view };
         if (isOn(p)) data(p).names = sureNames(view); // 次に添削で使う（保存は、次に作品を保存するとき）
         return view;

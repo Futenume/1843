@@ -245,6 +245,8 @@
   const PLACE_OF = '(?:谷|森|塔|丘|湖|海|山|島|村|町|街|里|城|館|洞窟|洞|遺跡|泉|門|橋|神殿|平原|草原|荒野|迷宮|砂漠|峠|滝|沼|岬|渓谷|大地|都|国|庭|墓|墓場|港|砦|祠|酒場|宿|店|図書館|回廊|森林|樹海|火山|雪原|高原|大陸|島々|海峡|湾|川|樹|大樹|広場|通り|駅|星)';
   const RE_PLACE_OF = new RegExp('^の(' + PLACE_OF + ')(?![' + KJ + KT + '])');
   const OF_HEAD_STOP = /^(?:学校|病院|寺|神社|駅|宿|家|屋敷|王宮|宮殿|教会|神殿|大学|高校|中学|会社|役所|公園|墓地|町家|農家|旅館|温泉宿|私|僕|俺|我|彼|彼女|自分|誰|誰か|皆|人|人々|村人|住人|隣|隣町|山|川|海|村|町|街|国|城|島|森|北|南|東|西|前|後|奥|裏|表|下|上|中|内|外|先|近く|遠く|向こう|一番|最後|最初|次|別|他|元|昔|今|今日|昨日|明日|地元|田舎|都会|故郷|母|父|祖母|祖父|王|女王|神|神々|魔王|敵|味方|目|目的|目の前|周囲|周辺|辺り|両側|左右|反対側|麓|一面|無人|多く|数々|全て|世界|世界中|大陸|大陸中|近所|最寄り|駅前|冬|夏|春|秋|夜|朝|昼|夕方|深夜|早朝|毎日|行きつけ|馴染み|噂|例|当時|以前|本物|普通|唯一|二つ|三つ|一つ|幾つ|最大|最古|最強|有数|有名|名物|緑|青|赤|白|黒|金|銀|石|木|煉瓦|氷|雪|砂|水|火|風|土|光|闇|花|桜|竹|松|杉|草|岩|鉄|ガラス|コンクリート|レンガ|アスファルト|テレビ|ゲーム|ネット|アパート|マンション|ビル|ホテル|デパート|コンビニ|スーパー|オレンジ|ピンク|ブルー|グレー|ベージュ|パン|ラーメン|カレー|ケーキ|コーヒー)$/;
+  // 色だけの「黒の森」「白の塔」は、名前のことが多い（ただの色なら「黒い森」と言う）。「夜の森」「氷の城」は、名前のことも、ただの言い方のこともある（何度も出てくれば「まだ分からない言葉」へ）
+  const OF_HEAD_COLOR = /^(?:黒|白|赤|青|紅|蒼|紫|緋|翠)$/; const OF_HEAD_MAYBE = /^(?:夜|氷|炎|雪|光|闇|影|風|星|月|死|霧|花|水|火|土|砂|金|銀|緑|冬|春|夏|秋)$/;
   const SPLIT_STOP = new Set(words('宮殿 神殿 御殿 本殿 拝殿 沈殿 社殿 仏殿 湯殿 寝殿 貴殿 彼氏 摂氏 華氏 両氏 諸氏 同氏 某氏 姓氏 長老 元老 家老 敬老 初老 海老 養老 古老 不老 早老 宿老 諸君 主君 暴君 名君 若君 姫君 父君 母君 兄君 弟君 妹君 夫君 細君 有様 模様 仕様 同様 異様 多様 一様 奥様 皆様 貴様 俺様 何様 神様 仏様 王様 姫様 殿様 若様 旦那様 花嫁 兄嫁 老爺 老婆 産婆 鬼婆 山姥 義兄 義姉 長兄 次兄 実兄 実姉 亡兄 愛嬢 令嬢 老嬢 旗手 相手方 担任 学校長 社長 会長 部長 課長 店長 村長 町長 隊長 団長 艦長 船長 機長 駅長 園長 塾長 所長 局長 署長 組長 班長 係長 工場長 書記長 事務長 婦長 師長 教授 助教授 准教授 名誉教授 国王 女王 魔王 帝王 法王 覇王 先王 前王 大王 仁王 閻魔大王 王妃 前王妃 皇后 大佐 中佐 少佐 大尉 中尉 少尉 軍曹 伍長 将軍 大将軍 元帥 大元帥 博士 女医 侍女 女史 選手 新人選手 助手 主将 名主将 大臣 右大臣 左大臣 内大臣 総理大臣 外務大臣 大蔵大臣 議員 国会議員 市会議員 県議会議員 知事 県知事 都知事 首相 前首相 大統領 前大統領 副大統領 記者 新聞記者 雑誌記者 芸能記者 医師 女医師 外科医師 牧師 女牧師 神父 老神父 和尚 小和尚 老和尚 巡査 若巡査 刑事 老刑事 若手刑事 新米刑事 敏腕刑事 警部 名警部 検事 女検事 主任検事 判事 裁判長 弁護士 女弁護士 新人弁護士 敏腕弁護士 監督 映画監督 新監督 総監督 助監督 師範 師範代 番頭 大番頭 親分 大親分 若頭 女将 若女将 隊員 新隊員 女隊員 探検隊員 主任 副主任 看護主任 研究主任 学年主任 編集長 副編集長 司書 老人 一老人 独居老人 翁 老翁 夫人 貴夫人 伯爵夫人 公爵夫人 侯爵夫人 子爵夫人 男爵夫人 社長夫人 若夫人 前夫人 皇女 第一皇女 王女 第一王女 第二王女 王子 第一王子 第二王子 第三王子 皇子 皇帝 前皇帝 初代皇帝 姫 舞姫 歌姫 乙姫 公爵 大公爵 侯爵 伯爵 辺境伯 子爵 男爵 老男爵 若男爵 老師 薬師 漁師 医師 教師 講師 技師 猟師 絵師 仏師 占術師 呪術師 召喚師 調教師 調律師 魔術師 魔導師 手品師 人形師 詐欺師 陰陽師 師匠 大師匠 師 恩師 先生 新先生 女先生 担任先生 保健先生 音楽先生 先輩 女先輩 大先輩 部長先輩'));
 
   const TRADE = /^(?:[本薬花肉魚米酒靴服宿飯茶質床氷油炭紙筆傘畳桶紺石問湯車電馬部小母平長納楽牢]|八百|豆腐|菓子|和菓子|洋菓子|呉服|古着|古本|文房具|雑貨|道具|古道具|武器|防具|鍛冶|髪結|蕎麦|寿司|鮨|鰻|団子|煙草|材木|下駄|染物|仕立|洗濯|植木|左官|両替|旅籠|料理|居酒|焼鳥|焼肉|牛乳|新聞|写真|時計|眼鏡|楽器|玩具|駄菓子|情報|便利|金物|荒物|乾物|海苔|味噌|醤油|塩|餅|饅頭|貸本|損料|口入|献残|葉茶|一軒|二軒|何軒|不動産|建具|経師|表具|仏具|瀬戸物|陶器|骨董|果物|八百|弁当|定食|何でも|皮肉|照れ|技術|政治|専門|事情|殺し|用心棒|始末|運び|壊し|消し|組)屋$/;
@@ -363,7 +365,7 @@
       }
       if (m[2]) { // 漢字
         const r = m[2]; const nx = x[e] || '';
-        const of = RE_PLACE_OF.exec(x.slice(e, e + 6)); if (of && r.length <= 5 && (quoted(s, e + 1 + of[1].length) || (!OF_HEAD_STOP.test(r) && !isGeneric(r) && r !== '剣' && !/[のなたいる]$/.test(x.slice(Math.max(0, s - 1), s))))) ofPlace(r + 'の' + of[1], s, e + 1 + of[1].length);
+        const of = RE_PLACE_OF.exec(x.slice(e, e + 6)); if (of && r.length <= 5 && (quoted(s, e + 1 + of[1].length) || ((OF_HEAD_COLOR.test(r) || OF_HEAD_MAYBE.test(r) || (!OF_HEAD_STOP.test(r) && !isGeneric(r))) && r !== '剣' && !/[のなたいる]$/.test(x.slice(Math.max(0, s - 1), s))))) ofPlace(r + 'の' + of[1], s, e + 1 + of[1].length, OF_HEAD_MAYBE.test(r));
         if (IS_KATA.test(nx) && nx !== 'ー') continue; // うしろのカタカナの番で見る
         if (IS_HIRA.test(nx) && r.length <= 3 && !SURN.has(r) && !SOFT.has(r) && !KANJI_STOP.has(r) && !W.PEOPLE.has(r) && !W.KIN[r]) { const g = givenAfter(x, e); if (g.length >= 3) { const c = add(r + g, 'full', s, e + g.length); c.sur = r; c.giv = g; c.weak = true; RE_TOK.lastIndex = e + g.length; continue; } }
         // 「妹のこより。」「後輩のひかりが」：続きがらや役目のうしろの、ひらがなの名前
@@ -459,8 +461,8 @@
         const c = add(w, kata ? (/[・＝]/.test(w) ? 'west' : 'kata') : hira ? 'hira' : 'kanji', s, s + w.length); hit(c, 'p', 4, 'named'); c.strong++; c.listed = true; c.word = false; if (!/(?:この|その|あの)[^。]{0,8}名/.test(q)) c.told = { ch: doc.no, pos: s, dlg: i + 1 };
       }
     }
-    function ofPlace(name, s, e) {
-      const c = add(name, 'of', s, e); const q = quoted(s, e);
+    function ofPlace(name, s, e, may) {
+      const c = add(name, 'of', s, e); const q = quoted(s, e); if (may && !q) c.may = (c.may || 0) + 1;
       hit(c, 'l', q ? 3 : 1, q ? 'quoted' : 'suffix');
       if (!c.ev.title && extra.titles.indexOf(name) >= 0) hit(c, 'l', 2, 'title');
     }
@@ -541,6 +543,7 @@
       return v >= 2.5 ? { kind: best, sure: true } : v >= 1.4 && c.n >= 2 ? { kind: best, sure: c.n >= 3 } : none;
     }
     if (c.shape === 'box') { const w = c.name; const kind = c.boxGo || BOX_PLACE.test(w) ? 'l' : BOX_ORG.test(w) ? 'o' : BOX_BEAST.test(w) ? 'b' : 't'; return { kind, sure: c.n >= 2 || !!c.boxHint }; }
+    if (c.shape === 'of' && c.may && c.may === c.n && !c.ev.title) return c.n >= 3 && (c.ev.go || c.ev.named || c.ev.live) ? { kind: 'l', sure: false } : none;
     if (c.shape === 'of') return c.l >= 3 || (c.n >= 2 && c.l >= 2.8) ? { kind: 'l', sure: true } : none;
     if (c.shape === 'west') { if (c.l > c.p + 2) return { kind: 'l', sure: true }; if (c.t > c.p + 2 || (c.ev.quoted && !st)) return { kind: 't', sure: true }; return c.p >= 1 || RE_VON.test(c.name) ? { kind: 'p', sure: true } : none; }
     if (c.beast && !(st && c.p > c.b)) return { kind: 'b', sure: true };
