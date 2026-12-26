@@ -138,6 +138,7 @@ async function read(browser) {
 // 行き先ごとの、開いたかどうかの確かめ
 const AT = {
   write: () => Tsuzuri.App.route === 'write' && !!document.querySelector('.editor-input'),
+  ideas: () => Tsuzuri.App.route === 'ideas' && !!document.querySelector('.quick-add'),
   lore: () => Tsuzuri.App.route === 'lore' && !!document.querySelector('.lore-tabs'),
   person: () => Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ',
   timeline: () => Tsuzuri.App.route === 'lore' && /年表/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
