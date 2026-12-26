@@ -1,5 +1,5 @@
 'use strict';
-// 自由帳（本文の読み取り）の部品を、Node で動かすための準備と、答えつきの短い小説の読み方
+// 創作ノート（本文の読み取り）の部品を、Node で動かすための準備と、答えつきの短い小説の読み方
 const fs = require('node:fs'); const path = require('node:path');
 globalThis.window = globalThis; globalThis.Tsuzuri = globalThis.Tsuzuri || {};
 const js = path.join(__dirname, '../../js');

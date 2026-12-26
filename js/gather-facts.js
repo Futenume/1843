@@ -110,21 +110,45 @@
       });
       S.all[no] = out; S.men[no] = out.filter((m) => m.entryId[0] === 'p');
     });
-    narrators(S); tags(S);
+    shareOut(S); aliases(S); narrators(S); tags(S);
     const all = {}; const per = docs.map((d, no) => { const c = {}; S.men[no].forEach((m) => { if (!m.dlg && m.subj) { const w = m.subj === 'は' ? 1.5 : 1; c[m.entryId] = (c[m.entryId] || 0) + w; all[m.entryId] = (all[m.entryId] || 0) + w; } }); return c; });
     S.pov = docs.map((d, no) => { const c = per[no]; const l = Object.keys(all).sort((a, b) => ((c[b] || 0) * 3 + all[b]) - ((c[a] || 0) * 3 + all[a])).slice(0, 4); return d.narr ? [d.narr] : l; });
+    // 物語ぜんたいの中心の人（いちばん多く動きが書かれている人。同じくらいなら、先に出てきた人）
+    { const ids = Object.keys(all); let b = null; ids.forEach((id) => { if (!b || all[id] > all[b]) b = id; }); let f = null; S.men.some((l) => l.some((m) => { if (m.dlg || !m.subj) return false; f = m.entryId; return true; })); S.hero = f && b && f !== b && all[f] + 1.5 >= all[b] ? f : b; }
     return S;
+  }
+
+  /** 「真山」という名字の人が2人いるとき：直前に出てきた方の「真山」（まだ出ていなければ、次に出てくる方） */
+  function shareOut(S) {
+    const share = {}; S.R.people.forEach((g) => (g.shared || []).forEach((w) => { const l = S.R.people.filter((h) => h === g || h.cands.some((c) => c.parts && c.parts.indexOf(w) >= 0)).map((h) => h.id); if (l.length > 1) share[w] = l; }));
+    const ws = Object.keys(share); if (!ws.length) return; const seq = []; S.men.forEach((l) => l.forEach((m) => seq.push(m))); const to = (m, id) => { m.entryId = id; m.ids = [id]; };
+    ws.forEach((w) => {
+      const set = new Set(share[w]); let told = null; let last = null; const wait = [];
+      seq.forEach((m) => { if (m.form === w) { if (told || last) to(m, told || last); else wait.push(m); return; } if (!set.has(m.entryId)) return; last = m.entryId; if (!m.dlg) told = last; wait.splice(0).forEach((z) => to(z, last)); });
+      share[w].forEach((id) => { const g = S.who[id]; const has = seq.some((m) => m.entryId === id && m.form === w); const i = g.forms.indexOf(w); if (has && i < 0) g.forms.push(w); else if (!has && i >= 0 && g.forms.length > 1) g.forms.splice(i, 1); });
+    });
+    firsts(S);
+  }
+  const firsts = (S) => { const f = {}; S.men.forEach((l, no) => l.forEach((m) => { if (!f[m.entryId]) f[m.entryId] = { ch: no, pos: m.start }; })); Object.keys(f).forEach((id) => { const g = S.who[id]; if (g.first && (g.shared || g.forms.length > 1)) g.first = f[id]; }); };
+  /** もう1つの名前（「健吾。ゲームの中では、ケンという名前になっている」）は、同じ人としてあつかう */
+  const RE_ALIAS = /^[」』]?(?:という(?:名前|名|呼び名|あだ名|通り名|通称|偽名|芸名|源氏名)(?:に|で|を|だ|が)|と(?:呼ばれて|よばれて)いる)/;
+  function aliases(S) {
+    S.alias = []; S.docs.forEach((d, no) => S.men[no].forEach((m) => {
+      if (m.dlg || m.subj) return; const g = S.who[m.entryId]; if (!g || g.forms.length !== 1 || !g.first || g.first.ch !== no || g.first.pos !== m.start || !RE_ALIAS.test(d.text.slice(m.end + m.hon.length, m.end + m.hon.length + 16))) return;
+      const from = d.text.lastIndexOf('\n', m.start) + 1; const l = S.men[no].filter((q) => !q.dlg && q.entryId !== m.entryId && q.start >= from && q.start < m.start); const to = l.filter((q) => q.subj === 'は').pop() || l.pop(); if (!to) return; S.bind[m.entryId] = to.entryId; S.alias.push([m.entryId, to.entryId]);
+    })); if (S.alias.length) S.men.concat(S.all).forEach((l) => l.forEach((m) => { if (S.bind[m.entryId]) { m.entryId = S.bind[m.entryId]; m.ids = [m.entryId]; } }));
   }
 
   /** 「隊長」「父上」と呼ばれる人が、だれなのか（1人に決まるときだけ） */
   const CALLW = W.TITLE.concat(['先生', '師匠', '親方', '大将', '殿下', '陛下', '閣下', '姫様', '王子様', '王様', '若様', '若', '旦那様', '旦那', '奥様', '先輩', 'マスター', 'リーダー', 'キャプテン', 'ボス', 'シスター', '親分', '校長先生', '神父様', '社長さん', '店長さん', '大家さん', '刑事さん', '女将さん', '坊ちゃま', '坊ちゃん', '坊っちゃん', 'お嬢様', 'お嬢さん', 'お嬢'], Object.keys(W.KIN).filter((k) => KIN_MINE.test(k)));
   const RE_CALLW = new RegExp('(?:^|[、。！？!?…　])(?:(?:はい|ええ|いえ|いや|うん|おい|ねえ|なあ|あの|あっ|えっ|ああ|おお|おはよう|お?ありがとう)(?:ございます)?、?)?(' + W.alt(Array.from(new Set(CALLW))) + ')(?=[、。！？!?…ーっ～〜」』]|$)', 'g');
   const RE_TAGB = new RegExp('(' + W.alt(Array.from(new Set(CALLW.concat(Object.keys(W.KIN))))) + ')(?:の|、)?$');
-  const tagOf = (w) => (W.KIN[w] ? 'K:' + W.KIN[w] : w.replace(/(?:様|さま|さん|先生)$/, '') || w);
+  const tagOf = (w) => { if (W.KIN[w]) return 'K:' + W.KIN[w]; const b = W.beastOf(w); return b ? 'B:' + b : w.replace(/(?:様|さま|さん|先生)$/, '') || w; };
+  const RE_BEASTB = new RegExp('((?:[一-龠ぁ-ん]{0,2})' + W.BEAST + ')の$'); const RE_KINNAME = new RegExp('^(?:は|が)、?[^。、「」]{0,10}?(' + W.alt(Object.keys(W.KIN).filter((k) => k.length > 1)) + ')の名(?:前)?(?:だ|で|。)');
   function tags(S) {
     const T = new Map(); const put = (w, id) => { if (!w) return; const k = tagOf(w); if (!T.has(k)) T.set(k, new Set()); T.get(k).add(id); };
     S.R.people.forEach((g) => g.cands.forEach((c) => { Object.keys(c.titles || {}).forEach((t) => put(t, g.id)); Object.keys(c.roles || {}).forEach((t) => put(t, g.id)); Object.keys(c.hons || {}).forEach((t) => { if (/先生|師匠|殿下|陛下|閣下|先輩/.test(t)) put(t, g.id); }); }));
-    S.docs.forEach((d, no) => S.men[no].forEach((m) => { const r = RE_TAGB.exec(d.text.slice(Math.max(0, m.start - 8), m.start)); if (r) put(r[1], m.entryId); }));
+    S.docs.forEach((d, no) => S.men[no].forEach((m) => { const r = RE_TAGB.exec(d.text.slice(Math.max(0, m.start - 8), m.start)); if (r) put(r[1], m.entryId); const b = RE_BEASTB.exec(d.text.slice(Math.max(0, m.start - 9), m.start)); if (b) put(W.beastOf(b[1]) ? b[1] : '', m.entryId); const n = RE_KINNAME.exec(d.text.slice(m.end + m.hon.length, m.end + m.hon.length + 30)); if (n) put(n[1], m.entryId); }));
     S.tags = T; S.called = (w) => called(S, w); S.tagged = (w) => { const s = T.get(tagOf(w)); return !!s && s.size > 1; };
     S.callw = (t, f) => { let m; RE_CALLW.lastIndex = 0; while ((m = RE_CALLW.exec(t)) !== null) { const id = called(S, m[1]); if (id) f(id, m.index); } };
   }
@@ -141,6 +165,7 @@
     const p = x.lastIndexOf('\n', m.start) + 1; const t = x.slice(p, m.start); if (new RegExp('(?:^|[、。　\\s])' + MEW + '(?:は|が|も|の)').test(t)) return false;
     return S.men[no].some((q) => q !== m && q.start >= p && q.start < m.start) || new RegExp('(?:' + MALE + '|' + FEMALE + '|' + NEUTER + '|' + W.ROLE_END + '|彼女|彼)(?:だ|だった|である|であった|です|でした|が|は)').test(t);
   }
+  const RE_MIND = /(?:と|を)(?:思っ|思う|考え|感じ|信じ)|気がし|気づい|気付い|気がつい|気が付い|わかっ|分かっ|知っ|思い出し|胸が/;
   function narrators(S) {
     const groups = new Map();
     const tot = {}; let chars = 0; const ns = S.docs.map((d) => { const n = Con.detectNarrator(d.text, d.a); chars += n.narrChars; if (n.pronoun) tot[n.pronoun] = (tot[n.pronoun] || 0) + n.count; return n; });
@@ -164,6 +189,12 @@
           id = 'p-' + word; if (!S.who[id]) { const g = { id, name: '語り手（' + word + '）', forms: [], cands: [], n: 0, sure: true, first: { ch: no, pos: 0 }, nameless: true }; S.R.people.push(g); S.who[id] = g; } d.narr = id; d.narrSure = 1; S.narr.push({ no, id, word, nameless: true }); return; } d.narr = id; d.narrSure = own[no] || pt[top] >= 3 ? 1 : 0.7;
         S.narr.push({ no, id, word });
       });
+    });
+    // 「ぼく」が1度も出てこない話も、ほかの話がみな同じ人の語りなら、その人が語っている
+    const by = {}; S.narr.forEach((r) => { (by[r.id] = by[r.id] || []).push(r); }); const main = Object.keys(by).sort((p, q) => by[q].length - by[p].length)[0]; if (!main || by[main].length * 2 < S.docs.length) return;
+    S.docs.forEach((d, no) => {
+      if (d.narr || ns[no].narrChars < 1 || ns[no].count) return; const own = S.men[no].filter((m) => !m.dlg && /^[はがも]$/.test(m.subj)); if (own.some((m) => m.entryId === main || RE_MIND.test(d.text.slice(m.end, m.end + 60).split(/[。\n]/)[0]))) return;
+      d.narr = main; d.narrSure = 0.6; S.narr.push({ no, id: main, word: by[main][0].word, carried: true });
     });
   }
 
@@ -404,11 +435,6 @@
       const lastM = people[people.length - 1]; const cop = lastM && COP_END.test(str.slice(lastM.end - s0 + lastM.hon.length)) && lastM.end - s0 >= end - 14 ? lastM : null;
       const gen = new RegExp('(' + MALE + '|' + FEMALE + '|' + NEUTER + ')(?:は|が)(?!っ)', 'g'); let gm; let gs = null; while ((gm = gen.exec(str)) !== null) { if (/[一-龠々ァ-ヴー]$/.test(str.slice(0, gm.index)) && gm[1].length < 2) continue; if (ms.some((m) => m.start - s0 <= gm.index && m.end - s0 > gm.index)) continue; if (!gs || /は$/.test(gm[0]) && !/は$/.test(gs[0])) gs = gm; } if (mirror) gs = null;
 
-      // もう1つの名前（「ゲームの中では、ケンという名前になっている」「みんなからは、テツと呼ばれている」）
-      people.forEach((m) => {
-        if (m.entryId[0] !== 'p' || m.subj) return; const post = str.slice(m.end - s0 + m.hon.length); const g = S.who[m.entryId]; if (!/^[」』]?という(?:名前|名|呼び名|あだ名|通り名|通称|偽名|芸名|源氏名)(?:に|で|を|だ|が)/.test(post) && !/^[」』]?と(?:呼ばれて|よばれて)いる/.test(post)) return;
-        const other = people.find((q) => q !== m && q.subj === 'は' && q.entryId[0] === 'p'); const to = other ? other.entryId : topic && topic[0] === 'p' && para - topicAt <= 1 ? real(topic) : null; if (to && to !== m.entryId && !S.bind[m.entryId] && real(to) !== m.entryId && firstAt(m.entryId) >= s0 - 2 && g.forms.length === 1) { S.bind[m.entryId] = to; S.alias = S.alias || []; S.alias.push([m.entryId, to]); subj = to; }
-      });
       { const z = new RegExp('自分のことを、?[「『]?(' + MEW + ')[」』]?と(?:言|呼|い)').exec(x.slice(s0, it.end)); if (z) { const w = sj ? sj.entryId : topic ? real(topic) : null; if (w) S.facts.push({ id: w, key: 'me', val: z[1], norm: z[1], sure: 1, ch: no, s: s0, e: it.end, at: s0 }); } }
       // 名前の分からない人が、だれなのか分かる文
       people.forEach((m) => {

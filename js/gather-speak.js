@@ -43,7 +43,7 @@
   // ───── 地の文の、手がかりの言葉 ─────
   const MALE = '男の子|男の人|男子生徒|美少年|少年|青年|大男|小男|老爺|紳士|お兄さん|おじさん|おじいさん|おやじ|男|王子|皇子|国王|皇帝|神父|執事|父親|父|兄貴|兄|弟|祖父|息子|叔父|伯父|甥|孫息子';
   const FEMALE = '女の子|女の人|女子生徒|美少女|少女|幼女|童女|美女|老婆|老女|婦人|お姉さん|おばさん|おばあさん|女将|女|王女|皇女|女王|姫|魔女|聖女|巫女|侍女|メイド|令嬢|母親|母|姉|妹|祖母|孫娘|娘|叔母|伯母|姪';
-  const OTHER = '幼児|赤ん坊|赤子|若者|老人|子供|子ども|幼子|先客|客|人物|人影|旅人|騎士|剣士|兵士|戦士|魔法使い|魔術師|神官|店主|主人|店員|受付嬢?|係員|門番|衛兵|警官|刑事|医者|医師|看護師|運転手|司会|審判|番頭|手代|狼|狐|狸|猫|犬|兎|鳥|鴉|竜|龍|獣|精霊|悪魔|天使|妖精|人形|ロボット|人工知能|エルフ|ドワーフ|獣人|魔族|魔人|吸血鬼|人魚|竜人|オーク|ゴブリン|幽霊|死神';
+  const OTHER = '幼児|赤ん坊|赤子|若者|老人|子供|子ども|幼子|先客|客|人物|人影|旅人|騎士|剣士|兵士|戦士|魔法使い|魔術師|神官|店主|主人|店員|受付嬢?|係員|門番|衛兵|警官|刑事|医者|医師|看護師|運転手|司会|審判|番頭|手代|狼|狐|狸|猫|犬|兎|鳥|鴉|竜|龍|獣|精霊|悪魔|天使|妖精|人形|ロボット|人工知能|エルフ|ドワーフ|獣人|魔族|魔人|吸血鬼|人魚|竜人|オーク|ゴブリン|幽霊|死神|仔犬|子犬|仔猫|子猫|いぬ|ねこ|きつね|たぬき|うさぎ|おおかみ|ふくろう|からす|ねずみ|りす|もぐら|かえる|ひつじ|熊|虎|猿|鼠|蛇|梟';
   const NOUNS = Array.from(new Set((MALE + '|' + FEMALE + '|' + OTHER).split('|').concat(W.TITLE, ['先輩', '後輩', '先生', '師匠', '隊長', '親方'], Object.keys(W.KIN).filter((k) => k.length > 1)))).sort((a, b) => b.length - a.length);
   const RE_NOUN = new RegExp('(' + NOUNS.map((w) => w.replace('?', '')).join('|') + ')(?=(?:さん|様|さま|ちゃん|くん|君|たち)?(?:は|が|も(?!う|し|っ|の)|の(?:声|言葉|問い|返事|答え|叫び|ひと言|一言|質問)|の(?:手|目|顔|足|肩|頬|瞳|口|指|耳)(?:は|が)|に(?:言|話|聞|尋|た[ずづ]ね|声|呼|怒鳴|叱|促|うなが|頼|相談|電話)|を|だ[。っ]|である|であった|です|でした|。|、))', 'g');
   const RE_SEXM = new RegExp('(?:' + MALE + '|くん|君|卿|旦那|坊主|小僧|若旦那|坊ちゃん|坊ちゃま|公爵|伯爵|侯爵|子爵|男爵)$'); const RE_SEXF = new RegExp('(?:' + FEMALE + '|嬢|お嬢様|お嬢さん|夫人|奥様|奥さん|令嬢|ちゃん)$');
@@ -65,17 +65,17 @@
   const COP = /^(?:だけ|くらい)?(?:だ|だった|である|であった|です|でした|らしい|だという|。|$)/;
   const SEP = /^[\s　]*(?:[＊*※◇◆□■○●☆★†‡▽▼△▲・…―─━‐\-=＝~〜#＃＋+×❖♦♢⁂.．]{1,}|[*＊][\s　]*[*＊][\s　]*[*＊]?)[\s　]*$/;
 
-  // ───── 点数（練習用の物語の、台詞ごとの答えで合わせた値） ─────
+  // ───── 点数（手で決めた値を、練習用の物語の台詞ごとの答え（tests/gather/speakers.txt）に合わせて直したもの） ─────
   const WT = {
-    intro: 6, voc: -4.5, hon: -1.6, own: -1.4, named: -3,
-    prefix: 6, wrap: 4.5, before: 2.6, beforeReact: 1.2, after: 4.5, afterMod: 3.2, afterOther: -1.5, afterNone: 2, afterPassive: -1.5,
-    pSay: 2.2, pAct: 1.6, pEnter: 1.9, pLaugh: 0.8, pState: 1.4, pReact: 1, pCleft: 1.8, pTold: 2.4, pVoice: -0.6, pBody: 1.2, pOmit: 0.7, pSub: -0.3, pOther: -1.8, pNew: 0.6,
-    bSay: 0.2, bAct: 1, bEnter: 0.3, bLaugh: 0.3, bState: 0.4, bReact: 0.8, bCleft: 0, bTold: 2, bVoice: -0.6, bBody: 1, bOmit: 0.2, bSub: -0.5, bOther: -1.2, bReply: 1.6,
-    nSay: 3, nAct: 0.5, nEnter: 2.2, nLaugh: 0.5, nState: 1, nReact: -1, nCleft: 3, nVoice: 3, nTold: -0.8, nBody: 0, nOmit: 2, nSub: 1, nOther: -1.5, nNew: 0.8, nReply: -0.8,
-    here: 0.9, near: 0.45, narr: 0.8, pov: 0.4, called: 0.6, callee: 1, calleeN: 0.7, caller: 0.9,
-    me: 0.9, style: 0.8, sexOk: 0.4, sexNo: -1, box: 1,
-    none: 0.4,
-    same: -2.2, alt: 0.9, sameN: -0.4, altN: 0.4, split: 2, ask: -0.8,
+    intro: 6, voc: -4.5, hon: -1.61, own: -1.44, named: -3,
+    prefix: 6, wrap: 4.5, before: 2.6, beforeReact: 1.2, after: 4.52, afterMod: 3.2, afterOther: -1.5, afterNone: 2, afterPassive: -1.5,
+    pSay: 2.23, pAct: 1.58, pEnter: 1.91, pLaugh: 0.8, pState: 1.3, pReact: 0.95, pCleft: 1.8, pTold: 2.4, pVoice: -0.6, pBody: 1.19, pOmit: 0.66, pSub: -0.31, pOther: -1.81, pNew: 0.52,
+    bSay: 0.32, bAct: 1.05, bEnter: 0.28, bLaugh: 0.36, bState: 0.43, bReact: 0.86, bCleft: -0.02, bTold: 2, bVoice: -0.6, bBody: 1.05, bOmit: 0.2, bSub: -0.5, bOther: -1.18, bReply: 1.61,
+    nSay: 2.96, nAct: 0.43, nEnter: 2.33, nLaugh: 0.36, nState: 0.99, nReact: -1.08, nCleft: 3.06, nVoice: 3, nTold: -0.8, nBody: 0.01, nOmit: 2, nSub: 1.06, nOther: -1.54, nNew: 0.75, nReply: -0.8,
+    bNew: 0.04, here: 1.28, near: 0.66, narr: 0.78, pov: 0.32, hero: 0.24, called: 0.67, callee: 1.2, calleeN: 0.79, caller: 0.9,
+    me: 0.93, style: 1.18, sexOk: 0.41, sexNo: -1.03, box: 1.11,
+    none: -0.22,
+    same: -2.21, alt: 1.28, sameN: -0.36, altN: 0.63, split: 2, ask: -0.81, cont: 0.83, contR: 0,
   };
 
   // ───── 用意 ─────
@@ -107,7 +107,7 @@
     const taken = (i, j) => S.men[no].some((m) => m.start < j && m.end + m.hon.length > i); let m;
     if (d.narr) { const me = []; RE_ME.lastIndex = 0; while ((m = RE_ME.exec(x)) !== null) if (!a.inDialogue[m.index] && !RE_KJ.test(x[m.index - 1] || '')) { me.push({ start: m.index, end: m.index + m[0].length, form: m[0], entryId: d.narr, ids: [d.narr], me: true, subj: (PART.exec(x.slice(m.index + m[0].length, m.index + m[0].length + 8)) || [])[1] || '' }); push(m.index, m.index + m[0].length, d.narr, { me: true }); } d.me = me; }
     RE_NOUN.lastIndex = 0; while ((m = RE_NOUN.exec(x)) !== null) {
-      const b = x[m.index - 1] || ''; const w = m[1]; if (a.inDialogue[m.index] || (/[一-龠々ァ-ヴー]/.test(b) && !/[のなたいる]/.test(b)) || taken(m.index, m.index + w.length)) continue;
+      const b = x[m.index - 1] || ''; const w = m[1]; if (a.inDialogue[m.index] || (/[一-龠々ァ-ヴー]/.test(b) && !/[のなたいる]/.test(b)) || (/^[ぁ-ん]/.test(w) && /[ぁ-ん]/.test(b) && !/[のなたるいはがもにをとでや]/.test(b)) || taken(m.index, m.index + w.length)) continue;
       const one = S.called ? S.called(w) : null; const many = !one && S.tagged && S.tagged(w); if (many) continue;
       if (!one && COP.test(x.slice(m.index + w.length, m.index + w.length + 8))) { let p = m.index; while (p > 0 && x[p - 1] !== '\n') p--; if (S.men[no].some((q) => !q.dlg && q.start >= p && q.start < m.index) || out.some((q) => q.s >= p && q.s < m.index)) continue; } // 「……の、大男だ」：前に出てきた人の説明
       push(m.index, m.index + w.length, one || 'n:' + w, { noun: w });
@@ -123,7 +123,7 @@
   }
 
   /** 名前の分からなかった人（「男」「少年」）が、あとでだれだと分かるところ */
-  function bindings(S, no, lay, D) {
+  function bindings(S, no, lay, D, Q) {
     const d = S.docs[no]; const x = d.text; const L = lay.L; const to = {}; const anon = []; const firstAt = (id) => { const g = S.who[id]; return g && g.first && g.first.ch === no ? g.first.pos : -1; };
     L.forEach((l, li) => {
       l.m.forEach((p) => {
@@ -135,7 +135,7 @@
       });
       // 台詞の中で名乗った・紹介された（「わしは白蓮」「こっちは使い魔のジジ」「妹のこより。九歳」）
       l.q.forEach((i) => {
-        const g = D[i]; const id = d.intro[i] || d.show[i]; if (!id || firstAt(id) < g.start || firstAt(id) >= g.end) return; const cand = anon.filter((z) => !to[z.id + '@' + z.at] && li - z.li <= 10 && l.scene - z.scene < 1 && z.at < g.start); if (!cand.length) return;
+        const g = D[i]; const id = d.intro[i] || d.show[i] || Q[i].named; if (!id || firstAt(id) < g.start || firstAt(id) >= g.end) return; const cand = anon.filter((z) => !to[z.id + '@' + z.at] && li - z.li <= 10 && l.scene - z.scene < 1 && z.at < g.start); if (!cand.length) return;
         const g0 = S.sex0(id); const fit = cand.filter((z) => { const nf = RE_SEXF.test(z.noun) ? 'f' : RE_SEXM.test(z.noun) ? 'm' : ''; return !(g0 && nf && g0 !== nf); }); if (fit.length) { const z = fit[fit.length - 1]; to[z.id + '@' + z.at] = id; }
       });
     });
@@ -149,6 +149,8 @@
   const SELF_D = new RegExp('(?:^|[「『、。！？!?…　\\s])' + MEW + '(?:は|が|、|の名は、?|の名前は、?|こそ(?:は|が)?、?|の名を、?)[^。！？「」]{0,12}$');
   const SELF_N = /^(?:はじめまして|初めまして|どうも|やあ|よう|こんにちは|おはよう(?:ございます)?|ようこそ|あの|えっと|ええと|あらためて|改めて)?[、。！!…　]*(?:[^。、！？「」]{1,12}(?:の|、|から来た|から参りました))?、?$/; const NOT_SELF = /(?:じゃあ|じゃ|では|なら|よし|そうだ|ねえ|なあ|おい|ほら|さあ|はい|うん|ええ|いいえ|いや)、?$/;
   const KIN_OF = new RegExp('(?:' + ['妹', '弟', '姉', '兄', '娘', '息子', '母', '父', '友だち', '友人', '親友', '相棒', '部下', '弟子', '孫', '後輩', '先輩', '同僚', '幼なじみ', '使い魔', '主人', '恋人', '婚約者', '妻', '夫'].concat(Object.keys(W.KIN).filter((k) => k.length > 1)).join('|') + ')の$');
+  const GREET = /はじめまして|初めまして|どうも|よろしく|失礼|お待たせ|すみません|ごめんください|こんにち[はわ]|こんばん[はわ]|おはよう|ようこそ|申し遅れ|申しおくれ|名乗|自己紹介|ご?挨拶|^(?:はい|ええ|ああ|うん|やあ|あっ|おう)、?$/;
+  const RE_THIRD = new RegExp('(?:^|[、。！？!?…\\s　のこそあ])(' + W.alt(Object.keys(W.KIN).filter((k) => k.length > 1)) + '|' + W.BEAST + ')(?=は|が|も|って|を)', 'g');
   function lines(S, no, D) {
     const d = S.docs[no]; const x = d.text; const n = D.length; const Q = D.map((g) => ({ g, t: x.slice(g.innerStart, g.innerEnd), in: [], not: new Set(), third: new Set(), voc: null, reply: null })); d.intro = {}; d.show = {}; d.not = Q.map((q) => q.not); let k = 0;
     S.men[no].forEach((m) => { if (!m.dlg) return; while (k < n - 1 && D[k].end <= m.start) k++; if (D[k] && m.start >= D[k].start && m.start < D[k].end) Q[k].in.push(m); });
@@ -157,11 +159,12 @@
         const pre = x.slice(Math.max(q.g.innerStart, m.start - 24), m.start); const gone = S.who[m.entryId]; const newest = gone && gone.first && gone.first.ch === no && gone.first.pos === m.start;
         const show = /(?:これ|こっち|こちら|この子|この人|この方|こいつ|そいつ|あれ|それ|あの子|あの人)(?:は|が)、?[^。、]{0,12}$/.test(pre) || KIN_OF.test(pre); const self = SELF_D.test(pre) && NAME_OK.test(m.after) && !show; const cp = /[^。！？!?…　]*$/.exec(x.slice(q.g.innerStart, m.start))[0]; const naming = gone && (gone.cands || []).some((c) => c.naming && c.naming.ch === no && c.naming.pos === m.start);
         if (naming) { q.not.add(m.entryId); q.voc = m.entryId; q.named = m.entryId; return; }
-        if (self || (!show && !m.hon && SELF_N.test(cp) && !NOT_SELF.test(cp) && (/^(?:です|と申し|といい(?:ます)?|と言います|だ(?:よ)?[。！」]|っていうんだ|って(?:いう|言う)の?)/.test(m.after) || (newest && /^(?:。|」|$)/.test(m.after) && /の$/.test(cp))))) { d.intro[i] = m.entryId; return; }
+        const p0 = x.slice(q.g.innerStart, m.start); const lead = !cp && p0 ? /([^。！？!?…]*)[。！？!?…]+[\s　]*$/.exec(p0) : null; const greet = !lead || GREET.test(lead[1].trim());
+        if (self || (!show && !m.hon && greet && SELF_N.test(cp) && !NOT_SELF.test(cp) && (/^(?:です|と申し|といい(?:ます)?|と言います|だ(?:よ)?[。！」]|っていうんだ|って(?:いう|言う)の?)/.test(m.after) || (newest && /^(?:。|」|$)/.test(m.after) && /の$/.test(cp))))) { d.intro[i] = m.entryId; return; }
         if (show && NAME_OK.test(m.after)) d.show[i] = m.entryId;
         if (/(?:^|[、。！？!?…\s　])$/.test(pre) && /^(?:[、！!？?…―ー～〜]|。|」|』)/.test(m.after)) { q.not.add(m.entryId); q.voc = m.entryId; if (m.start - q.g.innerStart < 7) q.reply = m.entryId; } else if (m.hon) { q.not.add(m.entryId); q.honed = true; } else if (/^(?:は|が|も|の|を|に|って|と|から|より|まで|なら)/.test(m.after)) q.third.add(m.entryId);
       });
-      if (S.callw) S.callw(q.t, (id, at) => { q.not.add(id); if (!q.voc) q.voc = id; if (at < 6) q.reply = id; }); q.me = meOf(q.t); q.ends = endsOf(q.t); q.n = partsOf(q.t).length; q.ask = /[？?]$|(?:か|かい|かね|の)$/.test(q.t.replace(/[。！!…\s]+$/, ''));
+      if (S.callw) S.callw(q.t, (id, at) => { q.not.add(id); if (!q.voc) q.voc = id; if (at < 6) q.reply = id; }); if (S.called) { let m; RE_THIRD.lastIndex = 0; while ((m = RE_THIRD.exec(q.t)) !== null) { const id = S.called(m[1]); if (id && !q.not.has(id)) q.third.add(id); } } q.me = meOf(q.t); q.ends = endsOf(q.t); q.n = partsOf(q.t).length; q.ask = /[？?]$|(?:か|かい|かね|の)$/.test(q.t.replace(/[。！!…\s]+$/, ''));
       const f = (q.ends.わよ || 0) + (q.ends.ですわ || 0) + (['あたし', 'わたくし', 'あたくし', 'あたい', 'わらわ', 'アタシ'].some((w) => q.me.has(w)) ? 1 : 0); const m = (q.ends.だぜ || 0) * 0.6 + (['俺', 'おれ', 'オレ', 'わし', '儂', '俺様', '拙者'].some((w) => q.me.has(w)) ? 1 : 0) + (['僕', 'ぼく', 'ボク'].some((w) => q.me.has(w)) ? 0.5 : 0); q.sex = f > m ? ['f', Math.min(1, f)] : m ? ['m', Math.min(1, m)] : null;
     });
     return Q;
@@ -193,7 +196,7 @@
     const d = S.docs[no]; const a = d.a; const x = d.text; const D = a.dialogues; const lay = layout(d); const L = lay.L; d.speak = new Array(D.length).fill(null);
     D.forEach((g, i) => { const l = L[lay.at[g.para]]; if (l) l.q.push(i); });
     L.forEach((l) => { l.only = l.q.length === 1 && !x.slice(l.s, D[l.q[0]].start).trim() && !x.slice(D[l.q[0]].end, l.e).trim(); l.talk = l.q.filter((i) => spoken(x, D[i], l.only)); }); lay.talk = new Set(); L.forEach((l) => l.talk.forEach((i) => lay.talk.add(D[i].start)));
-    const Q = lines(S, no, D); people(S, no, lay); bindings(S, no, lay, D);
+    const Q = lines(S, no, D); people(S, no, lay); bindings(S, no, lay, D, Q);
     const topic = []; { let t = null; let sc = -1; L.forEach((l) => { if (l.scene !== sc) { sc = l.scene; } l.m.forEach((p) => { if (p.subj && !p.id.startsWith('n:')) t = p.id; }); topic.push(t); }); } const pov = d.narr ? null : S.pov[no][0] || null; const lead = (li) => d.narr || topic[li] || pov;
     const newIn = (l, p) => { const g = S.who[p.id]; return p.id.startsWith('n:') ? !L.some((z) => z.s < l.s && z.scene === l.scene && z.m.some((q) => q.id === p.id)) : !!(g && g.first && g.first.ch === no && g.first.pos >= l.s && g.first.pos < l.e); };
     const C = []; // 台詞の並び
@@ -219,20 +222,20 @@
       // 前の行（地の文。人が出てこなければ、もう少し前まで）
       if (k === 0 && !x.slice(l.s, g.start).trim()) {
         let dk = 1; for (let st = -1; st >= -3 && dk > 0.15; st--) {
-          const b = nl(st); if (!b || b.talk.length || b.sep) break; const ss = cut(x, b.s, b.e); const bb = nl(st - 1); const afterTalk = bb && bb.talk.length; let hit = false; if (st === -1) b.m.forEach((p) => { if (newIn(b, p)) add(p.id, 'pNew', 1); });
+          const b = nl(st); if (!b || b.talk.length || b.sep) break; const ss = cut(x, b.s, b.e); const bb = nl(st - 1); const afterTalk = bb && bb.talk.length; let hit = false; if (st === -1) { const nw = new Set(); b.m.forEach((p) => { if (!nw.has(p.id) && newIn(b, p)) { nw.add(p.id); add(p.id, afterTalk ? 'bNew' : 'pNew', 1); } }); }
           for (let j = ss.length - 1; j >= 0 && dk > 0.12; j--) { const any = cues(sentence(S, no, b, ss[j][0], ss[j][1]), j === 0 && afterTalk ? 'b' : 'p', dk, li + st); if (any) hit = true; dk *= any ? 0.5 : 0.8; } dk *= hit ? 0.4 : 0.8;
         }
       }
       // 次の行（地の文）
       const c = nl(1); if (c && !c.talk.length && !c.sep && k === l.talk.length - 1 && !x.slice(g.end, l.e).trim()) {
-        c.m.forEach((p) => { if (newIn(c, p)) add(p.id, 'nNew', 1); }); const ss = cut(x, c.s, c.e); let dk = 1; for (let j = 0; j < ss.length && j < 3 && dk > 0.12; j++) { const any = cues(sentence(S, no, c, ss[j][0], ss[j][1]), 'n', dk, li); dk *= any ? 0.3 : 0.7; }
+        const nw = new Set(); c.m.forEach((p) => { if (!nw.has(p.id) && newIn(c, p)) { nw.add(p.id); add(p.id, 'nNew', 1); } }); const ss = cut(x, c.s, c.e); let dk = 1; for (let j = 0; j < ss.length && j < 3 && dk > 0.12; j++) { const any = cues(sentence(S, no, c, ss[j][0], ss[j][1]), 'n', dk, li); dk *= any ? 0.3 : 0.7; }
       }
       // 場面にいる人
       const seen = {}; const see = (id, f, v) => { const o = seen[id] = seen[id] || {}; if (!(o[f] >= v)) o[f] = v; };
       for (let j = li; j >= 0 && li - j <= 40 && L[j].scene === l.scene; j--) { const v = Math.exp(-(li - j) / 10); L[j].m.forEach((p) => { if (j === li && p.s > g.start) return; see(p.id, p.subj ? 'here' : 'near', v); }); if (j < li) L[j].talk.forEach((z) => { if (Q[z].voc) see(Q[z].voc, 'called', v); if (d.intro[z]) see(d.intro[z], 'here', v); }); }
       for (let j = li + 1; j < L.length && j - li <= 3 && L[j].scene === l.scene; j++) L[j].m.forEach((p) => see(p.id, 'near', 0.6));
-      Object.keys(seen).forEach((id) => { const o = seen[id]; if (o.here) add(id, 'here', o.here); if (o.near && !(o.here >= o.near)) add(id, 'near', o.near); if (o.called) add(id, 'called', o.called); }); if (d.narr) add(d.narr, 'narr', 1); else if (pov && (F[pov] || li < 12)) add(pov, 'pov', 1);
-      if (link !== 'cut' && link !== 'split' && prev.q.voc) add(prev.q.voc, link === 'join' ? 'callee' : 'calleeN', 1); C.push({ i, q, li, scene: l.scene, link, F, box: g.open === '『' && l.only });
+      Object.keys(seen).forEach((id) => { const o = seen[id]; if (o.here) add(id, 'here', o.here); if (o.near && !(o.here >= o.near)) add(id, 'near', o.near); if (o.called) add(id, 'called', o.called); }); if (d.narr) add(d.narr, 'narr', 1); else { if (pov && (F[pov] || li < 12)) add(pov, 'pov', 1); if (S.hero) add(S.hero, 'hero', 1); }
+      if (link !== 'cut' && link !== 'split' && prev.q.voc) add(prev.q.voc, link === 'join' ? 'callee' : 'calleeN', 1); C.push({ i, q, li, scene: l.scene, link, F, act: {}, box: g.open === '『' && l.only }); if (link === 'gap') { const c = C[C.length - 1]; Object.keys(F).forEach((id) => { const f = F[id]; const v = (f.bAct || 0) + (f.bLaugh || 0) + (f.bEnter || 0) + (f.bState || 0) + (f.bBody || 0) + (f.bSay || 0); if (v || f.bReact) c.act[id] = [Math.min(1, v), Math.min(1, f.bReact || 0)]; }); }
       if (link === 'join' && q.reply && !prev.q.not.has(q.reply)) { const o = prev.F[q.reply] = prev.F[q.reply] || {}; o.caller = 1; }
     }));
     d.chain = C; return C;
@@ -257,7 +260,7 @@
   function infer(S, C, T, V, only) {
     const n = C.length; const E = C.map((c) => emit(S, c, T, V)); const out = []; let from = 0; const run = (lo, hi) => {
       const K = []; for (let i = lo; i < hi; i++) { let e = E[i]; if (only && only[i]) { const z = e.filter((p) => only[i].has(p.id)); if (z.length) e = z; } K.push(e); }
-      const m = K.length; const A = []; const t1 = (i, a, b) => { if (a.id === NONE || b.id === NONE) return 0; const l = C[lo + i].link; if (a.id !== b.id) return 0; return l === 'join' ? V.same + (C[lo + i - 1].q.ask ? V.ask : 0) : l === 'split' ? V.split : V.sameN; };
+      const m = K.length; const A = []; const t1 = (i, a, b) => { if (a.id === NONE || b.id === NONE) return 0; const l = C[lo + i].link; if (a.id !== b.id) return 0; return l === 'join' ? V.same + (C[lo + i - 1].q.ask ? V.ask : 0) : l === 'split' ? V.split : contOf(C[lo + i], b.id, V); };
       const t2 = (i, z, a, b) => (z.id !== NONE && z.id === b.id && a.id !== b.id ? (C[lo + i].link === 'join' && C[lo + i - 1].link === 'join' ? V.alt : C[lo + i].link === 'split' || C[lo + i - 1].link === 'split' ? 0 : V.altN) : 0);
       // A[i][a][b]：i-1 番目が a、i 番目が b である見込み（対数ではなく、桁をそろえた値）
       const ex = K.map((e) => { const top = Math.max.apply(null, e.map((p) => p.v)); return e.map((p) => Math.exp(p.v - top)); }); const norm = (M) => { let s = 0; M.forEach((r) => r.forEach((v) => { s += v; })); if (!(s > 0)) s = 1; M.forEach((r) => { for (let j = 0; j < r.length; j++) r[j] /= s; }); return M; };
@@ -271,6 +274,8 @@
     };
     for (let i = 1; i <= n; i++) if (i === n || C[i].link === 'cut') { const r = run(from, i); r.lo = from; out.push(r); from = i; } return out;
   }
+  /** 台詞と台詞のあいだに「Aは笑った。」とあるとき、前もAなら、同じ人が話し続けていることが多い */
+  const contOf = (c, id, V) => { const a = c.act[id]; return a ? V.sameN + V.cont * a[0] + V.contR * a[1] : V.sameN; };
   function decide(S, no, T, V) {
     const d = S.docs[no]; const C = d.chain; d.speak = new Array(d.a.dialogues.length).fill(null); infer(S, C, T, V).forEach((r) => r.P.forEach((P, j) => { let b = 0; P.forEach((v, k) => { if (v > P[b]) b = k; }); const id = r.K[j][b].id; const c = C[r.lo + j]; c.p = P[b]; c.best = id; if (id !== NONE && P[b] >= 0.42) d.speak[c.i] = { id, w: Math.min(1, P[b]) }; }));
   }
