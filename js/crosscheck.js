@@ -1494,6 +1494,9 @@
   const RE_BODY = /^(?:目|腕|手|足|脚|角|翼|尾|頭|耳|牙|指|首|触手|羽|爪|鼻|口|舌|背びれ|ひれ)$/;
   const RE_CLOTHES = /(?:服|シャツ|ドレス|マント|外套|コート|上着|帽子|靴|手袋|ローブ|着物|袴|スカート|ズボン|鎧|リボン|マフラー|スカーフ|頭巾|フード)$/;
 
+  // 広くきく読み方（js/crossgen.js）
+  const GEN = NS.CrossGen && NS.CrossWords ? NS.CrossGen({ memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, spans, counts, near, NEG, HAIR, RE_BODY, RE_FEAT1: new RegExp(`(?:${FEAT})$`), words: (t) => chunk(str(t), 0, [], { nouns: true }).map((c) => c.c).filter(Boolean) }) : null;
+
   function context(p) {
     const rules = p.rules || {}; const st = rules.setting ? WR.normSetting(rules.setting) : null;
     const entries = (p.entries || []).filter((e) => e && e.id && str(e.name)).map((e) => (e.fields ? e : Object.assign({}, e, { fields: {} })));
@@ -1822,7 +1825,9 @@
     K.entries.forEach((e) => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); });
     // 片方の人物にだけ書いてある関係を、相手からも見る
     K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); });
-    K.events = []; world(); story(); atlas();
+    K.events = []; world(); story();
+    if (GEN) { K.entries.forEach((e) => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))); const n = items.length; for (let i = 0; i < n; i++) { const it = items[i]; if (it.text && !/^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) GEN.read(read(it.text, it.owner ? K.byId[it.owner] : null), it, it.owner ? K.byId[it.owner] : null, put, K); } }
+    atlas();
     K.facts = facts; K.items = items; K.factsBy = Object.create(null); facts.forEach((f) => { const k = f.owner || ''; (K.factsBy[k] = K.factsBy[k] || []).push(f); }); K.factById = Object.create(null); facts.forEach((f) => { K.factById[f.id] = f; });
     return K;
   }
