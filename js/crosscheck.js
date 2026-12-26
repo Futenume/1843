@@ -37,7 +37,7 @@
     const o = owner(S, i, opt); if (S.setting || (o && o.how !== 'carry')) return o;
     // 文の作りからは決まらないとき：その文に名前の出ている相手がひとりだけなら、その人（物）のこと
     const ids = new Set(S.M.filter((m) => m.entryId && (!opt || !opt.types || opt.types(m.entryId))).map((m) => m.entryId)); if (ids.size !== 1) return ids.size ? null : o;
-    let j = i; let g = 0; while (g++ < 8) { const l = link(S.C[j]); if (!l) break; j++; const n = S.C[j]; if (l === 'rel' && !n.ent && n.kind === 'n' && n.c && !RE_SOFTN.test(n.c) && !RE_BODYN.test(norm(n.c))) return { other: true, who: n.c }; }
+    let j = i; let g = 0; while (g++ < 8) { const l = link(S.C[j]); if (!l) break; j++; const n = S.C[j]; if (l === 'rel' && !n.ent && n.kind === 'n' && n.c && !RE_SOFTN.test(n.c) && !RE_BODYN.test(norm(n.c))) return { other: true, who: n.c }; if (n.ent && !ids.has(n.ent)) return { other: true, who: n.ent }; }
     const id = [...ids][0]; const m = S.M.find((x) => x.entryId === id); return { id, how: 'near', sure: 0.7, at: chunkAt(S.C, m.start - S.base) };
   }
   const RE_SOFTN = /^(?:こと|もの|物|姿|様子|声|音|顔|手|足|時|頃|日|夜|朝|所|場所|中|前|後|間|方|ほう|まま|ため|よう|はず|とき|ところ|うち|途中|瞬間|癖|力|気|気配)$/;
@@ -463,7 +463,7 @@
   const CWD = NS.CrossWords || null; const lastWord = (w) => { const m = /[一-龠々ァ-ヴー]+(?:い|し)?(?:もの|物|ところ|所)?$/.exec(w); return m ? m[0] : w; };
   /** b は a のうちか（「魚」と「鯉」・「甘いもの」と「大福」・「字」と「張り紙」） */
   const objFit = (a, b) => { if (!a || !b) return false; if (sameHead(a, b)) return true; if (CWD) { const x = lastWord(a); const y = lastWord(b); if (CWD.isa(y, x)) return true; if (y.length > 1) { const l = CWD.locate(y, 0).find((q) => q.head); if (l && CWD.isa(l.w, x)) return true; } if (CWD.fit(x, y) === 'other') return false; } const x = clsOf(a); if (!x.length) return false; const key = x.find((k) => a === k || HEADW[k].test(a)) || x[0]; return new RegExp(CLASS[key]).test(b); };
-  const NEG = /(?:[^ぁ-ん]|^|[ぁ-ん])(?:な[いかくけ](?!と)|ず(?:に|、|。|$|と)|ぬ(?:。|、|$|まま|者|の)|ませ[んぬ]|まい)/;
+  const NEG = /(?:[^ぁ-ん]|^|[ぁ-ん])(?:な[いかくけ](?!と(?![知分言思聞悟気教書わいきおしみ]))|ず(?:に|、|。|$|と)|ぬ(?:。|、|$|まま|者|の)|ませ[んぬ]|まい)/;
   const COND = /(?:[たっ]ら|[えけげせてねべめれ]ば|なら|ると、?(?:き|$)|う(?:と|か))(?:$|[^し])|たい|たく(?:て|な)|たが[るっら]|(?:よう|そう)と|べき|な(?:」|！|よ|$)|ろ(?:」|！|$)|なさい|ましょう|かもしれ|らしい|だろう|はず|つもり|って(?:も|は(?:いけ|なら|だめ))|ても(?:いい|よ)|てみたい|てほし/;
   /** 動きの言葉：{ v, neg, pot, past, objs, i } */
   function verbs(S) {
@@ -1671,7 +1671,7 @@
     // ───── 場所 ─────
     function place(e) {
       const F = e.fields; const id = e.id; const types = { types: (x) => K.type(x) === 'place' }; const custom = (e.custom || []).filter((c) => c && str(c.k) && str(c.v)); const own = (S, pos) => { const o = ownerOf(S, pos, types); return !o || (!o.other && o.id === id); };
-      const sea = /港|海辺|海沿い|漁村|漁師町/.test(str(F.kind) + K.name(id)) || /海に(?:面|臨)|海沿い|港が/.test([F.climate, F.desc].map(str).join('。')); const inland = /内陸|海(?:から遠|が(?:ない|見えな))/.test([F.climate, F.desc].map(str).join('。'));
+      const sea = /港|海辺|海沿い|漁村|漁師町/.test(str(F.kind) + K.name(id)) || /海に(?:面(?!していな|しておら|しては)|臨(?!んでいな))|海沿い|港が(?!な)/.test([F.climate, F.desc].map(str).join('。')); const inland = /内陸|海(?:から遠|が(?:ない|見えな)|に(?:は)?面して(?:は)?いな)/.test([F.climate, F.desc].map(str).join('。'));
       const gist = (S, it) => {
         if (/(?:かもしれ|らしい|という噂|と噂)/.test(S.str)) return;
         bearings(S, K).forEach((b) => { if (b.id && b.id !== id) { if (b.ref === id && !b.center) put(it, dirFact({ ref: id, deg: b.deg, owner: b.id }), { owner: b.id, name: K.name(b.id) }); return; } put(it, dirFact({ ref: b.ref, deg: b.deg, center: b.center, other: b.other, owner: id })); });
