@@ -150,7 +150,7 @@
   const SELF_N = /^(?:はじめまして|初めまして|どうも|やあ|よう|こんにちは|おはよう(?:ございます)?|ようこそ|あの|えっと|ええと|あらためて|改めて)?[、。！!…　]*(?:[^。、！？「」]{1,12}(?:の|、|から来た|から参りました))?、?$/; const NOT_SELF = /(?:じゃあ|じゃ|では|なら|よし|そうだ|ねえ|なあ|おい|ほら|さあ|はい|うん|ええ|いいえ|いや)、?$/;
   const KIN_OF = new RegExp('(?:' + ['妹', '弟', '姉', '兄', '娘', '息子', '母', '父', '友だち', '友人', '親友', '相棒', '部下', '弟子', '孫', '後輩', '先輩', '同僚', '幼なじみ', '使い魔', '主人', '恋人', '婚約者', '妻', '夫'].concat(Object.keys(W.KIN).filter((k) => k.length > 1)).join('|') + ')の$');
   const GREET = /はじめまして|初めまして|どうも|よろしく|失礼|お待たせ|すみません|ごめんください|こんにち[はわ]|こんばん[はわ]|おはよう|ようこそ|申し遅れ|申しおくれ|名乗|自己紹介|ご?挨拶|^(?:はい|ええ|ああ|うん|やあ|あっ|おう)、?$/;
-  const RE_THIRD = new RegExp('(?:^|[、。！？!?…\\s　のこそあ])(' + W.alt(Object.keys(W.KIN).filter((k) => k.length > 1)) + '|' + W.BEAST + ')(?=は|が|も|って|を)', 'g');
+  const RE_THIRD = new RegExp('(?:^|[、。！？!?…\\s　のこそあ])(' + W.alt(Object.keys(W.KIN).filter((k) => k.length > 1)) + '|' + W.BEAST + ')(?=は|が|も|って|を|、[^。]{2,}[がをにへ])', 'g');
   function lines(S, no, D) {
     const d = S.docs[no]; const x = d.text; const n = D.length; const Q = D.map((g) => ({ g, t: x.slice(g.innerStart, g.innerEnd), in: [], not: new Set(), third: new Set(), voc: null, reply: null })); d.intro = {}; d.show = {}; d.not = Q.map((q) => q.not); let k = 0;
     S.men[no].forEach((m) => { if (!m.dlg) return; while (k < n - 1 && D[k].end <= m.start) k++; if (D[k] && m.start >= D[k].start && m.start < D[k].end) Q[k].in.push(m); });
@@ -193,7 +193,7 @@
 
   /** 1話ぶんの、手がかり集め */
   function collect(S, no) {
-    const d = S.docs[no]; const a = d.a; const x = d.text; const D = a.dialogues; const lay = layout(d); const L = lay.L; d.speak = new Array(D.length).fill(null);
+    const d = S.docs[no]; const a = d.a; const x = d.text; const D = a.dialogues; const lay = layout(d); const L = lay.L; d.sceneOf = {}; L.forEach((l) => { d.sceneOf[l.p] = l.scene; }); d.speak = new Array(D.length).fill(null);
     D.forEach((g, i) => { const l = L[lay.at[g.para]]; if (l) l.q.push(i); });
     L.forEach((l) => { l.only = l.q.length === 1 && !x.slice(l.s, D[l.q[0]].start).trim() && !x.slice(D[l.q[0]].end, l.e).trim(); l.talk = l.q.filter((i) => spoken(x, D[i], l.only)); }); lay.talk = new Set(); L.forEach((l) => l.talk.forEach((i) => lay.talk.add(D[i].start)));
     const Q = lines(S, no, D); people(S, no, lay); bindings(S, no, lay, D, Q);
