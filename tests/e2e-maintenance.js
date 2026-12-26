@@ -665,6 +665,23 @@ T.look = async () => {
     await page.locator('.mt-go').scrollIntoViewIfNeeded();
     await page.locator('.mt-go').click({ timeout: 3000 });
     ok(await until(page, noScreen, null, { max: 2000 }), `${w}×${h}：送れば「夢筆を使う」まで届く`);
+    // 書いている途中に出る、下の知らせ（始まる前・その時間）
+    await page.evaluate(async () => { const l = await Tsuzuri.Store.listProjects(); await Tsuzuri.App.openProject(l[0].id, 'write'); });
+    await until(page, () => !!document.querySelector('.editor-input'));
+    const bars = [];
+    for (const [name, min] of [['まもなく', -5], ['その時間', 2]]) {
+      await page.clock.setSystemTime(at(FROM + min * MIN));
+      await page.evaluate(() => { localStorage.setItem('tsuzuri.checkupKey', '"2000-01-05"'); localStorage.removeItem('tsuzuri.checkupSkip'); window.dispatchEvent(new Event('input')); Tsuzuri.Maintenance.tick(); });
+      await pass(page, 400, { step: 100 });
+      bars.push(await page.evaluate((n) => {
+        const e = document.querySelector('.mt-bar'); if (!e) return n + '：出ていない';
+        const b = e.getBoundingClientRect(); const s = document.querySelector('#sidebar').getBoundingClientRect();
+        const inside = [e, ...e.querySelectorAll('button, .update-bar-text')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
+        const apart = b.right <= s.left + 0.5 || b.left >= s.right - 0.5 || b.bottom <= s.top + 0.5 || b.top >= s.bottom - 0.5;
+        return inside && apart ? '' : `${n}：${[b.left, b.right, b.top, b.bottom].map(Math.round).join()}`;
+      }, name));
+    }
+    ok(bars.every((x) => !x), `${w}×${h}：書いているときの下の知らせが、画面の中にぜんぶ見える ${bars.filter(Boolean).join('／')}`);
     await ctx.close();
   }
 };

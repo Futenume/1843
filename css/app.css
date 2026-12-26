@@ -3410,7 +3410,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
   #topbar { height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 12px; gap: 8px; }
   .view-title { display: none; }
   #toast, html.on-map #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .update-bar { left: calc(72px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); } /* 左の列（画面を切り替える所）に重ねない */
+  /* 左の列（画面を切り替える所）に重ねず、残りの幅のまん中に置く（画面の外へはみ出さない） */
+  .update-bar { left: calc(72px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: fit-content; max-width: none; margin-inline: auto; transform: none; }
   /* 水曜のメンテナンス：知らせは1段に。画面は、左に題とボタン・右に進みぐあいを並べて、送らずに見える高さに収める */
   .mt-bar.is-now { flex-wrap: nowrap; padding: 6px 6px 6px 14px; }
   .mt-bar.is-now .update-bar-text { flex: 1 1 auto; }
