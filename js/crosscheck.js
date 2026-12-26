@@ -37,9 +37,11 @@
     const o = owner(S, i, opt); if (S.setting || (o && o.how !== 'carry')) return o;
     // 文の作りからは決まらないとき：その文に名前の出ている相手がひとりだけなら、その人（物）のこと
     const ids = new Set(S.M.filter((m) => m.entryId && (!opt || !opt.types || opt.types(m.entryId))).map((m) => m.entryId)); if (ids.size !== 1) return ids.size ? null : o;
+    { const z = headsFrom(S.C, i).pop() || c; if (z && !z.ent && z.kind === 'n' && /^(?:が|は|も)/.test(z.p) && (isPerson(z) || RE_ROLEW.test(z.c)) && !S.C.some((q) => q.ent && ids.has(q.ent) && (link(q) && headsFrom(S.C, q.i).includes(z) || z.next === q && z.t === '' && !z.brk))) return { other: true, who: z.c }; }
     let j = i; let g = 0; while (g++ < 8) { const l = link(S.C[j]); if (!l) break; j++; const n = S.C[j]; if (l === 'rel' && !n.ent && n.kind === 'n' && n.c && !RE_SOFTN.test(n.c) && !RE_BODYN.test(norm(n.c))) return { other: true, who: n.c }; if (n.ent && !ids.has(n.ent)) return { other: true, who: n.ent }; }
     const id = [...ids][0]; const m = S.M.find((x) => x.entryId === id); return { id, how: 'near', sure: 0.7, at: chunkAt(S.C, m.start - S.base) };
   }
+  const RE_ROLEW = /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|師|士|者|員|人)$/;
   const RE_SOFTN = /^(?:こと|もの|物|姿|様子|声|音|顔|手|足|時|頃|日|夜|朝|所|場所|中|前|後|間|方|ほう|まま|ため|よう|はず|とき|ところ|うち|途中|瞬間|癖|力|気|気配)$/;
   const RE_BODYN = /^(?:目|髪|毛|肌|頬|膝|肘|足|耳|腕|手|肩|傷|痣|刺青|火傷|耳飾り|眼鏡|鱗|尾|翼|角|額|首|胸|背|背中|腰|指|爪|牙|歯|口|鼻|舌|顎|眉|唇|腹|体|顔|頭|手首|足首|首筋|肌|声|服|制服|外套|首飾り|腕輪|指輪|剣|杖|帽子)$/;
   const mine = (S, pos, f, opt) => { const o = ownerOf(S, pos, Object.assign({ types: f.types }, opt)); if (!o || o.id !== f.owner) return null; S.o = o; return o; };
@@ -484,7 +486,7 @@
         const last = C[j].t + (C[j].brk ? '、' : ''); const objs = [];
         for (let k = i - 1; k >= 0 && k > i - 8; k--) { const q = C[k]; if (q.brk === '。') break; if (q.kind === 'v' && !link(q)) break; if (q.kind === 'n') objs.push({ c: q.c || q.t, p: q.p, i: k, ent: q.ent, w: S.str.slice(q.s, q.ce) }); }
         const whole = S.str.slice(c.s, C[j].e); const next = C[j + 1] && !C[j].brk ? S.str.slice(C[j].ce, C[j + 1].e) : last;
-        out.push({ v, v2: j > i ? C[j].c : '', i, j, s: c.s, e: C[j].e, vs: c.s, neg: NEG.test(last) || /(?:こと|もの|はず|わけ|気)(?:は|が|も)?(?:な[いかくけ])/.test(next), pot: /^(?:[えけげせてねべめれ](?:る|な|た|ず|ま|て(?!い))|られ)/.test(t) || /ことができ|ことはでき/.test(next), past: /た(?:$|。|、|の|と|が)/.test(last), cond: COND.test(last) || /^(?:う|る)と(?:し|、)/.test(last), objs, t: last, whole });
+        out.push({ v, v2: j > i ? C[j].c : '', i, j, s: c.s, e: C[j].e, vs: c.s, neg: NEG.test(last + (C[j + 1] && !C[j].brk && C[j + 1].c ? C[j + 1].c[0] : '')) || /(?:こと|もの|はず|わけ|気)(?:は|が|も)?(?:な[いかくけ])/.test(next), pot: /^(?:[えけげせてねべめれ](?:る|な|た|ず|ま|て(?!い))|られ)/.test(t) || /ことができ|ことはでき/.test(next), past: /た(?:$|。|、|の|と|が)/.test(last), cond: COND.test(last) || /^(?:う|る)と(?:し|、)/.test(last), objs, t: last, whole });
         i = j;
       }
       return out;
@@ -1510,6 +1512,9 @@
   // 広くきく読み方（js/crossgen.js）
   const GEN = NS.CrossGen && NS.CrossWords ? NS.CrossGen({ memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, spans, counts, near, NEG, HAIR, RE_BODY, RE_FEAT1: new RegExp(`(?:${FEAT})$`), words: (t) => chunk(str(t), 0, [], { nouns: true }).map((c) => c.c).filter(Boolean) }) : null;
 
+  let KNOW = null; // いま比べている作品（部品が、名前の種類を知るため）
+  const ACTS = NS.CrossAct && GEN && CWD ? NS.CrossAct({ memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, objFit, NEG, sides, lengths, dates, sentence, GEN, PART, RE_DEATH, colors, colorFit, partFit, afterName: Con.afterName, colorGroups: (t) => { const g = Con.colorGroupsIn(str(t)); return g instanceof Set ? g : new Set(g); }, type: (id) => (KNOW ? KNOW.type(id) : ''), clsHit: (w, s) => clsOf(w).some((k) => new RegExp(CLASS[k]).test(s)) }) : null;
+
   function context(p) {
     const rules = p.rules || {}; const st = rules.setting ? WR.normSetting(rules.setting) : null;
     const entries = (p.entries || []).filter((e) => e && e.id && str(e.name)).map((e) => (e.fields ? e : Object.assign({}, e, { fields: {} })));
@@ -1549,7 +1554,7 @@
 
   /** 設定ぜんぶを、比べられる形にする */
   function compile(p) {
-    const K = context(p); const facts = []; const items = [];
+    const K = context(p); const facts = []; const items = []; KNOW = K;
     const item = (e, field, label, text, how) => { const it = { id: 's' + (items.length + 1), owner: e ? e.id : '', type: e ? e.type : 'world', name: e ? K.name(e.id) : '', field, label, text: str(text), facts: [], how: how || 'ai' }; items.push(it); return it; };
     const put = (it, f, more) => {
       const t = it.type; Object.assign(f, { owner: it.owner, name: it.name, types: t === 'world' ? () => true : (id) => K.type(id) === t }, more || {}); if (f.gate && f.gate.global) f.gate = new RegExp(f.gate.source);
@@ -1839,8 +1844,8 @@
     K.entries.forEach((e) => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); });
     // 片方の人物にだけ書いてある関係を、相手からも見る
     K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); });
-    K.events = []; world(); story();
-    if (GEN) { K.entries.forEach((e) => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))); const n = items.length; for (let i = 0; i < n; i++) { const it = items[i]; if (it.text && !/^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) GEN.read(read(it.text, it.owner ? K.byId[it.owner] : null), it, it.owner ? K.byId[it.owner] : null, put, K); } }
+    K.events = []; world(); story(); if (ACTS) ACTS.whole(K, item, put);
+    if (GEN) { K.entries.forEach((e) => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))); const n = items.length; for (let i = 0; i < n; i++) { const it = items[i]; if (it.text && !/^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) { const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } } } } }
     atlas();
     K.facts = facts; K.items = items; K.factsBy = Object.create(null); facts.forEach((f) => { const k = f.owner || ''; (K.factsBy[k] = K.factsBy[k] || []).push(f); }); K.factById = Object.create(null); facts.forEach((f) => { K.factById[f.id] = f; });
     return K;
@@ -1883,7 +1888,7 @@
    *  返すもの：{ hits: [{ level 'bad'|'maybe'|'same', fact, start, end, note }] }
    */
   function check(text, K, opt) {
-    opt = opt || {}; const a = opt.analysis || T.analyze(text || ''); const m = a.masked; const ments = opt.mentions || Con.findMentions(m, K.index); const hits = []; if (!K.facts.length || !m) return { hits };
+    opt = opt || {}; KNOW = K; const a = opt.analysis || T.analyze(text || ''); const m = a.masked; const ments = opt.mentions || Con.findMentions(m, K.index); const hits = []; if (!K.facts.length || !m) return { hits };
     const speech = []; a.dialogues.forEach((d) => { if (spoken(m, d, a.paragraphs[d.para])) speech.push(d); });
     const sp = new Map(); (opt.speakers || Con.attributeSpeakers(a, ments)).forEach((x) => sp.set(x.start, { id: x.entryId, sure: x.method === 'context' ? 0.7 : 1 }));
     // 語り手
@@ -1905,7 +1910,13 @@
       if (got && !got.rel) return got; const z = C[C.length - 1]; if (!got && z && z.ent && /^(?:|だ|だった|である|であった|です|でした)$/.test(z.t)) return { id: z.ent, p: 'は' }; return got;
     };
 
+    /** 文ひとつを、関わりのある事がらぜんぶと比べる。「〜のは、…だ」の文は、ふつうの並びに直したものとも比べる */
     const run = (S) => {
+      const found = judge1(S); const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
+      // 同じ人の同じ事がらで「合っている」と分かった所は、食い違いにしない
+      const good = found.filter((h) => h.level === 'same'); found.forEach((h) => { if (h.level !== 'same' && good.some((g) => g.fact.key === h.fact.key && g.fact.owner === h.fact.owner && g.start < h.end && g.end > h.start)) return; hits.push(h); });
+    };
+    const judge1 = (S) => {
       const ids = new Set(['']); S.M.forEach((x) => { if (x.entryId) ids.add(x.entryId); }); if (S.carry) ids.add(S.carry.id); (S.carries || []).forEach((x) => ids.add(x.id)); if (S.speaker) ids.add(S.speaker); S.prons = []; S.C.forEach((c) => { if (!c.ent && c.kind === 'n' && (J.ME.test(c.c) || /^(?:彼|彼女|奴)$/.test(c.c))) { const p = S.pron(c.c); if (p) { S.prons.push(p); ids.add(p); } } }); S.near.forEach((x) => ids.add(x)); if (S.goal) ids.add(S.goal.id);
       const weak = S.C.some((c) => !c.ent && (c.c === '彼' && lastM && lastM.weak || c.c === '彼女' && lastF && lastF.weak)); const found = [];
       ids.forEach((id) => (K.factsBy[id] || []).forEach((f) => {
@@ -1913,9 +1924,7 @@
         const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
         f.judge(S, f, K, out);
-      }));
-      // 同じ人の同じ事がらで「合っている」と分かった所は、食い違いにしない
-      const good = found.filter((h) => h.level === 'same'); found.forEach((h) => { if (h.level !== 'same' && good.some((g) => g.fact.key === h.fact.key && g.fact.owner === h.fact.owner && g.start < h.end && g.end > h.start)) return; hits.push(h); });
+      })); return found;
     };
 
     const base = (start, end, str0, more) => {
