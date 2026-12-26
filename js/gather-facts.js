@@ -83,6 +83,8 @@
   const RE_ANYONE = /誰も|だれも|誰でも|すべての|全ての|どんな|必ず|かならず|者は|人は|人間は|生まれつき|生まれた(?:とき|時)|一生|代々|古くから|昔から/;
 
   const RE_NORI = /(?:のが|ことが|のは|ことは)、?[^。、]{0,8}(?:決まり|きまり|掟|おきて|しきたり|習わし|ならわし|ルール|規則|作法)(?:だ(?!った)|です|である|なのだ|になって|とされ|で、)/;
+  const RE_MYRULE = new RegExp('(?:^|[、。　\\sがは])' + MEW + '(?:たち|達|ら)?の');
+  const RE_THATRULE = /^[\s　]*(?:それが|これが|それは)、?(?:[^。、「」]{0,12}の)?(?:掟|おきて|決まり(?:ごと)?|きまり(?:ごと)?|しきたり|習わし|ならわし|風習|ルール|規則)(?:だ|だった|である|であった|です|でした|なのだ|なんだ|なのです|なの|じゃ|よ)(?:よ|ね|な|から)?[。！]?[\s　]*$/;
   const RE_RULEON = /(?:ならわし|習わし|しきたり|掟|おきて|決まり(?:ごと)?|きまり(?:ごと)?|言い伝え|いいつたえ|約束ごと|約束事|ルール|禁忌|風習)が、?(?:[^。、]{0,8})(?:ある|あった|あります|ありました|残って|伝わって|いくつか)[^。]{0,8}。?$/;
   // 「噛まれた人間は、半日で起き上がる。」：その世界のだれにでも当てはまる、今の形の文
   const RE_KINDOF = /^[\s　]*[^。、「」はが]{1,14}[たるいなのぬ](?:人間|者|人|家|魂|死者|赤子|子ども|子供|女|男|獣|魔物)は、[^。「」]{3,40}(?:[くぐすつぬぶむる]|ない)。$/; const RE_KINDNOT = /(?:てい|でい|てあ|であ|[^ぁ-ん]い|は、?い|も、?い|が、?い|に、?い|、あ|があ|もあ|てく|でく)る。$|(?:はい|もい|がい|てい|でい|て|で|は)ない。$/;
@@ -412,7 +414,7 @@
       const s = m.index; const e = s + m[0].length; const af = str.slice(e); const k = m[4]; if (!m[1] || (m[1] === 'の' && !/好物/.test(k)) || /^(?:な(?:だけ|ように|よう|とき|時|こと|もの|人|ところ|の(?!だ|で|か|よ|ね|、|。|は)|子|ほう|方)|に(?:し|なっ|なる|なれ|すれ)|勝手|嫌い|好んで)/.test(af) || /^(?:じゃな|ではな|でな|でもな|くな|だった(?:んだ|の)？|なの(?:か|やら)|か(?:どうか|、)|だか|だ(?:と|なんて|とは|とまで)は?、?(?:言|い[いっうわ]|云|思|限)[^。、]{0,6}(?:ない|ません|なかっ|ぬ|ん)|(?:な|という)わけ(?:では|じゃ)な)/.test(af) || (/得意/.test(k) && /^(?:少し|すこし|ちょっと)$/.test(m[3] || ''))) return;
       const be = str.slice(0, s); const i = chunkAt(C, Math.max(0, s - 1)); if (!C[i] || C[i].ent || J.isPerson(C[i]) || J.ME.test(C[i].c)) return;
       // 「早起きも居残りも苦手」：並んだ言葉も拾う
-      const got = []; let j = i; let guard = 0;
+      const got = []; let j = i; let guard = 0; let from = -1; let head = -1;
       while (j >= 0 && guard++ < 4) {
         const c = C[j]; const seg = str.slice(c.s, Math.min(c.e, s + (m[1] ? m[1].length : 0))).replace(/(?:が|は|を|も|の|って)$/, ''); if (c.kind === 'v' && !/(?:こと|もの|の|とこ|ところ|やつ)$/.test(seg) && !/[一-龠々](?:き|り|い|し|え|み|ち|び|ぎ|げ|け|せ|め|れ)$/.test(seg)) break;
         const ad = adorn(C, str, j, c.s, 12); let v = str.slice(ad.from, c.e).replace(/(?:が|は|も|を|って|の)、?$/, '').replace(/^[、\s　]+/, ''); if (c.e > s) v = str.slice(ad.from, Math.min(c.e, s)); v = v.replace(/(?:なの|のこと)$/, '');
@@ -420,11 +422,18 @@
         else if (/^(?:言葉|もの|物|人|所|名|話|歌|本|店|曲|食べ物|花|色|女|男|作家|作品|感じ|考え)$/.test(v) && C[j - 1] && !C[j - 1].brk && /(?:という|っていう|といった)$/.test(C[j - 1].t)) { let k2 = j - 1; while (k2 > 0 && !C[k2 - 1].brk && link(C[k2 - 1]) && c.e - C[k2 - 1].s <= 16) k2--; v = str.slice(C[k2].s, c.ce); }
         else if (/[おご]$/.test(str.slice(0, ad.from)) && !/[ぁ-ん][おご]$/.test(str.slice(0, ad.from).replace(/[はがをにもの][おご]$/, ''))) { v = str[ad.from - 1] + v; if (/^お前$/.test(v)) return; }
         if (!v || /^(?:それ|これ|あれ|何|なに|どれ|こう|そう|誰|だれ|ここ|そこ|彼|人|女|男|お前|君|あんた|あなた|話|私|僕|俺|おれ|ぼく|わたし|こと|もの|の|方|ほう|昔|今|とても|本当|みんな|皆|もしく|あるい|また|ただ|実|時|では|それで)$/.test(v) || v.length > 14) { if (!got.length) return; break; }
-        got.unshift(v); const before = C[j - ad.k - 1]; if (!(before && !before.brk && /も$/.test(c.t) && /も$/.test(before.t))) break; j = j - ad.k - 1;
+        got.unshift(v); from = j - ad.k; head = ad.from; const before = C[j - ad.k - 1]; if (!(before && !before.brk && /も$/.test(c.t) && /も$/.test(before.t))) break; j = j - ad.k - 1;
       }
       const key = /苦手|不得|下手/.test(k) ? 'weak' : /嫌い|きらい/.test(k) ? 'hate' : /得意|上手/.test(k) ? 'good' : 'like';
       { const n = /^な/.test(af) && C[chunkAt(C, s + m[0].length) + 1]; if (n && !n.ent && RE_BEASTN.test(n.c) && /^(?:を|に|と|へ|から|より)/.test(n.t)) return; } // 「雷が苦手な犬を抱き上げた」：犬のこと
-      const o = X.own(i, { like: true }); if (!o) return; got.forEach((v) => put(S, o.id, key, v, v, 0.9 * o.sure * X.sure, no, base, base + str.length, { at: base + s }));
+      const z = got.length === 1 && /好|すき|嫌|きら|苦手/.test(k) && m[1] !== 'の' ? C[from - 1] : null; let o = null;
+      if (z && !z.brk && (z.ent ? z.ent[0] === 'p' : J.isPerson(z) && !J.ME.test(z.c)) && (/^の$/.test(z.p) || (/^が$/.test(z.p) && C[from].kind === 'v'))) { // 「リオは、マルタの作るパンが好きだ」：好きなのはリオで、マルタではない
+        const w = str.slice(z.s, head) + got[0]; if (w.length > 18) return; got[0] = w; const nx = /^な/.test(af) ? C[chunkAt(C, e) + 1] : null; if (nx && (nx.ent || J.isPerson(nx))) { if (!nx.ent || nx.ent[0] !== 'p') return; o = { id: nx.ent, sure: 0.9 }; } else {
+          let q = from - 2; while (q >= 0 && !(J.isSubj(C[q]) && (C[q].ent || J.isPerson(C[q])))) q--; const t = C[q];
+          if (t) { if (t.ent) o = t.ent[0] === 'p' || t.ent[0] === 'a' ? { id: t.ent, sure: 0.95 } : null; else if (J.ME.test(t.c)) o = X.me ? { id: X.me, sure: 0.9 } : null; } else if (!/(?:は|が)、?[^。]{0,12}$/.test(str.slice(0, z.s)) && !new RegExp('^[^。]{0,12}と、?[^。、]{0,10}(?:は|が)').test(af)) o = X.carry && X.carry.id !== z.ent ? { id: X.carry.id, sure: X.carry.sure * 0.75 } : null;
+        }
+      } else o = X.own(i, { like: true });
+      if (!o) return; got.forEach((v) => put(S, o.id, key, v, v, 0.9 * o.sure * X.sure, no, base, base + str.length, { at: base + s }));
       void be;
     });
   }
@@ -456,7 +465,7 @@
     const d = S.docs[no]; const x = d.text; const a = d.a; const ments = S.all[no]; if (!S.heard) { K.run(S); S.heard = true; }
     const items = []; a.sentences.forEach((t) => { if (t.kind === 'narration') items.push({ start: t.start, end: t.end, para: t.para, rank: 1 }); }); a.dialogues.forEach((g, i) => items.push({ start: g.innerStart, end: g.innerEnd, para: g.para, g: i, rank: 0 }));
     items.sort((p, q) => p.start - q.start || p.rank - q.rank);
-    let ruleOn = null; let mirrorAt = null; let mi = 0; let topic = null; let prev = null; let topicAt = -9; let anon = null; let tail = null; let scene = null; const pov = (not) => S.pov[no].find((id) => id !== not) || null;
+    let ruleOn = null; let said = null; let mirrorAt = null; let mi = 0; let topic = null; let prev = null; let topicAt = -9; let anon = null; let tail = null; let scene = null; const pov = (not) => S.pov[no].find((id) => id !== not) || null;
     const setTopic = (id, para) => { if (!id) return; if (!topic || topic !== id) { if (topic) prev = topic; } topic = id; topicAt = para; };
     const newAnon = (noun, pos, para) => { const o = { id: 'a' + S.anon.length, noun: [noun], no, pos, para }; S.anon.push(o); S.who[o.id] = o; anon = o; return o; };
     const anonOf = (noun, pos, para) => { // 「その男」：少し前に出てきた、名前の分からない人
@@ -563,7 +572,7 @@
         if (made && made.id[0] === 'a' && !S.bind[made.id] && /^(?:猫|犬|竜)$/.test(made.noun[0])) { const pet = S.facts.concat(S.rels).filter((f) => f.ch === no && f.id[0] === 'p' && /使い魔|飼い猫|飼い犬|愛馬|愛犬|愛猫|ペット/.test(f.k || f.val || '') && s0 - f.s < 600).pop(); if (pet) bindTo(made, pet.id); }
         if (!subj && !gs && !(made && made.id[0] === 'a')) { const z = RE_ONLYRACE.exec(str); if (z) made = newAnon(z[1], s0, para); }
         if (made && !subj) { Sx.carry = { id: real(made.id), sure: 0.9 }; }
-        const X = { S, no, str, base: s0, C, own, sure: 1, dlg: false };
+        const X = { S, no, str, base: s0, C, own, sure: 1, dlg: false, me: d.narr ? real(d.narr) : null, carry: Sx.carry ? { id: real(Sx.carry.id), sure: Sx.carry.sure } : null };
         if (hit) readFacts(X);
         roles(X, people, subj, carry);
       }
@@ -631,6 +640,7 @@
             if (kin && r.holder && r.holder.ent && r.holder.ent[0] === 'p') { if (r.holder.ent !== o.id) relate(o.id, r.holder.ent, kinOf(last.c), 0.95 * o.sure * X.sure, base + last.s, base, str.length); } else if (kin && !X.dlg && KIN_NEAR.test(last.c) && d.narr && o.id !== d.narr && !r.holder) relate(o.id, d.narr, kinOf(last.c), 0.9 * o.sure, base + last.s, base, str.length); else if (!kin || r.text !== last.c) { if (!(r.holder && !r.holder.ent)) put(S, o.id, 'role', r.text, last.c, (job ? 1 : 0.9) * o.sure * X.sure, no, base, base + str.length, { at: base + r.from }); }
           }
         }
+        else if (last && !job && last.kind === 'n' && !last.ent && /^(?:孫?娘|息子|倅|せがれ|令嬢|令息|御曹司|若旦那|跡取り(?:娘|息子)?)$/.test(last.c) && (J.COPULA.test(last.t) || !last.t || /^よ/.test(last.t)) && C[last.i - 1] && !C[last.i - 1].brk && link(C[last.i - 1]) === 'の' && (C[last.i - 1].ent ? C[last.i - 1].ent[0] === 'o' : C[last.i - 1].kind === 'n' && !NOT_ROLE.has(C[last.i - 1].c) && (RE_ROLE.test(C[last.i - 1].c) || /.(?:屋|商会|商店|店|宿|堂|亭|軒|工房|組|社|院|寺|神社|道場|家|家主)$/.test(C[last.i - 1].c)))) { const p = C[last.i - 1]; const o = X.own(last.i, { pred: true }); if (o && o.id && (o.id[0] === 'p' || o.id[0] === 'a')) put(S, o.id, 'role', p.c + 'の' + last.c, last.c, 0.9 * o.sure * X.sure, no, base, base + str.length, { at: base + p.s }); }
         else if (last && !job && last.kind === 'n' && !last.ent && (GENERIC.test(last.c) || last.c === '子') && (J.COPULA.test(last.t) || !last.t)) { const z = C[last.i - 1]; const p = last.c === '子' && z && z.t === 'の' && /^[男女]$/.test(z.c) ? C[last.i - 2] : z; if (p && !p.ent && !p.brk && p.kind === 'n' && link(p) === 'の' && (RE_ROLE.test(p.c) || /^[一二三四五六]年生?$/.test(p.c)) && !NOT_ROLE.has(p.c) && !RE_KIN.test(p.c)) { const o = X.own(last.i, { pred: true }); const r = roleSpan(C, str, p.i, 0); if (o && o.id && (o.id[0] === 'p' || o.id[0] === 'a') && !(r.holder && !r.holder.ent)) put(S, o.id, 'role', r.text, p.c, 0.9 * o.sure * X.sure, no, base, base + str.length, { at: base + r.from }); } }
         if (last && !job && last.kind === 'n' && (!last.ent || last.ent[0] === 'b') && J.COPULA.test(last.t) && !/^(?:では|じゃな|でな|ではな|の?よう|みたい|だろう|か)/.test(last.t) && W.beastOf(last.c) && !(C[last.i - 1] && link(C[last.i - 1])) && !X.dlg) { const o = X.own(last.i, { pred: true }); if (o && o.how === 'subj' && /^p/.test(o.id) && people.some((m) => real(m.entryId) === o.id && m.subj === 'は')) put(S, o.id, 'race', last.c, W.beastOf(last.c), 0.9 * o.sure, no, base, base + str.length, { at: base + last.s }); }
         const was = /(?:元は|もとは|元々は|もともとは|かつては|以前は|昔は)、?([^。、]{1,16}?)(?:だった|であった|で、|である|だ。|だが)/.exec(str); if (was && (RE_ROLE.test(was[1]) || /(?:頭|長|主|役)$/.test(was[1])) && !/[はがを]/.test(was[1])) { const o = X.own(chunkAt(C, was.index + was[0].indexOf(was[1])), {}); if (o) put(S, o.id, 'role', '元は' + was[1], was[1], 0.95 * o.sure * X.sure, no, base, base + str.length, { at: base + was.index, was: true }); }
@@ -659,7 +669,8 @@
         const t = str.slice(a0, b0); const at = s0 + a0; if (!t.trim()) return; const mm = ms.filter((q) => q.start >= at && q.end <= at + t.length); if (intro && mm.some((q) => q.entryId === intro)) selfOn = true; const pp = mm.filter((q) => q.entryId[0] === 'p'); const me = new RegExp('(?:^|[、。　\\s])' + MEW + '(?:は|が|も|、|って)').test(t); const hit = RE_TRIG.test(t);
         if (!(hit || pp.length || ((me || selfOn) && id))) { describe({ start: at, end: at + t.length, para: it.para, dlg: true }, t, at, mm, null, null); worldRule({ dlg: true, para: it.para }, t, at); return; }
         if (id && me && !/[？?]/.test(t)) { const z = RE_IAM.exec(t); if (z && W.beastOf(z[2])) put(S, real(id), 'race', z[1] + z[2], W.beastOf(z[2]), 0.92 * Math.max(0.8, sp.w), no, at, at + t.length, { at }); }
-        const C = chunksOf(t, at, mm); if (!C.length) return; const ask = /[？?]/.test(t) || /(?:か|かい|かね|の)$/.test(t.replace(/[。！？!?…\s]+$/, ''));
+        const C = chunksOf(t, at, mm); if (!C.length) return; const ask = /[？?]/.test(t) || (/(?:か|かい|かね|の)$/.test(t.replace(/[。！？!?…\s]+$/, '')) && !(selfOn && /^[^はがも、。]{1,20}(?:な|です)の。?$/.test(t))); // 名乗ったすぐあとの「薬師なの」は、たずねていない
+       
         const Sx = { C, carry: null, pron: (w) => (J.ME.test(w) ? id : null) };
         const own = (i, opt) => {
           const pf = profile(C, i); if (pf) return { id: pf.id, sure: 0.9, how: pf.how };
@@ -670,7 +681,7 @@
           if (id && opt && opt.like && !ask && !/(?:さん|あの人|あいつ|彼|彼女|みんな)(?:は|が|も|って)/.test(t)) return { id, sure: sp.w * 0.7, how: 'subj' };
           return null;
         };
-        const X = { S, no, str: t, base: at, C, own, sure: 1, dlg: true, speaker: id, selfRole: selfOn || me || !!(about && !pp.length) };
+        const X = { S, no, str: t, base: at, C, own, sure: 1, dlg: true, me: id, carry: id && !ask ? { id, sure: sp.w * 0.8 } : null, speaker: id, selfRole: selfOn || me || !!(about && !pp.length) };
         if (hit) readFacts(X); roles(X, pp, null, null);
         { const z = RE_YOUR.exec(t); const you = z && (d.chain || []).find((c) => c.i === g); const last = z && ms.filter((q) => q.entryId[0] === 'p' && q.end <= at + z.index).pop(); if (z && last && you && !pp.length) { const pv = (d.heard || [])[g - 1]; const y = you.q.voc && you.q.voc !== last.entryId ? you.q.voc : pv && pv.w >= 0.5 && (!id || real(pv.id) !== id) ? real(pv.id) : null; if (y && y[0] === 'p' && y !== last.entryId) relate(y, last.entryId, kinOf(z[1]), 0.85, at + z.index, at, t.length); } }
         // 「それから、弟の専務。桐生浩二といいます」
@@ -700,7 +711,11 @@
       if (!it.dlg) tail = main && best >= 2 && main[0] !== 'p' ? { id: main, para: it.para, end: s0 + t.length } : null; void before; return !!main && main[0] !== 'p' && best >= 5 && !RE_WORLD.test(t);
     }
     function worldRule(it, str, s0) {
-      const t = str.replace(/[\s　]+$/, ''); if (!it.dlg && RE_RULEON.test(t)) { ruleOn = { para: it.para, end: s0 + t.length }; if (t.length < 28) return; } else if (ruleOn && ruleOn.para === it.para && !it.dlg && t.length >= 10 && t.length <= 160) { const near = s0 - ruleOn.end <= 90; if (!near) ruleOn = null; } if (t.length < 10 || t.length > 160 || (/^[\s　]*[^、。はがを]{1,14}とは、/.test(t) && !RE_WORLD.test(t))) return; let h = RE_WORLD.exec(t); if (h && h.index && /[どそあこ]$/.test(t.slice(0, h.index))) h = null; const r = RE_RULE.test(t.replace(/取り決まり/g, '')) && !RE_FATE.test(t); const kindOf = !it.dlg && !h && !r && RE_KINDOF.test(t) && !RE_KINDNOT.test(t); if (!h && !r && !kindOf && !(ruleOn && ruleOn.para === it.para && !it.dlg)) return; const g = RE_GENERAL.test(t.replace(/[」』]$/, '')); const any = RE_ANYONE.test(t); if (!h && !it.dlg && /(?:(?:と|ように)[^。、]{0,14}(?:思|考え|言|感じ|信じ|見え)[^。、]{0,8}|こと(?:に|と)?(?:なる|なります|なった|なりました|した|しました))。?$/.test(t)) return;
+      const t = str.replace(/[\s　]+$/, ''); const pre = said; said = { t, s: s0, e: s0 + t.length, para: it.para, dlg: !!it.dlg };
+      if (RE_THATRULE.test(t) && pre && pre.dlg === !!it.dlg && it.para - pre.para <= 1 && s0 - pre.e <= 4 && pre.t.length >= 8 && pre.t.length <= 160 && !/[？?]$/.test(pre.t) && ((RE_GENERAL.test(pre.t.replace(/[」』]$/, '')) && !/た[。！]?$/.test(pre.t)) || RE_RULE.test(pre.t)) && !S.men[no].some((m) => m.entryId[0] === 'p' && m.start >= s0 && m.end <= s0 + t.length) && !RE_MYRULE.test(t)) {
+        const b = S.world[S.world.length - 1]; if (b && b.ch === no && b.e === pre.e) { b.e = s0 + t.length; b.v += 2; } else S.world.push({ v: 4.5, ch: no, s: pre.s, e: s0 + t.length, para: pre.para, dlg: !!it.dlg }); return;
+      }
+      if (!it.dlg && RE_RULEON.test(t)) { ruleOn = { para: it.para, end: s0 + t.length }; if (t.length < 28) return; } else if (ruleOn && ruleOn.para === it.para && !it.dlg && t.length >= 10 && t.length <= 160) { const near = s0 - ruleOn.end <= 90; if (!near) ruleOn = null; } if (t.length < 10 || t.length > 160 || (/^[\s　]*[^、。はがを]{1,14}とは、/.test(t) && !RE_WORLD.test(t))) return; let h = RE_WORLD.exec(t); if (h && h.index && /[どそあこ]$/.test(t.slice(0, h.index))) h = null; const r = RE_RULE.test(t.replace(/取り決まり/g, '')) && !RE_FATE.test(t); const kindOf = !it.dlg && !h && !r && RE_KINDOF.test(t) && !RE_KINDNOT.test(t); if (!h && !r && !kindOf && !(ruleOn && ruleOn.para === it.para && !it.dlg)) return; const g = RE_GENERAL.test(t.replace(/[」』]$/, '')); const any = RE_ANYONE.test(t); if (!h && !it.dlg && /(?:(?:と|ように)[^。、]{0,14}(?:思|考え|言|感じ|信じ|見え)[^。、]{0,8}|こと(?:に|と)?(?:なる|なります|なった|なりました|した|しました))。?$/.test(t)) return;
       let v = (h ? 3 : 0) + (r ? 2 : 0) + (g ? 1 : 0) + (any ? 1.5 : 0) + (it.dlg ? -0.5 : 0); if (h && /見(?:ない|かけない|慣れない)顔|来た(?:ばかり|の)|初めて|はじめて|生きて(?:いけ|いく)|暮らして|会(?:った|う)|仕事|住んで/.test(t) && !r) v -= 2; if (!it.dlg && ruleOn && ruleOn.para === it.para && s0 - ruleOn.end <= 90 && (r || /(?:ない|ぬ|という|そうだ|る)。?$/.test(t))) { v += r ? 2.2 : 1.5; ruleOn.end = s0 + t.length; } if (kindOf) v += 1.2; if (/[？?]$/.test(t)) v -= 2; if (h && !g) v -= 1; if (!h && !any) v -= 1.2; { const who = S.men[no].some((m) => m.entryId[0] === 'p' && m.start >= s0 && m.end <= s0 + t.length); if (RE_NORI.test(t) && !who && !new RegExp('(?:^|[、。　\\s])' + MEW + '(?:は|が|の|に)').test(t)) v += 2.5; if (who && /しか(?:いない|おらぬ|おらん|いなかった|知らない|知らぬ)/.test(t)) v -= 3; }
       const L = S.world[S.world.length - 1]; if (v >= 3.5) S.world.push({ v, ch: no, s: s0, e: s0 + t.length, para: it.para, dlg: !!it.dlg }); void L;
     }
