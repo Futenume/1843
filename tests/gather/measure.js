@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * 自由帳（本文の読み取り）の、当たり具合をはかる
+ * 創作ノート（本文の読み取り）の、当たり具合をはかる
  *   node tests/gather/measure.js dev        … 作りながら直すときの、練習用の物語
  *   node tests/gather/measure.js held       … ふだんは見ない、はかるための物語
  *   --list … まちがいを1つずつ出す ／ 番号を書くと、その物語だけをはかる（node tests/gather/measure.js dev 12 13）

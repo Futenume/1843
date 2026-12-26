@@ -1,5 +1,5 @@
 /*
- * 夢筆 — 本文の読み取り（自由帳）
+ * 夢筆 — 本文の読み取り（創作ノート）
  *  書いた本文から、人物・場所・組織・もの・生き物・世界の決まりと、それぞれについて書いてあることを拾う。
  *  この端末の中で、決まった規則だけで読む（AI は使わない・どこにも送らない）。
  *  本文に書いてないことは書かない。拾ったことには、必ず「どこに書いてあったか」を付ける。
@@ -342,7 +342,7 @@
         if (IS_KATA.test(pv)) continue;
         if (r.length === 1 && VERB1.has(r) && !/^(?:さん|ちゃん|くん|さま)/.test(x.slice(e, e + 3))) continue;
         if (r.length > 1 && /^って(?:[、。」]|の)/.test(x.slice(e, e + 3))) { if (!nameLikeK(r)) continue; } else if (IS_HIRA.test(nx) && !NOUN_NEXT.test(x.slice(e, e + 5)) && !(r.length > 1 && nx === 'は') && !(SURN.has(r) && givenAfter(x, e))) continue;
-        const t = trimKanji(r, nx); if (!t) { if (W.PEOPLE.has(r)) extra.people.set(r, (extra.people.get(r) || 0) + 1); continue; }
+        const t = trimKanji(r, nx); if (t && t.hon === '殿' && /^(?:という|へ|の(?:前|中|門|奥|庭|柱|屋根|扉|階|額)|まで|から)/.test(x.slice(e, e + 4))) continue; if (t && t.hon && pv === 'お' && /^(?:星|日|月|天道|稲荷|地蔵)$/.test(r.slice(t.s, t.e))) continue; if (!t) { if (W.PEOPLE.has(r)) extra.people.set(r, (extra.people.get(r) || 0) + 1); continue; }
         const w = r.slice(t.s, t.e); const s1 = s + t.s; const e1 = s + t.e;
         if (w.length > 7 || /^[〇一二三四五六七八九十百千万億何幾数]+$/.test(w)) continue;
         if (!SURN.has(w) && !givenKanji(w) && /[一二三四五六七八九十百千万数何第半毎〇][年月日時分秒回度目本枚個人匹頭冊台軒階番歳才点円倍割部章話巻丁号級位等代周段泊杯着足羽尾艘機隻両]/.test(w)) continue;
@@ -399,7 +399,7 @@
     function towns() {
       let q; RE_TOWN.lastIndex = 0;
       while ((q = RE_TOWN.exec(x)) !== null) {
-        let h = q[2]; let s = q.index + q[1].length; if (!(GIVEN.has(h) || SHOP_HIRA.test(h))) { const k = /^(?:.*?(?:は|が|も|と|の|に|を|で|や|へ|から))([ぁ-ゖ]{2,4})$/.exec(h); if (!k || !(GIVEN.has(k[1]) || SHOP_HIRA.test(k[1]))) continue; s += h.length - k[1].length; h = k[1]; }
+        let h = q[2]; let s = q.index + q[1].length; const lone = /^[ぁ-ゖ]{2,4}$/.test(h) && /^[町村市島]$/.test(q[3]) && /^(?:|\n|[\s　「『、。・]|の)$/.test(q[1]) && !/[いなたのるかでにがはをもとへやてくずうどれ]$/.test(h) && !/^(?:となり|みなと|いなか|おなじ|ふたつ|ひとつ|わたし|あたし|きみ|うち|ぼく|おれ|おく|かみ|しも|なか|うえ|した|よそ|むかし|きたな|さみし|また|まだ|もう|すぐ|いま|もと|ほぼ|いち|どん|そん|こん|あん|ある|いず|まさ|ただ|たび|とき|あさ|よる|ひる|ばか)/.test(h); if (!(GIVEN.has(h) || SHOP_HIRA.test(h) || lone)) { const k = /^(?:.*?(?:は|が|も|と|の|に|を|で|や|へ|から))([ぁ-ゖ]{2,4})$/.exec(h); if (!k || !(GIVEN.has(k[1]) || SHOP_HIRA.test(k[1]))) continue; s += h.length - k[1].length; h = k[1]; }
         if (HIRA_STOP.has(h) || /^(?:この|その|あの|どの|わが|となり|よその|ちいさな|おおきな|いなか|ふるさと|なつかし|わたし|ぼく)/.test(h)) continue; const c = add(h + q[3], 'compound', s, s + h.length + q[3].length); c.tail = q[3]; c.head = h; hit(c, 'l', 3, 'suffix'); c.strong++;
       }
     }
