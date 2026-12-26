@@ -62,7 +62,9 @@ const T = {
     await page.getByRole('button', { name: '自分で書く' }).click(); const m = page.locator('.modal'); await m.locator('.field', { hasText: '見出し' }).locator('input').first().fill('門番の合言葉'); await m.locator('.note-text').fill('「月は」「まだ」'); await page.getByRole('button', { name: 'できた' }).click();
     ok(await card(page, '門番の合言葉').count() === 1, 'オフでも、自分で書ける'); ok((await free(page)).on === false && !got.length, '書いても、オフのまま');
     await page.getByRole('button', { name: 'オンにする' }).click(); await read(page); ok(got.length === 14 || got.length === 7, `オンにすると、部品を読み込む（${got.length}）`); ok(!got.some((x) => /外へ/.test(x)), '外へは何も送らない'); ok((await names(page)).includes('リオ'), '人物が出る');
+    await page.locator('.note-card.is-found .note-v').first().click(); ok(await page.locator('.note-at').count() === 1, '言葉を押すと、書いてある文が出る');
     await page.locator('.note-switch').click(); ok(/オフにしました/.test(await toastText(page)), '押すとオフに戻り、残ることを知らせる'); ok(!(await names(page)).length && await card(page, '門番の合言葉').count() === 1, '自動の分は消え、自分で書いたものは残る');
+    await page.getByRole('button', { name: 'オンにする' }).click(); await read(page); ok((await names(page)).includes('リオ') && await page.locator('.note-at').count() === 0, 'もう一度オンにすると、カードは閉じた形から'); await page.locator('.note-switch').click();
     await again(page); ok(await page.locator('.idea-mode .tab[data-tab="notes"].active').count() === 1, '次に開くと、前に見ていたタブ'); ok(await card(page, '門番の合言葉').count() === 1 && await page.getByRole('button', { name: 'オンにする' }).count() === 1, '開き直しても、オフのまま・書いたものもある');
     ok(!errs.length, 'エラーなし ' + errs.join(' / ')); await ctx.close();
   },

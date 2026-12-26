@@ -348,8 +348,9 @@
   }
 
   // ───── 画面 ─────
+  /** オンにしたときは、どのカードも閉じた形から始める */
   function setOn(on) {
-    const p = P(); N.data(p).on = on; touch(); if (!on) { N.stop(); V.err = null; } draw(); if (on) refresh(); else toast('オフにしました。自分で書いたものは、残っています');
+    const p = P(); N.data(p).on = on; touch(); if (!on) { N.stop(); V.err = null; } else { keep.open.clear(); keep.more.clear(); } draw(); if (on) refresh(); else toast('オフにしました。自分で書いたものは、残っています');
     const b = V.bar.querySelector('.note-switch, .btn-primary'); if (b) b.focus({ preventScroll: true });
   }
   function drawBar() {
