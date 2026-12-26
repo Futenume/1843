@@ -24,9 +24,7 @@ function load(file) {
 }
 /** 本文を読み取って、まとめを返す */
 function read(S, opt) {
-  const G = NS.Gather; const F = NS.GatherFacts; const bag = new Map(); const extra = { people: new Map(), titles: S.chapters.map((c) => c.title).join('\n') };
-  const docs = S.chapters.map((c, i) => G.prepare(c, i)); docs.forEach((d) => G.scan(d, bag, extra)); const R = G.settle(bag, docs, opt || {}); const st = F.start(docs, R); docs.forEach((d, i) => F.chapter(st, i));
-  return Object.assign(F.finish(st), { docs, bag, st });
+  const it = NS.GatherFacts.reader(S.chapters, opt); let r = it.next(); while (!r.done) r = it.next(); return r.value;
 }
 const files = (dir) => fs.readdirSync(path.join(__dirname, dir)).filter((f) => /\.txt$/.test(f)).sort().map((f) => path.join(__dirname, dir, f));
 module.exports = { NS, load, read, files };

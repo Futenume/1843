@@ -95,6 +95,9 @@
   /** 本当に話している「」か（言葉としての「」や、名札の字は、ちがう） */
   function spoken(x, g, alone) {
     if (alone) return true; const t = x.slice(g.innerStart, g.innerEnd); const post = x.slice(g.end, g.end + 24); const pun = /[。！？!?…―～]/.test(t);
+    // 「僕も行くよ」リオは笑った。／リオが言った。「僕も行くよ」：前も後ろも文の切れ目なら、言葉の引用ではなく台詞
+    if (g.open === '「' && t.length >= 2 && (!g.start || /[。！？!?…\n　\s」』]/.test(x[g.start - 1])) && !/^(?:は|が|を|に|の|も|へ|と|で|や|か[、。らを]|な[、。らん]|だ|、|。|・|」|から|まで|より|って|など|「|『|[0-9０-９]|　|\s)/.test(post)) return true;
+    if (g.open === '「' && t.length >= 2 && /[。！？!?]$/.test(x.slice(Math.max(0, g.start - 1), g.start)) && /^(?:\n|$)/.test(post)) return true;
     if (/^と(?:いう(?!と|なり)|だけ?(?:書|あ)|書|記|あ[っる]|名付|名づけ|呼ぶ|呼ば|名乗)/.test(post) || /^という/.test(post)) return false;
     if (/^(?:と|って|、と|とだけ|とばかり)/.test(post) && (pun || t.length > 8 || (SAY.test(post) && !/^と(?:言う|いう|呼)(?:。|の)/.test(post)))) return true; if (g.open === '『') return pun && t.length > 8; return pun || t.length > 14;
   }
@@ -298,10 +301,13 @@
   }
   const sexFrom = (S, id) => { const g = S.R.people.find((p) => p.id === id); if (!g) return ''; const o = sexOf(S, g); return o.f > o.m ? 'f' : o.m > o.f ? 'm' : ''; };
   function begin(S) { const sx = {}; S.R.people.forEach((g) => { if (g.nameless) return; const o = sexOf(S, g); sx[g.id] = o.f > o.m ? 'f' : o.m > o.f ? 'm' : ''; }); S.sex0 = (id) => (id && id.startsWith('n:') ? (RE_SEXF.test(id) ? 'f' : RE_SEXM.test(id) ? 'm' : '') : sx[id] || ''); }
-  /** 全部の話の台詞の、話し手を決める */
-  function run(S, V) {
-    V = V || WT; begin(S); S.docs.forEach((d, no) => { collect(S, no); decide(S, no, null, V); }); for (let k = 0; k < 2; k++) { S.style = learn(S); S.docs.forEach((d, no) => decide(S, no, S.style, V)); }
+  /** 全部の話の台詞の、話し手を決める。1話ごとに区切って（yield）、画面の側が休みを入れられるようにする */
+  function* steps(S, V) {
+    V = V || WT; begin(S); const n = S.docs.length;
+    for (let no = 0; no < n; no++) { collect(S, no); decide(S, no, null, V); yield (no + 1) / n * 0.6; }
+    for (let k = 0; k < 2; k++) { S.style = learn(S); for (let no = 0; no < n; no++) { decide(S, no, S.style, V); if (no % 4 === 3) yield 0.6 + (k + (no + 1) / n) * 0.2; } }
   }
+  function run(S, V) { const it = steps(S, V); while (!it.next().done) { /* 休みなしで最後まで */ } }
 
-  NS.GatherSpeak = { sexFrom, emit, MEW, ME_WEAK, RE_ME, RE_MEX, mex, meOf, endsOf, partsOf, STYLES, MALE, FEMALE, WT, NONE, begin, collect, decide, learn, infer, run };
+  NS.GatherSpeak = { sexFrom, emit, MEW, ME_WEAK, RE_ME, RE_MEX, mex, meOf, endsOf, partsOf, STYLES, MALE, FEMALE, WT, NONE, begin, collect, decide, learn, infer, steps, run };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

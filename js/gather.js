@@ -498,6 +498,7 @@
   function decide(c) {
     if (!c.n) return { kind: '', sure: false }; // 「イギリス人」の「イギリス」のように、ほかの言葉の一部としてしか出てこない
     const n = Math.max(1, c.n); const st = strongOf(c); const none = { kind: '', sure: false };
+    if (W.FIELD_WORDS.has(c.name)) return none;
     if (c.nick && !(c.ev.hon || c.ev.named || c.ev.self || c.ev.title || c.ev.says)) return none; // 「チビって言うな」：からかいの呼び名
     if (c.shape === 'box' && (st || c.p >= 2.4) && c.p > 1.5 * (c.kind ? 9 : 1)) { if (/^[ァ-ヴー]+$/.test(c.name)) c.shape = 'kata'; else if (/^[一-龠々]+$/.test(c.name) && nameLikeK(c.name)) c.shape = 'kanji'; }
     const common = (c.ev.common || 0) + (c.ev.suru || 0) + (c.glued || 0); const acts = (c.ev.does || 0) + (c.ev.says || 0) + (c.ev.voc || 0) + (c.ev.body || 0) + (c.ev.toward || 0);
