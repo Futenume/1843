@@ -43,7 +43,7 @@
   }
   /** 文の中の、その言葉に印を付ける */
   function marked(text, word) {
-    const w = String(word || '').replace(/（.*$/, ''); const k = w ? text.indexOf(w) : -1;
+    let w = String(word || '').replace(/（.*$/, ''); if (w && !text.includes(w)) w = w.replace(/歳$/, ''); const k = w ? text.indexOf(w) : -1;
     return k < 0 ? text : [text.slice(0, k), h('mark', { class: 'note-mark' }, w), text.slice(k + w.length)];
   }
   const goBtn = (q) => btn('本文で見る', { icon: 'right', small: true, ghost: true, onClick: () => goText(q) });
@@ -98,7 +98,7 @@
       r.vals.forEach((v) => {
         const id = [key, r.k, v.val].join('\t'); const open = keep.open.has(id); const maybe = v.sure < N.SURE;
         vals.push(h('button', {
-          type: 'button', class: 'note-v' + (maybe ? ' is-maybe' : ''), 'aria-expanded': String(open), title: maybe ? 'もしかすると（はっきりしないもの）' : null,
+          type: 'button', class: 'note-v' + (maybe ? ' is-maybe' : ''), 'aria-expanded': String(open), title: maybe ? 'まちがいかもしれないもの' : null,
           onclick: () => { if (open) keep.open.delete(id); else keep.open.add(id); redraw(id); }, dataset: { id },
         }, v.text + (maybe ? '？' : '')));
         if (!open) return;
@@ -322,7 +322,7 @@
     const row = (c) => {
       const sel = h('select', { class: 'input', 'aria-label': `「${c.name}」の種類`, onchange: (e) => { const i = picks.findIndex((x) => x[0] === c.name); if (i >= 0) picks.splice(i, 1); if (e.target.value) picks.push([c.name, e.target.value]); } },
         h('option', { value: '' }, '決めない'), TYPES.map(([k, l]) => h('option', { value: k }, l + (c.guess === k ? '（たぶん）' : ''))), h('option', { value: '-' }, '名前ではない'));
-      const q = c.at[0]; return h('div', { class: 'note-un' }, h('div', null, h('strong', null, c.name), h('span', { class: 'note-sub' }, `${c.n}回`), q ? h('p', { class: 'note-qt small' }, `第${q.no + 1}話　`, marked(q.text, c.name)) : null), sel);
+      const q = c.at[0]; return h('div', { class: 'note-un' }, h('div', null, h('strong', null, c.name), h('span', { class: 'note-sub' }, `${c.n}回`)), sel, q ? h('p', { class: 'note-qt small' }, h('span', { class: 'note-no' }, `第${q.no + 1}話　`), marked(q.text, c.name)) : null);
     };
     UI.modal({
       title: 'まだ分からない言葉', wide: true, light: true,
@@ -371,8 +371,8 @@
   function progress() {
     if (!V || !V.say) return; const p = P(); const at = N.progress(p); const R = N.result(p); const has = R && R.chars > 0;
     if (V.err) { clear(V.say); V.meter.hidden = true; UI.append(V.say, ['本文を読む部品を、読み込めませんでした。インターネットにつながる所で、もう一度お試しください。 ', btn('もう一度', { small: true, onClick: () => { V.err = null; refresh(); } })]); return; }
-    V.meter.hidden = !(at > 0); if (at > 0) { V.meter.firstChild.style.width = Math.round(at * 100) + '%'; V.meter.setAttribute('aria-valuenow', String(Math.round(at * 100))); }
-    const text = at != null ? (R ? '本文が変わったので、読み直しています…' : '本文を読んでいます…') : !R ? '' : has ? `${R.chapters}話・${UI.fmtNum(R.chars)}字を読みました。言葉を押すと、書いてある文が出ます。「？」は、はっきりしないものです。` : 'まだ本文がありません。「執筆」で本文を書くと、ここに書き出します。';
+    V.meter.hidden = !(at > 0 && Date.now() - V.t0 > 400); if (at > 0) { V.meter.firstChild.style.width = Math.round(at * 100) + '%'; V.meter.setAttribute('aria-valuenow', String(Math.round(at * 100))); }
+    const text = at != null ? (R ? '本文が変わったので、読み直しています…' : '本文を読んでいます…') : !R ? '' : has ? `${R.chapters}話・${UI.fmtNum(R.chars)}字を読みました。言葉を押すと、書いてある文が出ます。「？」は、まちがいかもしれないものです。` : 'まだ本文がありません。「執筆」で本文を書くと、ここに書き出します。';
     if (V.say.textContent !== text) V.say.textContent = text;
   }
   function saveText() {
@@ -383,15 +383,12 @@
   const found = (g, q) => g.forms.concat(g.reading, g.kind, g.calls, g.facts.map((x) => x.val), g.rels.map((r) => r.text), g.quotes.map((x) => x.text)).join('\n').includes(q);
 
   function drawTools(S) {
-    const p = P(); clear(V.tools); const total = S.reduce((a, s) => a + s.count, 0); const mine = N.of(p).cards.length; const un = N.unsure(p).length;
-    const chip = (k, l, n) => h('button', { type: 'button', class: 'chip' + (keep.type === k ? ' active' : ''), 'aria-pressed': String(keep.type === k), dataset: { type: k }, onclick: () => { keep.type = keep.type === k ? '' : k; draw(); const b = [...V.tools.querySelectorAll('.chip')].find((x) => x.dataset.type === k); if (b) b.focus({ preventScroll: true }); } }, `${l} ${n}`);
+    const p = P(); const T = V.tools; clear(T.row); const at = T.chips.scrollLeft; clear(T.chips); const total = S.reduce((a, s) => a + s.count, 0); const mine = N.of(p).cards.length; const un = N.unsure(p).length;
+    const chip = (k, l, n) => h('button', { type: 'button', class: 'chip' + (keep.type === k ? ' active' : ''), 'aria-pressed': String(keep.type === k), dataset: { type: k }, onclick: () => { keep.type = keep.type === k ? '' : k; draw(); } }, `${l} ${n}`);
     const kinds = S.filter((s) => s.count); if (keep.type && keep.type !== '*' && !kinds.some((s) => s.type === keep.type)) keep.type = ''; if (keep.type === '*' && !mine) keep.type = '';
-    UI.append(V.tools, [
-      h('div', { class: 'row wrap note-new-row' }, btn('自分で書く', { icon: 'plus', primary: N.isOn(p), onClick: writeNew }), un ? btn(`まだ分からない言葉 ${un}`, { icon: 'ask', ghost: true, onClick: unsureDialog }) : null),
-      total > 6 ? h('input', { class: 'input note-search', type: 'search', placeholder: '創作ノートの中を探す', 'aria-label': '創作ノートの中を探す', value: keep.q, oninput: (e) => { keep.q = e.target.value; drawList(N.sections(P())); } }) : null,
-      kinds.length > 1 || (mine && total > mine) ? h('div', { class: 'chips' }, chip('', 'すべて', total), kinds.map((s) => chip(s.type, s.label, s.count)), mine && total > mine ? chip('*', '自分で書いたもの', mine) : null) : null,
-    ]);
-    if (total <= 6) keep.q = '';
+    UI.append(T.row, [btn('自分で書く', { icon: 'plus', primary: N.isOn(p), onClick: writeNew }), un ? btn(`まだ分からない言葉 ${un}`, { icon: 'ask', ghost: true, onClick: unsureDialog }) : null]);
+    if (kinds.length > 1 || (mine && total > mine)) UI.append(T.chips, [chip('', 'すべて', total), kinds.map((s) => chip(s.type, s.label, s.count)), mine && total > mine ? chip('*', '自分で書いたもの', mine) : null]);
+    T.chips.hidden = !T.chips.firstChild; T.chips.scrollLeft = at; T.find.hidden = total <= 6 && !keep.q; if (T.find.value !== keep.q) T.find.value = keep.q;
   }
   function drawList(S) {
     const p = P(); const q = keep.q.trim(); clear(V.list); let any = false;
@@ -400,7 +397,8 @@
       const f = only ? [] : s.found.filter((g) => !q || found(g, q)); const names = only ? [] : s.names.filter((g) => !q || found(g, q)); const world = only ? [] : s.world.filter((w) => !q || w.text.includes(q));
       const n = own1.length + f.length + names.length + world.length; if (!n) return; any = true;
       const max = LIMIT[s.type] || LIMIT.other; const all = keep.more.has(s.type) || !!q; const show = all ? f : f.slice(0, max); const showW = all ? world : world.slice(0, max); const rest = f.length - show.length + (world.length - showW.length);
-      V.list.appendChild(h('section', { class: 'note-sec', dataset: { type: s.type } }, h('h2', { class: 'note-h' }, s.label, h('span', null, String(n))),
+      const cards = own1.length + show.length + (showW.length ? 3 : 0) + (names.length ? 3 : 0);
+      V.list.appendChild(h('section', { class: 'note-sec' + (cards < 3 ? ' n' + cards : ''), dataset: { type: s.type } }, h('h2', { class: 'note-h' }, s.label, h('span', null, String(n))),
         own1.length + show.length ? h('div', { class: 'note-cards' }, own1.map(ownCard), show.map(foundCard)) : null,
         showW.length ? worldBox(showW) : null,
         rest > 0 ? btn(`もっと見る（あと${rest}）`, { ghost: true, onClick: () => { keep.more.add(s.type); draw(); } }) : null,
@@ -428,19 +426,30 @@
 
   /** 全部を書き直す。画面の位置は、そのまま */
   function draw() {
-    if (!V) return; const view = V.box.closest('.view'); const top = view ? view.scrollTop : 0; const S = N.sections(P());
-    drawBar(); drawTools(S); drawList(S); V.seen = N.result(P()); if (view) view.scrollTop = top;
+    if (!V) return; const view = V.box.closest('.view'); const top = view ? view.scrollTop : 0; const S = N.sections(P()); const back = focusKey();
+    drawBar(); drawTools(S); drawList(S); V.seen = N.result(P()); if (view) view.scrollTop = top; if (back) back();
+  }
+  /** いまフォーカスのある所を覚えて、書き直したあとに、同じ所へ戻す（キーボードや読み上げで使うとき、始めに戻らないように） */
+  function focusKey() {
+    const a = document.activeElement; if (!a || a === V.tools.find || !V.box.contains(a) || a.closest('.idea-mode')) return null;
+    const card = a.closest('.note-card'); const key = card && card.dataset.key; const id = a.dataset.id; const type = a.dataset.type; const label = a.getAttribute('aria-label') || a.textContent;
+    return () => {
+      const root = key ? [...V.list.querySelectorAll('.note-card')].find((x) => x.dataset.key === key) : V.box; if (!root) return;
+      const all = [...root.querySelectorAll('button, summary, a')]; const b = (id && all.find((x) => x.dataset.id === id)) || (type != null && all.find((x) => x.dataset.type === type)) || all.find((x) => (x.getAttribute('aria-label') || x.textContent) === label) || (key ? all[0] : null); if (b) b.focus({ preventScroll: true });
+    };
   }
   /** 本文を読む（読んであれば、すぐ終わる） */
   function refresh() {
-    if (!V || !N.isOn(P())) return; const me = V; const p = P();
+    if (!V || !N.isOn(P())) return; const me = V; const p = P(); V.t0 = Date.now();
     N.read(p).then((r) => { if (V !== me || P() !== p || !r) return; if (r !== V.seen) draw(); else progress(); }).catch((e) => { console.error(e); if (V !== me) return; V.err = e; progress(); });
   }
 
   function mount(box) {
     const p = P(); if (keep.id !== p.id) keep = blank(p.id);
-    V = { box, bar: h('section', { class: 'note-bar card' }), tools: h('div', { class: 'note-tools' }), list: h('div', { class: 'note-list' }), err: null, seen: null };
-    box.append(V.bar, V.tools, V.list); draw(); V.off = N.watch(progress);
+    const tools = h('div', { class: 'note-tools' }); V = { box, bar: h('section', { class: 'note-bar card' }), tools, list: h('div', { class: 'note-list' }), err: null, seen: null, t0: 0 };
+    // 探す欄は、書き直さない（読み直しが終わったときに、打っている途中の字が消えないように）
+    tools.row = h('div', { class: 'row wrap' }); tools.find = h('input', { class: 'input note-search', type: 'search', placeholder: '創作ノートの中を探す', 'aria-label': '創作ノートの中を探す', value: keep.q, oninput: (e) => { keep.q = e.target.value; drawList(N.sections(P())); } }); tools.chips = h('div', { class: 'chips' });
+    tools.append(tools.row, tools.find, tools.chips); box.append(V.bar, V.tools, V.list); draw(); V.off = N.watch(progress);
     const me = V; const view = box.closest('.view'); if (view && keep.top) view.scrollTop = keep.top;
     // 画面が出てから読みはじめる
     if (N.isOn(p)) UI.afterPaint().then(() => { if (V === me) refresh(); });
@@ -449,5 +458,8 @@
     if (!V) return; const view = V.box.closest('.view'); keep.top = view ? view.scrollTop : 0; if (V.off) V.off(); V = null; N.stop();
   }
 
-  NS.NotesView = { mount, unmount, write: writeNew, edit: editCard };
+  /** 創作ノートを開いて、その言葉で探す（執筆の「資料」から） */
+  function show(word) { keep = blank(P().id); keep.q = String(word || ''); NS.App.navigate('ideas', { tab: 'notes' }); }
+
+  NS.NotesView = { mount, unmount, show };
 })(window.Tsuzuri = window.Tsuzuri || {});

@@ -240,6 +240,7 @@
   // ───── 事実を足す ─────
   const RE_RACE1 = new RegExp('^(?:' + W.RACES + ')$');
   function put(S, id, key, val, norm, sure, no, s, e, more) {
+    if (key === 'role') val = val.replace(/^[^、。]{1,12}(?:髪|瞳|眼|肌|ひげ|髭|[いなのた]目)の(?=.{2})/, ''); // 「ピンクの髪の男爵令嬢」：髪のことは、髪の欄に出る
     if (!id || (key === 'role' && RE_RACE1.test(val))) return; S.facts.push(Object.assign({ id, key, val, norm, sure: Math.max(0.2, Math.min(1, sure)), ch: no, s, e }, more || {}));
   }
 
@@ -746,7 +747,14 @@
     Object.keys(P).forEach((id) => { const p = P[id]; const g = S.gender[id]; if (g) { const m = g.m || 0; const f = g.f || 0; if (Math.max(m, f) >= 0.8 && Math.max(m, f) > Math.min(m, f) * 2) p.sex = m > f ? '男性' : '女性'; } const c = Object.assign({}, S.call[id] || {}); (S.alias || []).forEach(([a, b]) => { if (real(b) === id) Object.keys(S.call[a] || {}).forEach((w) => { c[w] = (c[w] || 0) + S.call[a][w]; }); }); p.calls = Object.keys(c).sort((a, b) => c[b] - c[a]).slice(0, 6).map((w) => [w, c[w]]); });
     const quotes = (l) => { const u = []; (l || []).slice().sort((a, b) => b.v - a.v || a.ch - b.ch || a.s - b.s).forEach((q) => { if (u.length < 3 && (q.v >= 1.9 || !u.length) && !u.some((z) => z.ch === q.ch && z.s < q.e && q.s < z.e)) u.push(q); }); return u.sort((a, b) => a.ch - b.ch || a.s - b.s); };
     Object.keys(P).forEach((id) => { P[id].quotes = quotes(S.desc[id]).filter((q) => q.v >= 2.9); });
-    const others = (l) => l.map((c) => { const at = []; S.all.forEach((q, no) => q.forEach((m) => { if (m.entryId === c.id) at.push(no); })); return { id: c.id, name: c.name, n: at.length || c.n, sure: c.sure, chs: Array.from(new Set(at)), first: c.first, kind: c.kind || '', quotes: quotes(S.desc[c.id]) }; });
+    // 「銀座の。」のような短すぎる文は、そのまわりの文もつなげて見せる
+    const widen = (q) => {
+      if (q.e - q.s >= 14) return q; const d = S.docs[q.ch]; const g = d.a.dialogues.find((z) => z.innerStart <= q.s && q.e <= z.innerEnd + 1); const p = g ? { start: g.innerStart, end: g.innerEnd } : d.a.paragraphs[q.para]; if (!p || p.start > q.s || p.end < q.e - 1) return q;
+      if (p.end - p.start <= 70) return g || !/[「『]/.test(d.text.slice(p.start, p.end)) ? Object.assign({}, q, { s: p.start, e: p.end }) : q; let s = q.s; let e = q.e;
+      for (let i = 0; i < 3 && e - s < 14; i++) { const m = /^[\s　]*[^。！？!?「『\n]{1,60}[。！？!?…]+/.exec(d.text.slice(e, p.end)); if (m) { e += m[0].length; continue; } const b = d.text.slice(p.start, s).replace(/[。！？!?…\s　]+$/, ''); if (!b || /[」』]$/.test(b)) break; const k = Math.max(b.lastIndexOf('。'), b.lastIndexOf('？'), b.lastIndexOf('！'), b.lastIndexOf('」'), b.lastIndexOf('…')); if (s - (p.start + k + 1) > 70) break; s = p.start + k + 1; }
+      return Object.assign({}, q, { s, e });
+    };
+    const others = (l) => l.map((c) => { const at = []; S.all.forEach((q, no) => q.forEach((m) => { if (m.entryId === c.id) at.push(no); })); return { id: c.id, name: c.name, n: at.length || c.n, sure: c.sure, chs: Array.from(new Set(at)), first: c.first, kind: c.kind || '', quotes: quotes(S.desc[c.id]).map(widen) }; });
     return { people: S.R.people.map((g) => P[g.id]).filter((p) => !p.gone).sort((p, q) => q.n - p.n), places: others(S.R.places), orgs: others(S.R.orgs), things: others(S.R.things), creatures: others(S.R.creatures), world: S.world.slice(), narrators: S.narr.slice(), maybe: (S.R.maybe || []).slice(0, 60).map((c) => ({ name: c.name, n: c.n, first: c.first })) };
   }
 

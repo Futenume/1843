@@ -1300,7 +1300,18 @@ ruby rt { font-size: 0.5em; }
 .note-tools { display: flex; flex-direction: column; gap: 10px; }
 .note-search { max-width: 360px; }
 .note-list { display: flex; flex-direction: column; gap: 26px; }
-.note-sec { display: flex; flex-direction: column; gap: 10px; }
+.note-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* 広い画面では、1つか2つしかない種類を、横に並べる */
+@media (min-width: 1140px) {
+  .note-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 12px; align-items: start; }
+  .note-list > * { grid-column: 1 / -1; }
+  .note-list > .n1 { grid-column: span 1; }
+  .note-list > .n2 { grid-column: span 2; }
+}
+@media (max-width: 759px) {
+  .note-tools .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .note-tools .chip { flex: none; }
+}
 .note-h { font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
 .note-h > span { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
 .note-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start; }
@@ -1343,6 +1354,7 @@ ruby rt { font-size: 0.5em; }
 .note-new { margin-left: 8px; color: var(--accent); }
 .note-names { display: flex; flex-direction: column; gap: 6px; }
 .note-text { font-family: var(--font-serif); font-size: 15px; line-height: 1.8; }
+.note-box > .btn { margin-top: 8px; }
 .note-extra > summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
 .note-extra[open] { display: flex; flex-direction: column; gap: 12px; }
 .note-picks { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; }
@@ -1358,6 +1370,7 @@ ruby rt { font-size: 0.5em; }
 .note-un > :first-child { min-width: 0; line-height: 1.7; }
 .note-un .note-sub { margin-left: 8px; }
 .note-un select { width: auto; max-width: 11em; }
+.note-un > p { grid-column: 1 / -1; }
 @media (pointer: coarse) {
   .idea-mode .tab, .note-qb, .note-switch, .note-in, .note-tools .chip, .note-names .chip, .note-auto > summary, .note-extra > summary, .note-pick { min-height: 44px; }
   .note-auto > summary, .note-extra > summary { display: flex; align-items: center; }

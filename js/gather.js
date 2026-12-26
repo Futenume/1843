@@ -683,5 +683,8 @@
     return { people, owner, places: out.l, orgs: out.o, things: out.t, creatures: out.b, maybe, read, join };
   }
 
-  NS.Gather = { prepare, rawPos, evidence, scan, known, trimKanji, surnameOf, decide, settle };
+  /** ふつうの言葉の一覧にある（「大学」「西洋」「ヒラメ」） */
+  const common = (w) => KW.has(w) || CW.has(w) || W.LOAN.has(w) || KANJI_STOP.has(w);
+
+  NS.Gather = { prepare, rawPos, evidence, scan, known, trimKanji, surnameOf, decide, settle, common };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

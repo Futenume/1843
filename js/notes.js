@@ -49,6 +49,9 @@
     return ready;
   }
 
+  /** 読み取りの部品が、もう読み込んである */
+  const loaded = () => !!NS.GatherFacts;
+
   // ───── 読み取りに渡すもの ─────
   /** 設定資料にある名前と、本人が決めたこと */
   function options(p) {
@@ -133,7 +136,7 @@
     const ORDER = NS.GatherFacts.ORDER; const byId = {}; R.people.forEach((g) => { byId[g.id] = g; });
     const people = R.people.map((g) => {
       const facts = g.sex ? [{ k: 'sex', label: '性別', val: g.sex, norm: g.sex, note: '', sure: 1, at: [] }] : [];
-      ORDER.forEach((k) => (g.facts[k] || []).forEach((f) => { facts.push({ k, label: LAB[k], val: valText(f), norm: f.norm, note: f.was ? '昔' : f.seems ? '見た目' : '', sure: f.sure, at: spots(f.at) }); }));
+      ORDER.forEach((k) => (g.facts[k] || []).forEach((f) => { facts.push({ k, label: LAB[k], val: valText(f, k), norm: f.norm, note: f.was ? '昔' : f.seems ? '見た目' : '', sure: f.sure, at: spots(f.at) }); }));
       return {
         type: 'character', name: g.name, forms: g.forms.slice(), reading: g.reading || '', n: g.n, sure: !!g.sure, nameless: !!g.nameless, narrator: !!g.narrator || !!g.nameless, sex: g.sex || '',
         chs: g.chs.slice(), first: g.first ? { id: texts[g.first.ch].id, no: g.first.ch, s: G.rawPos(R.docs[g.first.ch], g.first.pos) } : null,
@@ -148,7 +151,7 @@
     V.people.filter((g) => g.nameless && has(same, g.name)).forEach((g) => { const to = V.people.find((h) => h !== g && h.forms.includes(same[g.name])); if (to) absorb(V, to, g); });
     return V;
   }
-  const valText = (f) => String(f.val || '') + (f.lived && !/生き/.test(f.val) ? '（生きてきた長さ）' : '');
+  const valText = (f, k) => String(f.val || '') + (k === 'age' && /[0-9０-９〇一二三四五六七八九十百千]$/.test(f.val) ? '歳' : '') + (f.lived && !/生き/.test(f.val) ? '（生きてきた長さ）' : '');
   function absorb(V, to, g) {
     g.facts.forEach((f) => { const o = to.facts.find((z) => z.k === f.k && String(z.norm) === String(f.norm)); if (o) { o.sure = Math.max(o.sure, f.sure); o.at = o.at.concat(f.at).slice(0, 4); } else to.facts.push(f); });
     const ORDER = ['sex'].concat(NS.GatherFacts.ORDER); if (to.facts.filter((f) => f.k === 'sex').length > 1) to.facts.splice(to.facts.findIndex((f) => f.k === 'sex'), 1);
@@ -169,7 +172,9 @@
   }
 
   // ───── 画面と添削で使う ─────
-  const sureNames = (V) => { const s = new Set(); V.people.filter((g) => g.sure && !g.nameless).forEach((g) => g.forms.forEach((f) => { if (f.length > 1) s.add(f); })); LISTS.forEach(([k]) => V[k].forEach((c) => { if (c.sure && c.name.length > 1) s.add(c.name); })); return Array.from(s).slice(0, 600); };
+  /** ふつうの言葉でもある名前（「大学」「マダム」）は、人のあだ名として何度も出てくるときだけ、名前とみなす（添削の知らせを、消しすぎないように） */
+  const plain = (w, n, person) => !!(NS.Gather && NS.Gather.common(w)) && !(person && n >= 5);
+  const sureNames = (V) => { const s = new Set(); V.people.filter((g) => g.sure && !g.nameless).forEach((g) => g.forms.forEach((f) => { if (f.length > 1 && !isNarr(f) && !plain(f, g.n, true)) s.add(f); })); LISTS.forEach(([k]) => V[k].forEach((c) => { if (c.sure && c.name.length > 1 && !plain(c.name)) s.add(c.name); })); return Array.from(s).slice(0, 600); };
   const factKey = (name, k, val) => [name, k, val].join('\t');
   const hidden = (p, g, k, val) => of(p).hide.some((h) => { const [n, a, b] = h.split('\t'); return a === k && b === val && g.forms.includes(n); });
   const entryOf = (p, g) => { const l = (p.entries || []).filter((e) => [e.name].concat(e.aliases || []).some((w) => w && g.forms.includes(w))); return l.find((e) => e.type === g.type) || null; };
@@ -223,12 +228,12 @@
   function skim(p, body) {
     if (!isOn(p) || !NS.Gather) return null; const key = optKey(p); if (skimmed.body === body && skimmed.key === key) return skimmed.names;
     const G = NS.Gather; const o = JSON.parse(key); const bag = new Map(); const d = G.prepare({ id: 'x', title: '', body }, 0); G.scan(d, bag, { people: new Map(), titles: '' }); G.known([d], bag, o.kinds);
-    const R = G.settle(bag, [d], o); const s = new Set(); R.people.forEach((g) => { if (g.sure) g.forms.forEach((f) => { if (f.length > 1 && !(g.guard || []).includes(f)) s.add(f); }); }); ['places', 'orgs', 'things', 'creatures'].forEach((k) => R[k].forEach((c) => { if (c.sure && c.name.length > 1) s.add(c.name); }));
+    const R = G.settle(bag, [d], o); const s = new Set(); R.people.forEach((g) => { if (g.sure) g.forms.forEach((f) => { if (f.length > 1 && !(g.guard || []).includes(f) && !plain(f, g.n, true)) s.add(f); }); }); LISTS.forEach(([k]) => R[k].forEach((c) => { if (c.sure && c.name.length > 1 && !plain(c.name)) s.add(c.name); }));
     skimmed = { body, key, names: Array.from(s) }; return skimmed.names;
   }
-  /** はっきり名前と分かったもの（オンのときだけ。オフなら空） */
+  /** はっきり名前と分かったもの（オンのときだけ。オフなら空）。body … いま書いている話の本文も読む（読み取りの部品が、もう読み込んであるとき） */
   function names(p, body) {
-    if (!isOn(p)) return []; const f = of(p); const s = new Set(f.names); (body != null && skim(p, body) || []).forEach((w) => s.add(w)); f.ignore.forEach((w) => s.delete(w)); return Array.from(s);
+    if (!isOn(p)) return []; const f = of(p); const s = new Set(f.names); (body != null && skim(p, body) || []).forEach((w) => s.add(w)); Object.keys(f.kinds).forEach((w) => s.add(w)); f.ignore.forEach((w) => s.delete(w)); return Array.from(s);
   }
 
   // ───── テキスト ─────
@@ -258,5 +263,5 @@
     return out;
   }
 
-  NS.Notes = { ENGINE, GROUPS, LABEL, LETTER, SURE, NONE, of, data, isOn, load, read, stop, forget, result, fresh, progress, watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn); }, options, sections, unsure, news, foundOf, rows, quotes, names, skim, sureNames, entryOf, cardOf, factKey, hidden, toText, isNarr };
+  NS.Notes = { ENGINE, GROUPS, LABEL, LETTER, SURE, NONE, of, data, isOn, load, ready: loaded, read, stop, forget, result, fresh, progress, watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn); }, options, sections, unsure, news, foundOf, rows, quotes, names, skim, sureNames, entryOf, cardOf, factKey, hidden, toText, isNarr };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
