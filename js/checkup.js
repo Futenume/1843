@@ -72,6 +72,7 @@
   /**
    * 点検する。戻り値は結果（そのまま保存できる形。言葉にするのは words）。ロック中は code='LOCKED' の例外
    * opts：how 'window'（決まった時間）|'later'（あとから裏で）|'hand'（自分で）、onStep(名前, 済んだ数, 全部の数)、
+   *       rest()（1つ済むごとに待つ。裏で点検するときに、書いている間は進まないように）、
    *       files() → { total, fixed, failed } か null（夢筆のファイルの点検。js/maintenance.js がサービスワーカーに頼む）
    */
   async function run(opts) {
@@ -79,7 +80,10 @@
     const S = NS.Store, App = NS.App || {};
     const t0 = Date.now();
     const rep = { v: 1, at: t0, how: o.how || 'hand', works: 0, chars: 0, trash: 0, files: 0, fixed: [], todo: [] };
-    const step = async (name, i, n) => { if (o.onStep) { try { o.onStep(name, i || 0, n || 0); } catch (e) { console.warn(e); } } await wait(0); };
+    const step = async (name, i, n) => {
+      if (o.onStep) { try { await o.onStep(name, i || 0, n || 0); } catch (e) { console.warn(e); } }
+      await (o.rest ? o.rest() : wait(0));
+    };
     const fixed = (c, x) => rep.fixed.push(Object.assign({ c }, x));
     const todo = (c, x) => rep.todo.push(Object.assign({ c }, x));
 
@@ -273,10 +277,11 @@
     space: (x) => [`夢筆が使える場所の ${x.n}% を使っています。大きな絵を外すか、いらない作品をごみ箱から消すと、空きます。`],
     backup: (x) => [`しばらくバックアップしていない作品が、${x.n}つあります。`, 'backup', 'howto'],
     folder: (x) => [`フォルダ${x.t ? `「${x.t}」` : ''}への自動バックアップが、止まっています。`, 'data'],
-    files: (x) => [`夢筆のファイル ${x.n}個を、取り直せませんでした。ネットにつながっているときに、もう一度確かめます。`],
+    files: (x) => [`夢筆のファイル ${x.n}個を、取り直せませんでした。ネットにつながっているときに、もう一度点検してください。`, 'data'],
+    stopped: () => ['点検を最後までできませんでした。夢筆を開き直してから、設定の「データ」で「今すぐ点検する」を押してみてください。', 'data'],
   };
   /** 直せなかったもの（これがあるときは「直す所は、ありませんでした」と言わない） */
-  const BAD = new Set(['unread', 'unread-now', 'gone', 'nowrite', 'files']);
+  const BAD = new Set(['unread', 'unread-now', 'gone', 'nowrite', 'files', 'stopped']);
   const say = (T, x) => { const f = Object.prototype.hasOwnProperty.call(T, x && x.c) ? T[x.c] : null; return f ? f(x) : null; };
   /** 結果の文：{ head（ひとことで）, fixed: [文], todo: [{ text, go: [行き先] }] } */
   function words(rep) {

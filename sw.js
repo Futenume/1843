@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '95a72b3ee583';
+const VERSION = 'bd3b515c3120';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "e78d7954b673bbce",
+  "index.html": "e797b91870720bc4",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "c0b3d8081e4d6c9b",
-  "js/version.js": "6d7b502df8639abe",
+  "css/app.css": "78433766c95fd882",
+  "js/version.js": "8e83dbcbc8c2183a",
   "js/boot.js": "6c3573c87891fd49",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -47,13 +47,13 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "99e1fdb9a153914a",
+  "js/util.js": "e3495f56786d86e1",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "7d6096ece9ff66fd",
+  "js/store.js": "4fcb217209d4c202",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "ade9e54e6a3ac4bd",
   "js/places.js": "0319d81859bd306a",
@@ -61,8 +61,10 @@ const FILES = {
   "js/askdata.js": "c59d487f1785f2d8",
   "js/askwords.js": "943a770fefaa40a8",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "c3491ddc9989d213",
-  "js/update.js": "7bb9780161fbed1e",
+  "js/app.js": "7b373cf6b0e450bb",
+  "js/update.js": "2b49457c5848e379",
+  "js/checkup.js": "757baa1757e37fe0",
+  "js/maintenance.js": "ec52703015d68cd4",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "9c8015abbdce90b0",
   "js/views/lore.js": "d95f9bb9ebd1664f",
@@ -84,7 +86,7 @@ const FILES = {
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "3d896040e7d015fe",
-  "js/tips.js": "8322859f637eb919",
+  "js/tips.js": "ccc45487df9e6927",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "privacy.html": "dcb0390a912d2113",
   "icons/icon-192.png": "f607e8c4b492587a",
@@ -159,6 +161,27 @@ async function alreadyComplete() {
   return true;
 }
 
+/**
+ * 水曜の点検（js/checkup.js）：この版のファイルがそろっていて、中身が合っているかを確かめ、だめなものだけ取り直す。
+ * 取り直しても、合うものが来ないとき（サイトがもう次の版になっている など）は、そのままにして数だけ返す
+ */
+async function verify() {
+  const cache = await caches.open(CACHE);
+  const paths = Object.keys(FILES);
+  let fixed = 0;
+  let failed = 0;
+  for (const p of paths) {
+    const r = await cache.match(abs(p));
+    if (r && await hashOf(await r.arrayBuffer()) === FILES[p]) continue;
+    try {
+      const f = await obtain(p, FILES[p], []);
+      await cache.put(abs(p), new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} }));
+      fixed++;
+    } catch (e) { failed++; }
+  }
+  return { total: paths.length, fixed, failed };
+}
+
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
 let attempt = '';
 let stopped = false;
@@ -226,6 +249,7 @@ self.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type === 'SKIP_WAITING') self.skipWaiting();
   else if (d.type === 'VERSION' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: VERSION, date: DATE });
+  else if (d.type === 'VERIFY' && e.ports && e.ports[0]) e.waitUntil(verify().then((r) => e.ports[0].postMessage(r), () => e.ports[0].postMessage(null)));
 });
 
 async function fromCache(key, req) {

@@ -864,6 +864,7 @@
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
           NS.Update ? NS.Update.section() : null,
+          NS.Maintenance ? NS.Maintenance.section() : null,
           h('h3', { class: 'form-section' }, 'プライバシー'),
           h('p', { class: 'small' },
             // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
@@ -944,6 +945,8 @@
       view.appendChild(wrap);
       // お知らせ（更新で変わったこと）の入り口は、いつもここ。勝手には開かない（js/news.js）
       if (NS.News) wrap.appendChild(NS.News.strip());
+      // 水曜のメンテナンスの知らせと、点検の結果（あるときだけ。js/maintenance.js）
+      if (NS.Maintenance) wrap.appendChild(NS.Maintenance.strip());
       wrap.appendChild(h('section', { class: 'home-hero' },
         // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
         h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
@@ -985,6 +988,7 @@
       wrap.appendChild(h('h2', { class: 'section-title' }, '作品'));
       wrap.appendChild(listEl);
       const list = await Store.listProjects();
+      if (NS.Maintenance) NS.Maintenance.count(list.length);
       // はじめて開いた人へ：体験レッスンのおすすめ（「あとで」を押すか、一度レッスンを終えたら出さない）
       if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
         const card = h('div', { class: 'tour-welcome' },
@@ -1314,8 +1318,13 @@
       console.error(e);
       failed = e;
     }
+    // 水曜の決まった時間なら、「メンテナンス中」の画面から始める（読み込み画面が消える前に出して、書く画面をちらっと見せない）
+    let care = async () => { if (!failed && NS.Maintenance) { try { await NS.Maintenance.atLaunch(firstRun); } catch (e) { console.error(e); } } };
+    if (!failed && NS.Maintenance) { try { await NS.Maintenance.prepare(); } catch (e) { console.error(e); care = async () => {}; } }
+    if (!gated) await care();
     if (Boot) await Boot.finish();
     if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
+    if (gated) await care();
     if (NS.Update) NS.Update.afterLaunch();
     if (failed) { showRescue(failed); return; }
     if (safe) showSafeNote();

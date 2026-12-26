@@ -82,6 +82,27 @@ async function alreadyComplete() {
   return true;
 }
 
+/**
+ * 水曜の点検（js/checkup.js）：この版のファイルがそろっていて、中身が合っているかを確かめ、だめなものだけ取り直す。
+ * 取り直しても、合うものが来ないとき（サイトがもう次の版になっている など）は、そのままにして数だけ返す
+ */
+async function verify() {
+  const cache = await caches.open(CACHE);
+  const paths = Object.keys(FILES);
+  let fixed = 0;
+  let failed = 0;
+  for (const p of paths) {
+    const r = await cache.match(abs(p));
+    if (r && await hashOf(await r.arrayBuffer()) === FILES[p]) continue;
+    try {
+      const f = await obtain(p, FILES[p], []);
+      await cache.put(abs(p), new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} }));
+      fixed++;
+    } catch (e) { failed++; }
+  }
+  return { total: paths.length, fixed, failed };
+}
+
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
 let attempt = '';
 let stopped = false;
@@ -149,6 +170,7 @@ self.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type === 'SKIP_WAITING') self.skipWaiting();
   else if (d.type === 'VERSION' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: VERSION, date: DATE });
+  else if (d.type === 'VERIFY' && e.ports && e.ports[0]) e.waitUntil(verify().then((r) => e.ports[0].postMessage(r), () => e.ports[0].postMessage(null)));
 });
 
 async function fromCache(key, req) {
