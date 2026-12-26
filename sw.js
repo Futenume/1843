@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '664a6920c666';
+const VERSION = '7ba65b5c8208';
 const DATE = '2026-12-27';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,11 +17,11 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "eeef34696c6e4fb4",
+  "index.html": "14e51edd7864828e",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "b9e712aeeb419fff",
-  "js/version.js": "e1beb507fdf1114f",
-  "js/boot.js": "6c3573c87891fd49",
+  "css/app.css": "213b0437232fa4a2",
+  "js/version.js": "c25e76cb7e27e6bf",
+  "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
@@ -47,23 +47,25 @@ const FILES = {
   "js/scoring.js": "972c44b127f78c86",
   "js/mapengine.js": "55c2da2c3ded4678",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "99e1fdb9a153914a",
+  "js/util.js": "e3495f56786d86e1",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "607dbc3194164e7d",
+  "js/store.js": "980a7a5e2a56bbd5",
   "js/notes.js": "1d8447b0e7af1807",
   "js/lock.js": "29e657e0019154f2",
-  "js/backupguide.js": "ade9e54e6a3ac4bd",
+  "js/backupguide.js": "120a497450d91660",
   "js/places.js": "671e79b1e3b981d9",
   "js/news.js": "3a89a5c310a28308",
-  "js/askdata.js": "6f7d0f7a4f0a0c74",
-  "js/askwords.js": "48af1a4703d29f8b",
+  "js/askdata.js": "d87dfeada9d2aed4",
+  "js/askwords.js": "575a42f8cc43f273",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "c3491ddc9989d213",
-  "js/update.js": "7bb9780161fbed1e",
+  "js/app.js": "212f8591c7d6514a",
+  "js/update.js": "2b49457c5848e379",
+  "js/checkup.js": "be49cba1418c389a",
+  "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "2377c95161214a2d",
   "js/views/lore.js": "22e4312813017d13",
@@ -86,7 +88,7 @@ const FILES = {
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "3d896040e7d015fe",
-  "js/tips.js": "8322859f637eb919",
+  "js/tips.js": "ccc45487df9e6927",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
   "js/vendor/ja-words.js": "3d08f341900a73fa",
@@ -95,7 +97,7 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "privacy.html": "8c07d17a72f41b66",
+  "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -168,6 +170,28 @@ async function alreadyComplete() {
   return true;
 }
 
+/**
+ * 水曜の点検（js/checkup.js）：この版のファイルがそろっていて、中身が合っているかを確かめ、だめなものだけ取り直す。
+ * 取り直しても、合うものが来ないとき（サイトがもう次の版になっている など）は、そのままにして数だけ返す
+ */
+async function verify() {
+  const cache = await caches.open(CACHE);
+  const paths = Object.keys(FILES);
+  let fixed = 0;
+  let failed = 0;
+  for (const p of paths) {
+    let fine = false;
+    try { const r = await cache.match(abs(p)); fine = !!r && await hashOf(await r.arrayBuffer()) === FILES[p]; } catch (e) { /* 読めないものは、こわれているのと同じ */ }
+    if (fine) continue;
+    try {
+      const f = await obtain(p, FILES[p], []);
+      await cache.put(abs(p), new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} }));
+      fixed++;
+    } catch (e) { failed++; }
+  }
+  return { total: paths.length, fixed, failed };
+}
+
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
 let attempt = '';
 let stopped = false;
@@ -235,6 +259,7 @@ self.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type === 'SKIP_WAITING') self.skipWaiting();
   else if (d.type === 'VERSION' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: VERSION, date: DATE });
+  else if (d.type === 'VERIFY' && e.ports && e.ports[0]) e.waitUntil(verify().then((r) => e.ports[0].postMessage(r), () => e.ports[0].postMessage(null)));
 });
 
 async function fromCache(key, req) {

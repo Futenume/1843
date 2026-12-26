@@ -133,6 +133,18 @@ let browser = null;
   ok(await until(page, () => window.Tsuzuri.Update.state === 'ready', null, 15000), '取り込みが済む');
   ok(await until(page, () => { const b = document.querySelector('.update-bar'); return b && !b.hidden && /新しい版/.test(b.textContent); }, null, 3000), '書いている途中は開き直さず、下に「新しい版があります」を出す');
   ok(await page.evaluate(() => window.Tsuzuri.VERSION.id) === v2, 'その間は今の版のまま');
+  {
+    // 横にしたスマートフォンでも、知らせが画面の外にはみ出さず、左の列（画面を切り替える所）に重ならない
+    const was = page.viewportSize(); const cdp = await page.context().newCDPSession(page); const bad = [];
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    for (const [w, h] of [[640, 300], [740, 336], [780, 360], [844, 390], [915, 412], [360, 640], [1280, 800]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(80);
+      const r = await page.evaluate(() => { const b = document.querySelector('.update-bar').getBoundingClientRect(); const s = document.querySelector('#sidebar').getBoundingClientRect(); return { in: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, apart: b.right <= s.left + 0.5 || b.left >= s.right - 0.5 || b.bottom <= s.top + 0.5 || b.top >= s.bottom - 0.5, x: [b.left, b.right, b.top, b.bottom].map(Math.round).join() }; });
+      if (!r.in || !r.apart) bad.push(`${w}×${h}：${r.x}`);
+    }
+    ok(!bad.length, 'その知らせは、縦でも横でも、画面の中にぜんぶ見える' + (bad.length ? '：' + bad.join('／') : ''));
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await page.setViewportSize(was); await cdp.detach();
+  }
   await resume(page);
   ok(await onVersion(page, v3), 'ほかのアプリから戻ってきたら、新しい版で開き直す（' + v3 + '）');
 
