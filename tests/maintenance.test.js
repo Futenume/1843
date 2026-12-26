@@ -85,3 +85,22 @@ test('時間の書き方：始まりと終わり。日本の時間でない端�
     assert.match(M.span(s.from), /^\d{1,2}:\d\d〜\d{1,2}:\d\d（日本時間）$/);
   } finally { Date.prototype.getTimezoneOffset = real; }
 });
+
+test('毎週の点検の道具（tools/weekly.mjs）：調べて並べるだけで、何も変えない', () => {
+  const { spawnSync } = require('child_process');
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const files = ['dist/tsuzuri.html', 'sw.js', 'js/version.js'];
+  const before = files.map((f) => fs.statSync(path.join(root, f)).mtimeMs);
+  const run = (...a) => { const r = spawnSync('node', [path.join(root, 'tools/weekly.mjs'), ...a, '--no-test'], { encoding: 'utf8' }); assert.strictEqual(r.status, 0, r.stderr); return r.stdout; };
+  const a = run('2026-12-30');
+  for (const t of ['作り直すファイル', '新人賞の決まり', 'AI の料金の表', '外から持ってきた部品', '大きさ', 'お知らせと要望リスト', '夢筆から開けるアドレス']) assert.ok(a.includes('■ ' + t), t);
+  assert.ok(a.includes(M.dateOf(M.slot(Date.UTC(2026, 11, 30, 3)).next)), '次の水曜の日付');
+  assert.match(a, /端末に入れるもの (7|8|9)\d個/);
+  // 日がたつと、確かめ直すように知らせる
+  const b = run('2027-06-01');
+  assert.match(b, /▲最後に確かめたのは/);
+  assert.match(b, /▲公式の資料を読んだのは/);
+  assert.deepStrictEqual(files.map((f) => fs.statSync(path.join(root, f)).mtimeMs), before, 'いまあるファイルに触れない');
+});
