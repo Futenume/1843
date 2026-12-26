@@ -574,6 +574,7 @@
 
     // 話者推定
     const speakers = attributeSpeakers(a, mentions);
+    const flash = ctx.cross && NS.CrossCheck ? NS.CrossCheck.flashAt(a) : null; // 回想の場面の台詞は、登場範囲の外でもよい
 
     speakers.forEach((sp) => {
       const e = index.byId[sp.entryId];
@@ -634,7 +635,7 @@
       }
 
       // 登場範囲
-      if (enabled('timeline') && ctx.chapterNo && e.appear) {
+      if (enabled('timeline') && ctx.chapterNo && e.appear && !(flash && flash(sp.start))) {
         const until = parseInt(e.appear.until, 10);
         const from = parseInt(e.appear.from, 10);
         if (until && ctx.chapterNo > until) {

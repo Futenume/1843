@@ -867,6 +867,7 @@
   const degName = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
 
   // ───── 道のり（馬車で三日・歩いて十五分） ─────
+  const RANK = { 徒歩: 0, 馬車: 1, 馬: 2, 船: 2, 自転車: 2, 車: 4, バス: 3, 電車: 4, バイク: 4, 飛行機: 5 };
   const SPEED = { 徒歩: 30, 馬: 60, 馬車: 25, 船: 150, 自転車: 100, 車: 500, バス: 350, 電車: 900, バイク: 450, 飛行機: 8000 };
   const RE_BY = [['徒歩', '徒歩|歩[いけくき]'], ['馬車', '馬車|荷馬車|幌馬車|隊商'], ['馬', '馬(?![車小鹿])|早馬'], ['船', '船|舟|帆船|フェリー'], ['自転車', '自転車'], ['バス', 'バス'], ['電車', '電車|列車|地下鉄|汽車|新幹線|鉄道'], ['バイク', 'バイク'], ['飛行機', '飛行機'], ['車', '(?<![一-龠電馬列汽])車|自動車|タクシー']].map(([k, w]) => [k, new RegExp(w)]);
   const byOf = (s) => { const x = RE_BY.find(([, r]) => r.test(s)); return x ? x[0] : ''; };
@@ -895,7 +896,7 @@
         if (t.kind !== d.kind || !((t.a === d.a && t.b === d.b) || (t.a === d.b && t.b === d.a))) return; S.o = { id: f.owner, how: 'subj', sure: 1 };
         if (d.kind === 'm') { out(near(t, d, 0.2) ? 'same' : 'bad', t.s, t.e); return; }
         if (t.by === d.by || (/^徒?歩?$/.test(t.by) && !d.by)) { out(near(t, d, 0.21) ? 'same' : 'bad', t.s, t.e); return; }
-        const k = SPEED[d.by] && SPEED[t.by] ? SPEED[d.by] / SPEED[t.by] : 1; const x = { lo: d.lo * k, hi: d.hi * k }; const wide = t.by && d.by ? 3 : 4; if (t.by && d.by ? (k > 1 ? t.hi < d.lo * 0.9 : k < 1 ? t.lo > d.hi * 1.1 : false) || t.hi < x.lo / wide || t.lo > x.hi * wide * 1.5 : t.hi < x.lo / wide || t.lo > x.hi * wide) out('maybe', t.s, t.e);
+        const k = SPEED[d.by] && SPEED[t.by] ? SPEED[d.by] / SPEED[t.by] : 1; const x = { lo: d.lo * k, hi: d.hi * k }; const wide = t.by && d.by ? 3 : 4; const r = t.by && d.by ? RANK[t.by] - RANK[d.by] : 0; if (r < 0 && t.hi < d.lo * 0.9 || r > 0 && t.lo > d.hi * 1.1 || t.hi < x.lo / wide || t.lo > Math.max(x.hi, r < 0 ? d.hi : 0) * wide * (r < 0 ? 1.7 : 1)) out('maybe', t.s, t.e);
       });
     },
   });
@@ -1301,7 +1302,8 @@
         out.push({ ev, s, e, act, opp, uniq, p: nc && !act ? nc.t : '', nc, full: hit === ev.nouns.length && eh.length === ev.ents.length, score: hit * 2 + eh.length + (act ? 3 : 0) - (ev.nouns.length - hit) - (ev.act && !act ? 1.5 : 0) });
       });
       // 同じ言葉が、いくつもの出来事に出てくるときは、いちばん合うものだけ（「魔王戦争が終わった」は、終わりの出来事）
-      out = out.filter((h) => !out.some((x) => x !== h && x.score > h.score && x.ev.nouns.some((n) => h.ev.nouns.includes(n)))); return out;
+      out = out.filter((h) => !out.some((x) => x !== h && x.score > h.score && x.ev.nouns.some((n) => h.ev.nouns.includes(n))));
+      (K.spans || []).forEach((x) => { const p = S.str.indexOf(x.noun); if (p < 0 || out.some((h) => h.ev === x.a || h.ev === x.b)) return; out.push({ ev: x.b, s: p, e: p + x.noun.length, act: null, opp: null, uniq: false, p: '', nc: S.C[chunkAt(S.C, p)], full: false, score: 0, ref: x }); }); return out;
     });
   }
   const RELW = { 一昨日: [-2, 1], おととい: [-2, 1], 昨日: [-1, 1], きのう: [-1, 1], 昨夜: [-1, 1], ゆうべ: [-1, 1], 昨晩: [-1, 1], 今日: [0, 1], きょう: [0, 1], 今朝: [0, 1], 今夜: [0, 1], 今晩: [0, 1], 明日: [1, 1], あした: [1, 1], 明後日: [2, 1], あさって: [2, 1], 先々週: [-14, 7], 先週: [-7, 7], 今週: [0, 7], 来週: [7, 7], 再来週: [14, 7], 先々月: [-2, 'm'], 先月: [-1, 'm'], 今月: [0, 'm'], 来月: [1, 'm'], 再来月: [2, 'm'], 一昨年: [-2, 'y'], おととし: [-2, 'y'], 去年: [-1, 'y'], 昨年: [-1, 'y'], 今年: [0, 'y'], 来年: [1, 'y'], 再来年: [2, 'y'] };
@@ -1322,7 +1324,7 @@
   const eventFact = (ev) => rule({
     kind: '年表', key: 'ev:' + ev.i, ev: ev.i, gate: ev.gate,
     judge(S, f, K, out) {
-      if (S.unreal) return; let h = evHits(S, K).find((x) => x.ev === ev); if (!h) return; const YD = K.yearDays; const MD = K.monthDays; const T0 = ev.time; const now = K.nowOf(ev); const say = (ok, x, note) => out(ok ? 'same' : 'bad', x.s, x.e, note);
+      if (S.unreal) return; let h = evHits(S, K).find((x) => x.ev === ev); if (!h || h.ref) return; const YD = K.yearDays; const MD = K.monthDays; const T0 = ev.time; const now = K.nowOf(ev); const say = (ok, x, note) => out(ok ? 'same' : 'bad', x.s, x.e, note);
       // 結果が逆（敗れた／勝った）
       if (h.opp && !h.act && !RE_NEGAFTER.test(S.str.slice(h.opp[1])) && !/^(?:たい|てば|ば|たら|つ(?:ため|つもり))/.test(S.str.slice(h.opp[1]))) out('bad', h.opp[0], h.opp[1] + 1);
       const other = evHits(S, K).filter((x) => x.ev !== ev);
@@ -1339,20 +1341,21 @@
         if (now) {
           const span = gapDays(now, T0); const cmp = (lo, hi, x, soft) => { if (hi >= span.lo && lo <= span.hi) out('same', x.s, x.e); else if (ev.yearly && (T0.t > now.t + now.w || !h.act)) { if (T0.t > now.t && lo < 0) out('maybe', x.s, x.e, `年表の「今」（${K.now.when}）から見ると、${evText(ev)}は${agoText(-span.hi, -span.lo, YD, MD)}です`); } else out(soft || T0.t > now.t + now.w ? 'maybe' : 'bad', x.s, x.e, `年表では${evText(ev)}で、「今」（${K.now.when}）から見て${agoText(-span.hi, -span.lo, YD, MD)}です`); };
           spans(S).forEach((x) => {
-            const aft = S.str.slice(x.e); const unit = /年/.test(x.u) ? YD : /月/.test(x.u) ? MD : /週/.test(x.u) ? 7 : 1; const day = unit * (x.n || 1); const wide = x.about || x.open || /^(?:近く|ほど|あまり|余り|くらい|ばかり|以上)/.test(aft); let lo = wide ? (x.lo / (x.d || 1)) * day : day - unit; let hi = wide ? (x.hi / (x.d || 1)) * day + unit * 0.5 : day + unit; if (x.n === 0.5) { lo = day * 0.6; hi = day * 1.5; } if (/数/.test(x.w)) { lo = 2 * unit; hi = 9 * unit; }
+            const aft = S.str.slice(x.e); const unit = /年/.test(x.u) ? YD : /月/.test(x.u) ? MD : /週/.test(x.u) ? 7 : 1; const day = unit * (x.n || 1); const wide = x.about || x.open || /^(?:近く|ほど|あまり|余り|くらい|ばかり|以上)/.test(aft); const tol = unit === 1 ? 1 : unit * (x.n <= 1 ? 0.5 : 0.95); let lo = wide ? (x.lo / (x.d || 1)) * day : day - tol; let hi = wide ? (x.hi / (x.d || 1)) * day + unit * 0.5 : day + tol; if (x.n === 0.5) { lo = day * 0.6; hi = day * 1.5; } if (/数/.test(x.w)) { lo = 2 * unit; hi = 9 * unit; }
             if (/^(?:も|ほど|くらい|近く|以上|あまり|ばかり)?前/.test(aft)) { const y = { s: x.s, e: x.e + /^(?:も|ほど|くらい|近く|以上|あまり|ばかり)?前/.exec(aft)[0].length }; const k = tied(S, y, h); if (k) cmp(lo, hi, y); return; }
             if (/^(?:も|ほど|くらい|近く|以上|あまり|ばかり)?後/.test(aft)) return;
             if (x.s >= h.e && /^(?:も|が|は|ほど|くらい|近く|以上|あまり|ばかり|の(?:歳月|月日|時))*(?:が|も)?(?:、)?(?:たつ|たっ|経[つっち]|過ぎ|にな[るりっ]|流れ)/.test(aft)) { const mid = S.str.slice(h.act ? h.act[0] : h.e, x.s); if (/^[^、。]{0,10}(?:から|以来|て|で)(?:、|もう|すでに|早くも|まもなく|かれこれ|もうすぐ|まだ|今年で|ちょうど|は|、)*$/.test(mid) && !other.some((o) => o.s > h.e && o.s < x.s)) cmp(lo, hi, x); }
           });
-          all(RE_RELW, S.str).forEach((m) => { const [n, u] = RELW[m[1]]; const x = { s: m.index, e: m.index + m[0].length }; if (!tied(S, x, h) && !/^(?:の)?[春夏秋冬]/.test(S.str.slice(x.e)) || !tied(S, x, h) && !tied(S, { s: x.s, e: x.e + 2 }, h)) return; const du = u === 'y' ? YD : u === 'm' ? MD : u; const mid = -n * du; if (u === 'y') { const yn = Math.floor(now.t / YD); const ye = Math.floor(T0.t / YD); const rough = now.w >= YD; if (yn + n === ye || (rough && Math.abs(yn + n - ye) <= 1)) out('same', x.s, x.e); else cmp(1e9, 1e9, x); } else if (u === 'm' && now.m && T0.m) { const d = (Math.floor(now.t / YD) * 12 + now.m) - (Math.floor(T0.t / YD) * 12 + T0.m); if (Math.abs(d + n) <= (now.w > MD * 1.5 ? 1 : 0)) out('same', x.s, x.e); else cmp(1e9, 1e9, x); } else cmp(mid - du * 0.9, mid + du * 0.9, x); });
+          all(RE_RELW, S.str).forEach((m) => { const [n, u] = RELW[m[1]]; const x = { s: m.index, e: m.index + m[0].length }; if (!tied(S, x, h) && !/^(?:の)?[春夏秋冬]/.test(S.str.slice(x.e)) || !tied(S, x, h) && !tied(S, { s: x.s, e: x.e + 2 }, h)) return; const du = u === 'y' ? YD : u === 'm' ? MD : u; const mid = typeof u === 'number' ? -n : -n * du; if (u === 'y') { const yn = Math.floor(now.t / YD); const ye = Math.floor(T0.t / YD); const rough = now.w >= YD; if (yn + n === ye || (rough && Math.abs(yn + n - ye) <= 1)) out('same', x.s, x.e); else cmp(1e9, 1e9, x); } else if (u === 'm' && now.m && T0.m) { const d = (Math.floor(now.t / YD) * 12 + now.m) - (Math.floor(T0.t / YD) * 12 + T0.m); if (Math.abs(d + n) <= (now.w > MD * 1.5 ? 1 : 0)) out('same', x.s, x.e); else cmp(1e9, 1e9, x); } else cmp(mid - du * 0.9, mid + du * 0.9, x); });
           const mid = /さなか|真っ最中|真っただ中|真っ只中|ただ中/.exec(S.str); if (mid && (ev.act === '終' || ev.act === '始') && !h.act) { const sp = K.spanOf(ev); if (sp && now.t > sp.b.time.t + sp.b.time.w && ev === sp.b) out('bad', mid.index, mid.index + mid[0].length, `年表では、${evText(sp.b)}で終わっています`); }
         }
         // ほかの出来事から見て（〜の十日後・〜より前に・〜のあとに）
         other.forEach((o) => {
-          const E = o.ev; if (!E.time || E.lane !== ev.lane || E.i === ev.i) return; if (!(o.e <= h.s + 1)) return; const mid = S.str.slice(o.e, h.act && h.act[0] > o.e ? h.act[0] : h.s); const g = gapDays(T0, E.time); // E から ev まで
-          const aft = S.str.slice(o.e, o.e + 14); const x = spans(S).find((q) => q.s >= o.e && q.s - o.e <= 8 && /^(?:も|ほど|くらい|あまり)?(?:後|前|のち|あと|して|たって|経って)/.test(S.str.slice(q.e)));
-          if (x) { const back = /^(?:も|ほど|くらい|あまり)?前/.test(S.str.slice(x.e)); const unit = /年/.test(x.u) ? YD : /月/.test(x.u) ? MD : /週/.test(x.u) ? 7 : 1; const day = unit * x.n; let lo = day - unit * 0.99; let hi = day + unit * 0.99; if (x.about || x.open) { lo = day * 0.7; hi = day * 1.4 + unit; } if (back) [lo, hi] = [-hi, -lo]; let ga = g; if (T0.after != null && T0.base === E.time.i) ga = { lo: T0.after - 0.5, hi: T0.after + 0.5 }; out(hi >= ga.lo && lo <= ga.hi ? 'same' : 'bad', x.s, x.e + (/^./.test(S.str.slice(x.e)) ? 1 : 0), `年表では、${evText(E)}の${agoText(ga.lo, ga.hi, YD, MD)}に${evText(ev)}があります`); return; }
-          const before = /^(?:が(?:起きる|始まる|終わる|ある))?(?:より|よりも|の|る)?(?:も)?(?:ずっと|はるか|少し)?(?:以)?前(?:に|の|、)/.exec(aft); const later = /^(?:が(?:起きた|始まった|終わった|あった))?(?:の|た|より)?(?:も)?(?:ずっと|すぐ|少し)?(?:あと|後|のち)(?:に|で|の|、|になって)/.exec(aft); if (!before && !later) return; const y = { s: o.e + (before || later).index, e: o.e + (before || later).index + (before || later)[0].length }; if (before) { if (g.lo > 0) out('bad', y.s, y.e, `年表では、${evText(E)}のあとに${evText(ev)}が来ます`); else if (g.hi < 0) out('same', y.s, y.e); } else if (g.hi < 0) out('bad', y.s, y.e, `年表では、${evText(ev)}のほうが、${evText(E)}より先です`); else if (g.lo > 0) out('same', y.s, y.e);
+          const isBefore = /^(?:が(?:起きる|始まる|終わる|ある))?(?:より|よりも|の|る)?(?:も)?(?:ずっと|はるか|少し)?(?:以)?前(?:に|の|、)/; const E = o.ref && isBefore.test(S.str.slice(o.e, o.e + 14)) ? o.ref.a : o.ev; if (!E.time || E.lane !== ev.lane || E.i === ev.i || o.ref && (o.ref.a === ev || o.ref.b === ev)) return;
+          if (!(o.e <= h.s + 1) && !(h.e <= o.s && /^[^、。]{0,6}(?:のは|のが)(?:、)?/.test(S.str.slice(h.act ? h.act[0] : h.s)))) return; const g = gapDays(T0, E.time); // E から ev まで。「帰ってきたのは、召喚された日から一年後」のように、うしろに来ることもある
+          const aft = S.str.slice(o.e, o.e + 14); const x = spans(S).find((q) => q.s >= (o.act ? o.act[0] : o.e) && q.s - o.e <= 8 && /^(?:も|ほど|くらい|あまり)?(?:後|前|のち|あと|して|たって|経って)/.test(S.str.slice(q.e)));
+          if (x) { const back = /^(?:も|ほど|くらい|あまり)?前/.test(S.str.slice(x.e)); const unit = /年/.test(x.u) ? YD : /月/.test(x.u) ? MD : /週/.test(x.u) ? 7 : 1; const day = unit * x.n; const tol = unit === 1 ? 1 : unit * (x.n <= 1 ? 0.45 : 0.8); let lo = day - tol; let hi = day + tol; if (x.about || x.open) { lo = day * 0.7; hi = day * 1.4 + unit; } if (back) [lo, hi] = [-hi, -lo]; let ga = g; if (T0.after != null && T0.base === E.time.i) ga = { lo: T0.after - 0.5, hi: T0.after + 0.5 }; out(hi >= ga.lo && lo <= ga.hi ? 'same' : 'bad', x.s, x.e + (/^./.test(S.str.slice(x.e)) ? 1 : 0), `年表では、${evText(E)}の${agoText(ga.lo, ga.hi, YD, MD)}に${evText(ev)}があります`); return; }
+          const before = isBefore.exec(aft); const later = /^(?:が(?:起きた|始まった|終わった|あった))?(?:の|た|より)?(?:も)?(?:ずっと|すぐ|少し)?(?:あと|後|のち)(?:に|で|の|、|になって)/.exec(aft); if (!before && !later) return; const y = { s: o.e + (before || later).index, e: o.e + (before || later).index + (before || later)[0].length }; if (before) { if (g.lo > 0) out('bad', y.s, y.e, `年表では、${evText(E)}のあとに${evText(ev)}が来ます`); else if (g.hi < 0) out('same', y.s, y.e); } else if (g.hi < 0) out('bad', y.s, y.e, `年表では、${evText(ev)}のほうが、${evText(E)}より先です`); else if (g.lo > 0) out('same', y.s, y.e);
         });
         // そのときの年齢（リオが六歳のとき、ノルデを雪崩が襲った）
         ages(S).concat(tsuAges(S)).forEach((x) => { if (!x.at && !/^(?:のとき|の時|の頃|のころ|の年|で|の[春夏秋冬])/.test(S.str.slice(x.e))) return; const o = ownerOf(S, x.s, { types: (id) => K.isPerson(id) }); if (!o || !o.id) return; const a = ageAtEv(o.id, ev, K); if (!a || ev.act === '生') return; S.o = o; out(x.hi >= a.lo && x.lo <= a.hi ? 'same' : 'bad', x.s, x.e, `年表から数えると、${evText(ev)}のとき、${K.name(o.id)}は${a.lo === a.hi ? a.lo : `${Math.max(0, a.lo)}〜${a.hi}`}歳ごろです`); });
@@ -1792,7 +1795,7 @@
         Object.values(sync).forEach((l) => { if (got) return; const a = l.map(evAt).find((x) => x && x.time && x.lane === nowEv.lane); const b = l.map(evAt).find((x) => x && x.time && x.lane === ev.lane); if (!a || !b) return; const k = speed(b.row) / speed(a.row); const t = b.time.t + (nowEv.time.t - a.time.t) * k; got = { t, w: Math.max(1, nowEv.time.w * k), y: Math.floor(t / K.yearDays), m: 0, d: 0, era: b.time.era, rough: true }; });
         return (memoNow[ev.lane] = got);
       };
-      const spans2 = []; K.events.forEach((a) => { if (a.act !== '始' || !a.time) return; const b = K.events.find((x) => x.act === '終' && x.time && x.lane === a.lane && x.time.t > a.time.t && x.nouns.some((n) => a.nouns.includes(n) && K.evNoun[n] >= 2)); if (b) spans2.push({ noun: a.nouns.find((n) => b.nouns.includes(n)), a, b }); }); K.spanOf = (ev) => spans2.find((x) => x.a === ev || x.b === ev) || null;
+      const spans2 = []; K.events.forEach((a) => { if (a.act !== '始' || !a.time) return; const b = K.events.find((x) => x.act === '終' && x.time && x.lane === a.lane && x.time.t > a.time.t && x.nouns.some((n) => a.nouns.includes(n) && K.evNoun[n] >= 2)); if (b) spans2.push({ noun: a.nouns.find((n) => b.nouns.includes(n)), a, b }); }); K.spans = spans2; K.spanOf = (ev) => spans2.find((x) => x.a === ev || x.b === ev) || null;
       (p.timeline || []).forEach((t, i) => {
         if (!t || !str(t.title)) return; const ev = evAt(i); const it = item(null, 'timeline', '年表', `${str(t.when) ? str(t.when) + ' ' : ''}${str(t.title)}${str(t.desc) ? '（' + str(t.desc) + '）' : ''}`); if (!ev) return;
         const ws = ev.nouns.map(esc).concat(ev.act ? [ACT[ev.act]] : [], ev.act && OPPO[ev.act] ? [ACT[OPPO[ev.act]]] : [], !ev.nouns.length && !ev.act ? ev.ents.reduce((q, x) => q.concat(K.names(x).map(esc)), []) : []); if (!ws.length) return; ev.gate = new RegExp(ws.join('|')); put(it, eventFact(ev));
@@ -1828,6 +1831,20 @@
   const RE_FLASHB = re(`^(?:それは|あれは|もう)?(?:、)?(?:${NUM}(?:年|か月|ヶ月|ヵ月|カ月|日|週間)(?:も|ほど|くらい|ばかり)?(?:以上)?前(?:の(?:こと|話|[春夏秋冬夜朝日]|ある)|、|に(?!比べ)|だ)|幼(?:い|かった)(?:ころ|頃|日)|子(?:ども|供)の(?:ころ|頃|時)|昔(?:のこと|の話|、)|あの(?:日|夜|冬|夏|春|秋|時|とき|頃|ころ)(?:、|のこと|も|は|だ)|かつて、|回想)`, '');
   const RE_BACK = /^(?:今|いま|現在|そして今|だが今|しかし今|我に返|はっと|目を(?:開け|覚ま)|気がつく?と|それから(?:.{1,6})年)|(?:と|を)思い出した。$|記憶(?:だ|だった)。$/;
   const RE_SCENE = /^[\s　]*(?:[＊*◇◆☆★○●■□※―—─\-~〜＝=・#＃]{1,}[\s　]*)+$/;
+  /** 文ごとに、回想の場面の中か（0 … ちがう、1 … その段落だけ、2 … 次の段落も） */
+  function flashes(a) {
+    const m = a.masked; const out = []; let flash = 0; let para = -1;
+    a.sentences.forEach((q, i) => {
+      const P = a.paragraphs[q.para];
+      if (q.para !== para) { const gap = q.para - para > 1 && para >= 0; if (flash === 1 || (flash === 2 && gap) || RE_SCENE.test(m.slice(P.start, P.end))) flash = 0; para = q.para; }
+      const s = m.slice(q.start, q.end).replace(/^[\s　]+/, '');
+      if (q.kind !== 'dialogue') { if (RE_FLASHB.test(s)) flash = m.slice(P.start, P.end).trim().length <= s.length + 2 ? 2 : 1; else if (flash && RE_BACK.test(s)) flash = 0; }
+      out[i] = flash;
+    });
+    return out;
+  }
+  /** 位置 pos が、回想の場面の中か（添削の「登場範囲」が使う） */
+  function flashAt(a) { const f = flashes(a); return (pos) => { const i = a.sentences.findIndex((q) => q.start <= pos && q.end > pos); return i >= 0 && f[i] > 0; }; }
   const DOTS = '…';
   /** 本物の台詞か（看板の文字や、「勇者」のような言葉の強調ではないか） */
   function spoken(m, d, para) {
@@ -1862,7 +1879,7 @@
     const at = (s, e) => { let lo = 0; let hi = ments.length; while (lo < hi) { const q = (lo + hi) >> 1; if (ments[q].start < s) lo = q + 1; else hi = q; } const out = []; for (; lo < ments.length && ments[lo].start < e; lo++) if (ments[lo].end <= e) out.push(ments[lo]); return out; };
 
     // 読み進めながら覚えておくこと
-    let topic = null; let things = []; let lastM = null; let lastF = null; let crowd = 0; let recent = []; let head = null; let move = null; let flash = 0; let para = -1; let asked = false; let di = 0;
+    let topic = null; let things = []; let lastM = null; let lastF = null; let crowd = 0; let recent = []; let head = null; let move = null; let flash = 0; let para = -1; let asked = false; let di = 0; const fl = flashes(a);
     const note = (id) => { if (!K.isPerson(id)) return; const g = K.gender[id]; if (g !== '女') lastM = { id, weak: !g || (lastM && lastM.id !== id && crowd - lastM.at < 3), at: crowd }; if (g !== '男') lastF = { id, weak: !g || (lastF && lastF.id !== id && crowd - lastF.at < 3), at: crowd }; };
     const topicOf = (S) => {
       let got = null; const C = S.C; for (const c of C) { if (!isSubj(c) || !/^(?:は|が|も)/.test(c.p)) continue; const rel = /^が/.test(c.p) && c.next && link(c.next) === 'rel'; if (c.ent) { if (!got || (/^は/.test(c.p) && !/^は/.test(got.p)) || got.rel) got = { id: c.ent, p: c.p, rel }; } else if (isPerson(c)) { if (!got) got = { id: S.pron(c.c), p: c.p, rel, other: true }; } }
@@ -1900,10 +1917,11 @@
     };
 
     recent.push(new Set());
-    a.sentences.forEach((q) => {
+    a.sentences.forEach((q, qi) => {
+      flash = fl[qi];
       if (q.para !== para) {
-        const P = a.paragraphs[q.para]; const gap = q.para - para > 1; const line = m.slice(P.start, P.end); if (RE_SCENE.test(line)) { topic = null; things = []; flash = 0; head = null; }
-        if (flash === 1 || (flash === 2 && gap && para >= 0)) flash = 0; if (topic) topic.sure *= 0.75; things = things.filter((x) => (x.sure *= 0.75) > 0.3); para = q.para;
+        const P = a.paragraphs[q.para]; const line = m.slice(P.start, P.end); if (RE_SCENE.test(line)) { topic = null; things = []; head = null; }
+        if (topic) topic.sure *= 0.75; things = things.filter((x) => (x.sure *= 0.75) > 0.3); para = q.para;
       }
       const inside = []; while (di < speech.length && speech[di].start < q.end) { if (speech[di].start >= q.start) inside.push(speech[di]); di++; }
       if (q.kind === 'dialogue' && inside.length) { inside.forEach(dialogue); return; }
@@ -1912,8 +1930,7 @@
       const S = base(q.start, q.end, s0, { carry: topic ? { id: topic.id, sure: topic.sure } : null, carries: things.map((x) => ({ id: x.id, sure: x.sure })), head, asked: false }); if (!S.str) return; S.pron = (w) => pronoun(w, I);
       if (I && !S.carry && nar.kind === 'first') S.carry = { id: I, sure: 0.6 };
       // 回想の場面
-      const opens = RE_FLASHB.test(S.str); if (opens) flash = m.slice(a.paragraphs[q.para].start, a.paragraphs[q.para].end).trim().length <= S.str.length + 2 ? 2 : 1; else if (flash && RE_BACK.test(S.str)) flash = 0;
-      if (flash) { S.flash = true; if (!opens || flash) S.past = true; }
+      if (flash) { S.flash = true; S.past = true; }
       // 前の文の「北へ向かった」と、この文の「目指すのは、ルーネだ」
       if (move) { const g = S.C.find((c) => c.ent && K.type(c.ent) === 'place' && c.ent !== move.ref); if (g && /目指|行き先|目的地|向か|着[いくき]|まで|見えて/.test(S.str)) S.goal = { id: g.ent, ref: move.ref, deg: move.deg, how: 'move', move: true, s: move.s - S.base, e: move.e - S.base }; }
       S.move = null; run(S); move = S.move;
@@ -1941,5 +1958,5 @@
     if (/^(?:ev:|span:|pace:|weekday)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
   }
 
-  NS.CrossCheck = { compile, check, say, ruleOf, sentence, context };
+  NS.CrossCheck = { compile, check, say, ruleOf, flashAt, sentence, context };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
