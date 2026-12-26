@@ -1377,16 +1377,17 @@ ruby rt { font-size: 0.5em; }
   /* 指で押す画面では、項目を小さな札にして、横に並べる（1行ずつだと、縦に長くなりすぎる） */
   .note-rows { flex-flow: row wrap; gap: 6px; }
   .note-row { display: flex; align-items: center; gap: 0 8px; max-width: 100%; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); }
-  .note-row .note-k { flex: none; cursor: pointer; padding: 9px 0; }
+  .note-row .note-k { flex: none; cursor: pointer; padding: 11px 0; }
   .note-row .note-vs { gap: 0 14px; }
-  .note-v { min-height: 38px; padding: 7px 0; text-decoration: none; }
+  .note-v { min-height: 42px; padding: 9px 0; text-decoration: none; }
   .note-v + .note-v { border-left: 1px solid var(--line); padding-left: 13px; }
   .note-row.is-text { border-color: transparent; background: var(--surface-2); }
   .note-row.is-text .note-k { cursor: default; }
-  .note-row.is-text .note-vs { padding: 7px 0; }
+  .note-row.is-text .note-vs { padding: 9px 0; }
   .note-at { flex-basis: 100%; margin: 0 0 4px; }
   .note-tools .chip, .note-names .chip { padding: 2px 14px; font-size: 13.5px; }
-  .note-card .btn-sm, .note-un .btn-sm, .note-state .btn-sm { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+  .note-card .btn-sm, .note-un .btn-sm, .note-state .btn-sm, .note-bar .btn-primary, .note-tools .btn, .note-sec > .btn { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+  .note-bar .btn-primary, .note-tools .btn { padding-left: 16px; padding-right: 16px; }
   .note-card .btn-icon.btn-sm, .note-top .btn-icon.btn-sm { min-width: 44px; min-height: 44px; justify-content: center; }
 }
 
