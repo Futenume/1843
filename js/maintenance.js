@@ -229,7 +229,7 @@
             clearTimeout(t);
             if (!ending) ending = (async () => {
               if (byHand) markSeen(rep);
-              redraw(true); // 隠れているうちに、作品の一覧の帯を合わせる（閉じたあとに、一覧がずれないように）
+              refresh(rep, true); // 隠れているうちに、作品の一覧を合わせる（閉じたあとに、一覧がずれないように）
               scr.close(!byHand);
               done();
             })();
@@ -371,9 +371,13 @@
       });
     } catch (e) { console.error(e); troubles++; } finally { running = false; }
   }
+  /** 作品の一覧を、点検の結果に合わせる。直したものがあれば、一覧ごと描き直す（触っている途中なら、次に開いたとき） */
+  function refresh(rep, covered) {
+    if (rep.fixed.length && A().route === 'home' && A().refreshHome && (covered || idle(1500))) A().refreshHome(); else redraw(covered);
+  }
   /** 結果を、下に短く知らせる（作品の一覧にも残る） */
   function tell(rep) {
-    redraw();
+    refresh(rep);
     UI().toast((rep.how === 'window' ? 'メンテナンス' : '今週の点検') + 'が終わりました。' + C().words(rep).head, '', { label: 'くわしく', onClick: () => show(rep) });
   }
   /**
@@ -420,6 +424,19 @@
     });
     markSeen(rep);
     redraw();
+  }
+  /** 作品を開こうとして、読めなかったとき：何が起きていて、何ができるか（点検の結果と、同じ言葉・同じボタン）。why は js/store.js の trouble か 'gone' */
+  function cannot(title, why) {
+    const { h, btn } = UI();
+    const t = C().words({ fixed: [], todo: [{ c: { lost: 'unread', sealed: 'unread', gone: 'gone' }[why] || 'unread-now', t: title }] }).todo[0];
+    const close = UI().modal({
+      title: '作品を読めませんでした', light: true,
+      body: h('div', { class: 'stack mt-report', tabindex: '-1', dataset: { focus: 'top' } },
+        h('p', null, t.text),
+        works > 1 ? h('p', null, 'ほかの作品は、いままでどおり使えます。') : null,
+        h('div', { class: 'row wrap' }, t.go.filter((g) => GO[g]).map((g) => btn(GO[g][0], { icon: GO[g][1], small: true, class: 'mt-do', onClick: () => { close(); GO[g][2](); } })))),
+      actions: [{ label: '閉じる', primary: true }],
+    });
   }
   /** メンテナンスの説明（始まる前の知らせを押したとき） */
   function about() {
@@ -566,6 +583,7 @@
         rep = await alone(() => check({ how: 'hand', rest: () => UI().afterPaint(), onStep: (n, i, all) => { state.textContent = n === 'works' && all > 1 ? `作品を確かめています（${i + 1} / ${all}）` : n === 'files' ? '夢筆のファイルを確かめています…' : '点検しています…'; } }));
       } catch (e) { console.error(e); } finally { busy = running = false; }
       draw();
+      if (rep) refresh(rep, true);
       if (rep) show(rep); else state.textContent = 'いまは点検できませんでした。少し待ってから、もう一度押してください。';
     }
     draw();
@@ -576,6 +594,6 @@
       state, acts);
   };
 
-  Object.assign(M, { slot, span, dateOf, nearDay, coming, free, tick, begin, later, show, about, last: () => known, KEY, SKIP, SEEN });
+  Object.assign(M, { slot, span, dateOf, nearDay, coming, free, tick, begin, later, show, about, cannot, last: () => known, KEY, SKIP, SEEN });
   NS.Maintenance = M;
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

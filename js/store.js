@@ -98,6 +98,19 @@
     return [...mem.keys()];
   }
 
+  /**
+   * 読めなかったわけ：'lost' … この端末の中で中身がなくなっていて、もう戻らない、'sealed' … 暗号が解けない、
+   * 'later' … 次は読めるかもしれない（空きメモリが足りない など）、'' … ロック中や、読むこと以外の失敗。
+   * Chrome は大きな値を別のファイルに置く。そのファイルがなくなると、読むたびに NotReadableError（Chrome 130・131 では NotFoundError）になり、
+   * 元に戻らない。一時的なものは UnknownError（Chromium の blink-dev「Improved error reporting in IndexedDB for large value read failures」）
+   */
+  function trouble(e) {
+    if (!e) return '';
+    if (e.name === 'NotReadableError' || e.name === 'NotFoundError') return 'lost';
+    if (e.code === 'TAMPERED' || e.code === 'OTHER_VAULT') return 'sealed';
+    return e.name === 'UnknownError' || e.name === 'DataError' ? 'later' : '';
+  }
+
   // ───── アプリのロック（作品データの暗号化） ─────
   // 鍵の作り方と暗号化は js/secure.js（NS.Secure.vault）。ここでは、どの値を暗号化するかと、タブどうしの食い違いを防ぐことを受け持つ。
   //  ・暗号化しないもの：ロックの情報（包んだ鍵。パスワードがないと開けない）と、自動バックアップのフォルダの指定・鍵
@@ -228,19 +241,31 @@
     },
   };
 
-  /** 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま） */
-  async function sweep(fn) {
+  /**
+   * 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま）。中身がもうない値は飛ばす
+   * （壊れた作品が1つあるだけで、ロックをかけることも、やめることもできなくならないように）。
+   * ほかの失敗では、そこでやめる。goOn なら、残りを済ませてから、はじめの失敗を投げる
+   */
+  async function sweep(fn, goOn) {
     const keys = (await rawKeys()).filter((k) => typeof k === 'string' && !PLAIN_KEYS.has(k));
-    let n = 0;
+    let n = 0, failed = null;
     for (const k of keys) {
-      const v = await rawGet(k);
-      if (v === undefined) continue;
-      const nv = await fn(k, v);
-      if (nv !== undefined) { await rawSet(k, nv); n++; }
+      try {
+        const v = await rawGet(k);
+        if (v === undefined) continue;
+        const nv = await fn(k, v);
+        if (nv !== undefined) { await rawSet(k, nv); n++; }
+      } catch (e) {
+        if (trouble(e) === 'lost') { console.warn(e); continue; }
+        if (!goOn) throw e;
+        failed = failed || e;
+      }
     }
+    if (failed) throw failed;
     return n;
   }
-  const sweepEncrypt = () => sweep(async (k, v) => (isSealed(v) ? undefined : SV().seal(V.dek, V.meta.id, k, JSON.stringify(v), mode !== 'idb')));
+  // 暗号化は、1つで失敗しても、ほかの作品は済ませる（ロックをかけたのに、読める形のまま残る作品を減らす）
+  const sweepEncrypt = () => sweep(async (k, v) => (isSealed(v) ? undefined : SV().seal(V.dek, V.meta.id, k, JSON.stringify(v), mode !== 'idb')), true);
   const sweepDecrypt = () => sweep(async (k, v) => (isSealed(v) ? JSON.parse(await SV().unseal(V.dek, V.meta.id, k, v)) : undefined));
 
   const vault = {
@@ -681,6 +706,22 @@
     return p ? normalize(p) : null;
   }
 
+  /** その作品の中身が、この端末にもうないか（読むとブラウザが「戻らない」と言う・名前も残っていない）。いまだけ読めないときや、暗号が解けないだけのときは false */
+  async function isGone(id) {
+    const key = 'project:' + id;
+    try { return (await get(key)) === undefined && !(await care.keys()).includes(key); } catch (e) {
+      if (e && e.code === 'LOCKED') throw e;
+      return trouble(e) === 'lost';
+    }
+  }
+  /** 中身がもうない作品を、一覧から外す（画面で確かめてもらってから呼ぶ）。読める作品・いまだけ読めない作品なら、何もせず false */
+  async function dropGone(id) {
+    if (!(await isGone(id))) return false;
+    await del('project:' + id);
+    await care.amend('projects', (list) => list.filter((x) => x.id !== id));
+    return true;
+  }
+
   /** 作品の一覧に出す1行 */
   const metaOf = (p) => ({ id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' });
 
@@ -727,7 +768,7 @@
     if (!data) throw new Error('ごみ箱に見つかりません');
     const p = normalize(data);
     const list = (await get('projects')) || [];
-    if (list.some((x) => x.id === p.id)) { p.id = UI.uid('p'); p.title += '（復元）'; }
+    if (list.some((x) => x.id === p.id) && !(await isGone(p.id))) { p.id = UI.uid('p'); p.title += '（復元）'; }
     await saveProject(p);
     await purgeProject(id);
     return p;
@@ -740,29 +781,32 @@
 
   /**
    * 保存してある作品を、整えずにすべて読む（起動に失敗したときの書き出し用。js/app.js の「起動の安全網」）。
-   * 作品の一覧（projects）ではなく保存の名前から探すので、一覧が壊れていても拾える。ロック中は code='LOCKED'
+   * 作品の一覧（projects）ではなく保存の名前から探すので、一覧が壊れていても拾える。ロック中は code='LOCKED'。
+   * 読めなかった作品の数は missed
    */
   async function rawProjects() {
     const keys = (await rawKeys()).filter((k) => typeof k === 'string' && k.indexOf('project:') === 0).sort();
     const out = [];
+    out.missed = 0;
     for (const k of keys) {
       try {
         const v = await get(k);
-        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v);
+        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v); else out.missed++;
       } catch (e) {
         if (e && e.code === 'LOCKED') throw e;
         console.warn(e);
+        out.missed++;
       }
     }
     return out;
   }
 
-  /** 作品をまるごと複製して新しい ID で取り込む */
+  /** 作品をまるごと取り込む。同じ作品がこの端末にあれば、別の作品として足す（その作品の中身がもう読めないときは、元の場所に戻す） */
   async function importProject(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('作品データの形式が正しくありません');
     const p = normalize(sanitize(data));
     const list = (await get('projects')) || [];
-    if (list.some((x) => x.id === p.id)) {
+    if (list.some((x) => x.id === p.id) && !(await isGone(p.id))) {
       p.id = UI.uid('p');
       p.title = p.title + '（読み込み）';
     }
@@ -773,6 +817,6 @@
   NS.Store = {
     init, get, set, del, vault, get mode() { return mode; }, get persisted() { return persisted; },
     newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars, rawProjects,
-    listTrash, restoreProject, purgeProject, TRASH_DAYS, metaOf, care,
+    listTrash, restoreProject, purgeProject, TRASH_DAYS, metaOf, care, trouble, isGone, dropGone,
   };
 })(window.Tsuzuri = window.Tsuzuri || {});

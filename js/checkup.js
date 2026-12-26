@@ -10,9 +10,7 @@
  * 一覧の行がずれる・抜けるわけ：作品を保存するときは「作品」「一覧」の順に2回書くので、間で止まると（電池切れ・アプリの強制終了）
  * 片方だけが新しくなる。2つのタブで同時に保存したときも、一覧はあとから書いたほうだけが残る。
  *
- * 読めない作品の見分け：Chrome は大きな値を別のファイルに置く。そのファイルがなくなると、読むたびに NotReadableError（Chrome 130・131 では
- * NotFoundError）になり、元に戻らない。空きメモリが足りないときなどの、次は読めるかもしれない失敗は UnknownError になる
- * （Chromium の blink-dev「Improved error reporting in IndexedDB for large value read failures」）。
+ * もう読めない作品と、いまだけ読めない作品の見分けは、js/store.js の trouble。
  */
 (function (NS) {
   'use strict';
@@ -21,8 +19,6 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** 決めた時間のうちに済まなければ、あきらめて null（どこかで止まっても、点検全体は最後まで進む） */
   const within = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => { console.warn(e); return null; }), wait(ms).then(() => null)]);
-  const LOST = ['NotReadableError', 'NotFoundError'];
-  const BROKEN = ['TAMPERED', 'OTHER_VAULT'];
 
   /** 1つ読む。だめなら、少し待ってもう一度だけ読む。{ raw, value } か { bad: 'lost'（もう読めない）|'later'（次は読めるかもしれない） } */
   async function readTwice(key) {
@@ -31,7 +27,7 @@
         if (e && e.code === 'LOCKED') throw e;
         if (i < 1) { await wait(400); continue; }
         console.warn(e);
-        return { bad: e && (LOST.includes(e.name) || BROKEN.includes(e.code)) ? 'lost' : 'later' };
+        return { bad: ['lost', 'sealed'].includes(NS.Store.trouble(e)) ? 'lost' : 'later' };
       }
     }
   }
