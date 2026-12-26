@@ -34,8 +34,14 @@
   function ownerOf(S, pos, opt) {
     const i = chunkAt(S.C, pos); const c = S.C[i];
     if (c && c.ent && pos >= c.ce && (!opt || !opt.types || opt.types(c.ent))) return { id: c.ent, how: 'pos', sure: 1, at: i };
-    return owner(S, i, opt);
+    const o = owner(S, i, opt); if (S.setting || (o && o.how !== 'carry')) return o;
+    // 文の作りからは決まらないとき：その文に名前の出ている相手がひとりだけなら、その人（物）のこと
+    const ids = new Set(S.M.filter((m) => m.entryId && (!opt || !opt.types || opt.types(m.entryId))).map((m) => m.entryId)); if (ids.size !== 1) return ids.size ? null : o;
+    let j = i; let g = 0; while (g++ < 8) { const l = link(S.C[j]); if (!l) break; j++; const n = S.C[j]; if (l === 'rel' && !n.ent && n.kind === 'n' && n.c && !RE_SOFTN.test(n.c) && !RE_BODYN.test(norm(n.c))) return { other: true, who: n.c }; }
+    const id = [...ids][0]; const m = S.M.find((x) => x.entryId === id); return { id, how: 'near', sure: 0.7, at: chunkAt(S.C, m.start - S.base) };
   }
+  const RE_SOFTN = /^(?:こと|もの|物|姿|様子|声|音|顔|手|足|時|頃|日|夜|朝|所|場所|中|前|後|間|方|ほう|まま|ため|よう|はず|とき|ところ|うち|途中|瞬間|癖|力|気|気配)$/;
+  const RE_BODYN = /^(?:目|髪|毛|肌|頬|膝|肘|足|耳|腕|手|肩|傷|痣|刺青|火傷|耳飾り|眼鏡|鱗|尾|翼|角|額|首|胸|背|背中|腰|指|爪|牙|歯|口|鼻|舌|顎|眉|唇|腹|体|顔|頭|手首|足首|首筋|肌|声|服|制服|外套|首飾り|腕輪|指輪|剣|杖|帽子)$/;
   const mine = (S, pos, f, opt) => { const o = ownerOf(S, pos, Object.assign({ types: f.types }, opt)); if (!o || o.id !== f.owner) return null; S.o = o; return o; };
 
   // ───── 色 ─────
@@ -90,15 +96,18 @@
 
   // ───── 数（数え方つき） ─────
   const CTR = '人|名|席|軒|隻|台|冊|階建て|階建|階|層|部屋|室|部隊|隊|組|段|棟|校|柱|体|杯|着|足|輪|房|株|粒|片|通|門|基|本|枚|頭|匹|羽|つ|個|ヶ所|か所|カ所|箇所|回|度(?!目)|種類|種|国|都市|町|村|島|山|属性|曲|行|文字|言語|家族|世帯|戸';
-  const RE_COUNT = re(`(?<![第${'0-9０-９〇零一二三四五六七八九十百千万億'}])(数|何|約|およそ|総勢|わずか|たった|全部で|全)?(${NUM})(${CTR})(?!目|前|月|曜|間|番|歳|力|並|言|組み|ずつ)|(ひとつ|ふたつ|みっつ|よっつ|いつつ|むっつ|ななつ|やっつ|ここのつ|ひとり|ふたり)(?!で|に)`);
-  const TOTAL = /全部で|総勢|総数|あわせて|合わせて|合計|全校|全員|人口|定員|全体|しか(?:な|い)|だけだ|だけの(?:小さな)?(?:国|町|村|街)|からなる|から成|に分か|を数え|を擁|を抱え|構成|ほどの(?:小さな|大きな)?(?:国|町|村|街|集落|学校|店)|人が(?:暮ら|住)|人の(?:人|民|住人)?が(?:暮ら|住)|が暮らす|が住む|建て|きり|の設定/;
+  const FOLKW = '人々|人びと|ひとびと|民(?![一-龠])|住民|住人|市民|村人|町民|国民|領民|兵(?![一-龠])|兵士|軍勢|騎士|家臣|家来|弟子|信徒|信者|生徒|学生|社員|船員|団員|隊員|部下|忍び|命(?![一-龠])|魂';
+  const RE_COUNT0 = re(`(?<![第0-9０-９〇零一二三四五六七八九十百千万億])(約|およそ|総勢|わずか|たった|全部で)?(${NUM})(?=(?:もの|の)(?:${FOLKW}))`);
+  const RE_COUNT = re(`(?<![第${'0-9０-９〇零一二三四五六七八九十百千万億'}])(数|何|約|およそ|総勢|わずか|たった|全部で|全)?(${NUM})(${CTR})(?!目|前|月|曜|間|番|歳|力|並|言|組み)|(ひとつ|ふたつ|みっつ|よっつ|いつつ|むっつ|ななつ|やっつ|ここのつ|ひとり|ふたり)(?!で|に)`);
+  const TOTAL = /全部で|総勢|総数|あわせて|合わせて|合計|全校|全員|人口|定員|全体|しか(?:な|い)|だけだ|だけの(?:小さな)?(?:国|町|村|街)|からなる|から成|に分か|を数え|を擁|を抱え|構成|ほどの(?:小さな|大きな)?(?:国|町|村|街|集落|学校|店)|人が(?:暮ら|住)|人の(?:人|民|住人)?が(?:暮ら|住)|(?:人々|人びと|民|住民|者|人)が(?:暮ら|住|生き)|ほどの(?:小さな|大きな)?(?:組|隊|一団|集団|組織|ギルド|部隊|一座|旅団|教団|会社|商会|一族|里|宿|部|団|船|城)|で構成|からな[るっり]|(?:が|の)全員|が暮らす|が住む|建て|きり|の設定/;
   function counts(S) {
-    return memo(S, 'count', () => all(RE_COUNT, S.str).map((m) => {
+    return memo(S, 'count', () => all(RE_COUNT, S.str).concat(all(RE_COUNT0, S.str).filter((m) => toNum(m[2]) >= 5).map((m) => { m[3] = '人'; return m; })).map((m) => {
       const word = m[4] || ''; const s = m.index + (m[1] ? m[1].length : 0); const e = m.index + m[0].length;
       if (inEnt(S, s, e)) return null;
       const n = word ? toNum(word) : toNum(m[2]); if (!Number.isFinite(n)) return null;
       const ctr = word ? (/り$/.test(word) ? '人' : 'つ') : m[3].replace('名', '人').replace('階建て', '階建').replace(/^[ヶカ箇]所$/, 'か所').replace('匹', '頭').replace('部隊', '隊').replace('個', 'つ').replace('羽', '頭');
       if (m[1] === '数' || m[1] === '何') return null;
+      if (/^ずつ/.test(S.str.slice(e))) { const k = /東西南北|四方|四隅|四つ角/.test(S.str) ? 4 : /両側|両端|左右|両脇|東西|南北|前後|両方/.test(S.str) ? 2 : 0; if (!k) return null; const C = S.C; const i = chunkAt(C, s); const b = C[i].s < s ? C[i].c.slice(0, s - C[i].s) : (C[i - 1] && !C[i - 1].ent && C[i - 1].kind === 'n' ? C[i - 1].c : ''); return { n: n * k, lo: n * k, hi: n * k, ctr, s, e: e + 2, i, w: S.str.slice(s, e + 2), after: [], direct: null, headEnts: [], before: b, beforeAt: C[i].s < s ? i : i - 1, total: true }; }
       const C = S.C; const i = chunkAt(C, s); const after = S.str.slice(e);
       if (/^(?:の[一二三四五六七八九十]|分の|に[一二三四五六七八九十]+[人つ本])/.test(after)) return null;
       const hs = headsFrom(C, i); const v = Object.assign({ n, ctr, s, e, i, w: S.str.slice(s, e) }, spanOf(n, m[1] || '', after.replace(/^も(?=の|い|あ)/, '')));
@@ -106,7 +115,7 @@
       v.after = hs.map((x) => x.c || x.t); v.direct = hs[0] ? hs[0].ent : null; v.headEnts = hs.map((x) => x.ent);
       const c = C[i]; const pre = S.str.slice(c.s, s).replace(/[0-9０-９〇零一二三四五六七八九十百千万億数約全]+$/, '');
       v.before = pre || null; v.beforeAt = i;
-      if (!pre) for (let k = i - 1; k >= 0 && k >= i - 3; k--) { const x = C[k]; if (x.brk === '。') break; if (x.kind === 'n' && !x.x && (/^(?:は|が|も|を|だけで|には|にも)?$/.test(x.p) || /^(?:は|が|も|を)/.test(x.p))) { v.before = x.c; v.beforeEnt = x.ent; v.beforeAt = k; v.beforeP = x.p; break; } if (x.kind === 'v' || x.x) break; }
+      if (!pre) for (let k = i - 1; k >= 0 && k >= i - 3; k--) { const x = C[k]; if (x.brk === '。') break; if (x.kind === 'h' && /^(?:ただ|たった|わずか|およそ|ほぼ|もう|まだ|ちょうど|たしか|みんなで|あわせて|しめて|せいぜい|ざっと|ぜんぶで|なんと)$/.test(x.t)) continue; if (x.kind === 'n' && !x.x && (/^(?:は|が|も|を|だけで|には|にも)?$/.test(x.p) || /^(?:は|が|も|を)/.test(x.p))) { v.before = x.c; v.beforeEnt = x.ent; v.beforeAt = k; v.beforeP = x.p; break; } if (x.kind === 'v' || x.x) break; }
       v.total = TOTAL.test(S.str) || /^(?:だ|で(?:ある|、|あ)|です|。|$|ある。|あ(?:る|った)。|いる。|しか)/.test(after) || (m[1] === '全部で' || m[1] === '総勢' || m[1] === '全' || m[1] === 'わずか' || m[1] === 'たった');
       v.nth = /^(?:目)/.test(after);
       return v;
@@ -179,24 +188,25 @@
           low: /^(?:に|にも)(?:なら|なって(?:い)?な|満た|届か)/.test(aft), next: /今年(?:で|の)|来年|もうすぐ|まもなく|間もなく|じき|あと/.test(s0.slice(0, s)) || /^(?:になろう|に手が届)/.test(aft), naru: /^に(?:なる|なった|なって|なり)/.test(aft) }, x || {})); };
       all(re(`(${NUM})(歳|才|さい)(代)?(?!児|馬|月)`), s0).forEach((m) => { const n = toNum(m[1]); const e = m.index + m[0].length; const p = spanOf(n, s0.slice(Math.max(0, m.index - 3), m.index), s0.slice(e)); put(p.open || p.about ? p.lo : n, p.open || p.about ? p.hi : n, m.index, e, { about: p.about || p.open }); });
       all(re(`(${NUM})代(前半|半ば|なかば|後半)?(?![目わ理金々官役表々替])`), s0).forEach((m) => { const n = toNum(m[1]); if (n % 10 || n > 900) return; const q = m[2]; const lo = n + (q === '後半' ? 5 : /半ば|なかば/.test(q || '') ? 3 : 0); const hi = n + (q === '前半' ? 4 : /半ば|なかば/.test(q || '') ? 7 : 9); put(lo, hi, m.index, m.index + m[0].length); });
-      all(re(`(${NUMS})(つ)?(?=に(?:なる|なった|なって|なり|もなる|もなら|もなって|も満|手が届)|の(?:とき|時|頃|ころ|子|少年|少女|娘|誕生日|春|夏|秋|冬|祝い)|を(?:とう|もう|すで|と)?[^、。]{0,3}?(?:過ぎ|すぎ|超え|越え|迎え|回っ|まわ|数え)|(?:過ぎ|すぎ|半ば|なかば|前後|がらみ|そこそこ)(?:の|で|だ|に|、|と)|だ(?:よ|ぜ|。|、|と|けど|が|$)|です|よ。|よ$|、)`), s0).forEach((m) => {
+      all(re(`(${NUMS})(つ)?(?=に(?:なる|なった|なって|なり|もなる|もなら|もなって|も満|手が届)|の(?:とき|時|頃|ころ|子|少年|少女|娘|誕生日|春|夏|秋|冬|祝い)|を(?:とう|もう|すで|と)?[^、。]{0,3}?(?:過ぎ|すぎ|超え|越え|迎え|回っ|まわ|数え)|(?:過ぎ|すぎ|半ば|なかば|前後|がらみ|そこそこ)(?:の|で|だ|に|、|と)|だ(?:よ|ぜ|。|、|と|けど|が|し|から|$)|だった(?:。|が|、|$)|です|でした|でございます|ですよ|よ。|よ$|、)`), s0).forEach((m) => {
         const w = m[1]; const n = toNum(w); const s = m.index; const e = s + m[0].length; if (!(n >= 1 && n <= 400) || /[第0-9０-９〇零一二三四五六七八九十百千約年月日時分]$/.test(s0.slice(0, s))) return;
         if ((m[2] || /つ$/.test(w)) && n > 10) return; if (!m[2] && !/つ$|はたち|とお/.test(w) && n < 11) return; if (/^(?:人|本|枚)/.test(s0.slice(e))) return;
-        const bare = /^(?:だ|です|よ|、)/.test(s0.slice(e)); if (bare && !(S.dlg && s0.slice(0, s).replace(/^[^ぁ-ん一-龠]*/, '').length <= 6)) return;
+        const bare = /^(?:だ|です|でし|でご|よ|、)/.test(s0.slice(e)); if (bare && !(S.dlg && s0.slice(0, s).replace(/^[^ぁ-ん一-龠]*/, '').length <= 6) && !(/(?:もう|まだ|やっと|ついに|とうとう|ようやく|今年(?:で|、)?|当年|数えで|とって)(?:、)?$/.test(s0.slice(0, s)) && n <= 120)) return;
         if (/^、/.test(s0.slice(e))) return;
         const q = /^(?:半ば|なかば)/.test(s0.slice(e)); const p = spanOf(n, '', s0.slice(e)); put(q ? n + 3 : p.open ? p.lo : n, q ? n + 7 : p.open ? p.hi : n, s, e, { about: p.about || p.open, bare: true });
       });
+      if (S.dlg && S.asked === 'age') { const m = new RegExp(`^(?:[…・、。\\s　]|ええと|えっと|もう|まだ|今年で|数えで|たしか|確か|あたしは|俺は|僕は|私は)*(${NUMS})(?:つ)?(?=[。…！!、]|よ|さ|だ|です|になっ|$)`).exec(s0); const n = m ? toNum(m[1]) : 0; if (n >= 1 && n <= 400) put(n, n, m[0].length - m[1].length, m[0].length, { bare: true }); }
       all(re(`(?:齢|よわい|御年|当年とって)(${NUM})|(${NUM})年(?:あまり|余り|以上|近く|もの歳月|もの時)?(?:を|も|ほど)?(?:生き|の(?:人生|生涯|時を生き|歳月を生き))`), s0).forEach((m) => { const n = toNum(m[1] || m[2]); put(n * 0.85, /あまり|余り|以上/.test(m[0]) ? n * 1.5 : n * 1.15, m.index, m.index + m[0].length, { about: true }); });
       Object.entries({ 還暦: [60, 61], 古希: [70, 70], 喜寿: [77, 77], 傘寿: [80, 80], 米寿: [88, 88], 卒寿: [90, 90], 白寿: [99, 99], 三十路: [30, 39], 四十路: [40, 49], 五十路: [50, 59], 不惑: [40, 40] }).forEach(([w, [lo, hi]]) => { const k = s0.indexOf(w); if (k >= 0) put(lo, hi, k, k + w.length, { at: false }); });
       return out;
     });
   }
   const ageFact = (set) => ({
-    kind: '年齢', key: 'age', set, gate: /[歳才代つ路]|さい|に(?:も?な|手)|を(?:.{0,3})(?:過|す|超|越|迎|回)|半ば|だよ|です|還暦|古希|喜寿|傘寿|米寿|卒寿|白寿|はたち|生き|年上|年下/,
+    kind: '年齢', key: 'age', set, gate: /[歳才代つ路]|さい|に(?:も?な|手)|を(?:.{0,3})(?:過|す|超|越|迎|回)|半ば|だよ|です|でした|(?:もう|まだ|やっと|今年|とうとう)|^[^ぁ-ん]*[〇零一二三四五六七八九十百]+|還暦|古希|喜寿|傘寿|米寿|卒寿|白寿|はたち|生き|年上|年下/,
     judge(S, f, K, out) {
       ages(S).forEach((h) => {
         if (h.rel || h.at || h.cond || h.like || h.neg || S.past || S.unreal) return;
-        const asked = S.dlg && h.bare && !mine(S, h.s, f) && S.speaker === f.owner && (S.asked || /^[^一-龠]*$/.test(S.str.slice(0, h.s))); // 「いくつだっけ」「十九だよ」
+        const asked = S.dlg && h.bare && !mine(S, h.s, f) && S.speaker === f.owner && (S.asked === 'age' || /^[^一-龠]*$/.test(S.str.slice(0, h.s))); // 「いくつだっけ」「十九だよ」
         if (!asked && !mine(S, h.s, f)) return;
         let { lo, hi } = h; if (h.low) lo = 0; if (h.next || h.naru) lo -= 1; if (/もうすぐ|まもなく|間もなく|じき|手が届/.test(S.str)) { lo -= 3; } if (/来年/.test(S.str)) { hi -= 1; }
         out(lo <= set.max && hi >= set.min ? 'same' : 'bad', h.s, h.e);
@@ -321,7 +331,7 @@
         if (h.type === 'adv' || !h.heads.length) return; const h0 = h.heads[0]; const aft = S.str.slice(h.e);
         if (/^(?:色)?(?:く(?:は)?な|では|じゃ)/.test(aft)) return;
         let ok = false;
-        if (self) ok = h.direct === f.owner || (h.heads.some((x) => x && K.selfWords[f.owner] && K.selfWords[f.owner].has(x)) && !!mine(S, h.s, f)); else if (hair) ok = HAIR.test(h0) && !/前髪|眉|まつ/.test(h0); else ok = sameHead(h0, head) && (!parent || h.heads.length < 2 || h.heads.some((x) => sameHead(x, parent)) || !/^(?:縁|柄|紐|石|飾り|布)$/.test(norm(head)));
+        if (self) ok = h.direct === f.owner || (K.type(f.owner) === 'creature' && h.heads.some((x) => /^(?:毛|毛並み|毛並|体毛|毛皮|体|身体|姿|巨体|羽|羽毛|背|背中)$/.test(x)) && !!mine(S, h.s, f)) || (h.heads.some((x) => x && K.selfWords[f.owner] && K.selfWords[f.owner].has(x)) && !!mine(S, h.s, f)); else if (hair) ok = HAIR.test(h0) && !/前髪|眉|まつ/.test(h0); else ok = sameHead(h0, head) && (!parent || h.heads.length < 2 || h.heads.some((x) => sameHead(x, parent)) || !/^(?:縁|柄|紐|石|飾り|布)$/.test(norm(head)));
         if (!ok) return; if (!self && !mine(S, h.s, f)) return;
         if (RE_TINT.test(S.str) && !(hair && h.type === 'comp')) return; if (eye && h.g.has('赤') && /泣|涙|充血|寝不足|腫/.test(S.str)) return;
         if (hair && /白髪(?:交|まじ)|白いもの/.test(S.str)) return;
@@ -371,19 +381,19 @@
         if (x.ctr !== c.ctr && !(/^(?:階|階建)$/.test(x.ctr) && c.ctr === '階建') && !(/^(?:隊|組|つ)$/.test(x.ctr) && c.ctr === 'つ' && x.after.concat(x.before).some((w) => w && sameHead(w, head)))) return;
         if (/残り|もう(?:一|片)|片方|それぞれ|ずつ|うち/.test(S.str.slice(Math.max(0, x.s - 8), x.e + 3)) || /(?:あと|さらに|もう|別の|新たに|残る)(?:、)?$/.test(S.str.slice(0, x.s))) return;
         const rest = /残り|もう(?:一|片)|片方|それぞれ|ずつ|そのうち/.test(S.str); if (/^(?:階|層)$/.test(x.ctr) && x.n <= c.n && /^(?:で|に|へ|の|から|まで|を)/.test(S.str.slice(x.e))) return;
-        let hit = false; let whole = x.total;
+        let hit = false; const po = S.C[x.i - 1]; const poss = !!po && po.ent === f.owner && /^の$/.test(po.p) && !po.brk && x.after.length > 0; let whole = x.total || (poss && /^(?:段|階|層|章|条|弦|頁|ページ|文字)$/.test(x.ctr));
         const words = x.after.concat(x.before).filter(Boolean);
         if (pop) {
-          const h0 = x.after[0]; hit = words.some((w) => POP.test(w)) || !x.after.length || (/^(?:小|大|静|貧|豊|寂|さび)/.test(h0 || '') || new RegExp(`^(?:${KINDW.place})$`).test(h0 || '')) || x.direct === f.owner;
-          if (x.direct === f.owner) whole = true; if (/^(?:人|人々|住民|住人|国民|市民|村人)$/.test(h0 || '') && !/暮ら|住|いる|抱え|擁/.test(S.str)) whole = false;
+          const h0 = x.after[0]; hit = words.some((w) => POP.test(w)) || !x.after.length || (/^(?:小|大|静|貧|豊|寂|さび)/.test(h0 || '') || new RegExp(`^(?:${KINDW.place})$`).test(h0 || '')) || x.direct === f.owner || (x.total && x.beforeEnt === f.owner);
+          if (x.direct === f.owner || x.beforeEnt === f.owner && /^は/.test(x.beforeP || '') && x.total) whole = true; if (/^(?:人|人々|住民|住人|国民|市民|村人)$/.test(h0 || '') && !/暮ら|住|いる|抱え|擁/.test(S.str)) whole = false;
           if (/^(?:兵|兵士|騎士|客|男|女|子|盗賊|敵|隊|選手|生徒|老人)/.test(h0 || '') || (x.before && !POP.test(x.before) && /(?:人|兵|士|客|生|員|者)$/.test(x.before) && !words.some((w) => w && sameHead(w, head)))) return;
         } else if (self) hit = x.direct === f.owner || x.beforeEnt === f.owner || (x.headEnts || []).includes(f.owner) || words.some((w) => K.selfWords[f.owner] && K.selfWords[f.owner].has(w)) || (!x.after.length && !x.before);
-        else if (/^(?:席|階建|層)$/.test(c.ctr)) hit = !x.after.length || words.some((w) => sameHead(w, head)) || !words.some((w) => /(?:宿|店|客|家|塔|ビル|マンション)$/.test(w)) || x.direct === f.owner;
+        else if (/^(?:席|階建|層|世帯|戸|軒)$/.test(c.ctr)) hit = !x.after.length || words.some((w) => sameHead(w, head)) || !words.some((w) => /(?:宿|店|客|家|塔|ビル|マンション)$/.test(w)) || x.direct === f.owner;
         else hit = words.some((w) => w && sameHead(w, head));
         if (!hit) return;
         if (!(self && x.direct === f.owner) && !(x.before && !x.after.length && x.beforeAt < x.i && mine(S, S.C[x.beforeAt].s, f)) && !mine(S, x.s, f) && !aside(S, f, K, x)) return;
         const lo = x.lo; const hi = x.hi;
-        if (c.ctr === '階建' && x.ctr === '階') { if (x.n > c.n && !/地下/.test(S.str.slice(Math.max(0, x.s - 3), x.s))) out('bad', x.s, x.e); return; }
+        if (c.ctr === '階建' && x.ctr === '階') { if (x.total && x.n !== c.n) { out('bad', x.s, x.e); return; } if (x.n > c.n && !/地下/.test(S.str.slice(Math.max(0, x.s - 3), x.s))) out('bad', x.s, x.e); return; }
         if (near({ lo, hi }, c, 0.001)) { out('same', x.s, x.e); return; }
         if ((whole && !rest) || lo > c.hi * 1.001) { out('bad', x.s, x.e); return; } if (rest) return;
         // 「王都の三つの門は、日没とともに閉じられる」「ケイは二本の腕で…」：全部のことかもしれない
@@ -446,10 +456,13 @@
   const CLASS = {
     酒: '酒|ワイン|ビール|エール|ウイスキー|ウィスキー|ブランデー|ラム|シャンパン|カクテル|焼酎|ハイボール|杯|乾杯|盃|ジョッキ|酔', 肉: '肉|ステーキ|ベーコン|ハム|ソーセージ|焼き鳥|唐揚げ|鶏|牛|豚|羊|鹿|兎|猪|腸詰', 魚: '魚|鮭|鯖|鮪|寿司|刺身|鰻|鯛|鰯', 野菜: '野菜|サラダ|人参|にんじん|ピーマン|葱|玉葱|キャベツ|芋',
     甘: '甘い(?:もの|物|菓子|香り)|甘味|甘党|菓子|砂糖|蜂蜜|ケーキ|飴|チョコ|団子|饅頭|クッキー|プリン|パフェ|アイス|シロップ|ジャム|大福|羊羹|タルト', 辛: '辛い(?:もの|物|料理)|唐辛子|激辛|カレー|辛口|わさび|キムチ', 犬: '犬', 猫: '猫|ネコ', 馬: '馬', 虫: '虫|蜘蛛|百足|毛虫|ゴキブリ', 蛇: '蛇', 鳥: '鳥|鶏|鴉',
-    高所: '高い(?:ところ|所|場所)|高所', 暗闇: '暗(?:いところ|い所|闇|がり)|闇|夜道', 雷: '雷', 水: '(?<![一-龠])水|海|川|泳', 血: '(?<![一-龠])血', 人混み: '人混み|人込み|雑踏', 生き物: '生き物|生物|動物|馬|人間|(?<![一-龠])人(?![一-龠])|兵|子ども|犬|猫|獣|仲間', 嘘: '嘘|うそ|偽り', 冗談: '冗談|軽口|ジョーク|ふざけ', 英語: '英語', 早起き: '早起き|朝起き', 人前: '人前|大勢の前|皆の前|みんなの前|舞台', 勉強: '勉強|学問', 剣: '剣|剣術|剣技', 弓: '弓', 料理: '料理', 裁縫: '裁縫|縫い物|針仕事|刺繍', 掃除: '掃除|片付け', 絵: '絵(?![一-龠])', 歌: '歌', 踊り: '踊り|ダンス', 数学: '数学|計算|算術', 読書: '読書|本を読', 運動: '運動|スポーツ', 草: '草|葉|若草|木の実|果実|果物|野菜|苔|芽|花', 獲物: '肉|羊|獲物|家畜|牛|鹿|兎|人を|人間|魚|鳥|鼠|虫|血', 煙草: '煙草|タバコ|たばこ|葉巻|パイプ',
+    高所: '高い(?:ところ|所|場所|足場|木|塔|崖)|高所|足場|屋根|崖|塔の上|梯子|はしご|マスト|見張り台|吊り橋|つり橋|屋上|展望', 暗闇: '暗(?:いところ|い所|闇|がり)|闇|夜道', 雷: '雷', 水: '(?<![一-龠])水|海|川|泳', 血: '(?<![一-龠])血', 人混み: '人混み|人込み|雑踏', 生き物: '生き物|生物|動物|馬|人間|(?<![一-龠])人(?![一-龠])|兵|子ども|犬|猫|獣|仲間', 嘘: '嘘|うそ|偽り', 冗談: '冗談|軽口|ジョーク|ふざけ', 英語: '英語', 早起き: '早起き|朝起き', 人前: '人前|大勢の前|皆の前|みんなの前|舞台', 勉強: '勉強|学問', 剣: '剣|剣術|剣技', 弓: '弓', 料理: '料理', 裁縫: '裁縫|縫い物|針仕事|刺繍', 掃除: '掃除|片付け', 字: '字|文|張り紙|貼り紙|本|手紙|新聞|瓦版|看板|日記|帳面|書付|札|高札|碑|書物|書状|書類|本文|名札|貼紙|張紙|品書き|献立|巻物', 絵: '絵(?![一-龠])', 歌: '歌', 踊り: '踊り|ダンス', 数学: '数学|計算|算術', 読書: '読書|本を読', 運動: '運動|スポーツ', 草: '草|葉|若草|木の実|果実|果物|野菜|苔|芽|花', 獲物: '肉|羊|獲物|家畜|牛|鹿|兎|人を|人間|魚|鳥|鼠|虫|血', 煙草: '煙草|タバコ|たばこ|葉巻|パイプ|煙管|きせる|キセル', 賭け事: '賭け事|賭博|博打|ばくち|ギャンブル|賭場|賽|丁半|カジノ|賭け',
   };
   const clsOf = (w) => { const out = []; for (const k in CLASS) { if (k === '獲物' || k === '草') continue; if (k === w || new RegExp(CLASS[k]).test(w)) out.push(k); } return out; };
-  const objFit = (a, b) => { if (!a || !b) return false; if (sameHead(a, b)) return true; const x = clsOf(a); if (!x.length) return false; const key = x.find((k) => a === k || new RegExp(`^(?:${CLASS[k].split('|')[0]})`).test(a)) || x[0]; return new RegExp(CLASS[key]).test(b); };
+  const HEADW = {}; Object.keys(CLASS).forEach((k) => { let d = 0; let i = 0; const s = CLASS[k]; for (; i < s.length; i++) { if (s[i] === '(') d++; else if (s[i] === ')') d--; else if (s[i] === '|' && !d) break; } HEADW[k] = new RegExp('^(?:' + s.slice(0, i) + ')'); });
+  const CWD = NS.CrossWords || null; const lastWord = (w) => { const m = /[一-龠々ァ-ヴー]+(?:い|し)?(?:もの|物|ところ|所)?$/.exec(w); return m ? m[0] : w; };
+  /** b は a のうちか（「魚」と「鯉」・「甘いもの」と「大福」・「字」と「張り紙」） */
+  const objFit = (a, b) => { if (!a || !b) return false; if (sameHead(a, b)) return true; if (CWD) { const x = lastWord(a); const y = lastWord(b); if (CWD.isa(y, x)) return true; if (y.length > 1) { const l = CWD.locate(y, 0).find((q) => q.head); if (l && CWD.isa(l.w, x)) return true; } if (CWD.fit(x, y) === 'other') return false; } const x = clsOf(a); if (!x.length) return false; const key = x.find((k) => a === k || HEADW[k].test(a)) || x[0]; return new RegExp(CLASS[key]).test(b); };
   const NEG = /(?:[^ぁ-ん]|^|[ぁ-ん])(?:な[いかくけ](?!と)|ず(?:に|、|。|$|と)|ぬ(?:。|、|$|まま|者|の)|ませ[んぬ]|まい)/;
   const COND = /(?:[たっ]ら|[えけげせてねべめれ]ば|なら|ると、?(?:き|$)|う(?:と|か))(?:$|[^し])|たい|たく(?:て|な)|たが[るっら]|(?:よう|そう)と|べき|な(?:」|！|よ|$)|ろ(?:」|！|$)|なさい|ましょう|かもしれ|らしい|だろう|はず|つもり|って(?:も|は(?:いけ|なら|だめ))|ても(?:いい|よ)|てみたい|てほし/;
   /** 動きの言葉：{ v, neg, pot, past, objs, i } */
@@ -471,7 +484,7 @@
         const last = C[j].t + (C[j].brk ? '、' : ''); const objs = [];
         for (let k = i - 1; k >= 0 && k > i - 8; k--) { const q = C[k]; if (q.brk === '。') break; if (q.kind === 'v' && !link(q)) break; if (q.kind === 'n') objs.push({ c: q.c || q.t, p: q.p, i: k, ent: q.ent, w: S.str.slice(q.s, q.ce) }); }
         const whole = S.str.slice(c.s, C[j].e); const next = C[j + 1] && !C[j].brk ? S.str.slice(C[j].ce, C[j + 1].e) : last;
-        out.push({ v, i, j, s: c.s, e: C[j].e, vs: c.s, neg: NEG.test(last) || /(?:こと|もの|はず|わけ|気)(?:は|が|も)?(?:な[いかくけ])/.test(next), pot: /^(?:[えけげせてねべめれ](?:る|な|た|ず|ま|て(?!い))|られ)/.test(t) || /ことができ|ことはでき/.test(next), past: /た(?:$|。|、|の|と|が)/.test(last), cond: COND.test(last) || /^(?:う|る)と(?:し|、)/.test(last), objs, t: last, whole });
+        out.push({ v, v2: j > i ? C[j].c : '', i, j, s: c.s, e: C[j].e, vs: c.s, neg: NEG.test(last) || /(?:こと|もの|はず|わけ|気)(?:は|が|も)?(?:な[いかくけ])/.test(next), pot: /^(?:[えけげせてねべめれ](?:る|な|た|ず|ま|て(?!い))|られ)/.test(t) || /ことができ|ことはでき/.test(next), past: /た(?:$|。|、|の|と|が)/.test(last), cond: COND.test(last) || /^(?:う|る)と(?:し|、)/.test(last), objs, t: last, whole });
         i = j;
       }
       return out;
@@ -486,7 +499,7 @@
     judge(S, f, K, out) {
       if (S.unreal) return;
       verbs(S).forEach((h) => {
-        if (!sameVerb(d.v, h.v) || h.cond) return;
+        if (!sameVerb(d.v, h.v) && !(h.v2 && sameVerb(d.v, h.v2)) || h.cond || /(?:よう|おう|そう|ろう|ぼう|もう|こう)とし/.test(h.t)) return;
         let hit = !d.obj; let bare = false; if (d.obj) { const o = h.objs.find((x) => objFit(d.obj, x.w || x.c)); if (o) hit = true; else if (/^(?:飲)$/.test(VKEY(d.v)) && !h.objs.some((x) => /^を/.test(x.p))) { hit = true; bare = true; } }
         if (!hit) return; const o = mine(S, h.vs, f); if (!o) return; const z = S.C[h.j == null ? h.i : h.j]; const zn = z && z.next;
         if (zn && !z.brk && zn.kind === 'n' && !zn.ent && link(z) === 'rel' && !RE_OWNACT.test(zn.c) && o.how === 'subj' && /^(?:は|も|には)/.test(o.p || '')) return;
@@ -709,7 +722,7 @@
       if (S.unreal || S.past) return;
       all(fam, S.str).forEach((m) => {
         const s = m.index; const e = s + m[0].length; if (RE_LIKE.test(S.str.slice(e)) || RE_NEGAFTER.test(S.str.slice(e))) return;
-        const o = labelOf(S, s, e, K); if (!o || o.id !== f.owner) return; S.o = o; const r = (fit || ((a, b) => (a === b ? 'same' : 'bad')))(m, val, S); if (r) out(r === 'bad' && o.role ? 'maybe' : r, s, e);
+        const o = labelOf(S, s, e, K) || (S.dlg && S.asked && S.asked === key && S.speaker ? { id: S.speaker, how: 'subj', sure: 0.8 } : null); if (!o || o.id !== f.owner) return; S.o = o; const r = (fit || ((a, b) => (a === b ? 'same' : 'bad')))(m, val, S); if (r) out(r === 'bad' && o.role ? 'maybe' : r, s, e);
       });
     },
   });
@@ -1595,7 +1608,7 @@
         traits(S).forEach((h) => { if (own(S, h.s) && !past) put(it, traitFact(h.ax, h.v)); });
         likes(S).forEach((h) => { if (own(S, h.s) && !past && h.obj.length <= 16) put(it, likeFact(h.obj, h.pol)); });
         verbs(S).forEach((h) => {
-          if (h.cond || h.past || past || !own(S, h.vs) || /^(?:分|知|覚|違|変|限|関|構|言え)$/.test(h.v)) return; const obj = h.objs.find((x) => /^(?:を|が|は|も|の)/.test(x.p) && !x.ent && !isPerson({ c: x.c, t: '', kind: 'n' })); const o = obj ? obj.w || obj.c : '';
+          if (h.cond || h.past || past || !own(S, h.vs) || /^(?:分|知|覚|違|変|限|関|構|言え)$/.test(h.v)) return; const obj = h.objs.find((x) => /^(?:を|が|は|も|の)/.test(x.p) && !x.ent && !isPerson({ c: x.c, t: '', kind: 'n' })) || (/^(?:乗|触|登|潜|入|勝|耐|近|近寄|近づ|逆ら)$/.test(h.v) && h.objs.find((x) => /^に/.test(x.p) && !x.ent)); const o = obj ? obj.w || obj.c : '';
           if (h.neg) { if (h.v === 'つ' && !/嘘|うそ/.test(o)) return; if (h.v === 'する' || h.v === 'でき' && !o) return; put(it, doFact({ v: h.v, obj: o, neg: true, pot: h.pot })); } else if (h.pot && h.v !== 'でき') put(it, doFact({ v: h.v, obj: o, neg: false, pot: true }));
         });
         // 札（職業・役職・教科・学年・血液型・階級・種族）
@@ -1667,6 +1680,7 @@
         trips(S, K).forEach((t) => { put(it, tripFact({ a: t.a, b: t.b, by: t.by, kind: t.kind, lo: t.lo, hi: t.hi })); });
         weathers(S).forEach((h) => put(it, climFact(h.ax, h.v, /一年中|いつも|年中|常に|決して|冬でも|めったに|降らない|降らず/.test(S.str))));
         counts(S).forEach((x) => { const h = (x.after[0] && !S.C[Math.min(x.i + 1, S.C.length - 1)].ent ? x.after[0] : '') || x.before || ''; if (!own(S, x.s) || /^(?:回|度|文字)$/.test(x.ctr)) return; if (x.ctr === '人') { put(it, countFact({ ctr: '人', n: x.n, lo: x.lo, hi: x.hi }, h || '人口')); return; } if (!h && !/^(?:席|階建|層|軒|部屋|室)$/.test(x.ctr)) return; put(it, countFact({ ctr: x.ctr, n: x.n, lo: x.lo, hi: x.hi }, h || x.ctr)); });
+        const fl = new RegExp(`(?:全(?:部で)?|地上)(${NUM})(?:階|層)`).exec(S.str); if (fl && own(S, fl.index)) { const n = toNum(fl[1]); put(it, countFact({ ctr: '階建', n, lo: n, hi: n }, '階建')); }
         lengths(S, K).forEach((h) => { const k = measOf(S, h); if (k && k !== '距離') put(it, measFact(k, h.v)); });
         colors(S).forEach((h) => { const h0 = h.heads[0]; if (!h0 || h.direct && h.direct !== id || !own(S, h.s) || h.type === 'adv') return; const mark = h.heads.find((x) => /塔|灯台|壁|屋根|門|旗|城|橋|制服|暖簾|看板|扉|石畳|砂|花/.test(x)) || h0; put(it, colorFact(h.g, mark)); });
         all(/(城壁|港|城|神殿|市場|温泉|教会|図書館|大学|鐘楼|灯台|駅|空港|病院|学校|川|海|橋|地下室|屋上|プール|噴水|闘技場|魔法学院|ギルド)(が|も|は|に囲|を)(?:、)?([^、。]{0,8})/g, S.str).forEach((m) => { const none = /^(?:ひとつ|一つ)?も?(?:な(?!ら|が)|存在しな)/.test(m[3]); if (!none && m[2] !== 'に囲' && !/^(?:あ[るりっ]|建|そび|立|並|広が|名物|有名)/.test(m[3])) return; if (!own(S, m.index) || inEnt(S, m.index, m.index + m[1].length)) return; put(it, hasFact(m[1], !none)); });
@@ -1679,7 +1693,7 @@
       if (str(F.kind)) { const it = item(e, 'kind', '種類', F.kind); const k = classIn(PKIND, str(F.kind).split(/[、・／（(]/)[0]); if (k) put(it, kindFact(PKIND, k, str(F.kind), { sea: sea || /港/.test(str(F.kind)) })); if (sea) put(it, seaFact(true)); else if (inland) put(it, seaFact(false)); if (/学校|高校|中学|小学|大学/.test(str(F.kind) + K.name(id))) { const w = /高校|高等学校/.test(K.name(id)) ? '高校生' : /中学/.test(K.name(id)) ? '中学生' : ''; if (w) it.school = w; } }
       if (K.byId[F.parent]) put(item(e, 'parent', '所在地・所属', K.name(F.parent)), insideFact(F.parent));
       each(e, 'climate', '気候・地理', F.climate, gist);
-      if (str(F.population)) { const it = item(e, 'population', '人口・規模', F.population); const S = read(str(F.population), e); const x = counts(S).find((c) => c.ctr === '人'); const n = x ? null : toNum((/[0-9０-９〇一二三四五六七八九十百千万億,，]+/.exec(str(F.population)) || [''])[0].replace(/[,，]/g, '')); if (x) put(it, countFact({ ctr: '人', n: x.n, lo: x.lo, hi: x.hi }, x.before && !POP.test(x.before) && x.before.length <= 5 ? x.before : '人口')); else if (n > 0) put(it, countFact({ ctr: '人', n, lo: n, hi: n }, '人口')); gist(S, it.facts.length ? item(e, 'population', '人口・規模', F.population) : it); if (!items[items.length - 1].facts.length && items[items.length - 1].field === 'population' && items[items.length - 2].field === 'population') items.pop(); }
+      if (str(F.population)) { const it = item(e, 'population', '人口・規模', F.population); const S = read(str(F.population), e); const x = counts(S).find((c) => c.ctr === '人'); const hh = x ? null : counts(S).find((c) => /^(?:世帯|戸|軒|家族)$/.test(c.ctr)); if (hh) put(it, countFact({ ctr: hh.ctr, n: hh.n, lo: hh.lo, hi: hh.hi }, hh.ctr)); const n = x || hh ? null : toNum((/[0-9０-９〇一二三四五六七八九十百千万億,，]+/.exec(str(F.population)) || [''])[0].replace(/[,，]/g, '')); if (x) put(it, countFact({ ctr: '人', n: x.n, lo: x.lo, hi: x.hi }, x.before && !POP.test(x.before) && x.before.length <= 5 ? x.before : '人口')); else if (n > 0) put(it, countFact({ ctr: '人', n, lo: n, hi: n }, '人口')); gist(S, it.facts.length ? item(e, 'population', '人口・規模', F.population) : it); if (!items[items.length - 1].facts.length && items[items.length - 1].field === 'population' && items[items.length - 2].field === 'population') items.pop(); }
       each(e, 'desc', '説明', F.desc, gist); custom.forEach((c) => each(e, 'custom', str(c.k), /休/.test(c.k) ? `${str(c.k)}は${str(c.v)}` : str(c.v), gist)); each(e, 'notes', 'メモ', e.notes, gist);
     }
 
@@ -1916,7 +1930,7 @@
       list.forEach((q, i) => {
         const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : null }); if (!S.str) return;
         S.pron = (w) => pronoun(w, S.speaker); if (flash) { S.flash = true; }
-        run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = true; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
+        run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = 'age'; else if (/血液型/.test(S.str)) ask = 'blood'; else if (/(?:誕生日|生まれ(?:た日|月)).{0,4}(?:いつ|何月|は？|は$)/.test(S.str)) ask = 'birthday'; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
       });
       asked = ask; if (who) { note(who.id); recent[recent.length - 1] && recent[recent.length - 1].add(who.id); }
     };
@@ -1944,7 +1958,7 @@
       if (head && head.left-- <= 0) head = null;
       const g = topicOf(S); crowd++; S.M.forEach((x) => { if (x.entryId) note(x.entryId); });
       if (g) topic = g.id ? { id: g.id, sure: g.rel ? 0.6 : 0.85 } : null; else if (topic) topic.sure *= 0.9; const th = {}; S.M.forEach((x) => { const t = K.type(x.entryId); if (!t || t === 'character' || (topic && topic.id === x.entryId)) return; (th[t] = th[t] || new Set()).add(x.entryId); }); Object.keys(th).forEach((t) => { things = things.filter((x) => K.type(x.id) !== t); th[t].forEach((id) => things.push({ id, sure: th[t].size > 1 ? 0.4 : 0.6 })); });
-      if (S.str.replace(/[^一-龠ァ-ヴぁ-ん]/g, '').length > 3) asked = false; recent.push(new Set(S.M.map((x) => x.entryId).filter(Boolean))); if (recent.length > 4) recent.shift();
+      if (!inside.length && S.str.replace(/[^一-龠ァ-ヴぁ-ん]/g, '').length > 3) asked = false; recent.push(new Set(S.M.map((x) => x.entryId).filter(Boolean))); if (recent.length > 4) recent.shift();
     });
     return { hits };
   }
