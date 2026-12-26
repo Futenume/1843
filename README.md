@@ -986,7 +986,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - 参考にした資料：[Android「スプラッシュ画面」](https://developer.android.com/about/versions/12/features/splash-screen)（アイコンと背景色だけの画面を、準備ができたらすぐ消す）、[Apple Human Interface Guidelines「Launching」](https://developer.apple.com/design/human-interface-guidelines/launching)（開いてすぐ使える画面に・読み込み画面に余計なものを置かない）、[MDN「background_color」](https://developer.mozilla.org/docs/Web/Manifest/background_color)、[NN/g「Progress Indicators」](https://www.nngroup.com/videos/progress-indicators/)・[「Response Time」](https://www.nngroup.com/topic/response-time/)（1秒を超えたら何をしているかを、長いときは進み具合を見せる）、[WCAG 2.2「2.2.2 一時停止・停止・非表示」](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)（動く表示は短く・動きを減らす設定に従う）、[Chrome「Handling service worker updates with immediacy」](https://developer.chrome.com/docs/workbox/handling-service-worker-updates)（新しい版を知らせ、利用者の操作で切り替える）、[web.dev「The service worker lifecycle」](https://web.dev/articles/service-worker-lifecycle)・[「Update（Learn PWA）」](https://web.dev/learn/pwa/update)、[MDN「ServiceWorkerRegistration.update()」](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/update)（開いたまま・戻ってきたときにも確かめる）、[Chrome「Fresher service workers, by default」](https://developer.chrome.com/blog/fresher-sw)・[MDN「Request.cache」](https://developer.mozilla.org/docs/Web/API/Request/cache)（ブラウザの一時保存を通さずに新しいファイルを取る）
 
 ### 水曜のメンテナンス（毎週の点検と、「メンテナンス中」の画面）
-**毎週水曜の決まった時間に、夢筆を点検して、新しい版があれば入れます。** その時間に開いていると「メンテナンス中」の画面が出て、たいてい数秒で終わって開きます。夢筆にはサーバーがないので、決まった時間に「閉まる」のではなく、点検も画面も、この端末の中だけのものです。時間は `js/maintenance.js` の `PLAN` の1か所で決めています（いまは日本時間の 4:00〜4:30。端末の時計が日本時間でなくても、同じ時刻に始まります）。
+**毎週水曜の決まった時間に、夢筆を点検して、新しい版があれば入れます。** その時間に開いていると「メンテナンス中」の画面が出て、たいてい数秒で終わって開きます。夢筆にはサーバーがないので、決まった時間に「閉まる」のではなく、点検も画面も、この端末の中だけのものです。時間は `js/maintenance.js` の `PLAN` の1か所で決めています（日本時間の朝 4:00〜4:30。端末の時計が日本時間でなくても、同じ時刻に始まります）。
 
 - **することは4つ**：書きかけを保存する → 新しい版があれば入れる → 作品を1つずつ確かめる → 夢筆のファイルを確かめる。していることと、済んだことを、1つずつ画面に出します
 - **書いている人の邪魔をしない**
@@ -1003,7 +1003,7 @@ Inkarnate や Wonderdraft のような「素材を置いて描く」ファンタ
 - **直すのは、安全に直せるものだけ**：一覧の行・重なった番号・夢筆のファイル。**作品・ごみ箱の中身・書いた文章は、消したり書き換えたりしません**（点検の前後で、保存してある中身が同じことを、`tests/e2e-maintenance.js` で確かめています）。直せないものは、できること（バックアップから読み込む など）を付けて「お願い」として知らせます
 - **読めなくなった作品があっても、ほかの作品は使えます**：Chrome は大きな作品を別のファイルに分けて保存するので、そのファイルが失われると、その作品だけが読めなくなることがあります。前は、1つ読めないだけで「すべての作品をバックアップ」とロックが途中で止まり、開くたびに「夢筆をうまく開けませんでした」と出ることもありました。いまは、読める作品をすべて書き出し、入っていない作品の題を知らせます。読めなくなった作品のバックアップを読み込むと、元の場所に戻ります（「（読み込み）」の付いた2つめは作りません）
 - 点検の結果は、この端末の中だけに残します（ロックをかけていれば、暗号化します）。どこにも送りません
-- 毎週の人の手での点検（決まりが変わっていないか・部品が古くなっていないか など）は、[docs/weekly-check.md](docs/weekly-check.md) の表で行います
+- 端末からは分からないこと（決まりが変わっていないか・部品が古くなっていないか など）は、毎週水曜に、[docs/weekly-check.md](docs/weekly-check.md) の表で点検します
 - 参考にした資料：
   - GOV.UK Design System「[Service unavailable pages](https://github.com/alphagov/govuk-design-system/blob/main/src/patterns/service-unavailable-pages/index.md)」（いつ使えるようになるかを書く・途中の人には書いたものがどうなったかを書く・赤い警告の字を使わない・「メンテナンス」だけでは分からないので、していることを書く）
   - MDN「[Storage quotas and eviction criteria](https://github.com/mdn/content/blob/main/files/en-us/web/api/storage_api/storage_quotas_and_eviction_criteria/index.md)」（ブラウザの保存は、ふだんは「できるだけ残す」扱い）
