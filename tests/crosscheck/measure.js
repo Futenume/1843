@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..', '..');
 ['textstats', 'worldrules', 'people', 'creature', 'timeline', 'consistency', 'jaread', 'crosscheck'].forEach((n) => { const f = path.join(root, 'js', n + '.js'); if (fs.existsSync(f)) require(f); });
 const NS = globalThis.Tsuzuri;
 const worlds = require('./worlds.js');
-if (fs.existsSync(path.join(__dirname, 'worlds2.js'))) Object.assign(worlds, require('./worlds2.js'));
+['worlds2.js', 'worlds3.js', 'worlds4.js'].forEach((n) => { if (fs.existsSync(path.join(__dirname, n))) Object.assign(worlds, require('./' + n)); });
 
 const cache = {};
 function check(w, ch, text) {
