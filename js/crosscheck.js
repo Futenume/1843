@@ -439,14 +439,16 @@
     ['けち', 'けち|ケチ|倹約|節約家', '浪費|気前がい|気前のい|金遣いが荒'],
     ['寒さ', '寒さに強|寒さに慣れ', '寒がり|寒さに弱'], ['暑さ', '暑さに強|暑さに慣れ', '暑がり|暑さに弱'],
   ];
-  TRAITS.forEach((t) => { t.p = re(t[1]); t.n = re(t[2]); t.any = new RegExp(t[1] + '|' + t[2]); });
+  ((NS.CrossWords && NS.CrossWords.TRAITS) || []).forEach((x) => { const t = TRAITS.find((q) => q[0] === x[0]); if (!t) { TRAITS.push(x.slice()); return; } if (x[1]) t[1] += '|' + x[1]; if (x[2]) t[2] += '|' + x[2]; t[3] = x[3]; t[4] = x[4]; });
+  TRAITS.forEach((t) => { t.p = re(t[1]); t.n = re(t[2]); t.pa = t[3] ? re(t[3]) : null; t.na = t[4] ? re(t[4]) : null; t.any = new RegExp([t[1], t[2], t[3], t[4]].filter(Boolean).join('|')); });
   const traitNeg = (S, e) => /^(?:い|く|の|な)?(?:では|じゃ|とは|くは|くも|く)?(?:な[いかくけ]|あり?ませ|言えな|いえな)/.test(S.str.slice(e, e + 9)) && !/な$/.test(S.str.slice(0, e));
-  function traits(S) { return memo(S, 'trait', () => { const out = []; TRAITS.forEach((t) => { if (!t.any.test(S.str)) return; [[t.p, 1], [t.n, -1]].forEach(([r, v]) => all(r, S.str).forEach((m) => { const e = m.index + m[0].length; out.push({ ax: t[0], v: traitNeg(S, e) ? -v : v, s: m.index, e, w: m[0] }); })); }); return out; }); }
+  function traits(S) { return memo(S, 'trait', () => { const out = []; TRAITS.forEach((t) => { if (!t.any.test(S.str)) return; [[t.p, 1], [t.n, -1]].forEach(([r, v]) => all(r, S.str).forEach((m) => { const e = m.index + m[0].length; out.push({ ax: t[0], v: traitNeg(S, e) ? -v : v, s: m.index, e, w: m[0] }); })); if (!S.setting) [[t.pa, 1], [t.na, -1]].forEach(([r, v]) => { if (r) all(r, S.str).forEach((m) => { const e = m.index + m[0].length; if (out.some((x) => x.ax === t[0] && x.s < e && x.e > m.index) || /な[いかく]|ず(?:、|に|$)/.test(S.str.slice(e, e + 5)) && !/[なず]$/.test(m[0])) return; out.push({ ax: t[0], v, s: m.index, e, w: m[0], act: true }); }); }); }); return out; }); }
+  const TODAY1 = /今日(?:だけ|ばかり|は)|今夜(?:だけ|ばかり|は)|その(?:日|夜|朝)(?:だけ|ばかり)|めずらしく|珍しく|いつもなら|いつもは|ふだんは|普段は|生まれて初めて|はじめて|初めて|無理に|無理を|こらえて/;
   const traitFact = (ax, v) => ({
     kind: '性質', key: 'trait:' + ax, gate: TRAITS.find((t) => t[0] === ax).any,
     judge(S, f, K, out) {
       if (S.unreal || S.past) return;
-      traits(S).forEach((h) => { if (h.ax !== ax || RE_LIKE.test(S.str.slice(h.e)) || !mine(S, h.s, f)) return; out(h.v === v ? 'same' : 'bad', h.s, h.e); });
+      traits(S).forEach((h) => { if (h.ax !== ax || RE_LIKE.test(S.str.slice(h.e))) return; if (h.act) { if (h.v === v || TODAY1.test(S.str)) return; const vb = verbs(S).find((q) => q.s < h.e && q.e >= h.e); if (vb && (vb.neg && h.v > 0 && !/な|ず/.test(h.w) || vb.cond) || !mine(S, vb ? vb.vs : h.s, f)) return; out('maybe', h.s, h.e); return; } if (!mine(S, h.s, f)) return; out(h.v === v ? 'same' : 'bad', h.s, h.e); });
     },
   });
 
