@@ -4284,7 +4284,7 @@
     UI.printRoot(root, ['printing-lore'], { font: '16px "Noto Serif JP"' });
   }
 
-  NS.Lore = { TYPE_LABEL, TYPE_ICON, SCHEMA, newEntry, summaryList, printBook, bookRoot };
+  NS.Lore = { TYPE_LABEL, TYPE_ICON, SCHEMA, BIBLE, newEntry, summaryList, printBook, bookRoot };
   NS.LoreFormat = LoreFormat;
   // 画像の取り込み（地図の「自分の素材」でも使う）
   V.artFromBlob = artFromBlob;

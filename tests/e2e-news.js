@@ -139,6 +139,8 @@ async function read(browser) {
 const AT = {
   write: () => Tsuzuri.App.route === 'write' && !!document.querySelector('.editor-input'),
   ideas: () => Tsuzuri.App.route === 'ideas' && !!document.querySelector('.quick-add'),
+  notes: () => Tsuzuri.App.route === 'ideas' && !!document.querySelector('.note-bar'),
+  refpanel: () => Tsuzuri.App.route === 'write' && !!document.querySelector('.panel-tabs .tab[data-tab="ref"].active, .panel-tabs .tab[data-tab="ref"][aria-selected="true"]'),
   lore: () => Tsuzuri.App.route === 'lore' && !!document.querySelector('.lore-tabs'),
   person: () => Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ',
   timeline: () => Tsuzuri.App.route === 'lore' && /年表/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
