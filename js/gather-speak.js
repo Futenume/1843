@@ -162,6 +162,7 @@
       q.in.forEach((m) => {
         const pre = x.slice(Math.max(q.g.innerStart, m.start - 24), m.start); const gone = S.who[m.entryId]; const newest = gone && gone.first && gone.first.ch === no && gone.first.pos === m.start;
         const show = /(?:これ|こっち|こちら|この子|この人|この方|こいつ|そいつ|あれ|それ|あの子|あの人)(?:は|が)、?[^。、]{0,12}$/.test(pre) || KIN_OF.test(pre); const self = SELF_D.test(pre) && NAME_OK.test(m.after) && !show; const cp = /[^。！？!?…　]*$/.exec(x.slice(Math.max(q.g.innerStart, m.start - 90), m.start))[0]; const naming = gone && (gone.cands || []).some((c) => c.naming && c.naming.ch === no && c.naming.pos === m.start);
+        if (gone && (gone.cands || []).some((c) => c.told && c.told.ch === no && c.told.pos === m.start)) { d.intro[i] = m.entryId; return; } // 「名前は？」↵「ピコ」
         if (naming) { q.not.add(m.entryId); q.voc = m.entryId; q.named = m.entryId; return; }
         const p0 = x.slice(Math.max(q.g.innerStart, m.start - 90), m.start); const lead = !cp && p0 ? /([^。！？!?…]*)[。！？!?…]+[\s　]*$/.exec(p0) : null; const greet = !lead || GREET.test(lead[1].trim());
         if (self || (!show && !m.hon && greet && SELF_N.test(cp) && !NOT_SELF.test(cp) && (/^(?:です|と申し|といい(?:ます)?|と言います|だ(?:よ)?[。！」]|っていうんだ|って(?:いう|言う)の?)/.test(m.after) || (newest && /^(?:。|」|$)/.test(m.after) && /の$/.test(cp))))) { d.intro[i] = m.entryId; return; }
