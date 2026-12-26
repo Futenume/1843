@@ -135,6 +135,12 @@
   const SELF_A = new RegExp('(?:^|[、。　\\s（])' + MEW + '(?:、|こと、?|――|──)$');
   const NAME_N = /(?:^|[、。　\s（])(?:プレイヤー名|キャラクター名|キャラ名|本名|あだ名|名前|名)は、?$/;
   const NAME_OK = /^(?:だ|です|である|と(?:いう|いい|申|言)|じゃ|。|、|」|』|！|!|っていう|って)/;
+  /** 「おやじだ。名はボルグというらしい」：ほかの人の名前を言っている */
+  function aboutOther(S, no, x, m) {
+    if (/^という(?:らしい|そうだ|ことだ|のだそう|のだという|話だ)|^と(?:いう|言う)(?:らしい|そう)|^(?:らしい|だそう|だという)/.test(m.after)) return true;
+    const p = x.lastIndexOf('\n', m.start) + 1; const t = x.slice(p, m.start); if (new RegExp('(?:^|[、。　\\s])' + MEW + '(?:は|が|も|の)').test(t)) return false;
+    return S.men[no].some((q) => q !== m && q.start >= p && q.start < m.start) || new RegExp('(?:' + MALE + '|' + FEMALE + '|' + NEUTER + '|' + W.ROLE_END + '|彼女|彼)(?:だ|だった|である|であった|です|でした|が|は)').test(t);
+  }
   function narrators(S) {
     const groups = new Map();
     const tot = {}; let chars = 0; const ns = S.docs.map((d) => { const n = Con.detectNarrator(d.text, d.a); chars += n.narrChars; if (n.pronoun) tot[n.pronoun] = (tot[n.pronoun] || 0) + n.count; return n; });
@@ -146,7 +152,7 @@
         S.men[no].forEach((m) => {
           const pre = x.slice(Math.max(0, m.start - 24), m.start); let v = 0;
           if (!m.dlg) {
-            if ((SELF_N.test(pre) && NAME_OK.test(m.after)) || (SELF_A.test(pre) && /^(?:は|が|も|、)/.test(m.after))) v = 8; else if (NAME_N.test(pre) && NAME_OK.test(m.after)) v = 5; else v = m.subj ? -2.5 : -0.4;
+            if ((SELF_N.test(pre) && NAME_OK.test(m.after)) || (SELF_A.test(pre) && /^(?:は|が|も|、)/.test(m.after))) v = 8; else if (NAME_N.test(pre) && NAME_OK.test(m.after)) v = aboutOther(S, no, x, m) ? -2 : 5; else v = m.subj ? -2.5 : -0.4;
           } else if (/[「『、。！？!?…\s　]$/.test(pre) && /^[、。！？!?…―ー～〜」』]/.test(m.after)) v = 1.2; else if (m.hon) v = 0.3;
           if (v >= 5 && (acts[m.entryId] || 0) > 3 + nos.length) v = -2; mine[m.entryId] = (mine[m.entryId] || 0) + v; if (v >= 5) own[no] = m.entryId;
         });

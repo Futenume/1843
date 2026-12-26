@@ -10,7 +10,7 @@
   const FILLER = T.FILLER;
   const KJ = '一-龠々〆ヶヵ'; const KT = 'ァ-ヴー'; const HG = 'ぁ-ゖー';
   const words = (s) => s.trim().split(/\s+/);
-  const SURN = new Set((NS.JaNames ? NS.JaNames.surnames : '').split(' ').filter(Boolean));
+  const SURN = new Set(((NS.JaNames ? NS.JaNames.surnames : '') + ' ' + W.SURNAMES).split(' ').filter(Boolean)); const SURN2 = new Set(W.SURNAMES2.split(' '));
   const GIVEN = new Set((NS.JaNames ? NS.JaNames.given : '').split(' ').filter((w) => w.length >= 2));
   // ふつうの言葉の一覧（ここに無い言葉は、名前のことが多い）
   const KW = new Set((NS.JaWords ? NS.JaWords.kata : '').split(' ').filter(Boolean)); const CW = new Set((NS.JaWords ? NS.JaWords.kanji : '').split(' ').filter(Boolean));
@@ -246,7 +246,7 @@
   }
   /** 「久世千晴」→「久世」：名字の一覧にある、いちばん長い出だし（うしろに1〜3文字が残る） */
   function surnameOf(w) {
-    for (let k = Math.min(3, w.length - 1); k >= 1; k--) { const a = w.slice(0, k); const n = w.length - k; if (n >= 1 && n <= 3 && SURN.has(a) && !(k === 1 && n > 2)) return a; }
+    for (let k = Math.min(4, w.length - 1); k >= 1; k--) { const a = w.slice(0, k); const n = w.length - k; if (n >= 1 && n <= 3 && ((SURN.has(a) && !(k === 1 && n > 2)) || (SURN2.has(a) && n > 1 && givenKanji(w.slice(k)) && !CW.has(w.slice(k)) && !KANJI_STOP.has(w.slice(k))))) return a; }
     return '';
   }
   const GIVEN_AFTER = /^(?:さん|くん|ちゃん|さま|様|君|先輩|先生|は|が|も|を|に|と|の|へ|で|、|。|」|「|！|？|!|\?|…|―|だ|です|っ|$)/;
@@ -275,11 +275,12 @@
       if (/^[^。]{0,10}(?:飲み|酒を|泊ま|入っ|寄っ|行っ|着い|住|暮らし)/.test(nx + x.slice(e + 7, e + 14)) && /^(?:で|に|へ)/.test(nx)) c.boxGo = (c.boxGo || 0) + 1;
     }
   }
+  const RE_TOWN = /(^|[^ぁ-ゖー])([ぁ-ゖ]{2,8})(町|村|市|島|駅|丘|公園|海岸|商店街|団地|小学校|中学校|高校|幼稚園|保育園|病院|医院|温泉|神社|神宮|ヶ丘|が丘|通り|橋|湖|池|港|銀座|書店|書房|食堂|荘|寮|園|学園|牧場|農園|図書館)(?=[のにではがをとへも、。」]|から|まで|って|という|$)/gm;
   function scan(doc, bag, extra) {
     const x = doc.text; const inD = doc.a.inDialogue; let m;
     const add = (name, shape, s, e, opt) => evidence(doc, bagAdd(bag, name, shape), s, e, opt);
     const role = (c, r) => { c.roles = c.roles || {}; c.roles[r] = (c.roles[r] || 0) + 1; };
-    boxes(doc, bag); shops(); fabled(); naming();
+    boxes(doc, bag); shops(); fabled(); naming(); towns();
     RE_TOK.lastIndex = 0;
     while ((m = RE_TOK.exec(x)) !== null) {
       const s = m.index; let e = s + m[0].length;
@@ -317,7 +318,7 @@
           if (W.PEOPLE.has(g) || TITLE_RE.exec(g) && TITLE_RE.exec(g)[0] === g || W.KIN[g] || (ROLE_RUN.test(g) && g.length <= 6)) { if (W.LOAN.has(w)) { bagAdd(bag, w, 'kata').glued = (bagAdd(bag, w, 'kata').glued || 0) + 1; continue; } const c = add(w, 'kata', s, e); if (!(c.ev.role && ROLE_BEFORE.test(x.slice(Math.max(0, s - 16), s)))) hit(c, 'p', 2.2, 'role'); c.strong++; role(c, g); continue; }
           if ((PLACE_NOUN_RUN.test(g) && g.length <= 5) || /第[一二三四五六七八九十]+(?:惑星|衛星|番惑星)$/.test(g)) { add(w, 'kata', s, e); continue; }
           if (ARMS_TAIL.test(g) && g.length <= 4 && !SURN.has(g)) { const c = add(w, 'kata', s, e); hit(c, 't', 3, 'kind'); c.strong++; c.kind = c.kind || g; continue; }
-          if (SURN.has(g) && w.length >= 2 && !W.LOAN.has(w)) { const c = add(g + w, 'full', s - g.length, e); c.sur = g; c.giv = w; continue; }
+          if ((SURN.has(g) || (SURN2.has(g) && !KW.has(w))) && w.length >= 2 && !W.LOAN.has(w)) { const c = add(g + w, 'full', s - g.length, e); c.sur = g; c.giv = w; continue; }
           if (g.length <= 2 && w.length >= 2) { add(g + w, 'mix', s - g.length, e); continue; }
           continue;
         }
@@ -351,8 +352,8 @@
         const isS = SURN.has(w); const su = isS ? '' : surnameOf(w);
         // 名字＋ひらがなの名前
         if (IS_HIRA.test(nx)) {
-          const g = isS ? givenAfter(x, e1) : '';
-          if (g && isS && !/^(?:は|が|の|に|を|と|も|や|で|へ|か)/.test(g)) { const c = add(w + g, 'full', s1, e1 + g.length); c.sur = w; c.giv = g; RE_TOK.lastIndex = e1 + g.length; continue; }
+          const g = isS || SURN2.has(w) ? givenAfter(x, e1) : '';
+          if (g && (isS || g.length >= 3) && !/^(?:は|が|の|に|を|と|も|や|で|へ|か)/.test(g)) { const c = add(w + g, 'full', s1, e1 + g.length); c.sur = w; c.giv = g; RE_TOK.lastIndex = e1 + g.length; continue; }
         }
         const cr = !isS && BEAST_TAIL.test(w) && w.length >= 2 && w.length <= 4 && !W.CREATURE_STOP.has(w) && !/^(?:何|幾|今|昔|時分|数|花鳥|薄|大|小|各|全|両|同|此|其)|馬鹿$|万$/.test(w);
         let og = !isS && ORG_TAIL.test(w) && !W.ORG_STOP.has(w) && !ORG_RUN.test(w);
@@ -393,6 +394,14 @@
     function fabled() {
       let q; RE_FABLED.lastIndex = 0;
       while ((q = RE_FABLED.exec(x)) !== null) { const s = q.index + q[1].length; const c = add(q[2], 'of', s, s + q[2].length); hit(c, 'l', 3, 'quoted'); }
+    }
+    // 「みずき町」「さくら公園」：ひらがなの名前の付いた場所
+    function towns() {
+      let q; RE_TOWN.lastIndex = 0;
+      while ((q = RE_TOWN.exec(x)) !== null) {
+        let h = q[2]; let s = q.index + q[1].length; if (!(GIVEN.has(h) || SHOP_HIRA.test(h))) { const k = /^(?:.*?(?:は|が|も|と|の|に|を|で|や|へ|から))([ぁ-ゖ]{2,4})$/.exec(h); if (!k || !(GIVEN.has(k[1]) || SHOP_HIRA.test(k[1]))) continue; s += h.length - k[1].length; h = k[1]; }
+        if (HIRA_STOP.has(h) || /^(?:この|その|あの|どの|わが|となり|よその|ちいさな|おおきな|いなか|ふるさと|なつかし|わたし|ぼく)/.test(h)) continue; const c = add(h + q[3], 'compound', s, s + h.length + q[3].length); c.tail = q[3]; c.head = h; hit(c, 'l', 3, 'suffix'); c.strong++;
+      }
     }
     // 「名はまだない」「名前をつけてくれ」↵「じゃあ、シロ」
     function naming() {
@@ -491,7 +500,7 @@
     else if (c.shape === 'latin') { need = 4; rate = 0.35; if (c.name.length === 1 && c.n < 3 && !c.ev.hon) return none; }
     else if (c.shape === 'mix') { need = st ? 2.5 : 3.4; rate = st ? 0.25 : 0.5; if (/^[ァ-ヴーぁ-ゖ]{2,3}子$/.test(c.name)) { need = 1; rate = 0.05; } }
     else if (c.shape === 'o') { need = 3; rate = 0.5; }
-    rate *= easy(n); if (c.shape === 'kata' && !st && c.p < 3 && !seen) return none; if (c.shape === 'kata' && !st && !c.ev.role && n <= 3 && acts === (c.ev.voc || 0)) return none;
+    rate *= easy(n); if (c.shape === 'kata' && !st && c.p < 3 && !seen) return none; if (c.shape === 'kata' && !st && !c.ev.role && !c.ev.def && n <= 3 && acts === (c.ev.voc || 0)) return none;
     if (c.p >= need && pr >= rate) return { kind: 'p', sure: st > 0 || c.p >= need * 1.8 || (c.ev.role > 0 && !c.soft) };
     if (c.p >= need * 0.6 && pr >= rate && (c.shape === 'kata' || c.isS || c.sur)) return { kind: 'p', sure: false };
     return none;
@@ -572,9 +581,24 @@
     });
     people.sort((a, b) => b.n - a.n);
     ['l', 'o', 't', 'b'].forEach((k) => { got.forEach((c) => { if (c.is === k) out[k].push(c); }); out[k].sort((a, b) => b.n - a.n); });
+    // 「喫茶モネ」の「モネ」のように、いつも長い名前の一部としてしか出てこない言葉は、別に数えない
+    {
+      const span = new Map(); got.forEach((c) => { const A = c.at || []; for (let i = 0; i < A.length; i += 3) { const k = A[i]; if (!span.has(k)) span.set(k, []); span.get(k).push([A[i + 1], A[i + 2]]); } });
+      const inside = (c) => { const A = c.at || []; if (!A.length) return false; for (let i = 0; i < A.length; i += 3) if (!span.get(A[i]).some(([s, e]) => s <= A[i + 1] && e >= A[i + 2] && e - s > A[i + 2] - A[i + 1])) return false; return true; };
+      ['l', 'o', 't', 'b'].forEach((k) => { out[k] = out[k].filter((c) => !inside(c)); });
+    }
+    // 名前らしいけれど、種類を決められなかった言葉（画面で、人物か場所かを選べるようにする）
+    const maybe = [];
+    bag.forEach((c) => {
+      if (got.has(c.name) || owner.has(c.name) || ignore.has(c.name) || c.n < 2 || c.name.length < 2 || c.loan || c.word || c.soft || c.beast || c.generic || KANJI_STOP.has(c.name) || W.PEOPLE.has(c.name) || W.KIN[c.name]) return;
+      const common = (c.ev.common || 0) + (c.ev.suru || 0) + (c.glued || 0); if (common > c.n * 0.3) return; const any = strongOf(c) + (c.ev.does || 0) + (c.ev.says || 0) + (c.ev.body || 0) + (c.ev.go || 0) + (c.ev.voc || 0) + (c.ev.def || 0) + (c.ev.role || 0) + (c.ev.quoted || 0);
+      const like = c.shape === 'kata' ? c.unk && c.name.length > 2 - (any ? 1 : 0) : c.shape === 'kanji' ? (c.isS || (c.sur && c.giv && givenKanji(c.giv)) || (givenKanji(c.name) && any)) : c.shape === 'hira' ? c.listed && any > 1 : c.shape === 'west' || c.shape === 'full' || (c.shape === 'latin' && c.name.length > 2);
+      if (like) maybe.push(c);
+    });
+    maybe.sort((a, b) => b.n - a.n);
     // 「黒竜ヴァルグ」のように、名前のある生き物の種類は、別に数えない
     const kindOf = new Set(out.b.filter((c) => c.kind).map((c) => c.kind)); out.b = out.b.filter((c) => !kindOf.has(c.name) && !(c.shape === 'compound' && c.ev.called && !c.ev.does));
-    return { people, owner, places: out.l, orgs: out.o, things: out.t, creatures: out.b, read, join };
+    return { people, owner, places: out.l, orgs: out.o, things: out.t, creatures: out.b, maybe, read, join };
   }
 
   NS.Gather = { prepare, rawPos, evidence, scan, trimKanji, surnameOf, decide, settle };
