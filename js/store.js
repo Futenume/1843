@@ -56,8 +56,9 @@
       const st = t.objectStore(STORE);
       const req = fn(st);
       t.oncomplete = () => resolve(req ? req.result : undefined);
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      // 読み書きの1つが失敗したときは、その失敗の名前を渡す（この時点では、t.error はまだ空のため）
+      t.onerror = (e) => reject(t.error || (e.target && e.target.error) || new Error('保存した場所を読み書きできませんでした'));
+      t.onabort = () => reject(t.error || new Error('保存を続けられませんでした'));
     });
   }
 
@@ -72,6 +73,10 @@
 
   async function rawSet(key, value) {
     if (mode === 'idb') return tx('readwrite', (st) => st.put(value, key));
+    rawSetNow(key, value);
+  }
+  /** IndexedDB のない環境で書く（途中に、ほかの処理をはさまない） */
+  function rawSetNow(key, value) {
     const json = JSON.stringify(value);
     if (mode === 'ls') { localStorage.setItem('tsuzuri.kv.' + key, json); return; }
     mem.set(key, json);
@@ -141,8 +146,9 @@
     return l ? l.type + '|' + l.hint : '';
   }
 
-  async function get(key) {
-    const v = await rawGet(key);
+  async function get(key) { return openValue(key, await rawGet(key)); }
+  /** 保存してある形（暗号化してあることもある）から、中身を取り出す */
+  async function openValue(key, v) {
     if (!isSealed(v)) return v;
     if (!V.dek || !V.meta || v.$vault !== V.meta.id) {
       await refreshVault();
@@ -164,6 +170,63 @@
   async function del(key) {
     return rawDel(key);
   }
+
+  // ───── ほかのタブと重なっても、消さない読み書き（一覧の書き換えと、水曜の点検 js/checkup.js） ─────
+  /** 保存してある形が同じか（暗号化した値は、書くたびに変わる iv で見分ける） */
+  function sameRaw(a, b) {
+    if (isSealed(a) || isSealed(b)) return isSealed(a) && isSealed(b) && String(a.iv) === String(b.iv);
+    return a === b || JSON.stringify(a) === JSON.stringify(b);
+  }
+  const care = {
+    /** 作品（project:）と、ごみ箱の作品（trash:）の、保存の名前。一覧からではなく、保存してあるものから探す */
+    async keys() { return (await rawKeys()).filter((k) => typeof k === 'string' && /^(project|trash):/.test(k)); },
+    /** 1つ読む。raw は、あとで swap に渡す（読んでから変わっていないかを見分けるため）。value は raw そのもののことがあるので、書き換えるなら写しを作る */
+    async read(key) { const raw = await rawGet(key); return { raw, value: raw === undefined ? undefined : await openValue(key, raw) }; },
+    /**
+     * 読んでから変わっていないときだけ、書き換える（変わっていたら何もせず false）。
+     * ほかのタブで書いている作品を、少し前の内容に戻してしまわないように、比べるのと書くのを、保存の1つの区切りの中で行う
+     */
+    async swap(key, raw, value) {
+      return withLock('shared', async () => {
+        await refreshVault();
+        if (V.meta && !V.dek) throw lockedError();
+        const next = V.meta ? await SV().seal(V.dek, V.meta.id, key, JSON.stringify(value), mode !== 'idb') : value;
+        if (mode !== 'idb') {
+          // 比べてから書くまでに、ほかの処理をはさまない（await を入れない）
+          const at = mode === 'ls' ? localStorage.getItem('tsuzuri.kv.' + key) : mem.get(key);
+          let now;
+          try { now = at == null ? undefined : JSON.parse(at); } catch (e) { now = undefined; }
+          if (!sameRaw(now, raw)) return false;
+          rawSetNow(key, next);
+          return true;
+        }
+        let done = false;
+        await tx('readwrite', (st) => {
+          const q = st.get(key);
+          q.onsuccess = () => { if (sameRaw(q.result, raw)) { st.put(next, key); done = true; } };
+          return q;
+        });
+        return done;
+      });
+    },
+    /**
+     * 一覧（projects・trashProjects）を書き換える。fn(一覧の写し, 行になっていないものの数) は、新しい一覧か null（変える所なし）を返す。
+     * 読んでから書くまでに、ほかのタブが書いていたら、読み直してやり直す（あとから書いたほうが、先に書いた行を消さないように）。
+     * 書いたら true
+     */
+    async amend(key, fn) {
+      for (let i = 0; i < 12; i++) {
+        const { raw, value } = await care.read(key);
+        const all = Array.isArray(value) ? value : value == null ? [] : [null];
+        const list = all.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id).map((x) => Object.assign({}, x));
+        const next = await fn(list, all.length - list.length);
+        if (!next) return false;
+        if (await care.swap(key, raw, next)) return true;
+        await new Promise((r) => setTimeout(r, 5 + i * 10));
+      }
+      throw new Error('ほかのタブの保存と重なり続けたため、一覧を書けませんでした');
+    },
+  };
 
   /** 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま） */
   async function sweep(fn) {
@@ -618,29 +681,31 @@
     return p ? normalize(p) : null;
   }
 
+  /** 作品の一覧に出す1行 */
+  const metaOf = (p) => ({ id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' });
+
   async function saveProject(p) {
     p.updatedAt = Date.now();
     await set('project:' + p.id, JSON.parse(JSON.stringify(p)));
-    const list = (await get('projects')) || [];
-    const meta = { id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' };
-    const i = list.findIndex((x) => x.id === p.id);
-    if (i >= 0) list[i] = meta; else list.push(meta);
-    await set('projects', list);
+    const meta = metaOf(p);
+    await care.amend('projects', (list) => {
+      const i = list.findIndex((x) => x.id === meta.id);
+      if (i >= 0) list[i] = meta; else list.push(meta);
+      return list;
+    });
   }
 
   /** 作品を消す（ごみ箱へ移す。30日たつと自動で消える） */
   async function deleteProject(id) {
     const data = await get('project:' + id);
-    const list0 = (await get('projects')) || [];
-    const meta = list0.find((x) => x.id === id);
+    const meta = ((await get('projects')) || []).find((x) => x && x.id === id);
     if (data) {
       await set('trash:' + id, data);
-      const tl = ((await get('trashProjects')) || []).filter((x) => x.id !== id);
-      tl.push({ id, title: (meta && meta.title) || data.title || '無題', chars: (meta && meta.chars) || 0, deletedAt: Date.now() });
-      await set('trashProjects', tl);
+      const row = { id, title: (meta && meta.title) || data.title || '無題', chars: (meta && meta.chars) || 0, deletedAt: Date.now() };
+      await care.amend('trashProjects', (list) => list.filter((x) => x.id !== id).concat([row]));
     }
     await del('project:' + id);
-    await set('projects', list0.filter((x) => x.id !== id));
+    await care.amend('projects', (list) => list.filter((x) => x.id !== id));
   }
 
   /** ごみ箱の作品（古いものはここで消す） */
@@ -648,12 +713,12 @@
     const tl = (await get('trashProjects')) || [];
     const limit = Date.now() - TRASH_DAYS * 86400000;
     const keep = [];
+    const old = new Set();
     for (const t of tl) {
       if (!t || typeof t !== 'object' || !okId(t.id)) continue;
-      if ((+t.deletedAt || 0) < limit) await del('trash:' + t.id);
-      else keep.push(t);
+      if ((+t.deletedAt || 0) < limit) { await del('trash:' + t.id); old.add(t.id); } else keep.push(t);
     }
-    if (keep.length !== tl.length) await set('trashProjects', keep);
+    if (keep.length !== tl.length) await care.amend('trashProjects', (list) => list.filter((t) => okId(t.id) && !old.has(t.id)));
     return keep.slice().sort((a, b) => b.deletedAt - a.deletedAt);
   }
 
@@ -670,7 +735,7 @@
 
   async function purgeProject(id) {
     await del('trash:' + id);
-    await set('trashProjects', ((await get('trashProjects')) || []).filter((x) => x.id !== id));
+    await care.amend('trashProjects', (list) => list.filter((x) => x.id !== id));
   }
 
   /**
@@ -708,6 +773,6 @@
   NS.Store = {
     init, get, set, del, vault, get mode() { return mode; }, get persisted() { return persisted; },
     newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars, rawProjects,
-    listTrash, restoreProject, purgeProject, TRASH_DAYS,
+    listTrash, restoreProject, purgeProject, TRASH_DAYS, metaOf, care,
   };
 })(window.Tsuzuri = window.Tsuzuri || {});
