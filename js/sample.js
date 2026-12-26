@@ -58,13 +58,13 @@
 
     const rio = NS.Lore.newEntry('character', 'リオ・アルベイン');
     Object.assign(rio, { reading: 'りお・あるべいん', aliases: ['リオ'], color: '#3d7ea6' });
-    Object.assign(rio.fields, { role: '主人公', gender: '男', age: '16', firstPerson: '僕', hair: '栗色', eyes: '緑', speech: '素直で丁寧。目上には敬語を使う', personality: 'まっすぐで無鉄砲。困っている人を放っておけない', goal: '一人前の騎士になること' });
+    Object.assign(rio.fields, { role: '主人公', gender: '男', age: '16', race: '人間', nation: 'エルミナ王国', firstPerson: '僕', hair: '栗色', eyes: '緑', speech: '素直で丁寧。目上には敬語を使う', personality: 'まっすぐで無鉄砲。困っている人を放っておけない', goal: '一人前の騎士になること' });
     const serena = NS.Lore.newEntry('character', 'セレナ・ヴァルト');
     Object.assign(serena, { reading: 'せれな・ばると', aliases: ['セレナ'], color: '#5f4b8b' });
-    Object.assign(serena.fields, { role: 'ヒロイン／幼なじみ', gender: '女', age: '17', firstPerson: '私', hair: '銀色のロングヘア', eyes: '青', speech: '「〜わよ」「〜なさい」と強気な口調', personality: '面倒見がよく勝ち気。実は怖がり' });
+    Object.assign(serena.fields, { role: 'ヒロイン／幼なじみ', gender: '女', age: '17', race: '人間', nation: 'エルミナ王国', firstPerson: '私', hair: '銀色のロングヘア', eyes: '青', speech: '「〜わよ」「〜なさい」と強気な口調', personality: '面倒見がよく勝ち気。実は怖がり' });
     const gald = NS.Lore.newEntry('character', 'ガルド');
     Object.assign(gald, { reading: 'がるど', aliases: [], color: '#7f5539' });
-    Object.assign(gald.fields, { role: '師匠', gender: '男', age: '52', firstPerson: '俺', hair: '灰色の短髪', eyes: '黒', speech: '口は悪いが面倒見がいい。リオを「小僧」と呼ぶ', background: '元王国騎士団副団長' });
+    Object.assign(gald.fields, { role: '師匠', gender: '男', age: '52', race: '人間', nation: 'エルミナ王国', firstPerson: '俺', hair: '灰色の短髪', eyes: '黒', speech: '口は悪いが面倒見がいい。リオを「小僧」と呼ぶ', background: '元王国騎士団副団長' });
     gald.appear = { from: 1, until: 2, reason: '死亡' };
     rio.relations = [
       { targetId: serena.id, calls: 'セレナ', note: '幼なじみ' },
@@ -139,7 +139,7 @@
       note: '地球によく似た気候。魔法は星晶石の力を借りて使う',
     });
     p.timeline = [
-      { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた' },
+      { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた', kind: 'major' },
       { id: UI.uid('t'), when: '王国暦327年 春', title: 'リオ、見習い騎士になる', desc: 'ガルドに弟子入り', place: rune.id },
       { id: UI.uid('t'), when: '王国暦328年 秋', title: '物語の始まり', desc: '第一話', now: true },
     ];
@@ -149,6 +149,7 @@
       { id: UI.uid('i'), body: 'セレナは実は王家の血を引いている？', kind: '伏線', tags: ['セレナ'], color: '#5f4b8b', pinned: false, plantedIn: c1.id, payoffIn: '', resolved: false, createdAt: now - 3600e3, updatedAt: now - 3600e3 },
       { id: UI.uid('i'), body: '黒い空の正体\n第一話で空が黒く染まる。第三話で黒霧の主が原因と分かる', kind: '伏線', tags: ['黒霧'], color: '', pinned: false, plantedIn: c1.id, payoffIn: c3.id, resolved: false, createdAt: now - 7200e3, updatedAt: now - 7200e3 },
       { id: UI.uid('i'), body: '世界を変えた大災厄。人々はこう呼ぶ', word: '星降りの夜', reading: 'スターフォール', kind: '読み方', tags: ['読み方'], color: '#d9a441', pinned: false, createdAt: now - 1800e3, updatedAt: now - 1800e3 },
+      { id: UI.uid('i'), body: 'ガルドに習った、上から一息に斬り下ろす技。まだ一度も決まったことがない', word: '流星斬', reading: 'ながれぼし', by: 'リオ・アルベイン', kind: '技名', tags: ['リオ'], color: '#c8553d', pinned: false, createdAt: now - 5400e3, updatedAt: now - 5400e3 },
       { id: UI.uid('i'), body: '「泣くのは、全部終わってからにしなさい」', kind: '台詞', tags: ['セレナ'], color: '', pinned: false, createdAt: now - 7200e3, updatedAt: now - 7200e3 },
       { id: UI.uid('i'), body: 'ラストシーン\n星降りの丘で、二人が流星を見上げる', kind: 'シーン', tags: ['終盤'], color: '#d9a441', pinned: false, createdAt: now - 86400e3, updatedAt: now - 86400e3 },
     ];

@@ -51,7 +51,7 @@
     let ch = p.chapters.find((c) => c.id === params.id);
     if (!ch) ch = p.chapters.find((c) => c.id === p.lastChapterId) || p.chapters[0];
     p.lastChapterId = ch.id;
-    const narrow = window.innerWidth < 900;
+    const narrow = NS.Shape.drawers();
     S = {
       view, ch, issues: [], cons: null, active: -1, panelTab: PREF.panelTab || 'proof',
       filter: 'all', find: { open: false, q: '', r: '', matches: [], cur: -1 }, preview: false,
@@ -417,6 +417,7 @@
   }
 
   // ───── 集中モード ─────
+  let focusFull = false; // 集中モードが、全画面にしたか
   function setFocusMode(on) {
     const root = document.documentElement;
     if (!on) {
@@ -424,9 +425,10 @@
       root.classList.remove('focus-writing');
       if (S && S.focusBar) S.focusBar.hidden = true;
       if (S && S.panelStale && panelShown()) renderPanel();
-      // スマホ・タブレットで全画面を使う設定（js/immersive.js）のときは、集中モードを終えても全画面のまま
+      // 集中モードが全画面にしたときだけ、全画面をやめる（前から全画面だったとき・全画面で使う設定（js/immersive.js）のときは、そのまま）
+      const mine = focusFull; focusFull = false;
       const keep = NS.Immersive && NS.Immersive.wanted();
-      if (!keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      if (mine && !keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (S) requestAnimationFrame(fitTextarea);
       return;
     }
@@ -434,7 +436,11 @@
     S.focusStart = T.countChars(S.textarea.value);
     renderFocusBar();
     S.focusBar.hidden = false;
-    try { if (document.documentElement.requestFullscreen && window.innerWidth >= 900) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* 全画面にできなくても続ける */ }
+    try {
+      if (document.documentElement.requestFullscreen && !NS.Shape.drawers() && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => { focusFull = root.classList.contains('focus-writing'); }).catch(() => {});
+      }
+    } catch (e) { /* 全画面にできなくても続ける */ }
     requestAnimationFrame(() => { fitTextarea(); S.textarea.focus({ preventScroll: true }); typewriter(true); });
   }
   function renderFocusBar() {
@@ -503,7 +509,7 @@
   function toggleChapters(forceHide) {
     S.hideChapters = forceHide === true ? true : !S.hideChapters;
     S.layout.classList.toggle('hide-chapters', S.hideChapters);
-    if (window.innerWidth < 900) {
+    if (NS.Shape.drawers()) {
       if (!S.hideChapters) { S.hidePanel = true; S.layout.classList.add('hide-panel'); }
     } else { PREF.hideChapters = S.hideChapters; savePref(); }
   }
@@ -514,7 +520,7 @@
     S.hidePanel = forceHide === true ? true : !S.hidePanel;
     S.layout.classList.toggle('hide-panel', S.hidePanel);
     if (S.panelStale && panelShown()) renderPanel();
-    if (window.innerWidth < 900) {
+    if (NS.Shape.drawers()) {
       if (!S.hidePanel) { S.hideChapters = true; S.layout.classList.add('hide-chapters'); }
     } else { PREF.hidePanel = S.hidePanel; savePref(); }
   }
@@ -678,7 +684,7 @@
   }
 
   function switchChapter(id) {
-    if (S && id === S.ch.id) { if (window.innerWidth < 900) toggleChapters(true); return; }
+    if (S && id === S.ch.id) { if (NS.Shape.drawers()) toggleChapters(true); return; }
     syncBody();
     App().navigate('write', { id });
   }
@@ -1218,7 +1224,7 @@
   function jumpToIssue(it) {
     setActive(it.idx, true);
     if (!coarse()) { focusRange(it.start, it.end); return; }
-    if (window.innerWidth < 900 && !S.hidePanel) togglePanel(true);
+    if (NS.Shape.drawers() && !S.hidePanel) togglePanel(true);
     focusRange(it.start, it.end, { focus: false });
   }
 
@@ -1274,6 +1280,17 @@
   function insertText(str) {
     const ta = S.textarea;
     replaceRange(ta.selectionStart, ta.selectionEnd, str);
+  }
+
+  /**
+   * 「資料」のパネルから、本文に入れる。引き出しになっているパネル（狭い画面）は本文にかぶさっていて、入った所が見えないので、
+   * しまってから入れて、入った所まで送る（つづけて書けるように、カーソルは入れた言葉のうしろ）
+   */
+  function putIn(str) {
+    const over = NS.Shape.drawers() && !S.hidePanel;
+    if (over) togglePanel(true);
+    insertText(str);
+    if (over) focusRange(S.textarea.selectionStart, S.textarea.selectionStart);
   }
 
   function wrapOrInsert(open, close) {
@@ -1615,7 +1632,7 @@
       (() => {
         const pc = App().pace(p.goal, NS.Store.totalChars(p), p.log);
         if (!pc) return null;
-        return h('span', { class: 'status-pace' + (pc.late ? ' late' : ''), title: App().paceText(pc) }, pc.done ? '目標に到達' : pc.late ? '締め切りを過ぎています' : `締切まで${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`);
+        return h('span', { class: 'status-pace' + (pc.late ? ' late' : ''), title: App().paceText(pc) }, pc.done ? '目標に到達' : pc.late ? '締め切りを過ぎています' : `締切まで${pc.daysLeft}日` + (pc.free ? '' : `・1日${UI.fmtNum(pc.perDay)}字`));
       })(),
       sprintChip(),
       h('span', { class: 'status-issues' }, issueSummary())];
@@ -1922,15 +1939,27 @@
     return t.length <= 30 && t.indexOf('\n') < 0 ? t : '';
   }
 
-  function openDict() {
-    S.dictQuery = selectedWord();
-    S.panelTab = 'dict';
-    PREF.panelTab = 'dict';
+  /** 右のパネルを、そのタブで開く（閉じていれば出す） */
+  function openPanel(tab) {
+    S.panelTab = tab;
+    PREF.panelTab = tab;
     savePref();
     if (S.hidePanel) togglePanel();
     renderPanel();
   }
+  function openDict() {
+    S.dictQuery = selectedWord();
+    openPanel('dict');
+  }
   V.openDict = function () { if (S) openDict(); };
+  // ほかの画面の「〇〇を開く」から使う（js/places.js）。集中モードのときは、もとの画面に戻してから開く
+  const shown = (fn) => (arg) => { if (!S) return; setFocusMode(false); fn(arg); };
+  V.openPanel = shown(openPanel);
+  V.openChapters = shown(() => { if (S.hideChapters) toggleChapters(); });
+  V.openFind = shown(openFind);
+  V.openHistory = shown(openHistory);
+  /** ほかの画面で締め切りやあらすじを変えたとき：画面の下の残りの日数と、開いているパネルを書き直す */
+  V.refreshStatus = function () { if (!S) return; renderStatus(); if (S.panelTab === 'stats' || S.panelTab === 'ref') renderPanel(); };
 
   function panelRef() {
     const p = P();
@@ -1962,7 +1991,7 @@
           h('div', { class: 'ref-body' },
             NS.Lore.summaryList(e, p),
             h('div', { class: 'row' },
-              btn('本文に挿入', { small: true, onClick: () => insertText(e.name.replace(/[\s　]/g, '')) }),
+              btn('本文に挿入', { small: true, onClick: () => putIn(e.name.replace(/[\s　]/g, '')) }),
               btn('開く', { small: true, ghost: true, onClick: () => App().navigate('lore', { id: e.id }) })))));
       });
     };
@@ -1973,9 +2002,17 @@
       h('summary', null, `登録した読み方（ルビ） ${readings.length}`),
       h('p', { class: 'small muted' }, 'アイデア帳に種類「読み方」で書いたもの、メモ中の 足《アルファ》 のような記法、設定資料の「読み」から集めています。ここにある読みのルビは添削で指摘しません。'),
       readings.length ? h('div', { class: 'reading-list' }, readings.map((r) => h('button', {
-        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => insertText('|' + r.base + '《' + r.reading + '》'),
+        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn('|' + r.base + '《' + r.reading + '》'),
       }, h('span', { html: T.rubyToHtml('|' + r.base + '《' + r.reading + '》', { vertical: false }) }), h('span', { class: 'muted small' }, r.source === 'lore' ? '設定資料' : 'アイデア帳')))) : null,
       btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
+    // 技名（アイデア帳の種類「技名」）：押すと、ルビつきで本文に入る
+    const skills = p.ideas.filter((i) => i.kind === '技名' && i.word);
+    const skillBox = skills.length ? h('details', { class: 'sub-section skill-box' },
+      h('summary', null, `技名 ${skills.length}`),
+      h('p', { class: 'small idea-say' }, '押すと、本文に入ります（読みがあれば、ルビつき）。'),
+      h('div', { class: 'reading-list' }, skills.map((i) => h('button', {
+        type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn(NS.Views.ideas.rubyOf(i)),
+      }, h('span', { html: T.rubyToHtml(NS.Views.ideas.rubyOf(i), { vertical: false }) }), i.by ? h('span', { class: 'muted small' }, i.by) : null)))) : null;
     // 伏線（アイデア帳の種類「伏線」）
     const fs = p.ideas.filter((i) => i.kind === '伏線');
     const here = fs.filter((i) => i.plantedIn === S.ch.id || i.payoffIn === S.ch.id);
@@ -1992,7 +2029,7 @@
       open.filter((i) => here.indexOf(i) < 0).length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'ほかの未回収の伏線'), open.filter((i) => here.indexOf(i) < 0).slice(0, 20).map(fsRow)) : null,
       !fs.length ? h('p', { class: 'small muted' }, 'アイデア帳で種類「伏線」としてメモし、張った話・回収する話を選ぶと、ここで確認できます。') : null,
       btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
-    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, readingBox);
+    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, skillBox, readingBox);
   }
 
   function panelStats() {

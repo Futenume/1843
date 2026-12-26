@@ -2,14 +2,22 @@
 //   node tools/build.mjs のあとで python3 -m http.server 8765 &   （リポジトリ直下で）
 //   node tests/e2e-immersive.js
 const { chromium, devices } = require('playwright');
-function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) process.exitCode = 1; }
+function ok(c, m, more) { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || !more ? '' : ' … ' + (typeof more === 'string' ? more : JSON.stringify(more)))); if (!c) process.exitCode = 1; }
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 const isFs = (page) => page.evaluate(() => !!document.fullscreenElement);
 const waitFs = (page, want) => page.waitForFunction((w) => !!document.fullscreenElement === w, want, { timeout: 3000 }).catch(() => {});
 
-async function open(browser, options, media) {
+async function open(browser, options, media, settings) {
   const ctx = await browser.newContext(options);
   if (media) await fakeMedia(ctx, media);
+  if (settings) await ctx.addInitScript((s) => {
+    try { if (!localStorage.getItem('tsuzuri.settings')) localStorage.setItem('tsuzuri.settings', JSON.stringify(s)); } catch (e) { /* なし */ }
+    // 向きを決めるしくみのまね（本物と同じく、全画面の間だけ）
+    window.__locked = ''; const so = window.screen.orientation;
+    Object.defineProperty(so, 'lock', { configurable: true, value: (t) => (document.fullscreenElement ? (window.__locked = t, Promise.resolve()) : Promise.reject(new DOMException('fullscreen', 'SecurityError'))) });
+    Object.defineProperty(so, 'unlock', { configurable: true, value: () => { window.__locked = ''; } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) window.__locked = ''; });
+  }, settings);
   await ctx.addInitScript(() => {
     try { localStorage.setItem('tsuzuri.tourAutoStarted', 'true'); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.tipsOff', 'true'); } catch (e) { /* なし */ } // 初回のツアーは出さない
     window.__csp = [];
@@ -50,12 +58,96 @@ function fakeMedia(ctx, answers) {
 (async () => {
   const browser = await chromium.launch();
 
-  console.log('スマホ（Android の Chrome を想定）');
+  const mode = (page, t) => page.locator('.immersive-settings .chip', { hasText: t }).tap();
+  const active = (page) => page.locator('.immersive-settings .chip.active').allTextContents();
+  const state = (page) => page.locator('.immersive-state').textContent();
+  const again = async (page) => { await page.reload(); await page.waitForFunction(() => window.Tsuzuri && window.Tsuzuri.App && !document.querySelector('.boot'), null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(500); };
+  /**
+   * 画面の、ボタンでない所（見出しや余白）に触れる。作品一覧に置くものが増えても、ボタンを押してしまわないように、場所は、その場で探す
+   * まわり18pxにも、ボタンがない所にする（ボタンのすぐ横に触れると、Chrome は、そのボタンを押したことにする）
+   */
+  const tapBlank = async (page) => {
+    const at = await page.evaluate(() => {
+      const free = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && !e.closest('button, a, input, select, textarea, label, summary, [role="button"], .modal-overlay'); };
+      const near = [-18, 0, 18];
+      for (let y = 90; y < innerHeight - 90; y += 6) for (const x of [200, 30]) if (near.every((dy) => near.every((dx) => free(x + dx, y + dy)))) return [x, y];
+      return null;
+    });
+    if (!at) throw new Error('確認失敗: 画面に、触れてよい余白がない');
+    await page.touchscreen.tap(at[0], at[1]);
+  };
+  const touch = async (page) => { await tapBlank(page); await page.waitForTimeout(600); };
+
+  console.log('スマホのブラウザで開いたとき（ほかのアプリの中のブラウザも）：自分からは全画面にしない');
   {
     const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] });
+    ok(!(await isFs(page)) && !(await page.evaluate(() => Tsuzuri.Immersive.wanted())), '開いただけでは、全画面にしない');
+    await touch(page); ok(!(await isFs(page)), '画面に触れても、全画面にしない（ブラウザの「戻る」「閉じる」が隠れないように）');
+    await page.getByRole('button', { name: 'サンプル作品を開く' }).tap(); await page.waitForTimeout(1000);
+    ok(!(await isFs(page)) && await page.locator('.editor-input').count() === 1, '作品を開いても、全画面にしない');
+    await settingsView(page);
+    ok((await active(page)).join() === 'アプリで開いたとき' && (await state(page)).includes('ブラウザで開いているので'), '設定に、いまの決まりと、いまの様子が出る', await state(page));
+    ok(await page.evaluate(() => { const a = document.querySelector('.shape-settings'); const b = document.querySelector('.immersive-settings'); return !!a && a.nextElementSibling === b; }), '「全画面」は、「画面の形と向き」のすぐ下にある');
+    await page.locator('.immersive-settings button', { hasText: '今すぐ全画面にする' }).tap(); await waitFs(page, true);
+    ok(await isFs(page) && (await state(page)).includes('全画面で使っています'), '「今すぐ全画面にする」で、全画面になる');
+    await page.locator('.immersive-settings button', { hasText: '全画面をやめる' }).tap(); await waitFs(page, false);
+    await closeModal(page); await touch(page); ok(!(await isFs(page)), '「全画面をやめる」で戻り、触れても、もう全画面にならない');
+    // 集中モードは、前から全画面だったら、終えても全画面のまま
+    await settingsView(page); await page.locator('.immersive-settings button', { hasText: '今すぐ全画面にする' }).tap(); await waitFs(page, true); await closeModal(page);
+    await page.evaluate(() => document.querySelector('.editor-toolbar button[title^="集中モード"]').click()); await page.waitForTimeout(400); const inFocus = await isFs(page);
+    await page.evaluate(() => document.querySelector('.focus-bar button[title^="集中モードを終える"]').click()); await page.waitForTimeout(500);
+    ok(inFocus && await isFs(page), '全画面で使っているとき、集中モードを終えても、全画面のまま');
+    await page.evaluate(() => document.exitFullscreen()); await waitFs(page, false);
+    // いつも
+    await settingsView(page); await mode(page, 'いつも'); await waitFs(page, true);
+    ok(await isFs(page) && (await active(page)).join() === 'いつも', '「いつも」を選ぶと、その場で全画面になる');
+    await closeModal(page); await again(page); ok(!(await isFs(page)), '（開き直した直後は、全画面でない）'); await touch(page);
+    ok(await isFs(page), '「いつも」では、ブラウザで開き直しても、触れると全画面になる');
+    // しない
+    await settingsView(page); await mode(page, 'しない'); await waitFs(page, false);
+    ok(!(await isFs(page)) && (await active(page)).join() === 'しない' && (await state(page)).includes('自分からは、全画面になりません'), '「しない」を選ぶと、その場で全画面をやめる');
+    await closeModal(page); await touch(page); const a = await isFs(page); await again(page); await touch(page);
+    ok(!a && !(await isFs(page)), '「しない」なら、触れても、開き直しても、全画面にしない');
+    ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
+    await ctx.close();
+  }
+
+  // 本人の報告（2026-12-23）：「最初から全画面になり、設定で変えても直らない」。画面の向きを選んだあとで起きていた
+  console.log('画面の向きを選んだあとでも、設定の「全画面」が効く');
+  for (const [name, media] of [['ブラウザ', null], ['ホーム画面のアプリ', { '(display-mode:standalone)': true }]]) for (const turn of ['横画面', '縦画面']) {
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, media, { orient: turn === '横画面' ? 'landscape' : 'portrait' }); // 前に選んだ向きが残っている
+    const lock = () => page.evaluate(() => window.__locked);
+    await touch(page); const first = { fs: await isFs(page), lock: await lock() };
+    ok(media ? first.fs && first.lock : !first.fs && !first.lock, `${name}：「${turn}」が残っているとき、${media ? '触れると全画面になり、その向きになる' : '触れても、全画面にしない（向きも変えない）'}`, first);
+    await settingsView(page); await page.locator('.shape-settings .chip', { hasText: turn }).tap(); const full = turn === '横画面' || !!media; if (full) await waitFs(page, true); await page.waitForTimeout(300);
+    ok(await isFs(page) === full && !!(await lock()) === full, full ? `${name}：設定で「${turn}」を押すと、その場で全画面になり、向きが決まる` : `${name}：縦に持っているときに「${turn}」を押しても、全画面にはしない`, [await isFs(page), await lock()]);
+    await mode(page, 'しない'); await waitFs(page, false); await page.waitForTimeout(300);
+    const off = { fs: await isFs(page), chips: await page.locator('.shape-settings .chip.active').allTextContents(), set: await page.evaluate(() => ({ i: Tsuzuri.App.settings.immersive, o: Tsuzuri.App.settings.orient, k: Tsuzuri.Shape.keep })) };
+    ok(!off.fs && off.chips.includes('端末に合わせる') && off.set.i === false && !off.set.o && !off.set.k, `${name}：「しない」を選ぶと、その場で全画面をやめ、向きは「端末に合わせる」に戻る`, off);
+    await closeModal(page); await touch(page); const t1 = await isFs(page); await again(page); await touch(page); const t2 = await isFs(page);
+    ok(!t1 && !t2, `${name}：そのあとは、触れても、開き直しても、全画面にならない`, { t1, t2 });
+    ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
+    await ctx.close();
+  }
+
+  console.log('ほかのアプリの中のブラウザが、画面いっぱいに出しているとき（Android の WebView）');
+  {
+    const ua = devices['Pixel 7'].userAgent.replace(/\) AppleWebKit/, '; wv) AppleWebKit').replace('Chrome/', 'Version/4.0 Chrome/');
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'], userAgent: ua }, { '(display-mode:fullscreen)': true });
+    ok(await page.evaluate(() => Tsuzuri.Shape.hostFull() && !Tsuzuri.App.standalone() && !Tsuzuri.App.oldInstall() && !Tsuzuri.Immersive.appFullscreen()), '前に入れたアプリと間違えない');
+    await page.waitForTimeout(1200); ok(await page.locator('.modal h2', { hasText: '下の帯の色を直す' }).count() === 0, '「下の帯の色を直す」の案内を出さない');
+    await touch(page); ok(!(await isFs(page)), '触れても、全画面 API を使わない');
+    await settingsView(page); ok((await state(page)).includes('そのアプリが画面いっぱいに出しています') && await page.locator('.immersive-settings button').count() === 0, '設定に、夢筆の設定では変えられないことが出る（効かないボタンは出さない）', await state(page));
+    ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
+    await ctx.close();
+  }
+
+  console.log('スマホ：ホーム画面に入れたアプリ（standalone）で開いたとき');
+  {
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(display-mode:standalone)': true });
     ok(!(await isFs(page)), '開いただけでは全画面にしない（全画面は操作の中でしか頼めない）');
-    ok(await page.evaluate(() => Tsuzuri.Immersive.wanted()), 'スマホでは全画面を使う（初めの設定）');
-    await page.touchscreen.tap(30, 200);
+    ok(await page.evaluate(() => Tsuzuri.Immersive.wanted()), 'アプリでは全画面を使う（初めの設定）');
+    await tapBlank(page);
     await waitFs(page, true);
     ok(await isFs(page), '画面に触れると全画面になる');
     // 印は fullscreenchange の知らせで付く（全画面になった直後の描画のときに届く。重いときは少し遅れる）
@@ -95,26 +187,26 @@ function fakeMedia(ctx, answers) {
 
     await settingsView(page);
     ok((await page.locator('.immersive-state').textContent()).includes('全画面で使っています'), '設定に、いまの状態が出る');
-    ok(await page.locator('.immersive-settings button').count() === 0, 'スマホでは「今すぐ全画面にする」ボタンは出さない（触れれば全画面になる）');
-    await page.locator('.immersive-settings input[type="checkbox"]').tap();
+    ok(await page.locator('.immersive-settings button', { hasText: '今すぐ全画面にする' }).count() === 0 && await page.locator('.immersive-settings button', { hasText: '全画面をやめる' }).count() === 0, 'アプリでは「今すぐ全画面にする」「全画面をやめる」のボタンは出さない（触れれば全画面になる）');
+    await mode(page, 'しない');
     await waitFs(page, false);
-    ok(!(await isFs(page)), '設定を切ると、全画面を解く');
-    ok(await page.evaluate(() => Tsuzuri.App.settings.immersive === false), '切った設定が保存される');
-    ok((await page.locator('.immersive-state').textContent()).includes('全画面にはしていません'), '切ったときの説明が出る');
+    ok(!(await isFs(page)), '「しない」を選ぶと、全画面を解く');
+    ok(await page.evaluate(() => Tsuzuri.App.settings.immersive === false), '選んだ設定が保存される');
+    ok((await state(page)).includes('自分からは、全画面になりません'), '「しない」のときの説明が出る');
     await closeModal(page);
-    await page.touchscreen.tap(200, 120);
+    await tapBlank(page);
     await page.waitForTimeout(500);
-    ok(!(await isFs(page)), '設定を切っていれば、触れても全画面にしない');
+    ok(!(await isFs(page)), '「しない」なら、触れても全画面にしない');
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('.boot'), null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500);
-    await page.touchscreen.tap(200, 120);
+    await tapBlank(page);
     await page.waitForTimeout(500);
-    ok(!(await isFs(page)), '開き直しても、切った設定のまま');
+    ok(!(await isFs(page)), '開き直しても、「しない」のまま');
     await settingsView(page);
-    await page.locator('.immersive-settings input[type="checkbox"]').tap();
+    await mode(page, 'アプリで開いたとき');
     await waitFs(page, true);
-    ok(await isFs(page), '設定を入れ直すと、その場で全画面になる');
+    ok(await isFs(page), '「アプリで開いたとき」に戻すと、その場で全画面になる');
     await closeModal(page);
     const v = await page.evaluate(() => window.__csp);
     ok(v.length === 0, 'CSP の違反なし ' + v.join(' | '));
@@ -143,10 +235,10 @@ function fakeMedia(ctx, answers) {
 
   console.log('Chrome が (hover: hover)・(pointer: fine) と答える Android（組み込みの部品を「マウス」として届ける端末など）');
   {
-    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true });
+    const { ctx, page, errs } = await open(browser, { ...devices['Pixel 7'] }, { '(hover:hover)': true, '(hover:none)': false, '(pointer:coarse)': false, '(pointer:fine)': true, '(display-mode:standalone)': true });
     ok(await page.evaluate(() => matchMedia('(hover: hover)').matches && !matchMedia('(pointer: coarse)').matches), '（まね：マウスがあるように答える）');
     ok(await page.evaluate(() => Tsuzuri.Immersive.touchDevice() && Tsuzuri.Immersive.wanted()), '指で触れる Android は、スマホとして全画面を使う');
-    await page.touchscreen.tap(30, 200);
+    await tapBlank(page);
     await waitFs(page, true);
     ok(await isFs(page), '画面に触れると全画面になる');
     ok(errs.length === 0, 'エラーなし ' + errs.join(' | '));
@@ -176,7 +268,7 @@ function fakeMedia(ctx, answers) {
     await page.waitForTimeout(300);
     ok(await page.evaluate(() => navigator.clipboard.readText()) === 'chrome://webapks', '「コピー」で chrome://webapks を写せる');
     await closeModal(page);
-    await page.touchscreen.tap(30, 200);
+    await tapBlank(page);
     await page.waitForTimeout(700);
     ok(!(await isFs(page)), '全画面 API を重ねない（Chrome の没入モードと取り合いになり、出した帯がすぐ消えることがあるため）');
     await page.reload();

@@ -20,10 +20,12 @@
     aiModel: 'claude-opus-5-5',
     aiEffort: 'medium',
     fullSpace: true,
+    pcForm: false, // スマートフォンでも、パソコンと同じ並べ方にする（js/shape.js）
+    orient: '', // 画面の向き：'' は端末に合わせる、'portrait' は縦画面、'landscape' は横画面（js/shape.js）
     keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
     backupLock: true,
     netDict: true,
-    immersive: true,
+    immersive: true, // 全画面：true はホーム画面のアプリで開いたとき・'always' はいつも・false はしない（js/immersive.js の mode）
     lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
   };
 
@@ -206,7 +208,7 @@
 
   /**
    * 締め切りまでのペース。goal：{ total, deadline: 'YYYY-MM-DD' }、written：今の字数、log：日ごとの記録（なくてもよい）
-   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done } か null（締め切りなし）
+   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done, free（作品の目標の字数がない：残りの日数だけを出す） } か null（締め切りなし）
    */
   App.pace = function (goal, written, log) {
     if (!goal || !/^\d{4}-\d{2}-\d{2}$/.test(goal.deadline || '')) return null;
@@ -220,8 +222,9 @@
       Object.keys(log).forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && t - day(k) < 7 && t - day(k) >= 0) sum += Math.max(0, (log[k].last || 0) - (log[k].start || 0)); });
       recent = Math.round(sum / 7);
     }
+    const free = !(goal.total > 0);
     return {
-      deadline: goal.deadline, daysLeft, remaining, done: remaining <= 0, late: daysLeft <= 0 && remaining > 0,
+      deadline: goal.deadline, daysLeft, remaining, free, done: !free && remaining <= 0, late: daysLeft <= 0 && (free || remaining > 0),
       perDay: daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining,
       recent, etaDays: recent ? Math.ceil(remaining / recent) : null,
     };
@@ -232,6 +235,7 @@
     const [, mm, dd] = pc.deadline.split('-').map(Number);
     const when = `${mm}月${dd}日`;
     if (pc.done) return `締め切り（${when}）までに、目標の字数に届いています`;
+    if (pc.free) return pc.late ? `締め切り（${when}）を過ぎています` : `締め切り（${when}）まであと${pc.daysLeft}日。「作品の目標（字）」を入れると、1日に何字書けば間に合うかも出ます`;
     if (pc.late) return `締め切り（${when}）を過ぎています。残り${UI.fmtNum(pc.remaining)}字`;
     let t = `締め切り（${when}）まであと${pc.daysLeft}日。残り${UI.fmtNum(pc.remaining)}字は、1日${UI.fmtNum(pc.perDay)}字で間に合います`;
     if (pc.recent != null) {
@@ -299,6 +303,9 @@
     }
     App.route = route;
     App.params = params;
+    // 国の名前（地図・場所）が変わっていたら、人物の国籍もいっしょに直す。はじめて開いたときは、いまの国の名前を覚えるだけ（js/people.js の follow）
+    if (App.project && NS.PeopleView) { try { NS.PeopleView.follow(); } catch (e) { console.error(e); } }
+    if (route !== 'map') App.pendingMapFocus = null; // 地図を開かずに、ほかの画面へ行った
     const view = document.getElementById('view');
     clear(view);
     view.className = 'view view-' + route;
@@ -338,6 +345,10 @@
       }, icon(r.icon, 20), h('span', null, r.label)));
     });
     nav.appendChild(h('div', { class: 'nav-spacer' }));
+    // 「質問」と「使い方」は、いつも同じ所に並べる（WCAG 2.2「Consistent Help」）。スマートフォンでは、作品の一覧と設定から
+    nav.appendChild(h('a', {
+      href: '#', class: 'nav-item nav-ask', title: '質問する（使い方や「こんな機能はある？」を、ことばで聞けます。無料）', onclick: (e) => { e.preventDefault(); NS.AskView.open(); },
+    }, icon('ask', 20), h('span', null, '質問')));
     nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-help', title: '使い方（実際に操作しながら覚える体験レッスンと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
     }, icon('info', 20), h('span', null, '使い方')));
@@ -383,6 +394,7 @@
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
         { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
         { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '新人賞に応募する（公募の一覧・応募の形）', icon: 'trophy', onClick: () => NS.PrizeDialog.open() },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '原稿用紙・応募書式で印刷（PDF）', icon: 'printer', onClick: () => NS.Manuscript.open() },
@@ -519,12 +531,14 @@
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
+    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
       clear(pane);
       pane.appendChild(SETTINGS_PANES[id]());
+      // 小さい画面では、右のタブが列の外に隠れる。選んだタブが見える所まで、列だけを横に動かす（開いてすぐは、まだ大きさが無いので、描いたあとで）
+      requestAnimationFrame(() => { const t = tabBar.querySelector('.tab.active'); if (!t) return; const a = t.getBoundingClientRect(); const b = tabBar.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) tabBar.scrollLeft += (a.left + a.right - b.left - b.right) / 2; });
     };
     tabs.forEach((t) => tabBar.appendChild(h('button', { type: 'button', class: 'tab', role: 'tab', dataset: { tab: t.id }, onclick: () => show(t.id) }, t.label)));
 
@@ -548,32 +562,131 @@
         h('span', { class: 'rule-text' }, h('strong', null, r.name), h('span', { class: 'muted small' }, r.desc || '')));
     }));
 
+    /** いくつかから1つを選ぶ欄（画面の形・向き・全画面）。set で、作り直さずに、選んだ印と説明を変えられる */
+    const pick = (label, value, opts, hint, on, more) => {
+      const btns = opts.map(([v, l]) => h('button', { type: 'button', class: 'chip', dataset: { v: String(v) }, onclick: () => on(v, v === value) }, l));
+      const say = h('span', { class: 'field-hint' }, hint);
+      const el = h('div', { class: 'field' }, h('span', { class: 'field-label' }, label), h('div', { class: 'chips', role: 'group', 'aria-label': label }, btns), more || null, say);
+      el.set = (to, text) => {
+        value = to;
+        btns.forEach((b, i) => { b.classList.toggle('active', opts[i][0] === to); b.setAttribute('aria-pressed', String(opts[i][0] === to)); });
+        if (text != null && say.textContent !== text) say.textContent = text;
+      };
+      el.set(value);
+      return el;
+    };
+    /** 中身を描き直す。押したボタンを描き直しても、選んでいる所（フォーカス）はそのまま */
+    const redraw = (box, parts) => {
+      const btns = () => [...box.querySelectorAll('button')];
+      const had = btns().indexOf(document.activeElement);
+      clear(box); UI.append(box, parts);
+      if (had >= 0 && btns()[had]) btns()[had].focus({ preventScroll: true });
+    };
+    /** 全画面になった・解けた・設定が変わったときに描き直す。画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く） */
+    const live = (box, fill) => {
+      let drawn = false;
+      const on = () => { if (drawn && !box.isConnected) { NS.Immersive.offChange(on); return; } drawn = true; fill(); };
+      NS.Immersive.onChange(on); on();
+      return box;
+    };
     // 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）：js/immersive.js
     const immersiveSection = () => {
       const I = NS.Immersive;
       if (!I) return null;
       const box = h('div', { class: 'stack-sm immersive-settings' });
-      let drawn = false;
-      const fill = () => {
-        // 設定を閉じたり別のタブに移ったりして画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く）
-        if (drawn && !box.isConnected) { I.offChange(fill); return; }
-        drawn = true;
-        clear(box);
+      const setMode = async (v, same) => {
+        if (same && (I.wanted() || !I.element)) return;
+        const kept = NS.Shape.chosen;
+        s.immersive = v === 'app' ? true : v === 'never' ? false : 'always';
+        // 向きを決められるのは、全画面の間だけ。自分から全画面になるときは、いま出ている向きを、次からも使う
+        if (v === 'never') s.orient = ''; else if (I.wanted()) s.orient = NS.Shape.keep;
+        changed();
+        await I.apply();
+        if (v === 'never' && kept) await NS.Shape.setKeep('');
+        if (v === 'never' && kept) toast('全画面をやめました。画面の向きは「端末に合わせる」に戻しました', 'success');
+      };
+      return live(box, () => {
         const fsNow = !!I.element;
-        const canToggle = I.supported() && !I.appFullscreen();
-        UI.append(box, [
+        const can = I.supported() && !I.appFullscreen() && !NS.Shape.hostFull();
+        redraw(box, [
           h('h3', { class: 'form-section' }, '全画面'),
-          h('label', { class: 'rule-row' },
-            h('input', { type: 'checkbox', checked: s.immersive !== false, onchange: (e) => { s.immersive = e.target.checked; changed(); I.apply(); } }),
-            h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
-              h('span', { class: 'muted small' }, '画面に触れると全画面になります。隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、画面の上に重なってしばらく出ます（ホーム画面に入れたアプリも同じです）。'))),
+          can && I.touchDevice() ? pick('触れたら全画面にする', I.mode(), [['app', 'アプリで開いたとき'], ['always', 'いつも'], ['never', 'しない']],
+            '全画面では、ゲームのアプリのように、下のボタン（ホーム・戻るなど）や上のバーが隠れます。画面の下の端から上へスワイプすると、しばらく出ます。「アプリで開いたとき」は、ホーム画面に入れた夢筆で開いたときだけ、という意味です。',
+            setMode) : null,
           h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
           App.oldInstall() ? h('div', { class: 'row' }, btn('下の帯の色を直す方法', { small: true, onClick: () => App.showBarHelp() })) : null,
-          canToggle && !I.touchDevice() ? h('div', { class: 'row' },
+          // 触れれば全画面になるときは出さない（やめても、次に触れるとまた全画面になるため）
+          can && !I.wanted() && !NS.Shape.asPc() ? h('div', { class: 'row' },
             btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
+      });
+    };
+    // 画面の形と向き（スマートフォン・タブレットだけ）：js/shape.js
+    const shapeSection = () => {
+      const S = NS.Shape;
+      if (!S || (!S.canPc() && !S.canKeep())) return null;
+      const I = NS.Immersive;
+      const NAME = { portrait: '縦画面', landscape: '横画面' };
+      // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）。
+      // 自分から全画面にならない開き方（ブラウザなど）で選んだ向きは、その場だけのものなので、残さない（縦を選んだら、残っていた「横画面」は消す）
+      const keepShape = () => {
+        s.pcForm = S.pc;
+        if (!S.keep || I.wanted()) s.orient = S.keep; else if (S.keep === 'portrait' && s.orient === 'landscape') s.orient = '';
+        changed(); fill();
       };
-      I.onChange(fill);
-      fill();
+      const setForm = async (v, same) => {
+        if (same) return;
+        const kept = S.chosen;
+        const wait = S.setPc(v);
+        keepShape();
+        await wait;
+        App.navigate(App.route, App.params); // 後ろの画面も、新しい形に並べ直す
+        fill();
+        toast(!v ? 'スマホの形に戻しました' : 'パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします' + (kept ? '（画面の向きは「端末に合わせる」になりました）' : ''), 'success');
+      };
+      // もう選んであるものを押したときも、向きを当て直す（戻る操作などで全画面が解けて、向きが戻っていることがある）
+      const setTurn = async (v) => {
+        const wasPc = S.pc;
+        const asked = S.setKeep(v); // 全画面は、押した操作の中でしか頼めないので、先に頼む
+        fill(); // 押したものに、すぐ印を付ける（画面が回り終わるのを待たない）
+        const how = await asked;
+        keepShape();
+        if (wasPc !== S.pc) App.navigate(App.route, App.params);
+        if (how === 'held') toast('いまは、端末が画面を横にしています。本体を縦に持つと、縦画面になります', 'info');
+        else if (how === 'no') toast(`この端末では、ここから${NAME[v]}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
+        else if (wasPc && !S.pc) toast(`${NAME[v]}にしました。向きを選んでいる間は、スマホの形で表示します`, 'success');
+      };
+      /** いま、どちらの向きか。選んだものと違うときは、どうするとそうなるかも書く */
+      const state = () => {
+        const now = S.isWide() ? 'landscape' : 'portrait';
+        const want = S.chosen;
+        if (S.turning) return want && want !== now ? `${NAME[want]}に変えています…` : `いまは${NAME[now]}です。`;
+        const why = !want ? '端末の向きに合わせています'
+          : want !== now ? `画面に触れて全画面になると、${NAME[want]}になります`
+            : S.held ? (S.turned ? '年表の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
+              : I.wanted() ? '画面に触れて全画面になると、本体を回しても縦画面のままです' : '端末の自動回転が入っていると、本体を横にしたとき、横になります';
+        return `いまは${NAME[now]}です（${why}）。`;
+      };
+      const hint = () => (S.pc ? '「縦画面」「横画面」を選ぶと、スマホの形に戻ります。'
+        : I.wanted() ? '端末の「自動回転」を切っていても、押した向きになります。次に開いたときも、画面に触れると、この向きになります。'
+          : '「横画面」の間は、全画面になります。「縦画面」に戻すと、全画面も終わります。');
+      const nowLine = h('span', { class: 'small shape-now', 'aria-live': 'polite' });
+      const formPick = pick('画面の形', S.pc, [[false, 'スマホの形'], [true, 'パソコンの形']],
+        'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。端末の「自動回転」を入れて、本体を横にすると、もっと見やすくなります。', setForm);
+      const turnPick = pick('画面の向き', S.chosen, [['', '端末に合わせる'], ['portrait', '縦画面'], ['landscape', '横画面']], '', setTurn, nowLine);
+      const fill = () => {
+        formPick.hidden = !S.canPc(); formPick.set(S.pc);
+        turnPick.hidden = !S.canKeep(); turnPick.set(S.chosen, hint());
+        const t = state(); if (nowLine.textContent !== t) nowLine.textContent = t;
+      };
+      const box = live(h('div', { class: 'stack-sm shape-settings' }, h('h3', { class: 'form-section' }, '画面の形と向き'), formPick, turnPick), fill);
+      // 向きが変わったとき（ここで選んだ・年表のボタンで変えた・本体を回した）：印と説明を、いまの向きに合わせる。
+      // 画面が回ると、見えている高さも変わるので、いま押した所が画面の外へ行かないようにする
+      let shown = false;
+      const off = S.onChange(() => {
+        if (box.isConnected) shown = true; else if (shown) { off(); return; }
+        fill();
+        requestAnimationFrame(() => { if (box.isConnected && box.contains(document.activeElement)) turnPick.scrollIntoView({ block: 'nearest' }); });
+      });
       return box;
     };
     // 書く画面では、画面を暗くしない（js/keepawake.js）
@@ -595,6 +708,8 @@
         UI.field('本文の書体', select(s.font, [['serif', '明朝体'], ['sans', 'ゴシック体']], (v) => { s.font = v; changed(); })),
         UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
         UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
+        shapeSection(),
+        immersiveSection(),
         h('h3', { class: 'form-section' }, '入力'),
         h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
@@ -604,8 +719,7 @@
         NS.Tips ? h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', class: 'tips-toggle', checked: NS.Tips.enabled(), onchange: (e) => NS.Tips.setEnabled(e.target.checked) }),
           h('span', { class: 'rule-text' }, h('strong', null, 'その場のヒントを出す'),
-            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null,
-        immersiveSection()),
+            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },
           UI.field('一文の最大文字数', number(s.maxSentenceLength, 30, 400, 5, (v) => { s.maxSentenceLength = v; changed(); })),
@@ -828,6 +942,8 @@
     async mount(view) {
       const wrap = h('div', { class: 'home' });
       view.appendChild(wrap);
+      // お知らせ（更新で変わったこと）の入り口は、いつもここ。勝手には開かない（js/news.js）
+      if (NS.News) wrap.appendChild(NS.News.strip());
       wrap.appendChild(h('section', { class: 'home-hero' },
         // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
         h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
@@ -855,6 +971,7 @@
               if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
             }
           } }),
+          btn('質問する', { icon: 'ask', ghost: true, class: 'home-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => NS.AskView.open() }),
           btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
           Store.vault && Store.vault.on && NS.Lock ? (Store.vault.login
             ? btn('ログアウト', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）', onClick: () => NS.Lock.lockNow('manual') })
@@ -942,7 +1059,8 @@
           const pc = App.pace({ total: m.goal, deadline: m.deadline }, m.chars);
           if (!pc) return null;
           return h('div', { class: 'project-card-pace' + (pc.late ? ' late' : pc.done ? ' done' : '') },
-            pc.done ? '目標の字数に届きました' : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
+            pc.done ? '目標の字数に届きました' : pc.free ? (pc.late ? '締め切りを過ぎています' : `締め切りまであと${pc.daysLeft}日`)
+              : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
             m.goal ? h('span', { class: 'meter' }, h('span', { style: { width: Math.min(100, Math.round((m.chars || 0) / m.goal * 100)) + '%' } })) : null);
         })());
         listEl.appendChild(card);
@@ -975,15 +1093,14 @@
 
   // ───── アプリとして入れる（PWA） ─────
   let installEvent = null;
-  // ホーム画面に入れたアプリとして開いているか。manifest の指定で全画面（fullscreen）に開いたときも含める
-  // （全画面 API で全画面にしたブラウザのタブは含めない）。全画面 API で全画面にしている間は display-mode が fullscreen に
-  // 変わるので、開いたとき（まだ全画面 API を使っていないとき）の様子も覚えておく
-  const appNow = () => {
-    const mm = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
-    return mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)) || window.navigator.standalone === true;
+  // ホーム画面に入れたアプリとして開いているか（js/shape.js）
+  App.standalone = () => NS.Shape.asApp();
+  /** 横画面をやめる（年表の「縦に戻す」）。ボタンで横にしたときは、その前の向きに戻す。設定で「横画面」を選んでいたときは、設定も「端末に合わせる」にする */
+  App.upright = async function () {
+    if (NS.Shape.keep !== 'landscape') { NS.Shape.release(); return; }
+    await NS.Shape.setKeep('');
+    if (App.settings.orient) { App.settings.orient = ''; App.saveSettings(); }
   };
-  const openedAsApp = appNow();
-  App.standalone = () => openedAsApp || appNow();
   App.canInstall = () => !!installEvent && !App.standalone();
   App.install = async function () {
     if (!installEvent) return false;
@@ -1264,6 +1381,12 @@
       // 前から使っているか：この端末に作品があるか（ロックを外したあとなので読める）
       try { App.renameNotice = (await Store.listProjects()).length > 0; } catch (e) { App.renameNotice = false; }
       UI.lsSet('tsuzuri.renameNoticed', true);
+    }
+    // お知らせ：前から使っている端末でだけ、新しいものを「新着」にする（はじめての人には出さない）
+    if (NS.News && !NS.News.started()) {
+      let used = usedBefore || !!App.project;
+      if (!used) { try { used = (await Store.listProjects()).length > 0; } catch (e) { used = false; } }
+      NS.News.begin(used);
     }
     if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
       ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });

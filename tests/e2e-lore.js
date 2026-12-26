@@ -149,7 +149,8 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   ok(/ここを拠点にする組織/.test(bl) && /王国騎士団/.test(bl), '場所に、そこを拠点にする組織を出す');
   ok(/ここで起きた出来事（年表）/.test(bl) && /リオ、見習い騎士になる/.test(bl), '場所に、そこで起きた年表の出来事を出す');
   await openItem(page, '場所', 'エルミナ王国');
-  ok(await page.locator('.backlinks .backlink').count() === 3 && /この中にある場所/.test(await page.locator('.backlinks').textContent()), '場所に、この中にある場所（3か所）を出す');
+  const groups = await page.$$eval('.backlinks .backlinks-title', (els) => els.map((x) => x.textContent + '：' + [...x.nextElementSibling.querySelectorAll('.backlink-name')].map((n) => n.textContent).join('・')));
+  ok(groups.some((g) => /^この中にある場所：[^・]+・[^・]+・[^・]+$/.test(g)), `場所に、この中にある場所（3か所）を出す（${groups.join('／')}）`);
   await openItem(page, '場所', '王都ルーネ');
   await page.locator('.backlinks .backlink', { hasText: '見習い騎士' }).click();
   await page.waitForTimeout(300);

@@ -111,12 +111,14 @@
     shrink: 'M9 4v5H4|M15 4v5h5|M9 20v-5H4|M15 20v-5h5',
     trophy: 'M8 21h8|M12 17v4|M7 4h10v5a5 5 0 0 1-10 0z|M17 5h3v2a3 3 0 0 1-3 3|M7 5H4v2a3 3 0 0 0 3 3',
     rows: 'M3 4h18v6H3z|M3 14h18v6H3z',
+    turn: 'M4 9h7v12H4z|M14 14h7v7h-7|M11 3h3a6 6 0 0 1 6 6v1|M17.5 7.8L20 10.3l2.5-2.5',
     message: 'M4 4h16v12H11l-5 4.5V16H4z|M8 8.5h8|M8 12h5',
     external: 'M14 4h6v6|M20 4l-9 9|M18 13.5V20H4V6h6.5',
     left: 'M15 18l-6-6 6-6',
     right: 'M9 18l6-6-6-6',
     up: 'M12 19V5|M5 12l7-7 7 7',
     down: 'M12 5v14|M19 12l-7 7-7-7',
+    chevron: 'M6 9.5l6 6 6-6',
     undo: 'M9 14 4 9l5-5|M4 9h11a5 5 0 0 1 0 10h-3',
     redo: 'M15 14l5-5-5-5|M20 9H9a5 5 0 0 0 0 10h3',
     eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
@@ -143,18 +145,29 @@
     copy: 'M8 8h12v12H8z|M4 16V4h12',
     link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1|M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
     alert: 'M12 3 2 21h20z|M12 10v5|M12 18h.01',
+    bell: 'M18 16.5V11a6 6 0 0 0-12 0v5.5L4.5 18.5h15z|M10 21.5h4',
     info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 11v6|M12 7.5h.01',
+    ask: 'M4 4h16v12.5H11.5L7 20.5v-4H4z|M9.7 8.6a2.3 2.3 0 0 1 4.5.6c0 1.5-2.2 1.9-2.2 3.2|M12 14.3h.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     tag: 'M3 12V3h9l9 9-9 9z|M7.5 7.5h.01',
     save: 'M5 3h11l3 3v15H5z|M8 3v5h7|M8 21v-7h8v7',
     file: 'M14 3H6v18h12V7z|M14 3v4h4|M9 13h6|M9 17h6',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 7v5l3 2',
+    yen: 'M6 4l6 8 6-8|M12 12v8|M7.5 12.5h9|M7.5 16.5h9',
     sidebar: 'M3 4h18v16H3z|M9 4v16',
     panel: 'M3 4h18v16H3z|M15 4v16',
     compass: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M16 8l-2 6-6 2 2-6z',
     shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z|M9 12l2 2 4-4',
     globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M3 12h18|M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
     flag: 'M5 21V4|M5 4h11l-2 4 2 4H5',
+    castle: 'M4 21V6h3v3h3V6h4v3h3V6h3v15z|M10 21v-5a2 2 0 0 1 4 0v5|M12 6V2l3 1.5-3 1.5',
+    flame: 'M12 3c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.4 1.2-4 2.5-5.2.3 1.7 1 2.6 2 3C11 8.5 10.5 6 12 3z',
+    sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z|M12 2v2.5|M12 19.5V22|M2 12h2.5|M19.5 12H22|M4.9 4.9l1.8 1.8|M17.3 17.3l1.8 1.8|M4.9 19.1l1.8-1.8|M17.3 6.7l1.8-1.8',
+    moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z',
+    calendar: 'M4 5.5h16V21H4z|M4 10.5h16|M8.5 3v5|M15.5 3v5',
+    sword: 'M20 3l-9.5 9.5|M20 3v4.5L12.5 15l-3.5-3.5L16.5 3H20|M6.5 11l6.5 6.5|M9 15l-5.5 5.5',
+    hourglass: 'M6 3h12|M6 21h12|M7.5 3v3.5L12 12l4.5-5.5V3|M7.5 21v-3.5L12 12l4.5 5.5V21',
+    rocket: 'M12 2.5c3 2.2 4.5 5.5 4.5 9.5L15 17H9l-1.5-5c0-4 1.5-7.3 4.5-9.5z|M12 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z|M7.6 12.5 5 15.5V19l4-2|M16.400 12.5l2.6 3V19l-4-2|M12 17v4',
     box: 'M3 7l9-4 9 4v10l-9 4-9-4z|M3 7l9 4 9-4|M12 11v10',
     building: 'M4 21V5l8-3v19|M12 8h8v13|M7 8h2|M7 12h2|M7 16h2|M15 12h2|M15 16h2',
     list: 'M8 6h13|M8 12h13|M8 18h13|M3 6h.01|M3 12h.01|M3 18h.01',
@@ -268,7 +281,7 @@
   const TEXT_FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], ' +
     'input[type="url"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"]';
 
-  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
+  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}]。light … 打った字が消えても困らない（外側に触れたら閉じる） */
   function modal(opts) {
     const prevFocus = document.activeElement;
     // typing：字を打つ小さなダイアログ。スマホでは画面の上に出す（css の modal-type。全画面ではキーボードが出ても
@@ -297,6 +310,7 @@
     };
     const footer = h('div', { class: 'modal-footer' });
     (opts.actions || []).forEach((a) => {
+      if (a && a.nodeType) { footer.appendChild(a); return; } // でき上がったボタンやリンクは、そのまま並べる
       footer.appendChild(btn(a.label, {
         primary: a.primary, danger: a.danger, ghost: a.ghost,
         onClick: async () => {
@@ -317,7 +331,7 @@
     box.addEventListener('input', (e) => { if (e.target && e.target.matches && e.target.matches(TEXT_FIELD)) typed = true; }, true);
     overlay.addEventListener('mousedown', (e) => {
       if (e.target !== overlay) return;
-      if (typed) { nudge(box); return; }
+      if (typed && !opts.light) { nudge(box); return; }
       close();
     });
     document.addEventListener('keydown', onKey, true);
@@ -399,9 +413,9 @@
     items.forEach((it) => {
       if (!it) { m.appendChild(h('div', { class: 'popmenu-sep' })); return; }
       m.appendChild(h('button', {
-        type: 'button', role: 'menuitem', class: 'popmenu-item' + (it.danger ? ' danger' : ''),
+        type: 'button', role: it.on == null ? 'menuitem' : 'menuitemradio', class: 'popmenu-item' + (it.danger ? ' danger' : ''), 'aria-checked': it.on == null ? null : String(!!it.on),
         onclick: () => { m.remove(); it.onClick && it.onClick(); },
-      }, it.icon ? icon(it.icon, 16) : h('span', { class: 'icon-spacer' }), it.label));
+      }, it.icon instanceof Node ? it.icon : it.icon ? icon(it.icon, 16) : h('span', { class: 'icon-spacer' }), it.label, it.on ? icon('check', 16) : null));
     });
     document.body.appendChild(m);
     closeOnBack(m, () => m.remove());
@@ -418,7 +432,7 @@
       if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', off, true); }
     };
     setTimeout(() => document.addEventListener('mousedown', off, true), 0);
-    const first = m.querySelector('button');
+    const first = m.querySelector('[aria-checked=true]') || m.querySelector('button');
     if (first) first.focus();
     m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); m.remove(); } });
     return m;
@@ -461,6 +475,57 @@
 
   function uid(prefix) {
     return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  /**
+   * 画面の代わりに、root だけを印刷する（印刷の画面で「PDF に保存」もできる）
+   * cls … 印刷の間、body に付ける名前（見た目は css/app.css の @media print）
+   * opts … { css 用紙の決まり（@page）, font 使う字体（字の形を、先に読み込んでおく） }
+   *
+   * スマホでは、印刷が終わっても片づけずにおき、次に画面をさわったときに片づける。Android の Chrome（143 まで）は、印刷の画面を出すと
+   * すぐに「終わった」（afterprint）と知らせてきて、中身を取りに来るのはそのあと。用紙を選び直すたびに、もう一度取りに来る。
+   * 先に片づけると、原稿ではなく、夢筆の画面が印刷されてしまう（Chromium の printing_context_android.cc と print_render_frame_helper.cc で確かめた）
+   */
+  let dropPrint = null;
+  async function printRoot(root, cls, opts) {
+    opts = opts || {};
+    if (dropPrint) dropPrint();
+    const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+    const style = opts.css ? h('style', null, opts.css) : null;
+    let back = 0; // 印刷の画面から戻った時刻
+    let title = null;
+    const touched = () => { if (back && Date.now() - back > 700) done(); };
+    function done() {
+      if (dropPrint !== done) return;
+      dropPrint = null;
+      document.body.classList.remove(...cls);
+      root.remove();
+      if (style) style.remove();
+      if (title != null && document.title === opts.title) document.title = title;
+      window.removeEventListener('afterprint', after);
+      ['pointerdown', 'keydown'].forEach((t) => document.removeEventListener(t, touched, true));
+    }
+    const after = () => { if (!phone) done(); };
+    dropPrint = done;
+    // 画面に出ていない字の形は、まだ読み込まれていないことがある。先に読み込まないと、その字だけ別の字体で印刷される
+    if (opts.font && document.fonts && document.fonts.load) {
+      const wait = setTimeout(() => toast('印刷の用意をしています…'), 400);
+      const chars = [...new Set(root.textContent)].join('');
+      await Promise.race([document.fonts.load(opts.font, chars).catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
+      clearTimeout(wait);
+      if (dropPrint !== done) return; // 待っている間に、別の印刷を始めた
+    }
+    if (style) document.head.appendChild(style);
+    // PDF に保存するときの、はじめのファイルの名前は、ページの題になる
+    if (opts.title) { title = document.title; document.title = opts.title; }
+    document.body.appendChild(root);
+    document.body.classList.add(...cls);
+    window.addEventListener('afterprint', after);
+    await new Promise((ok) => setTimeout(ok, 60));
+    window.print();
+    back = Date.now();
+    if (phone) ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, touched, true));
+    else setTimeout(done, 1500); // afterprint を送らないブラウザのため
   }
 
   function download(filename, content, type) {
@@ -562,7 +627,7 @@
   }
 
   NS.UI = {
-    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
+    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),

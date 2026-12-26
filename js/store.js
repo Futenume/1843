@@ -363,6 +363,18 @@
     e.relations = arr(e.relations).filter((r) => r && typeof r === 'object').map((r) => Object.assign(r, { targetId: str(r.targetId), calls: str(r.calls), note: str(r.note) }, r.kind != null ? { kind: str(r.kind) } : {}));
     e.appear = obj(e.appear);
     e.notes = str(e.notes);
+    // 人物のギフト・特別な力（何も書いていないものは持たない）
+    if (e.gifts != null) {
+      const KEYS = ['name', 'kind', 'effect', 'from', 'rank', 'limit', 'cost'];
+      const ids = new Set();
+      e.gifts = arr(e.gifts).filter((g) => g && typeof g === 'object' && !Array.isArray(g)).map((g) => {
+        const out = { id: okId(g.id) && !ids.has(g.id) ? g.id : UI.uid('g') };
+        ids.add(out.id);
+        KEYS.forEach((k) => { out[k] = str(g[k]); });
+        return out;
+      }).filter((g) => KEYS.some((k) => g[k].trim() && !(k === 'kind' && g[k].trim() === 'ギフト'))); // 「ギフト」は、足したときに初めから入っている種類
+      if (!e.gifts.length) delete e.gifts;
+    }
     // 生物の図の設定（形・表示・色）
     if (e.figure != null) {
       const fg = obj(e.figure);
@@ -475,16 +487,27 @@
       // 段（世界ごと）と、「同じ時期」の印
       if (t.row != null && !okId(t.row)) delete t.row;
       if (t.sync != null && !okId(t.sync)) delete t.sync;
+      // 種類（「重要」など。丸の色と形）
+      if (t.kind != null && !okId(t.kind)) delete t.kind;
     });
+    // 出来事の種類の一覧（js/timeline.js）。無ければ、はじめから用意してある種類を使う
+    if (Array.isArray(p.timelineKinds)) p.timelineKinds = NS.Timeline.cleanKinds(p.timelineKinds, okId, () => UI.uid('tk')); else delete p.timelineKinds;
     // 年表の段（js/timeline.js）。timelineRows が空なら、段に分けていない。timelineRowsOld … 分けるのをやめたときの段（また分けるときに使う）
     ['timelineRows', 'timelineRowsOld'].forEach((key) => {
       const seen = new Set();
       p[key] = arr(p[key]).filter((r) => r && typeof r === 'object').map((r) => {
         const id = okId(r.id) && !seen.has(r.id) ? r.id : UI.uid('tr');
         seen.add(id);
-        return { id, name: str(r.name) };
+        const row = { id, name: str(r.name) };
+        if (typeof r.tone === 'string' && /^[a-z]{1,16}$/.test(r.tone)) row.tone = r.tone; // 色
+        if (typeof r.mark === 'string' && /^[a-z]{0,16}$/.test(r.mark)) row.mark = r.mark; // 印（'' … 付けない）
+        if (r.pace && NS.Timeline.paceOf(r)) row.pace = { base: r.pace.base, baseUnit: r.pace.baseUnit, own: r.pace.own, ownUnit: r.pace.ownUnit }; // 時間の進み方（無ければ、ほかの段と同じ）
+        const cal = NS.Timeline.calOf(r); if (cal) row.cal = cal; // その世界の月日（無ければ、おまかせ）
+        return row;
       });
     });
+    // 段に分けていない年表の、月日（js/timeline.js の calOf。無ければ、おまかせ）
+    const tcal = NS.Timeline.calOf({ cal: p.timelineCal }); if (tcal) p.timelineCal = tcal; else delete p.timelineCal;
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');
     p.ideas.forEach((i) => {
       if (!okId(i.id)) i.id = UI.uid('i');
@@ -494,6 +517,7 @@
       i.color = color(i.color);
       if (i.word != null) i.word = str(i.word);
       if (i.reading != null) i.reading = str(i.reading);
+      if (i.by != null) i.by = str(i.by).slice(0, 60); // 技名：使う人
     });
     p.plot = obj(p.plot);
     p.plot.columns = arr(p.plot.columns).filter((c) => c && typeof c === 'object' && okId(c.id));
@@ -551,6 +575,20 @@
     p.goal.total = Number.isFinite(+p.goal.total) && p.goal.total !== null && p.goal.total !== '' ? Math.max(0, +p.goal.total) : 100000;
     // 締め切り（YYYY-MM-DD）
     if (!(typeof p.goal.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.goal.deadline))) delete p.goal.deadline;
+    // 新人賞に合わせて直したあらすじと、AI を使ったときの説明（js/views/prize-dialog.js）。鍵は「賞の名前」か「賞の名前/話の id」
+    if (p.prizes != null) {
+      const from = obj(p.prizes);
+      const to = {};
+      Object.keys(from).slice(0, 300).forEach((k) => {
+        if (!/^[a-z][a-z0-9-]{0,29}(\/[A-Za-z0-9_-]{1,80})?$/.test(k)) return;
+        const v = obj(from[k]);
+        const one = {};
+        if (str(v.syn).trim()) one.syn = str(v.syn).slice(0, 20000);
+        if (str(v.ai).trim()) one.ai = str(v.ai).slice(0, 4000);
+        if (one.syn || one.ai) to[k] = one;
+      });
+      if (Object.keys(to).length) p.prizes = to; else delete p.prizes;
+    }
     return p;
   }
 

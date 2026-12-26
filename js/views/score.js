@@ -191,7 +191,9 @@
 
     async function runQuick() {
       clear(quickBox);
-      quickBox.append(h('p', { class: 'muted small' }, '採点しています…'));
+      // 結果が出た瞬間に画面が大きくなって、右上の「閉じる」が動くと、押そうとした指が空振りする。待つ間から、結果が出たあとと同じ大きさにしておく
+      const some = (chapterOpt().chapterId ? [cur] : p.chapters).some((c) => (c.body || '').trim());
+      quickBox.append(h('p', { class: 'muted small' + (some ? ' sc-wait' : '') }, '採点しています…'));
       await UI.afterPaint();
       let r;
       try {
@@ -234,7 +236,7 @@
       aiBox.append(h('h3', null, 'AI でくわしく採点', h('span', { class: 'sc-sub' }, '（Claude が原稿を読んで、理由つきで採点）')));
       const last = p.scoreAi && (scope === 'all' ? p.scoreAi.scope === 'all' : p.scoreAi.scope === 'chapter' && cur && p.scoreAi.chapter === (cur.title || ''));
       if (!AI || !AI.hasKey()) {
-        aiBox.append(h('p', { class: 'small muted' }, 'AI で採点するには、Anthropic の API キーを登録してください（設定 → AI）。キーはこの端末にだけ保存します。'),
+        aiBox.append(h('p', { class: 'small muted' }, 'AI で採点するには、Anthropic の API キーを登録してください（設定 → AI）。キーはこの端末にだけ保存します。料金は使った分だけ、キーを入れた人にかかります。上の採点は、AI を使わないので無料です。'),
           btn('API キーを登録する', { icon: 'lock', small: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); App.openSettings('ai'); } }));
       } else {
         const status = h('div', { class: 'small muted sc-ai-status', 'aria-live': 'polite' });
@@ -266,7 +268,7 @@
             if (go.isConnected) { go.disabled = false; stop.hidden = true; }
           }
         });
-        aiBox.append(h('p', { class: 'small muted' }, `本文と設定資料が Anthropic の API に送信されます（長い作品は話ごとに途中を省きます）。料金は API キーの持ち主にかかります。基準にした人気作のうち、物差しにする${NS.Scoring.WORKS.filter((w) => w.anchor).length}作と、題材の近い作品（最大25作）の一覧（あらすじ・受賞歴などの事実・読者の声の要旨）も一緒に送り、物差しにしてもらいます。`),
+        aiBox.append(AI.costLine('本文と設定資料', 'score'), h('p', { class: 'small ai-note' }, `長い作品は、話ごとに途中を省いて送ります。基準にした人気作のうち、物差しにする${NS.Scoring.WORKS.filter((w) => w.anchor).length}作と、題材の近い作品（最大25作）の一覧（あらすじ・受賞歴などの事実・読者の声の要旨）も一緒に送り、物差しにしてもらいます。`),
           h('div', { class: 'row sc-ai-actions' }, go, stop), status);
       }
       if (last) aiBox.append(aiResult(p.scoreAi));

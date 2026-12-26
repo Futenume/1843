@@ -1,9 +1,11 @@
 /*
  * 夢筆 — 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）
  *
- * ・スマホ・タブレットでは、最初に画面に触れたときに全画面 API（Element.requestFullscreen({ navigationUI: 'hide' })）で
- *   全画面にする。全画面 API は、タップなどの操作の中でしか呼べない（WHATWG「Fullscreen API Standard」）。
- *   戻る操作などで全画面が解けたら、次に触れたときにまた全画面にする。
+ * ・スマホ・タブレットで、ホーム画面に入れたアプリとして開いたときは、最初に画面に触れたときに全画面 API
+ *   （Element.requestFullscreen({ navigationUI: 'hide' })）で全画面にする。全画面 API は、タップなどの操作の中でしか呼べない
+ *   （WHATWG「Fullscreen API Standard」）。戻る操作などで全画面が解けたら、次に触れたときにまた全画面にする。
+ * ・ブラウザで開いたとき（ほかのアプリの中のブラウザも）は、自分からは全画面にしない。ブラウザのバー（戻る・閉じるなど）が
+ *   隠れて、元のアプリへ戻りにくくなるため。設定の「全画面」を「いつも」にすると、ブラウザでも、触れたときに全画面にする。
  *   全画面 API の全画面では、Chrome は下のボタン・上のバーを BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE で隠す
  *   （Chromium の FullscreenHtmlApiHandlerCompat.java）。端からスワイプすると、ゲームと同じく「画面の上に重なり、
  *   いくらか透け、少しすると自動で消える」出方になる（Android Developers「WindowInsetsController」）。
@@ -34,25 +36,26 @@
     const el = d.documentElement;
     return !!((d.fullscreenEnabled || d.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
   }
-  /** スマホ・タブレット（指で触る端末）か。
-   *  一部の Android は、端末に組み込まれた部品を「マウス」として届けたり、ペンが使えると届けたりするため、Chrome が
-   *  (hover: hover)・(pointer: fine) と答えることがある（Chromium の TouchDevice.java の説明・crbug.com/41445959）。
-   *  指で触れる Android は、それでもスマホ・タブレットとみなす */
-  function touchDevice() {
-    if (mm('(pointer: coarse)') && !mm('(hover: hover)')) return true;
-    const n = window.navigator || {};
-    const android = /Android/i.test(n.userAgent || '') || !!(n.userAgentData && n.userAgentData.mobile);
-    return android && (n.maxTouchPoints || 0) > 0;
-  }
-  /** ホーム画面に入れたアプリが、manifest の指定で全画面に開いているか（前に入れたアプリ。今の manifest は standalone） */
-  function appFullscreen() { return mm('(display-mode: fullscreen)') && !fsElement(); }
+  /** スマホ・タブレット（指で触る端末）か（js/shape.js） */
+  const touchDevice = () => NS.Shape.touchDevice();
+  /** ホーム画面に入れたアプリが、manifest の指定で全画面に開いているか（前に入れたアプリ。js/shape.js） */
+  const appFullscreen = () => NS.Shape.appFullscreen();
   /** 今、全画面か（どちらのしくみでも） */
   function active() { return !!fsElement() || appFullscreen(); }
-  /** 設定で全画面を望んでいるか（スマホ・タブレットで、設定が切られていないとき） */
-  function wanted() {
-    const s = getSettings() || {};
-    return s.immersive !== false && touchDevice() && supported() && window.top === window.self;
+  /** 設定の「全画面」：'app'（ホーム画面のアプリで開いたとき。はじめの設定）・'always'（いつも。ブラウザでも）・'never'（しない）。
+   *  設定の値は、前からの true・false に 'always' を足したもの（true が 'app'、false が 'never'） */
+  function mode() {
+    const v = (getSettings() || {}).immersive;
+    return v === false ? 'never' : v === 'always' ? 'always' : 'app';
   }
+  /** 触れると、自分から全画面になる開き方か（スマホ・タブレットだけ）。
+   *  画面の向きを決めているかどうかは、ここには関わらない（関わらせると、設定で全画面を切れなくなる） */
+  function auto() {
+    const m = mode();
+    return (m === 'always' || (m === 'app' && NS.Shape.asApp())) && touchDevice() && supported() && window.top === window.self;
+  }
+  /** 触れたときに、自分から全画面にするか（パソコンの形で見ている間は、幅が元に戻ってしまうので使わない） */
+  const wanted = () => auto() && !NS.Shape.asPc();
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
 
   /** 全画面にする（タップなどの操作の中で呼ぶ）。できたら true */
@@ -127,12 +130,14 @@
     document.addEventListener('webkitfullscreenchange', changed);
     try { window.matchMedia('(display-mode: fullscreen)').addEventListener('change', changed); } catch (e) { /* 古いブラウザ */ }
     changed();
+    NS.Shape.settle(); // ブラウザで開いたときは、前に選んだ向きを当てない
   }
 
   /** 設定を変えたとき：望むなら全画面に（操作の中で呼ぶ）、望まないなら解く */
   async function apply() {
     if (wanted()) { if (!active()) await enter(); }
     else if (fsElement()) await exit();
+    NS.Shape.settle();
     emit();
   }
 
@@ -141,14 +146,18 @@
     const iOS = /iPhone|iPod/.test(navigator.userAgent);
     if (appFullscreen()) return 'ホーム画面のアプリとして、全画面で開いています（前の入れ方）。下の帯の色（青）と出方は、入れたときのものがアプリの中に残っています。Chrome がアプリを作り直すと、帯は端末のライト・ダークに合わせた色（白か黒に近い色）になり、触れたときはゲームのように隠れて、スワイプで画面の上に重なって出るようになります（下のボタンで、作り直す方法を見られます）。';
     if (iOS) return 'iPhone では、Web のアプリから下のホームバーを隠す方法がありません（Safari の共有ボタン →「ホーム画面に追加」で開くと、アドレスバーのない画面になります）。';
+    if (NS.Shape.hostFull()) return 'ほかのアプリの中のブラウザで開いていて、そのアプリが画面いっぱいに出しています。夢筆の設定では変えられません（そのアプリのメニューから、ふつうのブラウザで開き直すと、上のバーが出ます）。';
     if (!supported()) return 'このブラウザ（または開き方）では、全画面にできません。';
     if (!touchDevice()) return 'パソコンでは、勝手に全画面にはしません。下のボタンで全画面にできます（Esc キーで戻ります）。執筆画面の集中モードでも全画面になります。';
-    if (fsElement()) return '全画面で使っています。隠れたボタンやバーは、画面の端から内側へスワイプすると出ます。';
-    return wanted() ? '画面に触れると全画面になります。' : '全画面にはしていません（上の項目で切り替えられます）。';
+    if (NS.Shape.asPc()) return 'パソコンの形で見ている間は、全画面にしません（全画面にすると、スマホの形に戻ってしまうため）。';
+    if (fsElement() && NS.Shape.entered && !wanted()) return '横画面にしている間だけ、全画面にしています。縦画面に戻すと、全画面も終わります。';
+    if (fsElement()) return '全画面で使っています。隠れたボタンやバーは、画面の端から内側へスワイプすると出ます。' + (wanted() ? '' : 'やめると、次からは自分から全画面になりません。');
+    if (wanted()) return '画面に触れると全画面になります。';
+    return mode() === 'never' ? '自分からは、全画面になりません。' : 'いまはブラウザで開いているので、自分からは全画面になりません。';
   }
 
   NS.Immersive = {
-    init, enter, exit, apply, active, wanted, supported, touchDevice, appFullscreen, describe,
+    init, enter, exit, apply, active, auto, wanted, mode, supported, touchDevice, appFullscreen, describe,
     get element() { return fsElement(); },
     onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn),
   };

@@ -94,7 +94,7 @@
   // ───── 作品の中 ─────
   function inWork(q, p) {
     if (!p || !q) return null;
-    const entries = p.entries.filter((e) => (e.name || '').indexOf(q) >= 0 || (e.reading || '').indexOf(q) >= 0 || (e.aliases || []).some((a) => String(a).indexOf(q) >= 0) || (q.length >= 2 && Object.values(e.fields || {}).some((v) => typeof v === 'string' && v.indexOf(q) >= 0)));
+    const entries = p.entries.filter((e) => (e.name || '').indexOf(q) >= 0 || (e.reading || '').indexOf(q) >= 0 || (e.aliases || []).some((a) => String(a).indexOf(q) >= 0) || (q.length >= 2 && Object.values(e.fields || {}).concat(NS.People ? NS.People.giftsOf(e).map((g) => NS.People.giftTitle(g) + NS.People.giftBody(g)) : []).some((v) => typeof v === 'string' && v.indexOf(q) >= 0)));
     const readings = NS.Readings ? NS.Readings.collect(p).filter((r) => r.base.indexOf(q) >= 0 || NS.Readings.normReading(r.reading).indexOf(NS.Readings.normReading(q)) >= 0) : [];
     const ideas = p.ideas.filter((i) => ((i.body || '') + ' ' + (i.word || '') + ' ' + (i.reading || '')).indexOf(q) >= 0).slice(0, 6);
     const chapters = [];
@@ -225,7 +225,7 @@
           parts.push(h('div', { class: 'dict-item' }, h('div', { class: 'small muted' }, '登録した読み方'),
             h('div', { class: 'reading-list' }, w.readings.map((r) => h('div', { class: 'reading-row static', html: NS.Text.rubyToHtml('|' + r.base + '《' + r.reading + '》', { vertical: false }) })))));
         }
-        w.ideas.forEach((i) => parts.push(h('div', { class: 'dict-item' }, h('div', { class: 'small muted' }, 'アイデア帳・' + (i.kind || 'アイデア')), h('div', { class: 'small' }, (i.word ? i.word + '《' + (i.reading || '') + '》 ' : '') + (i.body || '').split('\n')[0]))));
+        w.ideas.forEach((i) => parts.push(h('div', { class: 'dict-item' }, h('div', { class: 'small muted' }, 'アイデア帳・' + (i.kind || 'アイデア')), h('div', { class: 'small' }, (i.word ? i.word + (i.reading ? '《' + i.reading + '》' : '') + ' ' : '') + (i.body || '').split('\n')[0]))));
         if (w.chapters.length) {
           parts.push(h('div', { class: 'dict-item' }, h('div', { class: 'small muted' }, `本文での使用（全${w.chapters.reduce((a, x) => a + x.n, 0)}回）`),
             h('div', { class: 'chips' }, w.chapters.slice(0, 30).map((x) => h('button', {
@@ -257,8 +257,8 @@
       const aiBox = h('div', { class: 'dict-ai' });
       const hasKey = NS.AI && NS.AI.hasKey && NS.AI.hasKey();
       out.appendChild(section('AIに聞く', hasKey
-        ? h('div', { class: 'stack-sm' }, btn(`「${q}」の意味・例文・言い換えを聞く`, { icon: 'sparkles', small: true, onClick: () => askAI(q, aiBox) }), aiBox)
-        : h('p', { class: 'small muted' }, '設定 → AI で APIキーを入れると、Claude に意味や例文、言い換えを聞けます。')));
+        ? h('div', { class: 'stack-sm' }, btn(`AIに「${q}」の意味・例文・言い換えを聞く`, { icon: 'sparkles', small: true, onClick: () => askAI(q, aiBox) }), NS.AI.costLine('調べる言葉だけ', 'word'), aiBox)
+        : h('p', { class: 'small muted' }, '設定 → AI で APIキーを入れると、Claude に意味や例文、言い換えを聞けます。料金は使った分だけ、キーを入れた人にかかります。上の辞書は無料です。')));
     }
 
     function loadNet(q, box) {

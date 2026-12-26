@@ -365,6 +365,8 @@ test('アイデア帳・設定資料から読み方を集める', () => {
       { id: 'i1', kind: '読み方', word: '足', reading: 'アルファ', body: '' },
       { id: 'i2', kind: 'アイデア', body: '魔眼《イビルアイ》は代償が重い' },
       { id: 'i3', kind: '読み方', body: '刹那＝せつな\n終焉（エンド）' },
+      { id: 'i4', kind: '技名', word: '紅蓮斬', reading: 'クリムゾンスラッシュ', by: 'リオ', body: '炎をまとった剣で斬る' },
+      { id: 'i5', kind: '技名', word: '流星歩', reading: '', by: '', body: '' },
     ],
     entries: [{ id: 'e1', name: '星晶石', reading: 'せいしょうせき' }, { id: 'e2', name: '斎藤 蓮', reading: 'さいとう れん' }],
   };
@@ -376,6 +378,8 @@ test('アイデア帳・設定資料から読み方を集める', () => {
   assert.ok(has('終焉', 'エンド'));
   assert.ok(has('星晶石', 'せいしょうせき'));
   assert.ok(has('蓮', 'れん'));
+  assert.ok(has('紅蓮斬', 'クリムゾンスラッシュ'), '技名の読みも、登録した読み方になる');
+  assert.ok(!list.some((x) => x.base === '流星歩'), '読みのない技名は、読み方には入れない');
 });
 
 test('登録した特殊な読みのルビは添削しない', () => {
@@ -537,6 +541,33 @@ test('取り込み：pixiv の傍点・アルファポリスのルビ・「・�
     assert.equal(view(norm(Publish.convert(src, f).text)), view(src), f);
   });
   ['narou', 'kakuyomu'].forEach((f) => assert.equal(view(norm(Publish.convert('東京都｜《とうきょうと》', f).text)), '東京都《とうきょうと》', f));
+});
+
+test('投稿サイト用の書き出し：投稿の画面のアドレスは、決まった4つだけ', () => {
+  const sites = Object.entries(Publish.FORMATS).filter(([, f]) => f.site);
+  assert.deepEqual(sites.map(([k]) => k), ['narou', 'kakuyomu', 'alphapolis', 'pixiv']);
+  const host = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.net' };
+  const help = { narou: 'syosetu.com', kakuyomu: 'kakuyomu.jp', alphapolis: 'www.alphapolis.co.jp', pixiv: 'www.pixiv.help' };
+  for (const [k, { site }] of sites) {
+    const u = new URL(site.url); const g = new URL(site.help);
+    assert.equal(u.protocol, 'https:', k); assert.equal(u.hostname, host[k]); assert.equal(u.search + u.hash + u.username, '', `${k}：何も足さない`);
+    assert.equal(g.protocol, 'https:', k); assert.equal(g.hostname, help[k]);
+    assert.ok(site.short && site.page && site.how.length >= 2 && site.how.every((l) => l.length === 2 && l.every(Boolean)), `${k}：説明がそろっている`);
+  }
+});
+
+test('投稿サイト用の書き出し：投稿する前の注意（全話・字数・絵文字）', () => {
+  const say = (t, f, n) => Publish.siteNotes(t, f, n).map((x) => x.text).join('／');
+  assert.equal(say('あ'.repeat(70000), 'narou', 1), '', '70,000字ちょうどは、入る');
+  assert.match(say('あ'.repeat(70001), 'narou', 1), /1話 70,000字まで.*70,001字/);
+  assert.equal(say(('あ'.repeat(100) + '\n').repeat(700), 'narou', 1), '', '改行は数えない');
+  assert.match(say('あ'.repeat(100001), 'alphapolis', 1), /1話 100,000字まで/);
+  assert.equal(say('あ'.repeat(200000), 'kakuyomu', 1), '', '公式の説明にない上限は、言わない');
+  assert.match(say('やあ😀😀', 'narou', 1), /絵文字が 2つ/);
+  assert.equal(say('やあ😀', 'kakuyomu', 1), '');
+  assert.match(say('本文', 'narou', 3), /1話ずつ投稿/);
+  assert.equal(say('本文', 'pixiv', 3), '');
+  assert.equal(say('本文', 'plain', 3), '');
 });
 
 test('投稿サイト用の書き出し：字下げ・空行・記号・複数話', () => {
@@ -888,7 +919,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   assert.ok(doc.includes('<w:rubyBase><w:r><w:t xml:space="preserve">魔物</w:t></w:r></w:rubyBase>') && doc.includes('>まもの</w:t>'), 'ルビ');
   assert.ok(doc.includes('<w:em w:val="comma"/>'), '傍点');
   assert.ok(/w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">12</.test(doc) && /w:vert="1"[^>]*\/><\/w:rPr><w:t xml:space="preserve">!\?</.test(doc), '縦中横');
-  assert.ok(doc.includes('星の物語 &amp; &lt;A&gt;') && !doc.includes('\u0001'));
+  assert.ok(doc.includes('星の物語 ＆ ＜Ａ＞') && !doc.includes('\u0001'), '縦書きでは、1字だけの半角は全角にして、まっすぐ置く');
   assert.ok(doc.includes('<w:br w:type="page"/>'), '扉のあとと話ごとの改ページ');
   // 1行の字数・1枚の行数が用紙に収まる（40字×34行）
   const L = r.layout;
@@ -898,6 +929,7 @@ test('Word（.docx）：応募書式の用紙・字数・行数、縦書き、�
   // 横書き・（）書きのルビ
   const h = new TextDecoder().decode(Docx.build(p, { vertical: false, ruby: 'paren', chars: 40, lines: 30 }).data);
   assert.ok(!h.includes('tbRl') && h.includes('魔物（まもの）') && !h.includes('<w:ruby>') && h.includes('<w:em w:val="dot"/>'));
+  assert.ok(h.includes('星の物語 &amp; &lt;A&gt;'), '横書きでは、半角のまま（XML の記号は、書きかえる）');
   // 枚数の目安
   assert.equal(Docx.estimatePages([{ title: 'a', body: 'あ'.repeat(85) }], { chars: 40, lines: 34 }), 2);
 });
@@ -917,7 +949,8 @@ test('原稿用紙の割り付け：題・名前の位置、ぶら下げ、開�
   assert.equal(ln[5].hang && ln[5].hang.t, '。', '行の頭の句点は前の行にぶら下げる');
   assert.equal(txt(ln[6]), '次。');
   const nums = ln[7].cells.filter((c) => c.tcy).map((c) => c.t);
-  assert.deepEqual(nums, ['12', '34', '!?']);
+  assert.deepEqual(nums, ['!?'], '3桁からの数字は、1字ずつまっすぐ');
+  assert.equal(txt(ln[7]), '「数は１２３４５!?」');
   // 開き括弧は行の最後のマスに置かない
   const r2 = Genko.layout([{ title: '', body: 'あ'.repeat(19) + '「い」' }], { chars: 20, lines: 20, chapterTitles: false });
   assert.equal(r2.pages[0][0].cells.length, 19);
@@ -1293,11 +1326,21 @@ test('年表の時期：暦・年・月・季節・日を読み、出来事の�
   assert.deepEqual(W.parseWhen('三百二十八年五月三日'), { era: '', y: 328, m: 5, d: 3 });
   assert.deepEqual(W.parseWhen('聖暦１２０年 霜月十日', months), { era: '聖暦', y: 120, m: 11, d: 10 });
   assert.equal(W.parseWhen('第3話の三日後'), null, '年のない書き方は読まない');
+  // 元号と紀元前は、西暦の年の数にそろえる（「令和8年」と「2026年」を比べられるように）
+  assert.deepEqual(['令和8年4月', '平成元年', '昭和20年', '大正12年 秋', '明治元年', '紀元前44年', '紀元前1年', 'BC 3年', '紀元後10年', '西暦2026年', '王国暦元年'].map((s) => { const w = W.parseWhen(s); return `${w.era}${w.y}/${w.m}`; }),
+    ['2026/4', '1989/0', '1945/0', '1923/9', '1868/0', '-43/0', '0/0', '-2/0', '10/0', '2026/0', '王国暦1/0']);
+  assert.equal(W.parseWhen('constructor3年').era, 'constructor', '暦の名前が何でも、こわれない');
   const g = (a, b, n) => W.whenGap(W.parseWhen(a, months), W.parseWhen(b, months), n);
   assert.equal(g('王国暦312年', '王国暦327年 春').text, '15年後');
   assert.equal(g('王国暦327年 春', '王国暦328年 秋').text, '1年6か月後');
   assert.equal(g('王国暦327年 春', '王国暦327年 秋').text, '6か月後');
   assert.equal(g('王国暦327年 5月3日', '王国暦327年 5月10日').text, '7日後');
+  // 月をまたいでいても、1か月に満たなければ日で。それより長ければ、いちばん近い月の数で。片方に日がなければ、月だけで比べる
+  const span = (l) => l.map(([a, b]) => g(a, b).text).join();
+  assert.equal(span([['2026年7月30日', '2026年8月2日'], ['2026年8月2日', '2026年7月30日'], ['2026年12月31日', '2027年1月1日'], ['2026年2月27日', '2026年3月1日'], ['2026年7月2日', '2026年8月1日']]), '3日後,3日前,1日後,2日後,30日後');
+  assert.equal(span([['2026年7月1日', '2026年8月1日'], ['2026年7月30日', '2026年9月2日'], ['2026年7月20日', '2026年9月15日'], ['2026年9月2日', '2026年7月30日'], ['2026年12月10日', '2027年11月12日'], ['2026年7月30日', '2026年8月']]), '1か月後,1か月後,2か月後,1か月前,11か月後,1か月後');
+  assert.equal(span([['2026年4月8日', '2027年4月1日'], ['2010年4月8日', '2026年4月1日']]), '1年後,16年後', '1年以上は、年と月で');
+  assert.equal(W.whenGap({ era: '', y: 5, m: 10, d: 30 }, { era: '', y: 6, m: 1, d: 3 }, 10).text, '10日後', '1年が10か月の世界では、ひと月は37日');
   const back = g('王国暦328年 秋', '王国暦320年');
   assert.ok(back.back && back.text === '8年前', '時期が前に戻っていれば知らせる');
   assert.equal(g('王国暦312年', '聖暦120年'), null, '暦が違えば比べない');
@@ -1308,6 +1351,29 @@ test('年表の時期：暦・年・月・季節・日を読み、出来事の�
   assert.deepEqual(W.ageAt({ min: 16, max: 16 }, now, W.parseWhen('王国暦312年')), { min: 0, max: 0 });
   assert.deepEqual(W.ageAt({ min: 16, max: 17 }, now, W.parseWhen('王国暦300年')), { min: -12, max: -11 }, 'まだ生まれていなければ負の数');
   assert.equal(W.ageAt({ min: 16, max: 16 }, now, W.parseWhen('聖暦12年')), null);
+});
+
+test('年表の時期：その世界の月日で、間を数える。月日のない世界では、「か月」を使わない', () => {
+  require('../js/worldrules.js');
+  const W = globalThis.Tsuzuri.WorldRules;
+  const gaps = (sp, l) => l.map(([a, b]) => { const g = W.whenGap(W.parseWhen(a, [], sp && sp.n), W.parseWhen(b, [], sp && sp.n), sp); return g.text; });
+  const even = (n, days, show) => ({ n, at: Array.from({ length: n + 1 }, (_, m) => m * days), len: n * days, show: show !== false });
+  // 10か月×40日の世界
+  assert.deepEqual(gaps(even(10, 40), [['312年1月30日', '312年2月5日'], ['312年10月40日', '313年1月1日'], ['312年1月1日', '312年2月1日'], ['312年1月', '313年1月'], ['312年 春', '312年 秋'], ['312年 春', '327年 秋'], ['312年', '315年3月']]),
+    ['15日後', '1日後', '1か月後', '1年後', '5か月後', '15年5か月後', '3年後']);
+  // 月ごとに日数が違う世界（10日・50日・30日）
+  const odd = { n: 3, at: [0, 10, 60, 90], len: 90, show: true }; assert.deepEqual(gaps(odd, [['5年1月9日', '5年2月3日'], ['5年2月9日', '5年3月3日'], ['5年3月29日', '6年1月2日']]), ['4日後', '44日後', '3日後']);
+  // 季節：12か月の年は 3・6・9・12月。ほかの年では、1年の同じところ
+  assert.deepEqual([12, undefined, 10, 4, 24].map((n) => W.parseWhen('312年 秋', [], n).m), [9, 9, (8 / 12) * 10 + 1, (8 / 12) * 4 + 1, 17]); assert.equal(W.parseWhen('312年4月', [], 10).m, 4);
+  // 月日のない世界（1年は365日）。日まで分かれば、ちょうどの日数。季節だけなら、だいたい
+  const none = { n: 12, at: [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365], len: 365, show: false };
+  assert.deepEqual(gaps(none, [['312年4月7日', '312年4月18日'], ['312年4月7日', '312年7月20日'], ['312年4月7日', '312年4月7日'], ['312年12月31日', '313年1月1日'], ['312年4月18日', '312年4月7日']]), ['11日後', '104日後', '同じ日', '1日後', '11日前']);
+  assert.deepEqual(gaps(none, [['312年 春', '312年 春'], ['312年 春', '312年 夏'], ['312年 春', '312年 秋'], ['312年 秋', '313年 春'], ['312年 春', '313年 春'], ['312年 春', '313年 秋'], ['312年 春', '327年 秋'], ['312年 秋', '327年 夏'], ['312年 秋', '312年 春']]),
+    ['同じころ', '約90日後', '半年後', '半年後', '1年後', '1年半後', '15年半後', '15年後', '半年前']);
+  assert.deepEqual(gaps(none, [['312年', '312年 秋'], ['312年', '327年 秋'], ['330年 春', '327年']]), ['同じ年', '15年後', '3年前'], '片方が年だけなら、年の数だけで');
+  const back = W.whenGap(W.parseWhen('330年 秋'), W.parseWhen('327年 春'), none); assert.ok(back.back && back.text === '3年半前', JSON.stringify(back));
+  // 並べ替え：月が24まで・日が400まであっても、前後を取り違えない
+  const rank = (y, m, d) => W.whenRank({ era: '', y, m, d }); assert.ok(rank(5, 1, 400) < rank(5, 2, 1) && rank(5, 24, 400) < rank(6, 0, 0) && rank(5, 2.67, 0) < rank(5, 3, 0) && rank(-3, 5, 1) < rank(-2, 1, 1));
 });
 
 test('地図の到達圏：道は速く、森や山は遅く、海は渡らずに日数を数え、区切りの線を引く', () => {
