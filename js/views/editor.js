@@ -897,8 +897,9 @@
   function runAnalysis(refreshPanel) {
     if (!S) return;
     S.anaRun = (S.anaRun || 0) + 1; // 分けて進めている確かめがあれば、そこでやめる
-    const text = S.textarea.value;
-    applyAnalysis(text, proofOf(text), consOf(text));
+    const text = S.textarea.value; const proof = proofOf(text);
+    // 開いた最初だけは、名前の見直しを待たせない（すぐあとの askNames が、手のあいたときにする）
+    applyAnalysis(text, S.anaRun > 1 ? withoutNames(proof, text) : proof, consOf(text));
     refreshIssuePanel(refreshPanel);
   }
 
