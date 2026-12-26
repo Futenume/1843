@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '..', '..');
-['textstats', 'worldrules', 'creature', 'timeline', 'consistency', 'crosscheck'].forEach((n) => { const f = path.join(root, 'js', n + '.js'); if (fs.existsSync(f)) require(f); });
+['textstats', 'worldrules', 'people', 'creature', 'timeline', 'consistency', 'jaread', 'crosscheck'].forEach((n) => { const f = path.join(root, 'js', n + '.js'); if (fs.existsSync(f)) require(f); });
 const NS = globalThis.Tsuzuri;
 const worlds = require('./worlds.js');
 if (fs.existsSync(path.join(__dirname, 'worlds2.js'))) Object.assign(worlds, require('./worlds2.js'));

@@ -240,7 +240,7 @@
       }
     }
     // 6. 前の文から続く話題
-    if (S.carry && ok(S.carry.id)) return { id: S.carry.id, how: 'carry', sure: S.carry.sure };
+    const cr = S.carry && ok(S.carry.id) ? S.carry : (S.carries || []).find((x) => ok(x.id)); if (cr) return { id: cr.id, how: 'carry', sure: cr.sure };
     return null;
   }
   function isSubjWa(c) { return c.kind === 'n' && /^(?:は|も)/.test(c.p); }

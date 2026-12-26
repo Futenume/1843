@@ -26,6 +26,14 @@
       desc: '「全長十メートルの黒竜」のような大きさの描写が、設定資料の生物の全長・高さ・翼の幅と大きく違うときに知らせます（この世界の単位も換算します）。' },
     { id: 'timeline', name: '登場範囲の食い違い', severity: 'warning', default: true,
       desc: '退場（死亡）したはずの人物の発言や、初登場前の発言を検出します。' },
+    { id: 'cross-person', name: '人物の設定との食い違い', severity: 'warning', default: true,
+      desc: '誕生日・身長・左右のちがい・髪形・家族・出身・職業・性格・好ききらい・できないこと・人との関係などが、人物の設定と違うときに知らせます。' },
+    { id: 'cross-thing', name: '場所・用語・組織・生物の食い違い', severity: 'warning', default: true,
+      desc: '方角・かかる日数・人口・天気・色・数・制約・拠点・食べもの・すみか・弱点などが、設定と違うときに知らせます。' },
+    { id: 'cross-world', name: '世界の決まりとの食い違い', severity: 'warning', default: true,
+      desc: '魔法や宗教の決まり・物の値段・一年の月の数・月や太陽の数・気温や空気などが、世界観ルールと違うときに知らせます。' },
+    { id: 'cross-time', name: '年表との食い違い', severity: 'warning', default: true,
+      desc: '出来事の年月・何年前か・続いた長さ・時間の進み方などが、年表と違うときに知らせます。' },
   ];
   const RULE_MAP = {};
   RULES.forEach((r) => { RULE_MAP[r.id] = r; });
@@ -641,12 +649,21 @@
       }
     });
 
-    // 外見（髪・瞳）
-    if (enabled('appearance')) checkAppearance(a, mentions, index, add);
-    // 年齢
-    if (enabled('age')) checkAge(a, mentions, index, add);
-    // 生物の大きさ
-    if (enabled('size')) checkSize(a, mentions, index, add, ctx.rules);
+    if (ctx.cross && NS.CrossCheck) {
+      // 設定ぜんぶとの照合（髪・瞳・年齢・大きさも、こちらで調べる）
+      const X = NS.CrossCheck; const cr = X.check(text, ctx.cross, { analysis: a, speakers, chapterNo: ctx.chapterNo, narrator: narrator.effective, pronoun: detected && detected.pronoun });
+      cr.hits.forEach((h) => {
+        if (h.level === 'same') return; const id = X.ruleOf(h.fact, ctx.cross); if (!enabled(id)) return;
+        add(id, h.start, h.end, X.say(h, ctx.cross), null, { severity: h.level === 'bad' ? 'warning' : 'info', entryId: h.fact.owner || undefined, crossKey: h.fact.key, factId: h.fact.id });
+      });
+    } else {
+      // 外見（髪・瞳）
+      if (enabled('appearance')) checkAppearance(a, mentions, index, add);
+      // 年齢
+      if (enabled('age')) checkAge(a, mentions, index, add);
+      // 生物の大きさ
+      if (enabled('size')) checkSize(a, mentions, index, add, ctx.rules);
+    }
 
     const out = [];
     const seen = new Set();
