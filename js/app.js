@@ -270,8 +270,8 @@
       if (p) return p;
     } catch (e) {
       if (e && e.code === 'LOCKED') return null;
-      console.error(e);
       why = Store.trouble(e);
+      console[why ? 'warn' : 'error'](e);
       if (!why) { toast('作品を開けませんでした：' + ((e && e.message) || e), 'error'); return null; }
     }
     const row = (await Store.listProjects()).find((x) => x.id === id);
@@ -296,8 +296,9 @@
     }
     try { await Store.deleteProject(id); } catch (e) {
       if (e && e.code === 'LOCKED') return;
-      console.error(e);
-      if (Store.trouble(e) && NS.Maintenance) NS.Maintenance.cannot(title, Store.trouble(e)); else toast('ごみ箱に移せませんでした：' + ((e && e.message) || e), 'error');
+      const why = Store.trouble(e);
+      console[why ? 'warn' : 'error'](e);
+      if (why && NS.Maintenance) NS.Maintenance.cannot(title, why); else toast('ごみ箱に移せませんでした：' + ((e && e.message) || e), 'error');
       return;
     }
     if (App.route === 'home') render('home', {}); else if (!App.project) App.navigate('home');

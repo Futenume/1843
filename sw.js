@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'ce77d2ab4e83';
+const VERSION = '57eb14feb5d8';
 const DATE = '2026-12-26';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,8 +20,8 @@ const FILES = {
   "index.html": "e797b91870720bc4",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "78433766c95fd882",
-  "js/version.js": "c5c3dda71a2e7e90",
-  "js/boot.js": "6c3573c87891fd49",
+  "js/version.js": "58a753fd91731b52",
+  "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
@@ -53,18 +53,18 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "4fcb217209d4c202",
+  "js/store.js": "04330e02ff8a3b91",
   "js/lock.js": "29e657e0019154f2",
-  "js/backupguide.js": "ade9e54e6a3ac4bd",
+  "js/backupguide.js": "120a497450d91660",
   "js/places.js": "0319d81859bd306a",
   "js/news.js": "1b12d4d99983f54b",
   "js/askdata.js": "c59d487f1785f2d8",
   "js/askwords.js": "943a770fefaa40a8",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "cad2cefe660c2315",
+  "js/app.js": "212f8591c7d6514a",
   "js/update.js": "2b49457c5848e379",
-  "js/checkup.js": "757baa1757e37fe0",
-  "js/maintenance.js": "7637e4c0f18a0947",
+  "js/checkup.js": "be49cba1418c389a",
+  "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "9c8015abbdce90b0",
   "js/views/lore.js": "d95f9bb9ebd1664f",
@@ -171,8 +171,9 @@ async function verify() {
   let fixed = 0;
   let failed = 0;
   for (const p of paths) {
-    const r = await cache.match(abs(p));
-    if (r && await hashOf(await r.arrayBuffer()) === FILES[p]) continue;
+    let fine = false;
+    try { const r = await cache.match(abs(p)); fine = !!r && await hashOf(await r.arrayBuffer()) === FILES[p]; } catch (e) { /* 読めないものは、こわれているのと同じ */ }
+    if (fine) continue;
     try {
       const f = await obtain(p, FILES[p], []);
       await cache.put(abs(p), new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} }));

@@ -154,7 +154,9 @@
   function open(names, s) {
     const { h, btn, icon } = UI();
     const under = [...document.body.children].filter((el) => el.id !== 'boot' && el.id !== 'toast' && !el.classList.contains('lock-cover'));
-    const wasInert = under.map((el) => !!el.inert);
+    // 読み込み画面が出ている間は、アプリ（#app）は読み込み画面が触れなくしてあるだけなので、閉じるときには触れるようにする
+    const booting = !!document.getElementById('boot');
+    const wasInert = under.map((el) => !!el.inert && !(booting && el.id === 'app'));
     under.forEach((el) => { el.classList.add('mt-under'); el.inert = true; });
     const back = document.activeElement;
     const rows = {};

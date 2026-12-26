@@ -92,8 +92,9 @@ async function verify() {
   let fixed = 0;
   let failed = 0;
   for (const p of paths) {
-    const r = await cache.match(abs(p));
-    if (r && await hashOf(await r.arrayBuffer()) === FILES[p]) continue;
+    let fine = false;
+    try { const r = await cache.match(abs(p)); fine = !!r && await hashOf(await r.arrayBuffer()) === FILES[p]; } catch (e) { /* 読めないものは、こわれているのと同じ */ }
+    if (fine) continue;
     try {
       const f = await obtain(p, FILES[p], []);
       await cache.put(abs(p), new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} }));
