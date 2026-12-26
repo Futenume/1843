@@ -15,6 +15,12 @@ test('人物の年齢・髪・瞳・立場・一人称・つながりを読む',
   const p = who(R, 'リオ'); assert.ok(p, 'リオが人物'); assert.equal(p.facts.age[0].norm, 17); assert.match(vals(p, 'hair').join(), /栗/); assert.match(vals(p, 'eyes').join(), /緑/); assert.deepEqual(vals(p, 'me'), ['俺']);
   const m = who(R, 'マルタ'); assert.ok(m, 'マルタが人物'); assert.match(vals(m, 'role').join(), /薬師/); assert.ok(p.rels.some((r) => r.a === p.id && r.b === m.id && r.k === '弟子'), JSON.stringify(p.rels));
 });
+test('ふだんの言い回しを読み、人物の話ではない文からは書き出さない', () => {
+  const [, yes, no] = fs.readFileSync(path.join(__dirname, 'gather/phrases.txt'), 'utf8').split(/＝読む＝\n|＝読まない＝\n/).map((s) => s.split('\n').filter(Boolean)); const around = (s) => `　アンナは川のほとりにいた。\n「リオ、おはよう」とアンナが言った。\n　リオは笑った。\n　${s}\n　リオは歩き出した。アンナもついてくる。`;
+  const miss = yes.filter((l) => { const [h, s] = l.split('｜'); const k = h.split(' ')[0]; const w = h.slice(k.length + 1); const f = ((who(one(around(s)), 'リオ') || { facts: {} }).facts[k]) || []; return !f.some((x) => (k === 'age' || k === 'height' ? Math.abs(x.norm - w) < 0.5 : x.val.includes(w) || String(x.norm).includes(w))); });
+  assert.ok(yes.length >= 200 && miss.length <= 4, `読めない ${miss.length}／${yes.length}\n${miss.join('\n')}`);
+  const bad = no.filter((l) => { const [s, ks] = l.split('｜'); const p = who(one(around(s)), 'リオ'); return p && ks.split(' ').some((k) => p.facts[k]); }); assert.ok(no.length >= 50); assert.deepEqual(bad, []);
+});
 test('読み取ったことの「書いてある所」が、本文のその文を指している（ルビがあっても）', () => {
   const body = '　｜蓮《れん》は、銀色の髪を《《ふわり》》と揺らした。蓮は十九歳だ。\n「僕は行かない」と蓮が言った。蓮は笑った。'; const R = one(body); const p = who(R, '蓮'); assert.ok(p); const d = R.docs[0]; const raw = NS.Gather.rawPos;
   ['age', 'hair'].forEach((k) => { const w = p.facts[k][0].at[0]; assert.ok(body.slice(raw(d, w.s), raw(d, w.e)).includes(k === 'age' ? '十九歳' : '銀色の髪'), body.slice(raw(d, w.s), raw(d, w.e))); });
