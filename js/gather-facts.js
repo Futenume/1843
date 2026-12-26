@@ -779,7 +779,7 @@
   function* reader(chapters, opt) {
     const G = NS.Gather; const bag = new Map(); const extra = { people: new Map(), titles: chapters.map((c) => c.title || '').join('\n') }; const n = Math.max(1, chapters.length); const docs = [];
     for (let i = 0; i < chapters.length; i++) { const d = G.prepare(chapters[i], i); docs.push(d); G.scan(d, bag, extra); yield (i + 1) / n * 0.42; }
-    const R = G.settle(bag, docs, opt || {}); yield 0.44; const S = start(docs, R); yield 0.47;
+    if (opt && opt.kinds) G.known(docs, bag, opt.kinds); const R = G.settle(bag, docs, opt || {}); yield 0.44; const S = start(docs, R); yield 0.47;
     const it = K.steps(S); for (let r = it.next(); !r.done; r = it.next()) yield 0.47 + r.value * 0.2; S.heard = true;
     for (let i = 0; i < docs.length; i++) { chapter(S, i); yield 0.67 + (i + 1) / n * 0.31; }
     return Object.assign(finish(S), { docs, bag, st: S });

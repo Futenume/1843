@@ -567,6 +567,23 @@
     return none;
   }
 
+  /**
+   * 種類の分かっている名前（設定資料にある名前と、本人が種類を決めた言葉）は、ひらがなの名前やふつうの言葉でも、出てくる所を全部ひろう
+   * kinds … { 名前: 'p'|'l'|'o'|'t'|'b' }
+   */
+  function known(docs, bag, kinds) {
+    const names = Object.keys(kinds || {}).filter((w) => w.length > 1); if (!names.length) return;
+    const C = NS.Consistency; const ix = C.buildNameIndex(names.map((w) => ({ id: w, name: w, aliases: [] })));
+    const shape = (w) => (/[・＝]/.test(w) ? 'west' : /^[ァ-ヴー]+$/.test(w) ? 'kata' : /^[ぁ-ゖー]+$/.test(w) ? 'hira' : /^[一-龠々〆ヶ]+$/.test(w) ? 'kanji' : 'mix');
+    docs.forEach((d, no) => {
+      const have = {}; const seen = (w) => { if (!have[w]) { const s = have[w] = new Set(); const A = (bag.get(w) || {}).at || []; for (let k = 0; k < A.length; k += 3) if (A[k] === no) s.add(A[k + 1]); } return have[w]; };
+      C.findMentions(d.text, ix).forEach((m) => {
+        const w = m.entryId; if (!w || seen(w).has(m.start)) return; const c = bagAdd(bag, w, shape(w)); c.at = c.at || []; c.at.push(no, m.start, m.end); c.n++; c.chs.add(no);
+        if (!c.first || c.first.ch > no || (c.first.ch === no && c.first.pos > m.start)) c.first = { ch: no, pos: m.start };
+      });
+    });
+  }
+
   /** 人物の呼び方をまとめる（「久世千晴」「久世」「千晴」は同じ人） */
   function settle(bag, docs, opt) {
     const kinds = opt.kinds || {}; const ignore = new Set(opt.ignore || []);
@@ -666,5 +683,5 @@
     return { people, owner, places: out.l, orgs: out.o, things: out.t, creatures: out.b, maybe, read, join };
   }
 
-  NS.Gather = { prepare, rawPos, evidence, scan, trimKanji, surnameOf, decide, settle };
+  NS.Gather = { prepare, rawPos, evidence, scan, known, trimKanji, surnameOf, decide, settle };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
