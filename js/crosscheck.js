@@ -291,7 +291,7 @@
       const w = /女だてら|男勝り|紅一点/.exec(S.str); if (w && mine(S, w.index, f)) out(g === '女' ? 'same' : 'bad', w.index, w.index + w[0].length);
       if (S.unreal) return;
       all(RE_GEN, S.str).forEach((m) => {
-        const s = m.index; const e = s + m[0].length; const C = S.C; const i = chunkAt(C, s); const c = C[i]; if (inEnt(S, s, e) || e < c.ce || c.ent) return; // 「女王」の中の「女」など、語の途中は見ない
+        const s = m.index; const e = s + m[0].length; const C = S.C; const i = chunkAt(C, s + m[0].replace(/さん$/, '').length - 1); const c = C[i]; if (inEnt(S, s, e) || e < c.ce || c.ent) return; // 「女王」の中の「女」など、語の途中は見ない
         if (/[彼男]$/.test(S.str.slice(c.s, s))) return; const isF = new RegExp(`^(?:${FEMALE})$`).test(m[0]); const aft = S.str.slice(e);
         if (RE_LIKE.test(aft) || RE_NEGAFTER.test(aft) || /^(?:たち|達|ら(?=[はがをにのと])|物|手|装|役|らし|扱い)/.test(aft)) return;
         const l = link(c); let o = null; const n = C[i + 1]; let lv = 'bad';
@@ -482,7 +482,7 @@
   const CWD = NS.CrossWords || null; const lastWord = (w) => { const m = /[一-龠々ァ-ヴー]+(?:い|し)?(?:もの|物|ところ|所)?$/.exec(w); return m ? m[0] : w; };
   /** b は a のうちか（「魚」と「鯉」・「甘いもの」と「大福」・「字」と「張り紙」） */
   const objFit = (a, b) => { if (!a || !b) return false; if (sameHead(a, b)) return true; if (CWD) { const x = lastWord(a); const y = lastWord(b); if (CWD.isa(y, x)) return true; if (y.length > 1) { const l = CWD.locate(y, 0).find((q) => q.head); if (l && CWD.isa(l.w, x)) return true; } if (CWD.fit(x, y) === 'other') return false; } const x = clsOf(a); if (!x.length) return false; const key = x.find((k) => a === k || HEADW[k].test(a)) || x[0]; return new RegExp(CLASS[key]).test(b); };
-  const NEG = /(?:[^ぁ-ん]|^|[ぁ-ん])(?:な[いかくけ](?!と(?![知分言思聞悟気教書わいきおしみ]))|ず(?:に|、|。|$|と)|ぬ(?:。|、|$|まま|者|の)|ませ[んぬ]|まい)/;
+  const NEG = /(?:[^ぁ-ん]|^|[ぁ-ん])(?:な(?:[いくけ]|か[っろ])(?!と(?![知分言思聞悟気教書わいきおしみ]))|ず(?:に|、|。|$|と)|ぬ(?:。|、|$|まま|者|の)|ませ[んぬ]|まい)/;
   const COND = /(?:[たっ]ら|[えけげせてねべめれ]ば|なら|ると、?(?:き|$)|う(?:と|か))(?:$|[^し])|たい|たく(?:て|な)|たが[るっら]|(?:よう|そう)と|べき|な(?:」|！|よ|$)|ろ(?:」|！|$)|なさい|ましょう|かもしれ|らしい|だろう|はず|つもり|って(?:も|は(?:いけ|なら|だめ))|ても(?:いい|よ)|てみたい|てほし/;
   /** 動きの言葉：{ v, neg, pot, past, objs, i } */
   const ICH = Object.assign({}, NS.JaOkuri && NS.JaOkuri.ichidan); const ICH2 = { け: '付着届明続抜裂焼向傾解除退避開', て: '立建育', め: '進痛緩縮沈苦', べ: '並浮調比', れ: '入折割破離隠現触連遅', え: '迎震', げ: '告' };
@@ -504,7 +504,7 @@
           const more = []; for (let k = i - 1; k >= 0 && k > i - 5; k--) { const q = C[k]; if (q.kind === 'v' && !link(q)) break; if (q.brk === '。') break; if (q.kind === 'n') more.push({ c: q.c, p: q.p, i: k, ent: q.ent }); }
           out.push({ v, i, s: c.s, e: c.e, vs: c.ce, neg: NEG.test(t), pot: v === 'でき', past: /た(?:。|、|$|の|と)/.test(t), cond: COND.test(t), objs: [o].concat(more), t }); continue;
         }
-        if (/^(?:い|く|き|しい|かった|ければ)$/.test(t) || !v) continue; if (v.length > 1) v = v.replace(/^(?:代々|毎[日朝晩夜]|[一二三四五六七八九十]+[本枚人匹頭羽個度])/, '') || v;
+        if (/^(?:い|く|き|しい|かった|ければ)$/.test(t) || !v || v === '必') continue; if (v === '見' && /^つ[かけ]/.test(t)) v = '見付'; if (v.length > 1) v = v.replace(/^(?:代々|毎[日朝晩夜]|[一二三四五六七八九十]+[本枚人匹頭羽個度])/, '') || v;
         // 「飲み干した」「飛び込み」のような続きは、最後の形で、した・しないを決める
         let j = i; while (C[j + 1] && !C[j].brk && C[j + 1].kind === 'v' && /(?:[いきぎしちにびみりえけげせてねべめれ])$/.test(C[j].t) && C[j].t.length <= 2) j++;
         const last = C[j].t + (C[j].brk ? '、' : ''); const objs = [];
@@ -516,6 +516,8 @@
       return out;
     });
   }
+  /** 何を・どこへが書いていなければ、ふだんの決まりとは読めない動き */
+  const EVERYDAY = /^(?:出|行|来|帰|戻|見|見付|聞|聴|言|云|思|考|居|立|入|持|取|置|待|呼|着|会|逢|喜|答|振|続|動|止|寄|渡|返|受|上|下|過|掛|使|当|開|閉|向|落|残|知|届|済|要|足)$/;
   /** すること・できること（泳げない・肉を食べない・生き物は運べない・空を飛ぶ） */
   const RE_OWNACT = /^(?:姿|様子|手|足|声|顔|口|気|力|術|方法|時|時間|場所|所|癖|真似|練習|速さ|速度|間|前|後|途中|音|ほう|方|番|順|夢|ため|代わり|とき|こと|の)/;
   /** 知らせる所は、「冗談を言う」のように、目的の言葉から */
@@ -711,7 +713,7 @@
         if (p && p.ent && K.type(p.ent) === 'place') { place = p.ent; ws = p.s; } else if (p && p.ent) { if (!trade) return null; } else if (p && what !== 'home') { word = p.c; ws = p.s; }
       } else if (new RegExp(`^(?:${TRADE})$`).test(word)) { trade = word; ts = ws; word = ''; }
       if (/[0-9０-９〇一二三四五六七八九十百千年月日歳番目]$|^(?:夏|春|秋|冬|双子|同じ|早|遅)/.test(word) || word && isPerson({ c: word, t: '', kind: 'n' }) && !trade) return null;
-      if (!word && !place && !trade) return null; if (m[2] && /(?:大学|高校|高専|中学|学校|学院|学園|塾|道場|劇団|楽団|球団|部|科|隊|軍|団|畑)$/.test(word)) return null; // 「大学出身」
+      if (!word && !place && !trade) return null; if (m[2] && /(?:大学|高校|高専|中学|学校|学院|学園|塾|道場|劇団|楽団|球団|部|科|隊|軍|団|畑)$/.test(word || (place ? str((K.byId[place] || {}).name) : ''))) return null; // 「大学出身」
       let o = own.c && S.C[i] ? owner(S, i, people(K)) : null; if (o && o.other && C.slice(Math.max(0, k), i).some((x) => x.c === o.who)) o = subjLeft(S, K, k); return { what, place, word, trade, s: Math.min(ws, ts), e: s + m[0].length, ps: ws, ts, o, pos: s };
     }).filter(Boolean));
   }
@@ -1692,6 +1694,7 @@
         likes(S).forEach((h) => { if (own(S, h.s) && !past && h.obj.length <= 16) put(it, likeFact(h.obj, h.pol)); });
         verbs(S).forEach((h) => {
           if (h.cond || h.past || past || !own(S, h.vs) || /^(?:分|知|覚|違|変|限|関|構|言え)$/.test(h.v)) return; const obj = h.objs.find((x) => /^(?:を|が|は|も|の)/.test(x.p) && !x.ent && !isPerson({ c: x.c, t: '', kind: 'n' })) || (/^(?:乗|触|登|潜|入|勝|耐|近|近寄|近づ|逆ら)$/.test(h.v) && h.objs.find((x) => /^に/.test(x.p) && !x.ent)); const o = obj ? obj.w || obj.c : '';
+          if (!o && EVERYDAY.test(h.v) && !/決して|けっして|絶対|一切|いっさい|まったく|全く|めったに|滅多に|ほとんど|一度も|いつも|ふだん|普段/.test(S.str)) return; // 「出て来ない」「言わない」だけでは、その場のこと
           if (h.neg) { if (h.v === 'つ' && !/嘘|うそ/.test(o)) return; if (h.v === 'する' || h.v === 'でき' && !o) return; put(it, doFact({ v: h.v, obj: o, neg: true, pot: h.pot })); } else if (h.pot && h.v !== 'でき') put(it, doFact({ v: h.v, obj: o, neg: false, pot: true }));
         });
         // 札（職業・役職・教科・学年・血液型・階級・種族）
@@ -2032,15 +2035,15 @@
       const S = sentence(s, b, M, Object.assign({ pron: () => null, near: new Set(), ch: opt.chapterNo || 0, carries: [] }, more)); recent.forEach((r) => r.forEach((x) => S.near.add(x))); return S;
     };
     /** 「僕の弟」の僕。話し手の一人称（設定）と違う言葉なら、話し手がまちがっているので、だれのことか決めない。「自分」は、ふだん自分と言う人だけ */
-    const meIs = (w, me) => { if (!me) return null; if (w === '自分') return mine1(me, '自分') || me === I && word1 === '自分' ? me : null; return me === I || !str(K.byId[me].fields.firstPerson) || mine1(me, w) ? me : null; };
-    const pronoun = (w, me) => (J.ME.test(w) ? meIs(w, me) : w === '彼女' ? lastF && lastF.id : w === '彼' ? lastM && lastM.id : null);
+    const meIs = (w, me, dlg) => { if (!me) return null; if (w === '自分') return mine1(me, '自分') || me === I && word1 === '自分' ? me : null; return !dlg && me === I || !str(K.byId[me].fields.firstPerson) || mine1(me, w) ? me : null; };
+    const pronoun = (w, me, dlg) => (J.ME.test(w) ? meIs(w, me, dlg) : w === '彼女' ? lastF && lastF.id : w === '彼' ? lastM && lastM.id : null);
 
     /** 台詞をひとつ */
     const dialogue = (d) => {
       const who = sp.get(d.start) || null; let t = null; const list = T.innerSentences(m, d); let ask = false; const was = asked;
       list.forEach((q, i) => {
         const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : null }); if (!S.str) return;
-        S.pron = (w) => pronoun(w, S.speaker); if (flash) { S.flash = true; }
+        S.pron = (w) => pronoun(w, S.speaker, true); if (flash) { S.flash = true; }
         run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = 'age'; else if (/血液型/.test(S.str)) ask = 'blood'; else if (/(?:誕生日|生まれ(?:た日|月)).{0,4}(?:いつ|何月|は？|は$)/.test(S.str)) ask = 'birthday'; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
       });
       asked = ask; if (who) { note(who.id); recent[recent.length - 1] && recent[recent.length - 1].add(who.id); }

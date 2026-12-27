@@ -130,7 +130,7 @@
       judge(S, f, K, out) {
         if (S.unreal || S.past) return; const L = axes(S); if (!L.length) return;
         L.forEach((x) => {
-          if (x.ax !== h.ax || RE_LIKE.test(S.str.slice(x.e))) return; let ok = false;
+          if (x.ax !== h.ax || RE_LIKE.test(S.str.slice(x.e)) || h.ax === '大きさ' && x.head === '声' && x.type !== 'pred') return; let ok = false; // 声の大きい人も、「小さな声で」話すことはある
           if (self) ok = x.self === f.owner || (!x.head && !x.self) || (!!x.head && ((K.selfWords[f.owner] && K.selfWords[f.owner].has(x.head)) || (W.STATES.test(h.ax) && !!h.inner && sameHead(h.inner, x.head)) || h.ax === '塩気' && /^(?:水|湖水|湖|波|川|池|泉)$/.test(x.head))); else ok = !!x.head && sameHead(head, x.head) || (!!h.inner && !!x.head && sameHead(h.inner, x.head));
           if (!ok) return; const o = about(S, f, x.at != null ? x.at : x.s) || about(S, f, x.s, true); if (!o) return; S.o = o;
           if (x.v === h.v) { out('same', x.s, x.e); return; } if (/今日|今夜|今朝|その日|この日|その夜|珍しく|めずらしく|急に|突然|いつになく|次第に|だんだん|みるみる|(?:に|く)なっ/.test(S.str)) return;
@@ -141,7 +141,7 @@
 
     // ───── 3. ある・ない ─────
     const RE_NONE = /^(?:が|は|も|の|を|って|すら|さえ|など|なんて|なんか|らしい.{1,3}(?:も|は))?(?:、)?(?:ひとつ|一つ|一本|一人|ひとり|一枚|一滴|ひとかけら|一匹|一羽|一軒|どこにも|まったく|全く|もう|ほとんど|まだ|一切|いっさい|誰も|どこを探しても)*(?:も|さえ|すら)?(?:、)?(?:な(?:い|く(?!な)|か(?!ら)|し(?![とた])|き|ん)|無(?:い|く|か)|(?:(?:棲|住)(?:んで|みついて)|生息して|泳いで|暮らして|生えて|咲いて)?い(?:な(?:い|く|か)|ませ)|存在し(?:な|ま)|見当たら|見(?:え|つから)な|ありませ|(?:持|も)た(?:な|ず)|おら(?:ず|ぬ|な)|おりませ|置いて(?:い)?な|付いて(?:い)?な|ついて(?:い)?な|描かれて(?:い)?な|書かれて(?:い)?な)/;
-    const SKIPN = /^(?:関心|間違い|違い|仕方|遠慮|容赦|心配|迷い|ためらい|悪気|悪意|用|用事|時間|暇|金|お金|元気|勇気|理由|証拠|記憶|覚え|罪|例外|身寄り|身内|友達|友人|仲間|意識|感情|表情|愛想|欲|望み|夢|希望|未練|後悔|家|血|命|返事|言葉|音|気配|人気|人影|動き|変化|隙|際限|限り|終わり|果て|味|匂い|勝ち目|逃げ場|行き場|道|術|手段|他|次|今|昔|一人|誰|何)$/;
+    const SKIPN = /^(?:事|訳|為|風|色|点|件|様|気持ち|気分|気持|考え|考|噂|評判|答え|答|当人|相手|例|数人|多く|大勢|余地|見当|挨拶|具合|模様|事件|出来事|用意|支度|関心|間違い|違い|仕方|遠慮|容赦|心配|迷い|ためらい|悪気|悪意|用|用事|時間|暇|金|お金|元気|勇気|理由|証拠|記憶|覚え|罪|例外|身寄り|身内|友達|友人|仲間|意識|感情|表情|愛想|欲|望み|夢|希望|未練|後悔|家|血|命|返事|言葉|音|気配|人気|人影|動き|変化|隙|際限|限り|終わり|果て|味|匂い|勝ち目|逃げ場|行き場|道|術|手段|他|次|今|昔|一人|誰|何)$/;
     const EXCL = /探|捜|欲し|ほし(?:い|が)|作(?:ろ|り|る|っ)|造|つくる|建て(?:よ|る)|描|想像|思い(?:描|浮)|話|噂|昔|かつて|なくな|なくし|失|壊|奪|盗|願|求|憧|代わり|もしも|あれば|いれば/;
     const exists = (S) => memo(S, 'gex', () => S.C.map((c, i) => { if (c.ent || c.kind === 'v' && !/^(?:が|は|も)/.test(c.t) || !c.c || !thick(c.c)) return null; const none = RE_NONE.test(S.str.slice(c.ce)); return { c, i, w: c.c, none, p: c.p || c.t, s: c.s, e: c.ce }; }).filter(Boolean));
     const existFact = (w, has) => ({
@@ -287,7 +287,7 @@
       // 4. 体の働き
       if (person || type === 'creature' || type === 'org') ABLE.forEach((a) => { const m = a[1].exec(S.str); if (!m || !ownPos(m.index)) return; if (a[0] === '足' && /^(?:右|左)?足が(?:な|悪)/.test(m[0]) && /馬|鳥/.test(S.str)) return; put(it, ableFact(a)); });
       // 5. してはならない・だけ
-      if (RE_BAN.test(S.str) && !person) { const L = verbs(S).filter((h) => !/^(?:禁|許|忌)$/.test(h.v)); const h = L[L.length - 1]; if (h) { const o = h.objs.find((q) => /^(?:を|に|へ|から)/.test(q.p)) || h.objs[0]; const obj = o ? (o.ent ? K.name(o.ent) : o.w || o.c) : ''; const nr = S.C.filter((c) => c.kind === 'n' && c.c && !(o && c === S.C[o.i]) && (thick(c.c) || c.ent)).map((c) => (c.ent ? c.c : c.c)); put(it, banFact({ v: h.v, obj, near: nr }), id ? { owner: '', name: '' } : null); } }
+      if (RE_BAN.test(S.str) && !person) { const L = verbs(S).filter((h) => !/^(?:禁|許|忌)$/.test(h.v)); const h = L[L.length - 1]; if (h && !(h.v === 'する' && (!h.objs[0] || /^(?:事|こと|もの|物|の)$/.test(h.objs[0].w || h.objs[0].c || '')))) { const o = h.objs.find((q) => /^(?:を|に|へ|から)/.test(q.p)) || h.objs[0]; const obj = o ? (o.ent ? K.name(o.ent) : o.w || o.c) : ''; const nr = S.C.filter((c) => c.kind === 'n' && c.c && !(o && c === S.C[o.i]) && (thick(c.c) || c.ent)).map((c) => (c.ent ? c.c : c.c)); put(it, banFact({ v: h.v, obj, near: nr }), id ? { owner: '', name: '' } : null); } }
       const only = /([一-龠ァ-ヴー]{1,6})を?(?:使え|扱え|入れ|継げ|なれ|唱え)るのは、?(女|男)(?:性|の人)?(?:だけ|のみ|に限)/.exec(S.str); if (only) put(it, onlySexFact(only[2], only[1]));
       // 6. 割合・長さ・時刻
       rates(S).forEach((h) => { if (!ownPos(h.s)) return; const ws = S.C.filter((c) => !c.ent && c.c && (c.s >= h.e || c.e <= h.s) && (c.kind === 'v' || thick(c.c)) && !/^[〇一二三四五六七八九十百]/.test(c.c) && !/^毎/.test(c.c)).map((c) => c.c); if (/休/.test(S.str)) return; if (ws.length || it.label) put(it, rateFact(h, ws.concat(ws.length ? [] : [it.label]))); });
