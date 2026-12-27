@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '7603f6ec2157';
+const VERSION = '6a3430b953ca';
 const DATE = '2026-12-27';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "14e51edd7864828e",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "213b0437232fa4a2",
-  "js/version.js": "5253d787992934a5",
+  "js/version.js": "f49bc452be943bea",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -92,7 +92,7 @@ const FILES = {
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
   "js/vendor/ja-words.js": "3d08f341900a73fa",
-  "js/jaread.js": "a5de4622d75e3029",
+  "js/jaread.js": "a89efcc1da1b7d10",
   "js/gather-words.js": "1894dea76fd8fa7a",
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
