@@ -35,7 +35,7 @@
         if (/(?:から|まで|より|ころ|ほど)$/.test(core)) pt = ''; else if (lastEnt && X.type(lastEnt) !== 'place' || !lastEnt && last && isPerson(last)) pt = sub ? 'を' : 'が'; else if (RE_WHEN.test(core)) pt = 'に'; else if (lastEnt || RE_WHERE.test(core)) pt = /(?:あ|い|住|棲|生|立|着|向|行)[るうたつっくんいえき]?[^、。]{0,3}$/.test(A) ? 'に' : 'で'; else if (inA.some((c) => /^を/.test(c.p))) pt = sub ? 'に' : 'が'; else pt = sub ? 'を' : 'が';
         const str2 = B + pt + '、' + A + '。'; const n1 = B.length; const n2 = n1 + pt.length + 1;
         const M = S.M.map((m) => { const s = m.start - S.base; const e = m.end - S.base; if (s >= bs && e <= be) return Object.assign({}, m, { start: s - bs, end: e - bs }); if (e <= ce) return Object.assign({}, m, { start: s + n2, end: e + n2 }); return null; }).filter(Boolean).sort((a, b) => a.start - b.start);
-        const U = sentence(str2, 0, M, { carry: S.carry, carries: S.carries || [], head: S.head, dlg: S.dlg, speaker: S.speaker, asked: false, near: S.near || new Set(), ch: S.ch, pron: S.pron, setting: S.setting, flash: S.flash, cleft: true });
+        const U = sentence(str2, 0, M, { carry: S.carry, carries: S.carries || [], head: S.head, dlg: S.dlg, speaker: S.speaker, asked: false, near: S.near || new Set(), ch: S.ch, pron: S.pron, setting: S.setting, flash: S.flash, xfeat: S.xfeat, cleft: true });
         U.past = S.past; U.unreal = S.unreal; U.map = (s, e) => { if (s < n1) return [bs + s, bs + Math.min(e, n1)]; const a = Math.max(0, s - n2); return [a, Math.max(a + 1, Math.min(ce, e - n2))]; };
         return U;
       });
