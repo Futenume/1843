@@ -138,7 +138,7 @@
     if (!o.ent && /^が(?:ない|なか|ず|れ|せ)/.test(t) && /[泳急騒防稼脱注嗅継塞漕研剥繋仰担]$/.test(o.c)) { o.kind = 'v'; o.x = t; return; }
     if (RE_NTAIL.test(t)) { o.kind = 'n'; o.p = t; return; }
     // 助詞＋ひらがなの言葉。長い助詞から順に、残りが言葉の出だしに見える所で切る。どれも合わなければ、いちばん短い助詞で切る
-    const noun = o.ent || o.c.length > 1 || /^(?:を|は|の|へ|や|が|に|で|と|も|から|まで|より)/.test(t);
+    const noun = o.ent || o.c.length > 1 || /^(?:を|は|の|へ|や|が|に|で|と|も|から|まで|より|(?:だけ|しか|ばかり)(?:が|は|を|も|に|で|の|$))/.test(t);
     let short = 0;
     if (noun) for (let k = t.length - 1; k > 0; k--) {
       if (!RE_CHAIN.test(t.slice(0, k))) continue;
