@@ -276,4 +276,19 @@ test('証拠：バックアップに入れて、別の作品に戻せる。書�
   assert.equal(await P.unpack('new4', odd), 2); const o = (await P.load('new4')).items[0]; assert.deepEqual([o.ots, o.title, o.chars, o.from, o.block, o.sent], ['', '', 0, [], 0, 0]);
 });
 
+test('証拠：つなぐ所は、通信の決まり（CSP）・プライバシーポリシー・README・設定の画面に、もれなく書いてある', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  const csp = /connect-src ([^;"]+)/.exec(read('index.html'))[1].split(' ');
+  const must = [...P.POOLS, ...P.BOOKS.map((x) => new URL(x).origin), 'https://*.calendar.opentimestamps.org', 'https://*.calendar.eternitywall.com'];
+  assert.deepEqual(must.filter((x) => !csp.includes(x)), [], '通信の決まり');
+  const rest = csp.filter((x) => !must.includes(x));
+  assert.deepEqual(rest, ["'self'", 'https://api.anthropic.com', 'https://ja.wikipedia.org', 'https://ja.wiktionary.org'], 'ほかの所を、いっしょに増やしていない');
+  const names = must.map((x) => x.replace('https://', '').replace('*.', ''));
+  for (const f of ['privacy.html', 'README.md']) { const s = read(f); assert.deepEqual(names.filter((x) => !s.includes(x)), [], f); }
+  const app = read('js/app.js'); for (const x of ['opentimestamps.org・eternitywall.com の記録所', 'blockstream.info・mempool.space']) assert.ok(app.includes(x), '設定の「セキュリティ」：' + x);
+  // 記録所の返事に書いてあるアドレスは、CSP で許した形のものだけに、聞きに行く
+  for (const [u, good] of [['https://alice.btc.calendar.opentimestamps.org', true], ['https://finney.calendar.eternitywall.com', true], ['https://calendar.opentimestamps.org', false], ['http://alice.btc.calendar.opentimestamps.org', false],
+    ['https://alice.btc.calendar.opentimestamps.org.evil.example', false], ['https://alice.btc.calendar.opentimestamps.org/x', false], ['https://evil.example/.calendar.opentimestamps.org', false], ['https://ots.btc.catallaxy.com', false]]) assert.equal(T.HOMES.test(u), good, u);
+});
+
 test.after(() => { Date.now = realNow; });

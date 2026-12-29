@@ -842,6 +842,8 @@
           h('ul', { class: 'small' },
             host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
             host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
+            host('opentimestamps.org・eternitywall.com の記録所', '書いた日の証拠（始めた作品だけ。本文から作った短い記号だけ）'),
+            host('blockstream.info・mempool.space', '書いた日の証拠の、確定した日時を確かめるとき（公開の記録の番号だけ）'),
             host('fonts.googleapis.com・fonts.gstatic.com', '文字の形（フォント）')),
           h('label', { class: 'rule-row' },
             h('input', { type: 'checkbox', checked: s.netDict !== false, onchange: (e) => { s.netDict = e.target.checked; changed(); } }),

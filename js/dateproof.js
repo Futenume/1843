@@ -15,7 +15,7 @@
  *   dateproof:<作品の id>            … 自動で残すかどうかと、記録の一覧（日時・記号・証明）
  *   dateproofText:<作品の id>:<鍵>   … その時の、それぞれの話の本文。同じ本文は1つだけ（1話だけ直した日は、1話の分だけ増える）
  *   どちらも、アプリのロックをかけているときは暗号化される。作品を完全に消すと、いっしょに消える
- * はじめはオフ。使う人が、作品ごとに「この作品で始める」を押したときだけ動く（js/views/dateproof.js）
+ * はじめはオフ。使う人が、作品ごとに「この作品で始める」を押したときだけ動く（js/views/dateproof-dialog.js）
  */
 (function (NS) {
   'use strict';
@@ -473,7 +473,7 @@
   const me = { works: null, open: '', fresh: false, looked: '', full: false, timer: 0,
     state(pid) { if (!me.works) me.works = new Map(); if (!me.works.has(pid)) me.works.set(pid, { on: null, wait: true, next: 0, tried: 0, fails: 0 }); return me.works.get(pid); },
     /** 1つ残したあと：送れなかったら、あとで送り直す */
-    did(pid, why) { const st = me.state(pid); if (why !== 'net' && why !== '') return; st.wait = true; st.tried = Date.now(); st.next = st.tried + 5 * 60000; st.fails = why ? st.fails + 1 : 0; } };
+    did(pid, why) { const st = me.state(pid); if (why !== 'net' && why !== '') return; st.wait = true; st.tried = Date.now(); st.next = Math.min(st.next, st.tried + 5 * 60000); st.fails = why ? st.fails + 1 : 0; } };
   async function record(why) {
     const p = NS.App && NS.App.project;
     if (!p || !me.works.has(p.id) || me.full || NS.App.conflict) return;
@@ -481,7 +481,9 @@
     if (me.open !== p.id) { me.open = p.id; me.fresh = true; }
     if (st.on === false) return;
     const now = Date.now(), mark = p.id + '|' + p.updatedAt;
-    if (me.looked === mark || (why !== 'leave' && now - (p.updatedAt || 0) < (me.fresh ? STILL : CALM))) return;
+    // 画面を閉じるときは、保存が終わる前に来る。そのときは印（updatedAt）がまだ前のままなので、見くらべずに進む（同じ本文なら、take が送らずに終わる）
+    const unsaved = why === 'leave' && NS.App.saveState !== 'saved';
+    if ((me.looked === mark && !unsaved) || (why !== 'leave' && now - (p.updatedAt || 0) < (me.fresh ? STILL : CALM))) return;
     const doc = await load(p.id);
     st.on = !!doc && doc.on;
     if (!st.on) return;
@@ -509,12 +511,8 @@
   function run() {
     if (me.timer || !me.works || !me.works.size) return;
     me.timer = setInterval(() => { if (document.visibilityState === 'visible') tick(); }, 60000);
-    document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState !== 'hidden') return;
-      const app = NS.App;
-      if (app && app.project && app.saveState === 'dirty') await app.saveNow();
-      tick('leave');
-    });
+    // 作品の保存は js/app.js がする。証拠にするのは、いま画面にある本文なので、保存が終わるのは待たない
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') tick('leave'); });
     // つながったら、すぐに送り直す
     window.addEventListener('online', () => { me.works.forEach((st) => { st.next = st.tried = st.fails = 0; }); tick(); });
   }
@@ -527,7 +525,7 @@
     } catch (e) { console.warn(e); }
   }
 
-  // ───── 画面（js/views/dateproof.js）から使うもの ─────
+  // ───── 画面（js/views/dateproof-dialog.js）から使うもの ─────
   const app = {
     POOLS, BOOKS, usable, start, tick, load,
     listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },

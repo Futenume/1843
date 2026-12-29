@@ -30,7 +30,7 @@
     `記録所が、あとから書きかえるのがとても難しい、公開の記録に入れます。${TIME}かかります。`]);
   const where = () => h('div', { class: 'stack-sm' },
     h('p', null, '送る先は、OpenTimestamps（オープン・タイムスタンプス）という、だれでも無料で使えるしくみの記録所です（3か所）。公開の記録は、ビットコインの台帳です。お金はかからず、ビットコインを持つこともありません。'),
-    h('p', null, '通信のとき、ほかのサイトを開くときと同じように、あなたのIPアドレス（インターネットでの番号）は相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
+    h('p', null, '通信のとき、ほかのサイトを開くときと同じように、IPアドレス（インターネットでの番号）・ブラウザの種類・夢筆から来たことは、相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
     h('p', null, '夢筆は、OpenTimestamps の公式アプリではありません。'),
     h('p', null, out(SITE, 'OpenTimestamps の公式サイト（英語）')));
   const more = (title, ...body) => h('details', { class: 'bk-more dp-more' }, h('summary', null, title), h('div', { class: 'stack-sm' }, body));
@@ -109,12 +109,14 @@
     const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || '')));
     toast((full ? '端末の保存場所が足りないので、証拠を残せませんでした' : '証拠を残せませんでした：' + ((e && e.message) || e)) + '。作品は、そのままです', 'error');
   }
+  let working = 0; // 送っている間は、裏からの描き直しをしない（押したボタンが入れ替わって、もう一度押せてしまうため）
   /** ボタンを押せなくして、終わるまで待つ（送るのに、数秒かかることがある） */
   async function busy(b, label, fn) {
     if (b.disabled) return;
+    working++;
     const s = b.querySelector('span'), old = s && s.textContent;
     b.disabled = true; b.setAttribute('aria-busy', 'true'); if (s) s.textContent = label;
-    try { await fn(); } catch (e) { sorry(e); } finally { if (b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); if (s) s.textContent = old; } }
+    try { await fn(); } catch (e) { sorry(e); } finally { working--; if (b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); if (s) s.textContent = old; } }
   }
 
   async function open() {
@@ -232,7 +234,7 @@
     await draw();
     box.dataset.on = '1';
     // 裏で確定したり、残したりしたときに、開いたままの一覧も新しくする
-    const again = UI.debounce(() => draw(), 150);
+    const again = UI.debounce(() => { if (!working) draw(); }, 150);
     const stop = D().listen((pid) => { if (pid === p.id) again(); });
     modal({ title: '書いた日の証拠', wide: true, body: box, onClose: stop });
   }
