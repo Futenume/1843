@@ -41,8 +41,8 @@ async function run(browser, name, dev) {
 
   const h = await check('.home-feedback .feedback-link');
   same(h, '作品の一覧のいちばん下');
-  const home = await page.evaluate(() => { const s = document.querySelector('.home-feedback'); return { last: !s.nextElementSibling, text: s.textContent, wide: document.documentElement.scrollWidth <= innerWidth + 1 }; });
-  ok(home.last && /困った所/.test(home.text) && /作品の中身は送りません/.test(home.text) && home.wide, '画面の終わりにあり、何のために聞くのかと、作品の中身は送らないことを書いている');
+  const home = await page.evaluate(() => { const s = document.querySelector('.home-feedback'); const n = s.nextElementSibling; return { last: !n || (n.matches('.home-rights') && !n.nextElementSibling), text: s.textContent, wide: document.documentElement.scrollWidth <= innerWidth + 1 }; });
+  ok(home.last && /困った所/.test(home.text) && /作品の中身は送りません/.test(home.text) && home.wide, '画面の終わり（あとに来るのは © の行だけ）にあり、何のために聞くのかと、作品の中身は送らないことを書いている');
   ok(google.length === 0, '押すまでは、Google に何も読みに行かない');
   // 見えない文（読み上げだけの文）が、画面の外に場所を作って、画面ごと上へずれないこと
   const page0 = await page.evaluate(() => { document.querySelector('.home-feedback .feedback-link').scrollIntoView({ block: 'start' }); return { extra: document.documentElement.scrollHeight - innerHeight, y: scrollY + document.body.scrollTop }; });
