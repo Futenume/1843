@@ -26,6 +26,8 @@
   const OVERLAP = 0.12; // 下の国とこれより多く重なっている領域は「上に重ねたもの」（境を分け合わない）
 
   const keyOf = (a) => a.group || a.id;
+  /** 国（自動で分けた国・飛び地や穴のある国）か。境をほかの国や国境の線と分け合っているので、つかんで動かしたり、頂点を引っぱったりはしない */
+  const fixed = (a) => !!(a && (a.gen === 'country' || a.group || (a.holes && a.holes.length)));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -48,19 +50,20 @@
     }
     return out;
   }
+  /** 点が輪の中か（輪が自分と重なっている所も中。描くときの塗り方と同じ） */
   function inRing(x, y, pts) {
-    let c = false;
+    let c = 0;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const a = pts[i]; const b = pts[j];
-      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c += a[1] > b[1] ? 1 : -1;
     }
-    return c;
+    return c !== 0;
   }
   /** 点が領域の中か（穴の中は外） */
   function inside(x, y, ar) {
     return ar.points.length > 2 && inRing(x, y, ar.points) && !(ar.holes && ar.holes.some((h) => inRing(x, y, h)));
   }
-  /** 輪（いくつでも。重なりは打ち消し合う）の中の小マスごとに fn(k) */
+  /** 輪の中の小マスごとに fn(k)。rings[0] が外の輪、そのあとは穴 */
   function eachCell(T, rings, fn) {
     const { w, h, px } = T;
     let y0 = Infinity; let y1 = -Infinity;
@@ -68,27 +71,36 @@
     const r0 = Math.max(0, Math.ceil(y0 / px - 0.5)); const r1 = Math.min(h - 1, Math.floor(y1 / px - 0.5));
     if (!(r1 >= r0)) return;
     const rows = new Array(r1 - r0 + 1);
-    rings.forEach((r) => {
+    rings.forEach((r, n) => {
       for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-        let a = r[j]; let b = r[i];
+        let a = r[j]; let b = r[i]; let d = 1;
         if (a[1] === b[1]) continue;
-        if (a[1] > b[1]) { const t = a; a = b; b = t; }
+        if (a[1] > b[1]) { const t = a; a = b; b = t; d = -1; }
         const s = Math.max(r0, Math.ceil(a[1] / px - 0.5)); const e = Math.min(r1, Math.ceil(b[1] / px - 0.5) - 1);
         const k = (b[0] - a[0]) / (b[1] - a[1]);
-        for (let y = s; y <= e; y++) (rows[y - r0] || (rows[y - r0] = [])).push(a[0] + ((y + 0.5) * px - a[1]) * k);
+        for (let y = s; y <= e; y++) (rows[y - r0] || (rows[y - r0] = [])).push([a[0] + ((y + 0.5) * px - a[1]) * k, n ? 0 : d]);
       }
     });
     rows.forEach((xs, i) => {
       if (!xs) return;
-      xs.sort((p, q) => p - q);
+      xs.sort((p, q) => p[0] - q[0]);
       const row = (r0 + i) * w;
-      for (let j = 0; j + 1 < xs.length; j += 2) {
-        const x0 = Math.max(0, Math.ceil(xs[j] / px - 0.5)); const x1 = Math.min(w - 1, Math.ceil(xs[j + 1] / px - 0.5) - 1);
+      let turn = 0; let hole = false;
+      for (let j = 0; j + 1 < xs.length; j++) {
+        if (xs[j][1]) turn += xs[j][1]; else hole = !hole;
+        if (!turn || hole) continue;
+        const x0 = Math.max(0, Math.ceil(xs[j][0] / px - 0.5)); const x1 = Math.min(w - 1, Math.ceil(xs[j + 1][0] / px - 0.5) - 1);
         for (let x = x0; x <= x1; x++) fn(row + x);
       }
     });
   }
-  const ringsOf = (ar) => [ar.points].concat(ar.holes || []).filter((r) => r && r.length > 2).map((r) => smooth(r, 3));
+  const turnOf = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a; };
+  /** 領域の輪（なめらかにつないだもの）：外の輪、そのあとに穴。穴は外の輪と逆まわりにそろえる（そのまま塗ると、穴が抜ける） */
+  function ringsOf(ar, step) {
+    const rings = [ar.points].concat(ar.holes || []).filter((r) => r && r.length > 2).map((r) => smooth(r, step || 3));
+    const t = rings.length > 1 ? turnOf(rings[0]) : 0;
+    return rings.map((r, i) => (i && turnOf(r) * t > 0 ? r.reverse() : r));
+  }
 
   // ───── 国ごとにまとめる ─────
   /** 領域を、同じ国（group）ごとにまとめる。描く順（大きい国が先）。see(領域)：いま見えているものだけにするとき（地図の「時代」） */
@@ -766,5 +778,5 @@
     return out;
   }
 
-  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, indexOf, at, counts, sizes, outline, neighbors, grow, erase, merge, drop, carve, split, apply, bannerOf, spot, ringsOf, eachCell };
+  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, indexOf, at, counts, sizes, outline, neighbors, grow, erase, merge, drop, carve, split, apply, bannerOf, spot, ringsOf, eachCell, fixed };
 })(typeof window !== 'undefined' ? window : globalThis);

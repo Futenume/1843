@@ -9,6 +9,7 @@
   const UI = NS.UI;
   const { h, icon, btn, clear, toast } = UI;
   const E = NS.MapEngine;
+  const A = NS.Areas; // 領域（国など）の計算（js/areas.js）
   const AS = NS.MapAssets;
 
   const TOOLS = [
@@ -276,8 +277,7 @@
         lc.setTransform(res, 0, 0, res, 0, 0);
         tmp.areas.forEach((ar) => {
           lc.beginPath();
-          ar.points.forEach((pt, i) => (i ? lc.lineTo(pt[0], pt[1]) : lc.moveTo(pt[0], pt[1])));
-          lc.closePath();
+          traceRings(lc, A.ringsOf(ar, 12));
           lc.fillStyle = hexA(ar.color, 0.32);
           lc.fill();
         });
@@ -1503,6 +1503,7 @@
       const d = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0;
       const dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
+      if (selObjs().every((o) => o.k === 'area' && A.fixed(o.obj))) return;
       pushUndo();
       moveSel(dx, dy);
       commit();
@@ -1697,7 +1698,7 @@
       }
       M.vertex = hit.vertex != null ? hit.vertex : null;
       // スマホでは、詳細のパネルは指を離したときに開く（つかんで動かす間に、地図の下半分を覆わないように）
-      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: NS.Shape.drawers(), cycle };
+      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().filter((o) => !(o.k === 'area' && A.fixed(o.obj))).map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: NS.Shape.drawers(), cycle };
     } else if (e.pointerType === 'touch') {
       M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, clearSel: !e.shiftKey };
     } else {
@@ -1795,7 +1796,7 @@
     } else if (d.kind === 'move') {
       const dx = w.x - d.start.x;
       const dy = w.y - d.start.y;
-      if (!d.moved && Math.hypot(dx, dy) * M.zoom < 3) return;
+      if (!d.moved && (!d.orig.length || Math.hypot(dx, dy) * M.zoom < 3)) return;
       if (!d.moved) {
         if (d.orig.some((o) => layerLocked(layerOf(o.k)))) return;
         d.moved = true;
@@ -1928,7 +1929,7 @@
         if (!layerLocked('stamps')) vm.stamps.forEach((st) => { if (inside(st.x, st.y)) M.sel.push({ k: 'stamp', id: st.id }); });
         if (!layerLocked('labels')) vm.labels.forEach((lb) => { if (inside(lb.x, lb.y)) M.sel.push({ k: 'label', id: lb.id }); });
         if (!layerLocked('paths')) M.map.lines.forEach((ln) => { if (ln.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'path', id: ln.id }); });
-        if (!layerLocked('areas')) vm.areas.forEach((ar) => { if (ar.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'area', id: ar.id }); });
+        if (!layerLocked('areas')) vm.areas.forEach((ar) => { if (!A.fixed(ar) && ar.points.every((pt) => inside(pt[0], pt[1]))) M.sel.push({ k: 'area', id: ar.id }); });
         const seen = new Set();
         M.sel = M.sel.filter((s) => { const k = s.k + s.id; if (seen.has(k)) return false; seen.add(k); return true; });
       }
@@ -2304,7 +2305,7 @@
       for (let gx = gx0; gx <= gx1; gx += step) {
         const wx = (gx + 0.5) * m.cell;
         if (ar.land && M.H[gy * m.gw + gx] <= 0) continue;
-        if (inPoly(wx, wy, ar.points)) sum += kc * kc * f * step * step;
+        if (A.inside(wx, wy, ar)) sum += kc * kc * f * step * step;
       }
     }
     return sum;
@@ -2339,6 +2340,7 @@
 
   function moveSel(dx, dy) {
     selObjs().forEach(({ k, obj }) => {
+      if (k === 'area' && A.fixed(obj)) return; // 国は、境をほかの国と分け合っているので、丸ごとは動かさない
       if (k === 'stamp' || k === 'label') { obj.x = round1(obj.x + dx); obj.y = round1(obj.y + dy); }
       else obj.points = obj.points.map((pt) => [round1(pt[0] + dx), round1(pt[1] + dy)]);
     });
@@ -2373,7 +2375,7 @@
   }
 
   function copySel() {
-    const items = selObjs();
+    const items = selObjs().filter((o) => !(o.k === 'area' && A.fixed(o.obj))); // 国は写せない（同じ所に2つの国は置けない）
     if (items.length) M.clipboard = items.map((o) => ({ k: o.k, data: JSON.parse(JSON.stringify(o.obj)) }));
   }
   function pasteSel() {
@@ -2409,17 +2411,6 @@
     let t = ((px - a[0]) * dx + (py - a[1]) * dy) / l2;
     t = Math.max(0, Math.min(1, t));
     return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
-  }
-  function inPoly(x, y, pts) {
-    let ins = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const xi = pts[i][0];
-      const yi = pts[i][1];
-      const xj = pts[j][0];
-      const yj = pts[j][1];
-      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
-    }
-    return ins;
   }
 
   function stampHit(st, x, y, tol) {
@@ -2487,6 +2478,7 @@
       const list = m[prop];
       for (let i = list.length - 1; i >= 0; i--) {
         const it = list[i];
+        if (k === 'area' && A.fixed(it)) continue; // 国の縁はつかまない（中を押すと選べる）
         if (one && one.k === k && one.id === it.id) {
           for (let v = 0; v < it.points.length; v++) {
             if (Math.hypot(x - it.points[v][0], y - it.points[v][1]) <= tol * 1.4) return { k, id: it.id, vertex: v };
@@ -2503,7 +2495,7 @@
       for (let i = m.areas.length - 1; i >= 0; i--) {
         const ar = m.areas[i];
         if (ar.land && !onLand) continue; // 陸だけを塗る領域は、海をクリックしても選ばない
-        if (inPoly(x, y, ar.points)) return { k: 'area', id: ar.id, inside: true };
+        if (A.inside(x, y, ar)) return { k: 'area', id: ar.id, inside: true };
       }
     }
     return null;
@@ -4856,21 +4848,20 @@
     const ch0 = ctx.canvas.height;
     areas.forEach((ar) => {
       if (ar.points.length < 3) return;
-      const pts = sampleSpline(ar.points, true, 3);
-      if (onCanvas(pts, T0, M.map.cell + 4, cw0, ch0)) shapes.push({ ar, pts });
+      const rings = A.ringsOf(ar);
+      const pts = rings[0];
+      if (onCanvas(pts, T0, M.map.cell + 4, cw0, ch0)) shapes.push({ ar, pts, rings });
     });
     if (!shapes.length) return;
     const paint = (c, y0, y1) => {
-      shapes.forEach(({ ar, pts, span }) => {
+      shapes.forEach(({ ar, rings, span }) => {
         // 帯に分けて描くとき：この帯にかからない領域は描かない
         if (span && (span[1] < y0 || span[0] > y1)) return;
         c.save();
         c.beginPath();
-        c.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
-        c.closePath();
+        traceRings(c, rings);
         const op = ar.opacity != null ? ar.opacity : 0.22;
-        if (habitatOf(ar)) { hatchArea(c, ar, pts); c.restore(); return; }
+        if (habitatOf(ar)) { hatchArea(c, ar, rings); c.restore(); return; }
         if (look === 'edge') {
           // 境の内側だけを、外から内へうすれていく色の帯で示す（中はほとんど塗らず、地形の絵を活かす）
           c.fillStyle = hexA(ar.color, op * 0.22);
@@ -5780,13 +5771,12 @@
    * すみかの塗り：斜線の網かけと点線のふち（国の塗り分けの上に重ねても見分けられるように）。
    * c にはすでに領域の形の道筋がある
    */
-  function hatchArea(c, ar, pts) {
+  function hatchArea(c, ar, rings) {
+    const pts = rings[0];
     const op = ar.opacity != null ? ar.opacity : 0.22;
     const cell = M.map.cell;
     const shape = new Path2D();
-    shape.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
-    shape.closePath();
+    traceRings(shape, rings);
     c.save();
     c.fillStyle = hexA(ar.color, op * 0.35);
     c.fill(shape);
@@ -5809,15 +5799,21 @@
     c.stroke(shape);
     c.restore();
   }
+  /** 領域の輪（外の輪と穴。A.ringsOf）を、いまの path に入れる。穴は逆まわりなので、そのまま塗ると抜ける */
+  function traceRings(c, rings) {
+    rings.forEach((r) => {
+      c.moveTo(r[0][0], r[0][1]);
+      for (let i = 1; i < r.length; i++) c.lineTo(r[i][0], r[i][1]);
+      c.closePath();
+    });
+  }
   function drawArea(ctx, ar) {
     if (ar.points.length < 3) return;
-    const pts = sampleSpline(ar.points, true, 3);
+    const rings = A.ringsOf(ar);
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.closePath();
-    if (habitatOf(ar)) { hatchArea(ctx, ar, pts); ctx.restore(); return; }
+    traceRings(ctx, rings);
+    if (habitatOf(ar)) { hatchArea(ctx, ar, rings); ctx.restore(); return; }
     ctx.fillStyle = hexA(ar.color, ar.opacity != null ? ar.opacity : 0.22);
     ctx.fill();
     ctx.setLineDash([6, 3.5]);
@@ -7924,7 +7920,7 @@
     const linked = [];
     // 国を先に作り、ほかの地名の所在地にする
     const countryOf = (x, y) => {
-      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(x, y, a.points));
+      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && A.inside(x, y, a));
       if (!ar) return '';
       const e = p.entries.find((q) => q.type === 'place' && q.name === ar.name);
       return e ? e.id : '';
@@ -8103,7 +8099,7 @@
       lc.setTransform(k, 0, 0, k, 0, 0);
       result.areas.forEach((ar) => {
         lc.beginPath();
-        ar.points.forEach((pt, i) => (i ? lc.lineTo(pt[0], pt[1]) : lc.moveTo(pt[0], pt[1])));
+        traceRings(lc, A.ringsOf(ar, 12));
         lc.closePath();
         lc.fillStyle = hexA(ar.color, 0.45);
         lc.fill();
