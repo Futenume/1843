@@ -165,6 +165,12 @@
     return T;
   }
   const indexOf = (T, key) => T.list.findIndex((g) => g.key === key);
+  /** 形はそのままで、領域の物（名前・色・元に戻したあとの写しなど）だけが入れ替わったとき：表の国を、今の地図の物に合わせる */
+  function refresh(T) {
+    const by = new Map(groups(T.map, T.see).map((g) => [g.key, g]));
+    T.list.forEach((g) => { const q = by.get(g.key); if (q) Object.assign(g, q); else g.areas = []; });
+    return T;
+  }
   /** 地図の座標の所の国（なければ null）。陸だけの国は、海の上では選ばない */
   function at(T, x, y) {
     const cx = Math.floor(x / T.px); const cy = Math.floor(y / T.px);
@@ -677,7 +683,7 @@
    * 自動で引いた国境（gen:'country'）だけを扱い、自分で描いた線には触れない
    */
   function borders(T, C, lines) {
-    const { w, h, px, lab, land } = T;
+    const { w, h, px, land } = T;
     const { Z, box } = zoneOf(T, C, 3);
     const mine = lines.filter((l) => l.kind === 'border' && l.gen === 'country' && (!T.see || T.see(l)));
     const auto = T.list.some((g) => g.gen === 'country' && g.areas.length);
@@ -778,5 +784,5 @@
     return out;
   }
 
-  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, indexOf, at, counts, sizes, outline, neighbors, grow, erase, merge, drop, carve, split, apply, bannerOf, spot, ringsOf, eachCell, fixed };
+  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, refresh, indexOf, at, counts, sizes, outline, neighbors, grow, erase, merge, drop, carve, split, apply, bannerOf, spot, ringsOf, eachCell, fixed };
 })(typeof window !== 'undefined' ? window : globalThis);

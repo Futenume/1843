@@ -33,14 +33,15 @@
     // ───── 表 ─────
     /** 領域の形の印（形・つながりが変わったら変わる。名前や色では変わらない） */
     function shapeSig(map) {
+      const era = kit.era();
       let s = map.areas.length + ':';
       map.areas.forEach((a) => {
         let v = 0;
         a.points.forEach((p, i) => { v += p[0] * (1 + (i % 7) * 0.013) + p[1] * (1.7 + (i % 5) * 0.011); });
         (a.holes || []).forEach((r) => r.forEach((p, i) => { v += p[0] * (0.7 + (i % 3) * 0.012) + p[1] * (0.9 + (i % 4) * 0.017); }));
-        s += a.id + '/' + (a.group || '') + '/' + (a.land ? 1 : 0) + (a.creature || '') + (a.gen || '') + a.points.length + '/' + v.toFixed(1) + ';';
+        s += a.id + '/' + (a.group || '') + '/' + (a.land ? 1 : 0) + (a.creature || '') + (a.gen || '') + a.points.length + '/' + v.toFixed(1) + (era ? '/' + (a.from || '') + '-' + (a.until || '') : '') + ';';
       });
-      return s + '|' + kit.era();
+      return s + '|' + era;
     }
     const revOf = (m) => (m.contentRev || 0) + '|' + kit.era();
     /** 小マスの表（形が変わっていなければ、前のものを使う） */
@@ -81,7 +82,8 @@
     function keyOfLabel(lb) {
       if (!lb) return '';
       const list = M().map.areas;
-      const a = list.find((x) => x.nameLabel && x.nameLabel === lb.id) || (lb.group ? list.find((x) => A.keyOf(x) === lb.group) : null);
+      const a = list.find((x) => x.nameLabel && x.nameLabel === lb.id) || (lb.group ? list.find((x) => A.keyOf(x) === lb.group) : null)
+        || (lb.style === 'region' && lb.text ? list.find((x) => x.name === lb.text && !x.creature && !(x.nameLabel && M().map.labels.some((l) => l.id === x.nameLabel))) : null);
       return a ? A.keyOf(a) : '';
     }
     /** 国のまとまり（いま見えているもの） */
@@ -322,6 +324,15 @@
       }
       kit.draw(true);
     }
+    /** Esc：なぞりかけならやめる。そうでなければ、国の選びを外す（どちらもなければ false） */
+    function escape() {
+      const m = M(); const N = st();
+      if (m.drag && m.drag.kind === 'nation') { cancel(); return true; }
+      if (!N.key || mode() === 'new') return false;
+      N.key = ''; m.newArea = null;
+      kit.renderInspector(); kit.updateHint();
+      return true;
+    }
     /** 2本目の指が触れた・Esc：なぞりかけをやめる */
     function cancel() { const m = M(); if (m.drag && m.drag.kind === 'nation') { if (m.drag.moved) dropUnheld(); m.drag = null; } }
     function dropUnheld() { const P = st().paint; if (P && !P.held) dropPaint(); }
@@ -357,7 +368,7 @@
       const info = A.apply(T, C);
       settle(T);
       const P = N.paint;
-      if (P) { P.held = true; P.sig = N.sig || shapeSig(m.map); }
+      if (P) { P.held = true; P.sig = shapeSig(m.map); }
       if (N.key && !m.map.areas.some((a) => A.keyOf(a) === N.key)) N.key = '';
       kit.changed();
       kit.renderInspector();
@@ -489,6 +500,18 @@
       if (lb) lb.text = v;
     }
 
+    /** 国の名前の文字を、国の中の空いている所に置く（文字だけを消したあと、もう一度出すとき） */
+    function showName(key) {
+      const m = M(); const g = find(key); const T = tableFor(key);
+      const p = g && A.spot(T, A.indexOf(T, key), g.name, null);
+      if (!p) return;
+      const r1 = (v) => Math.round(v * 10) / 10;
+      const lb = { id: 'lb' + E.sid(), x: r1(p.x), y: r1(p.y), text: g.name, style: 'region', size: p.fs, rotation: p.rot || 0, vertical: false, curve: 0, group: key };
+      if (g.gen) lb.gen = g.gen;
+      m.map.labels = m.map.labels.concat([lb]);
+      areasOf(key).forEach((a) => { a.nameLabel = lb.id; });
+    }
+
     // ───── 「詳細」に出すもの ─────
     const dot = (color) => h('span', { class: 'nat-dot', style: { background: color }, 'aria-hidden': 'true' });
     /** 選んだ国の見出し：名前・広さと、範囲を直すボタン */
@@ -500,19 +523,37 @@
       const many = table().list.filter((x) => x.areas.length).length > 1;
       return h('div', { class: 'nat-head' },
         h('div', { class: 'nat-title' }, dot(g.color), h('strong', null, nameOf(g)),
-          km2 > 0 ? h('span', { class: 'nat-size' }, '約' + kit.fmtArea(km2) + '（' + compare(km2) + '）') : null),
-        h('p', { class: 'small nat-lit' }, '地図で明るく光っている所が、この範囲です。'),
-        h('div', { class: 'nat-acts' },
-          btn('広げる', { icon: 'expand', small: true, title: 'なぞった所まで、この範囲を広げる', onClick: () => start('grow', key) }),
-          btn('けずる', { icon: 'eraser', small: true, title: 'なぞった所を、この範囲からはずす', onClick: () => start('cut', key) }),
-          btn('分ける', { icon: 'flip', small: true, title: '線を引いて、2つに分ける', onClick: () => start('split', key) }),
-          !over && many ? btn('まとめる', { icon: 'link', small: true, title: 'ほかの国を、この国にまとめる', onClick: () => mergeDialog(key) }) : null));
+          btn('一覧へ', { icon: 'rows', small: true, ghost: true, class: 'nat-back', title: '国・領域の一覧に戻る', onClick: () => { PREF.tab = 'nation'; kit.savePref(); kit.clearSel(); kit.renderInspector(); kit.draw(true); } })),
+        h('p', { class: 'small nat-lit' }, '光っている所が範囲です。', km2 > 0 ? h('span', { class: 'nat-size', title: '面積' }, '約' + kit.fmtArea(km2) + '（' + compare(km2) + '）') : null),
+        h('div', { class: 'nat-tiles' },
+          tile('広げる', 'expand', 'なぞった所まで、この範囲を広げる', () => start('grow', key)),
+          tile('けずる', 'eraser', 'なぞった所を、この範囲からはずす', () => start('cut', key)),
+          tile('分ける', 'flip', '線を引いて、2つに分ける', () => start('split', key)),
+          !over && many ? tile('まとめる', 'link', 'ほかの国を、この国にまとめる', () => mergeDialog(key)) : null));
     }
+    const tile = (label, ic, title, onclick) => h('button', { type: 'button', class: 'nat-tile', title, onclick }, icon(ic, 18), h('span', null, label));
     /** 国・領域の一覧。押すと、その国を選んで光らせ、見える所へ寄せる */
     function list(onPick, on) {
       const gs = groups().map((g) => ({ g, km2: sizeOf(g.key) })).sort((a, b) => b.km2 - a.km2);
       return h('div', { class: 'nat-list' }, gs.map(({ g, km2 }) => h('button', { type: 'button', class: 'nat-row' + (on === g.key ? ' active' : ''), dataset: { key: g.key }, onclick: () => onPick(g.key) },
         dot(g.color), h('span', { class: 'nat-name' }, nameOf(g), g.creature ? h('span', { class: 'small muted' }, '（すみか）') : null), h('span', { class: 'small nat-km' }, km2 > 0 ? kit.fmtArea(km2) : ''))));
+    }
+    /** 「詳細」のタブ「国・領域」：色の塗り方・国の一覧・国を足すボタン */
+    function tab() {
+      const parts = [];
+      if (has()) {
+        const now = kit.look();
+        parts.push(UI.field('範囲の見せ方', h('div', { class: 'nat-look2', role: 'group', 'aria-label': '範囲の見せ方' }, [['fill', '中まで塗る'], ['edge', 'ふちだけ塗る']].map(([v, l]) => h('button', {
+          type: 'button', class: 'nat-pick' + (now === v ? ' active' : ''), dataset: { look: v }, 'aria-pressed': String(now === v), onclick: () => { if (now !== v) kit.setLook(v); },
+        }, l)))));
+        parts.push(h('p', { class: 'small nat-lit' }, '国を押すと、その範囲が地図で光ります。'));
+        parts.push(list((key) => { kit.low(); kit.select(key); show(key); }, ''));
+      } else parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
+      parts.push(h('div', { class: 'nat-acts' },
+        has() ? btn('範囲を直す', { icon: 'polygon', small: true, title: '道具「領域」で、広げる・けずる・分ける', onClick: () => { kit.setTool('area', true); if (mode() === 'new') setMode('grow'); } }) : null,
+        btn(has() ? '描いて足す' : '自分で描く', { icon: 'pen', small: true, title: '国や領地の形を、囲んで描く', onClick: () => start('new', '') }),
+        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: kit.countriesDialog })));
+      return parts;
     }
     /** はじめて「領域」を開いたときの、短い説明 */
     function intro() {
@@ -520,16 +561,16 @@
       const box = h('div', { class: 'nat-intro' },
         h('strong', null, '「領域」は、国や領地の範囲です'),
         h('ol', null,
-          h('li', null, '国を押すと、範囲が明るく光ります。'),
-          h('li', null, '「広げる」でなぞった所は、その国になります。'),
-          h('li', null, '間違えたら、上の「元に戻す」で戻せます。')),
-        btn('わかった', { small: true, primary: true, onClick: () => { UI.lsSet('tsuzuri.map.areaIntro', true); kit.renderInspector(); } }));
+          h('li', null, '国を押すと、範囲が光ります。'),
+          h('li', null, 'なぞると、そこまで国が広がります。'),
+          h('li', null, '間違えても「元に戻す」で戻せます。')),
+        btn('わかった', { small: true, primary: true, onClick: () => { UI.lsSet('tsuzuri.map.areaIntro', true); kit.renderInspector(); M().inspector.scrollTop = 0; } }));
       return box;
     }
     const HOW = {
-      grow: 'なぞった所まで広がります。ほかの国を押すと、直す国が替わります。',
-      cut: 'なぞった所が、この国からはずれます。',
-      split: 'この国を横切る線を引くと、2つに分かれます。',
+      grow: 'なぞった所まで広がります。ほかの国を押すと替わります。',
+      cut: 'なぞった所が、範囲からはずれます。',
+      split: '横切る線を引くと、2つに分かれます。',
     };
     const FIRST = {
       grow: '広げたい国を押すか、国の中から外へなぞってください。',
@@ -554,10 +595,8 @@
       const g = find(N.key);
       const box = m.newArea ? kit.newBox() : null;
       if (box) parts.push(box);
-      parts.push(h('div', { class: 'nat-now' },
-        g ? h('div', { class: 'nat-title' }, dot(g.color), h('strong', null, nameOf(g))) : null,
-        h('p', { class: 'small' }, g ? HOW[md] : FIRST[md])));
-      if (md !== 'split') parts.push(UI.field('筆の大きさ', kit.range(size(), 3, 160, 1, (v) => { PREF.area.size = v; kit.savePref(); kit.draw(true); }, (v) => Math.round(v))));
+      if (!box) parts.push(h('p', { class: 'small nat-now' }, g ? [dot(g.color), h('strong', null, nameOf(g)), '：', HOW[md]] : FIRST[md]));
+      if (md !== 'split') parts.push(h('div', { class: 'nat-size-row' }, h('span', { class: 'field-label' }, '筆の大きさ'), kit.range(size(), 3, 160, 1, (v) => { PREF.area.size = v; kit.savePref(); kit.draw(true); }, (v) => Math.round(v))));
       parts.push(h('div', { class: 'nat-acts' },
         g ? btn('名前・色など', { icon: 'pen', small: true, onClick: () => { kit.setTool('select'); kit.select(g.key); kit.setSheet(true); } }) : null,
         g && !isOver(g.key) && table().list.filter((x) => x.areas.length).length > 1 ? btn('まとめる', { icon: 'link', small: true, onClick: () => mergeDialog(g.key) }) : null,
@@ -583,7 +622,7 @@
 
     return {
       MODES, table, pickAt, find, nameOf, keyOfLabel, labelOf, areasOf, isOver, sizeOf, compare, litKey, drawUnder, busy, mode, setMode, enter, start, ring, sizeBy,
-      down, move, up, cancel, removeKeys, removeAsk, overlap, carveOut, rename, head, list, pane, show, hint, dot, groups, has, dropPaint,
+      down, move, up, cancel, escape, showName, removeKeys, removeAsk, overlap, carveOut, rename, head, list, tab, pane, show, hint, dot, groups, has, dropPaint,
       get key() { return st().key; }, set key(k) { st().key = k; },
     };
   }

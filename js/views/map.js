@@ -84,6 +84,57 @@
   function savePref() { UI.lsSet('tsuzuri.mapPref', PREF); }
 
   function P() { return NS.App.project; }
+
+  // ───── 国などの範囲（道具「領域」・選んだ国を光らせる）：js/views/map-nation.js ─────
+  const NAT = NS.MapNation.make({
+    m: () => M, pref: PREF, savePref, colors: AREA_COLORS,
+    era: () => (eraAt() ? String(M.map.style.era) : ''), visible: (o) => aliveAt(o, eraAt()),
+    creatureName: (id) => { const c = P().entries.find((x) => x.id === id); return c ? (c.name || '生き物') + 'のすみか' : ''; },
+    areaKm2: (ar) => areaKm2(ar), fmtArea: (v) => fmtArea(v), subRowKm2, scaleSig,
+    view: () => curView(), fresh: pictureFresh, layerHidden: (k) => layerHidden(k), layerLocked: (k) => layerLocked(k),
+    finishDraft: () => finishDraft(), renderInspector: () => renderInspector(), updateHint: () => updateHint(), draw: (v) => draw(v), setTool: (id, u) => setTool(id, u), setSheet: (v) => setSheet(v),
+    pushUndo: () => pushUndo(), undo: () => undo(), range: (...a) => range(...a), countriesDialog: () => countriesDialog(),
+    look: () => M.map.style.areaStyle || pal().areaStyle || 'fill', setLook: (v) => { pushUndo(); M.map.style.areaStyle = v; commit(); draw(); renderInspector(); },
+    low: () => { M.sheetFull = false; }, changed: natChanged, clearSel: () => { M.sel = []; M.vertex = null; }, select: selectNation, newPane: newAreaPane, newBox: () => newAreaBox(), reveal,
+  });
+  /** 小マスの上から y 番目の行の、小マス1つの広さ（km²）。世界地図（と切り出した地図）は、緯度で東西が縮む */
+  function subRowKm2() {
+    const m = M.map; const g = geoOf(m); const kc = (m.style.kmPerCell || 4) / A.SUB; const px = m.cell / A.SUB;
+    const cts = g ? Math.cos(g.ts * Math.PI / 180) : 1;
+    return (y) => kc * kc * (g ? Math.cos(E.geoAt(m, g, 0, (y + 0.5) * px)[1] * Math.PI / 180) / cts : 1);
+  }
+  function scaleSig() { const m = M.map; return [m.style.kmPerCell, m.style.world, m.style.grid, m.region ? JSON.stringify(m.region.geo || 0) : ''].join('|'); }
+  /** 画面に出ている地図の絵が、いまの中身どおりか */
+  function pictureFresh() {
+    if (M.shown === 'scene') return !M.sceneDirty;
+    const V = M.vcache;
+    return M.shown === 'view' && !!V && V.key === liveKey(curView()) + '|' + (M.contentRev || 0) + '|' + (M.terrainView || 0);
+  }
+  /** 国の範囲を直した：新しい絵ができるまでは、前の絵を見せておく（一度に描き直して止まらないように。なぞった所の色は、上に重ねてある） */
+  function natChanged() {
+    commit();
+    draw();
+    M.sceneStandIn = true;
+    if (M.vcache && M.vcache.view) M.vcache.rev = M.contentRev;
+  }
+  function selectNation(key) {
+    const a = M.map.areas.find((x) => A.keyOf(x) === key && aliveAt(x, eraAt())) || M.map.areas.find((x) => A.keyOf(x) === key);
+    M.sel = a ? [{ k: 'area', id: a.id }] : [];
+    M.vertex = null;
+    renderInspector();
+    draw(true);
+  }
+  /** 地図の範囲 b（x0, y0, x1, y1）が見える所に来るよう、地図を動かす（もう見えていれば、そのまま。大きすぎれば引き、小さすぎれば寄る） */
+  function reveal(b) {
+    const vh = viewCenter().cy * 2; const pad = 18;
+    const w = Math.max(1, b[2] - b[0]); const hh = Math.max(1, b[3] - b[1]);
+    const x0 = M.ox + b[0] * M.zoom; const y0 = M.oy + b[1] * M.zoom;
+    const small = Math.max(w, hh) * M.zoom < 56;
+    if (!small && x0 >= 0 && y0 >= 0 && x0 + w * M.zoom <= M.cw && y0 + hh * M.zoom <= vh) return;
+    const fitZ = Math.min((M.cw - pad * 2) / w, (vh - pad * 2) / hh);
+    M.zoom = clamp(small ? Math.min(fitZ, 90 / Math.max(w, hh)) : Math.min(M.zoom, fitZ), 0.1, 16);
+    centerOn((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+  }
   /**
    * 色調（地図全体のフィルター）：画面では地図のキャンバスに SVG の色の行列をかけ、書き出しでは画素に同じ計算をする
    */
@@ -359,6 +410,7 @@
     // 現実の世界の方は、場所を選んでから「作成」が出る
     const syncGo = () => { go.hidden = kind === 'real' && !(real && real.chosen()); };
     const addMap = (m) => {
+      if (m.areas.length && !m.style.areaStyle) m.style.areaStyle = 'fill'; // 国の範囲が、開いた時から分かるように（「地図の設定」で変えられる）
       P().maps.push(m);
       // 新しい地図は、いつも「選択」から始める（前の地図で「陸」などを使っていたとき、町や国を押そうとして、陸を描いてしまわないように）
       if (PREF.tool !== 'select') { PREF.tool = 'select'; savePref(); }
@@ -507,6 +559,7 @@
     const top = h('div', { class: 'map-topbar' },
       mapSel,
       h('div', { class: 'toolbar-group' }, M.undoBtn, M.redoBtn),
+      btn('地図の設定', { icon: 'sliders', small: true, class: 'map-set', title: '国の色の塗り方・配色・縮尺・題名など、この地図の設定を開く', onClick: openMapSettings }),
       h('div', { class: 'toolbar-group' },
         btn('', { icon: 'minus', ghost: true, title: '縮小（-）', onClick: () => zoomBy(0.8) }),
         btn('', { icon: 'plus', ghost: true, title: '拡大（+）', onClick: () => zoomBy(1.25) }),
@@ -514,8 +567,8 @@
       h('div', { class: 'toolbar-group' },
         layersBtn,
         btn('書き出し', { icon: 'image', small: true, title: '画像（PNG）として書き出す', onClick: exportDialog }),
-        btn('', { icon: 'info', ghost: true, title: 'キー操作の一覧（?）', onClick: showShortcuts }),
-        btn('', { icon: 'panel', ghost: true, title: 'パネルを表示/隠す', onClick: () => setSheet(!M.layout.classList.contains('sheet-open')) })));
+        btn('詳細', { ghost: true, small: true, title: 'パネルを表示/隠す', onClick: () => setSheet(!M.layout.classList.contains('sheet-open')) }),
+        btn('', { icon: 'info', ghost: true, class: 'map-keys', title: 'キー操作の一覧（?）', onClick: showShortcuts })));
 
     M.toolbar = h('div', { class: 'map-tools', role: 'toolbar', 'aria-label': '地図の道具' });
     TOOLS.forEach((t) => M.toolbar.appendChild(h('button', {
@@ -568,6 +621,18 @@
     M.layout.classList.toggle('sheet-open', !!open);
     setTimeout(refitForSheet, 0);
   }
+  /** 上の「地図の設定」：選んだ物や、ほかの道具から離れて、「詳細」の「地図の設定」を開く。もう出ていれば閉じる */
+  function openMapSettings() {
+    const open = M.layout.classList.contains('sheet-open');
+    if (open && inspTab() === 'map') { setSheet(false); return; }
+    PREF.tab = 'map'; savePref();
+    M.sheetFull = true; // スマートフォンでは、設定がたくさん見える高さで
+    if (M.draft) finishDraft();
+    M.sel = []; M.vertex = null;
+    if (PREF.tool !== 'select' && PREF.tool !== 'pan') setTool('select'); else { renderInspector(); draw(true); }
+    M.inspector.scrollTop = 0;
+    setSheet(true);
+  }
   /** 「詳細」の開け閉め・高さの切り替えのあと。地図の大きさが変わらなくても、自分で動かしていなければ、見えている所に収め直す */
   function refitForSheet() {
     if (!M) return;
@@ -601,11 +666,18 @@
     if (id !== 'area') M.newArea = null;
     PREF.tool = id;
     savePref();
+    if (id === 'area') NAT.enter();
     M.toolbar.querySelectorAll('.map-tool').forEach((b) => {
       b.classList.toggle('active', b.dataset.tool === id);
       b.setAttribute('aria-pressed', b.dataset.tool === id ? 'true' : 'false');
     });
     M.canvas.dataset.tool = id;
+    // 道具の列が横に長いとき（スマートフォン）：いまの道具が、列の見えている所に来るように
+    const on = M.toolbar.querySelector('.map-tool.active');
+    if (on && M.toolbar.scrollWidth > M.toolbar.clientWidth + 1) {
+      const a = on.offsetLeft - M.toolbar.offsetLeft; const b = a + on.offsetWidth; const v = M.toolbar.scrollLeft;
+      if (a < v || b > v + M.toolbar.clientWidth) M.toolbar.scrollLeft = a - (M.toolbar.clientWidth - on.offsetWidth) / 2;
+    }
     if (id !== 'select') { M.sel = []; M.vertex = null; }
     if (fromUser && NS.Shape.drawers() && !['select', 'pan', 'erase', 'measure'].includes(id)) setSheet(true);
     renderInspector();
@@ -628,7 +700,7 @@
   function updateHint() {
     const t = TOOLS.find((x) => x.id === PREF.tool);
     const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    M.hint.textContent = t ? ((coarse && TOUCH_HINTS[t.id]) || t.hint) : '';
+    M.hint.textContent = t ? ((t.id === 'area' && NAT.hint(coarse)) || (t.id === 'select' && NAT.has() && (coarse ? '国を押すと、その範囲が光ります。町や文字も、押すと選べます。指でなぞると地図が動きます（2本指で拡大）' : '国をクリックすると、その範囲が光ります。町・文字・道も、クリックで選べます')) || (coarse && TOUCH_HINTS[t.id]) || t.hint) : '';
     clear(M.draftBar);
     if (M.regionPick) {
       M.draftBar.hidden = false;
@@ -1490,7 +1562,7 @@
       }
     }
     if (e.key === 'Escape') {
-      if (M.draft) { M.draft = null; updateHint(); draw(true); } else { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
+      if (M.draft) { M.draft = null; updateHint(); draw(true); } else if (PREF.tool === 'area' && NAT.escape()) draw(true); else { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
       return;
     }
     if (e.key === 'Enter' && M.draft) { finishDraft(); return; }
@@ -1532,6 +1604,7 @@
       if (PREF.tool === 'stamp') PREF.stamp.s = clamp(PREF.stamp.s * f, 0.2, 6);
       else if (PREF.tool === 'scatter') PREF.scatter.size = clamp(PREF.scatter.size * f, 4, 200);
       else if (PREF.tool === 'erase') PREF.erase.size = clamp(PREF.erase.size * f, 3, 200);
+      else if (PREF.tool === 'area') { if (!NAT.ring()) return; NAT.sizeBy(f); }
       else PREF.brush.size = clamp(Math.round(PREF.brush.size * f) || 1, 1, 40);
       savePref();
       renderInspector();
@@ -1553,6 +1626,7 @@
       const [a, b] = Array.from(M.pointers.values());
       M.pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy) || 1, cx: (a.sx + b.sx) / 2, cy: (a.sy + b.sy) / 2, zoom: M.zoom, ox: M.ox, oy: M.oy };
       if (M.drag && M.drag.kind === 'stroke') endStroke();
+      NAT.cancel(); // 国の範囲をなぞりかけていたら、やめる（2本指で地図を動かしたいだけのことが多い）
       M.drag = null;
       M.freehand = null;
       return;
@@ -1594,6 +1668,7 @@
       draw();
       return;
     }
+    if (tool === 'area' && NAT.down(w)) { draw(true); return; }
     if (tool === 'path' || tool === 'area') {
       if (layerLocked(tool === 'path' ? 'paths' : 'areas')) { toast('レイヤーが隠れているか、ロックされています'); return; }
       if (M.draft) {
@@ -1737,9 +1812,10 @@
         const cur = hd ? (hd.kind === 'rotate' ? 'grab' : 'nwse-resize') : '';
         if (M.canvas.style.cursor !== cur) M.canvas.style.cursor = cur;
       }
-      if (M.draft || (PREF.tool === 'measure' && M.measure && !M.measure.done) || ['stamp', 'scatter', 'erase', 'land', 'water', 'relief', 'ground'].includes(PREF.tool)) draw(true);
+      if (M.draft || (PREF.tool === 'measure' && M.measure && !M.measure.done) || ['stamp', 'scatter', 'erase', 'land', 'water', 'relief', 'ground'].includes(PREF.tool) || NAT.ring()) draw(true);
       return;
     }
+    if (d.kind === 'nation') { NAT.move(w); return; }
     if (d.kind === 'scale' || d.kind === 'rotate') {
       const obj = findObj(d.k, d.id);
       if (!obj) return;
@@ -1852,7 +1928,9 @@
     const d = M.drag;
     if (!d) return;
     if (d.kind === 'stroke') { endStroke(); return; }
+    if (d.kind === 'nation' && e.type === 'pointercancel') { NAT.cancel(); draw(true); return; }
     M.drag = null;
+    if (d.kind === 'nation') { NAT.up(d); return; }
     if (d.kind === 'pan') {
       if (d.clearSel && !d.moved) { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
       // 指で、選んでいない物を動かさずに押して離した（タップ）：それを選ぶ
@@ -2029,6 +2107,8 @@
   function createArea(pts) {
     pushUndo();
     const ar = { id: UI.uid('ar'), points: pts, color: PREF.area.color, opacity: PREF.area.opacity, name: '' };
+    if (landShare(pts) >= 0.4) ar.land = true; // おもに陸を囲んだ：海にはみ出した所は塗らない（「陸だけを塗る」で変えられる）
+    if (!M.map.areas.length && !M.map.style.areaStyle) M.map.style.areaStyle = 'fill'; // はじめての領域：範囲がはっきり見える塗り方で
     M.map.areas.push(ar);
     commit();
     M.newArea = ar.id; // 「詳細」のいちばん上に、名前の欄を出す（道具はそのままなので、続けて次の領域も描ける）
@@ -2037,6 +2117,22 @@
     // 「詳細」を閉じて描いていたときは、名前を付ける所をお知らせで
     const box = M.inspector.querySelector('.area-new');
     if (box && !(box.getBoundingClientRect().height > 0)) toast('領域を描きました', null, { label: '名前を付ける', onClick: () => { if (!M || M.newArea !== ar.id) return; setSheet(true); renderInspector(true); } });
+  }
+  /** 輪の中の、陸の割合（0〜1。およそ） */
+  function landShare(pts) {
+    const m = M.map;
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    pts.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+    let n = 0; let land = 0;
+    for (let j = 0; j < 36; j++) {
+      for (let i = 0; i < 36; i++) {
+        const x = x0 + (x1 - x0) * (i + 0.5) / 36; const y = y0 + (y1 - y0) * (j + 0.5) / 36;
+        if (!A.inRing(x, y, pts)) continue;
+        n++;
+        if (E.sampleH(M.H, m.gw, m.gh, m.cell, x, y) > 0) land++;
+      }
+    }
+    return n ? land / n : 0;
   }
   /** いま描いた領域に、名前を付ける欄（国の名前なら、人物の「国籍」で選べるようになる） */
   function newAreaBox() {
@@ -2048,10 +2144,17 @@
     let undoPushed = false;
     const box = h('div', { class: 'area-new' },
       UI.field('いま描いた領域の名前', h('input', { class: 'input', type: 'text', value: ar.name || '', dataset: { focus: '1' }, placeholder: '例：エルミナ王国', enterkeyhint: 'done',
-        oninput: (e) => { if (!undoPushed) { pushUndo(); undoPushed = true; } ar.name = e.target.value; commit(); draw(); more(); },
+        oninput: (e) => { if (!undoPushed) { pushUndo(); undoPushed = true; } NAT.rename(A.keyOf(ar), e.target.value); commit(); draw(); more(); },
         onchange: () => nationNamed(ar),
         onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); } }),
         M.errand ? null : '国の名前にすると、人物の「国籍」で選べます'), folk);
+    // 下に別の国があるとき：上に重ねたままにするか、切り取って独立した国にするか
+    if (!ar.creature && M.newKept !== ar.id && NAT.overlap(ar) > 0.15) {
+      box.appendChild(h('div', { class: 'area-new-cut' }, h('p', { class: 'small' }, '下に、ほかの国があります。どちらにしますか？'),
+        h('div', { class: 'row wrap' },
+          btn('独立した国にする', { icon: 'flag', small: true, primary: true, title: '下の国から切り取って、新しい国にする', onClick: () => NAT.carveOut(ar) }),
+          btn('重ねたままにする', { small: true, title: '国の中の地方・森・交易の範囲など', onClick: () => { M.newKept = ar.id; renderInspector(); } }))));
+    }
     more();
     return box;
   }
@@ -2363,6 +2466,8 @@
       }
     }
     const ids = new Set(items.map((o) => o.k + ':' + o.id));
+    const nations = Array.from(new Set(items.filter((o) => o.k === 'area' && A.fixed(o.obj)).map((o) => A.keyOf(o.obj))));
+    if (nations.length) NAT.removeKeys(nations); // 国は、飛び地・国境・名前もいっしょに
     M.map.stamps = M.map.stamps.filter((x) => !ids.has('stamp:' + x.id));
     M.map.labels = M.map.labels.filter((x) => !ids.has('label:' + x.id));
     M.map.lines = M.map.lines.filter((x) => !ids.has('path:' + x.id));
@@ -3360,6 +3465,7 @@
     if (t === 'land' || t === 'water' || t === 'relief' || t === 'ground') return PREF.brush.size * M.map.cell;
     if (t === 'scatter') return PREF.scatter.size;
     if (t === 'erase') return PREF.erase.size;
+    if (t === 'area') return NAT.ring();
     return 0;
   }
   /** 画面に出している筆の輪が覆う、画面の画素の範囲（線の太さとにじみの分を足す。輪がなければ null） */
@@ -3383,6 +3489,7 @@
     if (M.sel.length || M.measure || M.regionPick || (M.draft && M.draft.length) || (M.freehand && M.freehand.active)) return false;
     const d = M.drag;
     if (d && (d.kind === 'box' || d.kind === 'region' || d.kind === 'measure')) return false;
+    if (NAT.busy()) return false;
     return PREF.tool !== 'stamp';
   }
   /** 画面を全部消す（画面に何を貼ってあるかの控えも消す） */
@@ -6759,9 +6866,11 @@
 
   function drawOverlay(ctx) {
     const z = M.zoom;
+    NAT.drawUnder(ctx); // 選んだ国の範囲を光らせる・なぞっている所の色
     ctx.save();
     ctx.lineWidth = 1.5 / z;
     selObjs().forEach(({ k, obj }) => {
+      if (k === 'area' && M.sel.length === 1 && A.fixed(obj)) return; // 国は、範囲が光っているので、ふちの印や頂点は出さない
       ctx.strokeStyle = '#2f6fed';
       ctx.setLineDash([4 / z, 3 / z]);
       if (k === 'stamp') {
@@ -6788,7 +6897,7 @@
         pts.forEach((pt, i) => (i ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1])));
         if (k === 'area') ctx.closePath();
         ctx.stroke();
-        if (M.sel.length === 1) {
+        if (M.sel.length === 1 && obj.points.length <= 160) {
           ctx.setLineDash([]);
           obj.points.forEach((pt, i) => {
             ctx.fillStyle = M.vertex === i ? '#2f6fed' : '#fff';
@@ -7038,12 +7147,12 @@
     if (!M || !M.inspector) return;
     const box = M.inspector;
     clear(box);
-    // スマートフォン：下の「詳細」は、ふだんは低く出して地図を広く見せ、「広げる」で高くする
+    // スマートフォン：下の「詳細」は、ふだんは低く出して地図を広く見せ、「大きくする」で高くする
     // （Apple HIG「Sheets」：In an iPhone app, consider supporting the medium detent to allow progressive disclosure of the sheet's content.）
     box.classList.toggle('sheet-full', !!M.sheetFull);
-    const grow = btn(M.sheetFull ? '小さくする' : '広げる', {
+    const grow = btn(M.sheetFull ? '小さくする' : '大きくする', {
       ghost: true, small: true, class: 'sheet-grow', title: '「詳細」の高さを変える（地図を広く見る／設定を全部見る）',
-      onClick: () => { M.sheetFull = !M.sheetFull; box.classList.toggle('sheet-full', M.sheetFull); grow.querySelector('span').textContent = M.sheetFull ? '小さくする' : '広げる'; grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false'); setTimeout(refitForSheet, 0); },
+      onClick: () => { M.sheetFull = !M.sheetFull; box.classList.toggle('sheet-full', M.sheetFull); grow.querySelector('span').textContent = M.sheetFull ? '小さくする' : '大きくする'; grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false'); setTimeout(refitForSheet, 0); },
     });
     grow.setAttribute('aria-expanded', M.sheetFull ? 'true' : 'false');
     box.appendChild(h('div', { class: 'sheet-handle' }, h('span', { class: 'small muted' }, '詳細'), grow, btn('', { icon: 'x', ghost: true, small: true, title: 'パネルを閉じる', onClick: () => setSheet(false) })));
@@ -7056,17 +7165,28 @@
           btn('選ぶ', { small: true, ghost: true, onClick: () => { M.sel = [{ k: 'stamp', id: M.reach.stampId }]; renderInspector(); draw(true); } }),
           btn('消す', { small: true, ghost: true, icon: 'x', onClick: () => { M.reach = null; draw(); renderInspector(); } })));
       }
-      box.appendChild(toolPane());
-      if (PREF.tool === 'select' || PREF.tool === 'pan') {
-        box.appendChild(placesPane());
-        box.appendChild(mapPane());
-      }
+      const tab = inspTab();
+      if (tab) {
+        box.appendChild(h('div', { class: 'tabs insp-tabs', role: 'tablist', 'aria-label': '地図の詳細' }, INSP_TABS.map(([id, label]) => h('button', {
+          type: 'button', class: 'tab' + (id === tab ? ' active' : ''), role: 'tab', 'aria-selected': String(id === tab), dataset: { tab: id },
+          onclick: () => { PREF.tab = id; savePref(); renderInspector(); box.scrollTop = 0; },
+        }, label))));
+        box.appendChild(tab === 'nation' ? section(null, ...NAT.tab()) : tab === 'place' ? placesPane() : mapPane());
+      } else box.appendChild(toolPane());
     }
-    box.classList.toggle('sheet-ask', !!box.querySelector('.area-new')); // 描いた領域の名前と、次に押すボタンが、いっしょに見える高さに
+    box.classList.toggle('sheet-tool', PREF.tool === 'area'); // 国の範囲を直すとき：直し方・直している国・筆の大きさが、いっしょに見える高さに
+    box.classList.toggle('sheet-ask', !!box.querySelector('.area-new, .nat-intro')); // 描いた領域の名前と、次に押すボタンが、いっしょに見える高さに
     if (focusName) {
       const f = box.querySelector('[data-focus]');
       if (f) setTimeout(() => { f.focus(); if (f.select) f.select(); }, 30);
     }
+  }
+
+  /** 「選択」「移動」で何も選んでいないときの「詳細」のタブ。ほかの道具を使っている・何かを選んでいるときは '' */
+  const INSP_TABS = [['nation', '国・領域'], ['place', '地名'], ['map', '地図の設定']];
+  function inspTab() {
+    if (M.sel.length || (PREF.tool !== 'select' && PREF.tool !== 'pan')) return '';
+    return INSP_TABS.some(([id]) => id === PREF.tab) ? PREF.tab : NAT.has() ? 'nation' : 'map';
   }
 
   function section(title, ...children) {
@@ -7256,17 +7376,7 @@
       }, h('span', { class: 'line-sample ls-' + k }), PATH_KINDS[k].label))));
       parts.push(UI.field('太さ', range(PREF.path.w, 0.4, 4, 0.1, (v) => { PREF.path.w = v; savePref(); }, (v) => Math.round(v * 100) + '%')));
     }
-    if (t.id === 'area') {
-      // スマートフォンの低い「詳細」では上の方しか見えないので、することと、次に押すボタンを先に置く
-      const how = matchMedia('(pointer: coarse)').matches ? '指でなぞって' : 'ドラッグで';
-      const er = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, '', (who) => `国の形を${how}囲み、名前を付けると、「${who}」の国籍にできます。`) : null;
-      parts.push(newAreaBox() || er || h('p', { class: 'small' }, `国や領地を${how}囲むと、名前を付けられます。`));
-      parts.push(h('div', { class: 'swatches' }, AREA_COLORS.map((c) => h('button', {
-        type: 'button', class: 'swatch' + (PREF.area.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
-        onclick: () => { PREF.area.color = c; savePref(); renderInspector(); },
-      }))));
-      parts.push(UI.field('塗りの濃さ', range(PREF.area.opacity, 0, 0.7, 0.02, (v) => { PREF.area.opacity = v; savePref(); }, (v) => Math.round(v * 100) + '%')));
-    }
+    if (t.id === 'area') parts.push(...NAT.pane());
     if (t.id === 'measure') {
       const ms = M.measure;
       if (ms && ms.pts.length >= 2) {
@@ -7310,8 +7420,22 @@
       }, LABEL_STYLES[k].label))));
     }
     const sec = section('道具：' + t.label, ...parts);
-    if (parts.some((x) => x && x.matches && x.matches('.area-new, .errand'))) sec.classList.add('insp-ask'); // 低い「詳細」では、見出しより先に、いま聞いていることを見せる
+    if (t.id === 'area' || parts.some((x) => x && x.matches && x.matches('.area-new, .errand'))) sec.classList.add('insp-ask'); // 低い「詳細」では、見出しより先に、いま聞いていることを見せる
     return sec;
+  }
+  /** 道具「領域」の「新しく作る」：囲んで描く */
+  function newAreaPane() {
+    // スマートフォンの低い「詳細」では上の方しか見えないので、することと、次に押すボタンを先に置く
+    const how = matchMedia('(pointer: coarse)').matches ? '指でなぞって' : 'ドラッグで';
+    const er = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, '', (who) => `国の形を${how}囲み、名前を付けると、「${who}」の国籍にできます。`) : null;
+    return [
+      newAreaBox() || er || h('p', { class: 'small' }, `国や領地を${how}囲むと、名前を付けられます。`),
+      h('div', { class: 'swatches' }, AREA_COLORS.map((c) => h('button', {
+        type: 'button', class: 'swatch' + (PREF.area.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
+        onclick: () => { PREF.area.color = c; savePref(); renderInspector(); },
+      }))),
+      UI.field('塗りの濃さ', range(PREF.area.opacity, 0, 0.7, 0.02, (v) => { PREF.area.opacity = v; savePref(); }, (v) => Math.round(v * 100) + '%')),
+    ];
   }
 
   function selectionPane(items) {
@@ -7422,29 +7546,14 @@
       }
       parts.push(UI.field('メモ', h('textarea', { class: 'input', rows: 2, value: obj.note || '', oninput: (e) => { obj.note = e.target.value; commit(); } })));
       parts.push(reachPane(obj));
+    } else if (k === 'label' && NAT.keyOfLabel(obj)) {
+      parts.push(...nationParts(NAT.keyOfLabel(obj), obj, beginEdit, changed));
     } else if (k === 'label') {
-      const sty = LABEL_STYLES[obj.style] || LABEL_STYLES.region;
       const folk = obj.style === 'region' ? nationSlot(() => obj.text) : null;
       parts.push(UI.field('文字', h('input', { class: 'input', type: 'text', value: obj.text, dataset: { focus: '1' }, oninput: (e) => { beginEdit(); obj.text = e.target.value; changed(); if (folk) folk.draw(); },
         onchange: () => { if (folk) { nationNamed(obj); folk.later(); } } }), folk ? '国の名前にすると、人物の「国籍」で選べます' : null));
       if (folk) parts.push(folk.slot);
-      parts.push(h('div', { class: 'grid-2' },
-        UI.field('種類', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.style = e.target.value; obj.size = LABEL_STYLES[obj.style].size; delete obj.font; changed(true); } },
-          Object.keys(LABEL_STYLES).map((s) => h('option', { value: s, selected: obj.style === s }, LABEL_STYLES[s].label)))),
-        UI.field('書体', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.font = e.target.value; changed(); } },
-          Object.keys(FONTS).map((f) => h('option', { value: f, selected: (obj.font || sty.font) === f }, FONTS[f].label))))));
-      parts.push(UI.field('大きさ', range(obj.size || sty.size, 6, 96, 1, (v) => { beginEdit(); obj.size = v; changed(); })));
-      // 字間は字の大きさの何倍か。森や砂漠のような広い面の名前は字の間を広げる（地図の作法の上限は字の高さの4倍）
-      parts.push(UI.field('字間', range(obj.spacing != null ? obj.spacing : sty.spacing, 0, 4, 0.05, (v) => { beginEdit(); obj.spacing = v; changed(); })));
-      parts.push(UI.field('回転', range(obj.rotation || 0, -90, 90, 1, (v) => { beginEdit(); obj.rotation = v; changed(); }, (v) => v + '°')));
-      parts.push(UI.field(obj.vertical ? '曲げる（弧・縦書きは左右に）' : '曲げる（弧）', range(obj.curve || 0, -180, 180, 5, (v) => { beginEdit(); obj.curve = v; changed(); }, (v) => v + '°')));
-      parts.push(UI.field('色', h('div', { class: 'swatches' }, LABEL_COLORS.map(([c, l]) => h('button', {
-        type: 'button', class: 'swatch' + ((obj.color || '') === c ? ' active' : ''), title: l, 'aria-label': l, style: { background: c || 'transparent' },
-        onclick: () => { beginEdit(); obj.color = c; changed(true); },
-      })))));
-      parts.push(h('div', { class: 'check-grid' },
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!obj.vertical, onchange: (e) => { beginEdit(); obj.vertical = e.target.checked; changed(); } }), '縦書き'),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: obj.halo !== false, onchange: (e) => { beginEdit(); obj.halo = e.target.checked; changed(); } }), '縁取り')));
+      parts.push(...labelLook(obj, beginEdit, changed));
     } else if (k === 'path') {
       parts.push(UI.field('種類', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.kind = e.target.value; changed(); } },
         Object.keys(PATH_KINDS).map((x) => h('option', { value: x, selected: obj.kind === x }, PATH_KINDS[x].label)))));
@@ -7460,51 +7569,95 @@
       parts.push(h('p', { class: 'muted small' }, `頂点 ${obj.points.length}個。頂点をドラッグで動かし、選んで Delete で削除できます。`));
       parts.push(btn('向きを反転（川の上流・下流）', { small: true, onClick: () => { beginEdit(); obj.points.reverse(); changed(); } }));
     } else if (k === 'area') {
-      // 同じ国の飛び地（島など）と、地図に置いた国名もいっしょに変える
-      const mates = () => (obj.group ? M.map.areas.filter((a) => a.group === obj.group) : [obj]);
-      const linked = () => (obj.nameLabel ? M.map.labels.find((lb) => lb.id === obj.nameLabel) : null);
-      const folk = obj.creature ? null : nationSlot(() => obj.name);
-      parts.push(UI.field('名前', h('input', { class: 'input', type: 'text', value: obj.name || '', dataset: { focus: '1' }, placeholder: '例：エルミナ王国', oninput: (e) => {
-        beginEdit();
-        mates().forEach((a) => { a.name = e.target.value; });
-        const lb = linked();
-        if (lb) lb.text = e.target.value;
-        changed();
-        if (folk) folk.draw();
-      }, onchange: () => { nationNamed(obj); if (folk) folk.later(); } }), (linked() ? '地図の国名（文字）も変わります。' : '') + (obj.creature ? '' : '国の名前にすると、人物の「国籍」で選べます')));
-      const swatchColors = AREA_COLORS.concat(E.COUNTRY_COLORS || []).filter((c, i, a) => a.indexOf(c) === i);
-      parts.push(UI.field('色', h('div', { class: 'swatches' }, swatchColors.map((c) => h('button', {
-        type: 'button', class: 'swatch' + (obj.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
-        onclick: () => { beginEdit(); mates().forEach((a) => { a.color = c; }); changed(true); },
-      })))));
-      parts.push(UI.field('塗りの濃さ', range(obj.opacity != null ? obj.opacity : 0.22, 0, 0.8, 0.02, (v) => { beginEdit(); mates().forEach((a) => { a.opacity = v; }); changed(); }, (v) => Math.round(v * 100) + '%')));
-      parts.push(h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!obj.land, onchange: (e) => { beginEdit(); mates().forEach((a) => { a.land = e.target.checked; }); changed(); } }),
-        '陸だけを塗る（海にはみ出さない）'));
-      // 生き物のすみか：設定資料の生物とつなぐと、網かけで描き、凡例と設定資料にも出る
-      const creatures = P().entries.filter((x) => x.type === 'creature');
-      if (creatures.length || obj.creature) {
-        const hab = habitatOf(obj);
-        parts.push(UI.field('生き物のすみか', h('select', { class: 'input', onchange: (e) => {
-          beginEdit();
-          const v = e.target.value;
-          mates().forEach((a) => { if (v) a.creature = v; else delete a.creature; });
-          changed(true);
-        } }, [h('option', { value: '' }, '（すみかにしない）')].concat(creatures.map((c) => h('option', { value: c.id, selected: obj.creature === c.id }, c.name || '（名前なし）')))),
-        hab ? `斜線の網かけで描きます。名前が空なら「${hab.name}のすみか」と表示します` : '設定資料の生物を選ぶと、その生き物がすむ範囲（分布）として描きます'));
-      }
-      if (folk) parts.push(folk.slot);
-      const km2 = mates().reduce((a, ar) => a + areaKm2(ar), 0);
-      if (km2 > 0) {
-        const JP = 377975;
-        const ratio = km2 / JP;
-        const cmp = ratio >= 0.95 && ratio <= 1.05 ? '日本とほぼ同じ' : ratio > 1 ? `日本の約${ratio < 10 ? Math.round(ratio * 10) / 10 : Math.round(ratio)}倍` : `日本の約${Math.max(1, Math.round(ratio * 100))}%`;
-        parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '面積'), h('strong', null, '約' + fmtArea(km2)), h('span', { class: 'muted small' }, cmp)));
-      }
+      parts.push(...nationParts(A.keyOf(obj), null, beginEdit, changed));
     }
-    parts.push(lifePane(obj, k === 'area' && obj.group ? M.map.areas.filter((a) => a.group === obj.group) : [obj], beginEdit, changed));
+    const nation = k === 'area' ? A.keyOf(obj) : k === 'label' ? NAT.keyOfLabel(obj) : '';
+    if (nation) {
+      // 国が「いつから・いつまで」あるかは、範囲（飛び地も）と国の名前の文字に、いっしょに付ける
+      const own = NAT.areasOf(nation); const lb = NAT.labelOf(nation);
+      parts.push(lifePane(own[0], own.concat(lb || [], k === 'label' && obj !== lb ? obj : []), beginEdit, changed));
+      const single = k === 'area' && !A.fixed(obj); // 自分で囲んだだけの範囲：これまでどおり、動かす・複製もできる
+      parts.push(single ? actions : h('div', { class: 'row wrap' },
+        btn(obj.creature ? 'この範囲をなくす' : 'この国をなくす', { icon: 'trash', small: true, danger: true, ghost: true, onClick: () => NAT.removeAsk(nation) }),
+        k === 'label' ? btn('名前の文字だけ消す', { small: true, ghost: true, onClick: deleteSelection }) : null,
+        btn('選択を解除', { small: true, ghost: true, onClick: () => { M.sel = []; M.vertex = null; renderInspector(); draw(true); } })));
+      const sec = section('国・領域', ...parts);
+      sec.classList.add('insp-ask'); // 低い「詳細」では、見出しより先に、国の名前と、範囲を直すボタンを見せる
+      return sec;
+    }
+    parts.push(lifePane(obj, [obj], beginEdit, changed));
     parts.push(actions);
-    const title = { stamp: '素材', label: '文字', path: '線：' + ((PATH_KINDS[obj.kind] || {}).label || ''), area: '領域' }[k];
+    const title = { stamp: '素材', label: '文字', path: '線：' + ((PATH_KINDS[obj.kind] || {}).label || '') }[k];
     return section(title, ...parts);
+  }
+
+  /**
+   * 国・領域の設定。国の範囲を選んだときも、国の名前の文字を選んだときも、同じものを出す（key：国。lb：選んでいる文字）。
+   * 飛び地（島など）と、地図に置いた国の名前も、いっしょに変わる
+   */
+  function nationParts(key, lb, beginEdit, changed) {
+    const mates = () => NAT.areasOf(key);
+    const obj = mates()[0];
+    const text = lb || NAT.labelOf(key);
+    const parts = [NAT.head(key)];
+    const folk = obj.creature ? null : nationSlot(() => (mates()[0] || obj).name);
+    parts.push(UI.field('名前', h('input', { class: 'input', type: 'text', value: obj.name || '', dataset: { focus: '1' }, placeholder: '例：エルミナ王国', oninput: (e) => {
+      beginEdit();
+      NAT.rename(key, e.target.value);
+      if (lb) lb.text = e.target.value;
+      changed();
+      if (folk) folk.draw();
+    }, onchange: () => { nationNamed(mates()[0] || obj); if (folk) folk.later(); } }), (text ? '地図の国名（文字）も変わります。' : '') + (obj.creature ? '' : '国の名前にすると、人物の「国籍」で選べます')));
+    if (!text && obj.name && obj.nameLabel) parts.push(btn('地図に名前を出す', { icon: 'text', small: true, onClick: () => { beginEdit(); NAT.showName(key); changed(true); } })); // 名前の文字だけを消したとき
+    const swatchColors = AREA_COLORS.concat(E.COUNTRY_COLORS || []).filter((c, i, a) => a.indexOf(c) === i);
+    parts.push(UI.field('色', h('div', { class: 'swatches' }, swatchColors.map((c) => h('button', {
+      type: 'button', class: 'swatch' + (obj.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
+      onclick: () => { beginEdit(); mates().forEach((a) => { a.color = c; }); changed(true); },
+    })))));
+    parts.push(UI.field('塗りの濃さ', range(obj.opacity != null ? obj.opacity : 0.22, 0, 0.8, 0.02, (v) => { beginEdit(); mates().forEach((a) => { a.opacity = v; }); changed(); }, (v) => Math.round(v * 100) + '%')));
+    if (obj.gen !== 'country') {
+      parts.push(h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!obj.land, onchange: (e) => { beginEdit(); mates().forEach((a) => { a.land = e.target.checked; }); changed(true); } }),
+        '陸だけを塗る（海にはみ出さない）'));
+    }
+    // 生き物のすみか：設定資料の生物とつなぐと、網かけで描き、凡例と設定資料にも出る
+    const creatures = P().entries.filter((x) => x.type === 'creature');
+    if ((creatures.length && obj.gen !== 'country') || obj.creature) {
+      const hab = habitatOf(obj);
+      parts.push(UI.field('生き物のすみか', h('select', { class: 'input', onchange: (e) => {
+        beginEdit();
+        const v = e.target.value;
+        mates().forEach((a) => { if (v) a.creature = v; else delete a.creature; });
+        changed(true);
+      } }, [h('option', { value: '' }, '（すみかにしない）')].concat(creatures.map((c) => h('option', { value: c.id, selected: obj.creature === c.id }, c.name || '（名前なし）')))),
+      hab ? `斜線の網かけで描きます。名前が空なら「${hab.name}のすみか」と表示します` : '設定資料の生物を選ぶと、その生き物がすむ範囲（分布）として描きます'));
+    }
+    if (folk) parts.push(folk.slot);
+    if (text) parts.push(h('details', { class: 'nat-look', open: !!M.natLook, ontoggle: (e) => { M.natLook = e.target.open; } }, h('summary', null, '名前の文字の、大きさ・向き・色'), h('div', { class: 'stack' }, ...labelLook(text, beginEdit, changed))));
+    return parts;
+  }
+
+  /** 文字の見た目（種類・書体・大きさ・字間・回転・曲げる・色） */
+  function labelLook(obj, beginEdit, changed) {
+    const parts = [];
+    const sty = LABEL_STYLES[obj.style] || LABEL_STYLES.region;
+    parts.push(h('div', { class: 'grid-2' },
+      UI.field('種類', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.style = e.target.value; obj.size = LABEL_STYLES[obj.style].size; delete obj.font; changed(true); } },
+        Object.keys(LABEL_STYLES).map((s) => h('option', { value: s, selected: obj.style === s }, LABEL_STYLES[s].label)))),
+      UI.field('書体', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.font = e.target.value; changed(); } },
+        Object.keys(FONTS).map((f) => h('option', { value: f, selected: (obj.font || sty.font) === f }, FONTS[f].label))))));
+    parts.push(UI.field('大きさ', range(obj.size || sty.size, 6, 96, 1, (v) => { beginEdit(); obj.size = v; changed(); })));
+    // 字間は字の大きさの何倍か。森や砂漠のような広い面の名前は字の間を広げる（地図の作法の上限は字の高さの4倍）
+    parts.push(UI.field('字間', range(obj.spacing != null ? obj.spacing : sty.spacing, 0, 4, 0.05, (v) => { beginEdit(); obj.spacing = v; changed(); })));
+    parts.push(UI.field('回転', range(obj.rotation || 0, -90, 90, 1, (v) => { beginEdit(); obj.rotation = v; changed(); }, (v) => v + '°')));
+    parts.push(UI.field(obj.vertical ? '曲げる（弧・縦書きは左右に）' : '曲げる（弧）', range(obj.curve || 0, -180, 180, 5, (v) => { beginEdit(); obj.curve = v; changed(); }, (v) => v + '°')));
+    parts.push(UI.field('色', h('div', { class: 'swatches' }, LABEL_COLORS.map(([c, l]) => h('button', {
+      type: 'button', class: 'swatch' + ((obj.color || '') === c ? ' active' : ''), title: l, 'aria-label': l, style: { background: c || 'transparent' },
+      onclick: () => { beginEdit(); obj.color = c; changed(true); },
+    })))));
+    parts.push(h('div', { class: 'check-grid' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!obj.vertical, onchange: (e) => { beginEdit(); obj.vertical = e.target.checked; changed(); } }), '縦書き'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: obj.halo !== false, onchange: (e) => { beginEdit(); obj.halo = e.target.checked; changed(); } }), '縁取り')));
+    return parts;
   }
 
   /** 年表の時期の候補（入力欄の候補に使う） */
@@ -8141,6 +8294,7 @@
         { label: had ? '入れ替える' : '国に分ける', primary: true, onClick: () => {
           if (!result) return;
           pushUndo();
+          if (!m.areas.length && !m.style.areaStyle) m.style.areaStyle = 'fill'; // はじめて国に分けた：範囲がはっきり見える塗り方で
           m.areas = m.areas.filter((a) => a.gen !== 'country').concat(result.areas);
           m.lines = m.lines.filter((l) => l.gen !== 'country').concat(result.borders);
           m.labels = m.labels.filter((l) => l.gen !== 'country').concat(result.labels);
