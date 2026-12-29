@@ -2592,12 +2592,14 @@
    *
    * 国や領域の中を押したときは、国が選ばれやすいようにする（「国を押すと、その範囲が光る」のに、いつも山や木が選ばれてしまわないように）：
    *  ・画面で小さく見えている、名前のない山や木と、細く見えている川・国境は飛ばす（大きくして見ているときは選べる。飛ばした物も、同じ所をもう一度押すと選べる）
-   *  ・文字・町・川などは、その上を押したときだけ（押しそこねの幅を狭く）
+   *  ・町・川などは、その上を押したときだけ（押しそこねの幅を狭く）。文字は、字そのものを押したときだけ
+   *    （字の間が広い名前や、となりの国へはみ出した名前の四角で、押した所の国が選べなくならないように）
+   * 文字の四角が重なっているときは、押した所にいちばん近い字の名前を選ぶ。
    * bare：この決まりを使わず、いちばん上にある物をそのまま
    */
   function hitTest(x, y, skipLabels, bare) {
     const m = viewMap();
-    const home = bare || layerLocked('areas') ? '' : NAT.pickAt(x, y);
+    const home = bare || layerLocked('areas') ? '' : NAT.pickAt(x, y, (M.finger ? 8 : 3) / M.zoom); // 押した所の国（海岸のすぐ外や、小さな島の国も）
     const tol = 6 / M.zoom;
     const slim = home ? (M.finger ? 3 : 2) / M.zoom : tol;
     const mine = (k, id) => M.sel.some((q) => q.k === k && q.id === id); // 選んでいる物は、いつもどおりつかめる
@@ -2609,6 +2611,7 @@
       return Math.max(sp.w, sp.h) * st.s * M.zoom < (M.finger ? 34 : 26);
     };
     if (!skipLabels && !layerLocked('labels')) {
+      let best = null;
       for (let i = m.labels.length - 1; i >= 0; i--) {
         const lb = m.labels[i];
         const box = M.labelBoxes.get(lb.id);
@@ -2619,9 +2622,16 @@
         const dy = y - by;
         const rx = dx * Math.cos(a) - dy * Math.sin(a);
         const ry = dx * Math.sin(a) + dy * Math.cos(a);
-        const t = home && !mine('label', lb.id) && NAT.keyOfLabel(lb) !== home ? slim : tol;
-        if (Math.abs(rx) <= box.w / 2 + t && Math.abs(ry) <= box.h / 2 + t) return { k: 'label', id: lb.id };
+        if (Math.abs(rx) > box.w / 2 + tol || Math.abs(ry) > box.h / 2 + tol) continue;
+        if (bare) return { k: 'label', id: lb.id };
+        const own = mine('label', lb.id);
+        let d = Infinity; // いちばん近い字の真ん中まで（字の大きさの何倍か）
+        E.labelGlyphs(lb).forEach(([gx, gy]) => { d = Math.min(d, Math.hypot(x - gx, y - gy) / (lb.size || 16)); });
+        if (home && !own && d > 0.7 && NAT.keyOfLabel(lb) !== home) continue;
+        if (own) d -= 0.5;
+        if (!best || d < best.d) best = { d, id: lb.id };
       }
+      if (best) return { k: 'label', id: best.id };
     }
     if (!layerLocked('stamps')) {
       for (let i = m.stamps.length - 1; i >= 0; i--) {
@@ -2657,6 +2667,8 @@
         if (ar.land && !onLand) continue; // 陸だけを塗る領域は、海をクリックしても選ばない
         if (A.inside(x, y, ar)) return { k: 'area', id: ar.id, inside: true };
       }
+      const by = home && m.areas.find((q) => A.keyOf(q) === home && A.fixed(q));
+      if (by) return { k: 'area', id: by.id, inside: true };
     }
     return null;
   }
@@ -7234,6 +7246,7 @@
     if (M.about !== about) { M.about = about; box.scrollTop = 0; }
     setTimeout(liftToast, 0);
     box.classList.toggle('sheet-tool', PREF.tool === 'area'); // 国の範囲を直すとき：直し方・直している国・筆の大きさが、いっしょに見える高さに
+    if (box.parentElement) box.parentElement.classList.toggle('nat-on', !!box.querySelector('.nat-head, .nat-modes')); // 横向きの画面では、「詳細」に同じ説明が出ている間、地図の下の説明をしまう
     box.classList.toggle('sheet-ask', !!box.querySelector('.area-new, .nat-intro')); // 描いた領域の名前と、次に押すボタンが、いっしょに見える高さに
     if (focusName) {
       const f = box.querySelector('[data-focus]');

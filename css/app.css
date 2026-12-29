@@ -3566,7 +3566,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .nat-size-row { display: flex; align-items: center; gap: 10px; }
 .nat-size-row > .row { flex: 1; }
 .nat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.nat-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; }
+.nat-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; word-break: keep-all; }
 .nat-tile:hover { background: var(--surface-2); }
 .nat-tile .icon { color: var(--accent); }
 .nat-back { margin-left: auto; }
@@ -3581,7 +3581,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .nat-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .nat-acts .btn { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
 .nat-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.nat-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; }
+.nat-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; word-break: keep-all; }
 .nat-mode:hover { color: var(--ink); }
 .nat-mode.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .nat-list { display: flex; flex-direction: column; gap: 2px; }
@@ -3697,9 +3697,11 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .map-tools { grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); scrollbar-width: none; }
   .map-tool { flex: 0 0 44px; }
   .map-stage { grid-column: 2; }
-  .map-inspector, .map-inspector:not(.sheet-full), .map-inspector.sheet-ask:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .map-inspector, .map-inspector:not(.sheet-full), .map-inspector.sheet-tool:not(.sheet-full), .map-inspector.sheet-ask:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   .sheet-grow { display: none; }
   .map-hint { padding: 4px 10px; font-size: 11.5px; line-height: 1.45; }
+  .map-layout.sheet-open.nat-on .map-hint { display: none; } /* 同じことが「詳細」に出ている。光っている範囲を隠さない */
+  .nat-mode, .nat-tile { padding: 4px 0; font-size: 11px; }
   /* プロット：見出しの説明は省き、進み具合・絞り込みを2段に収めて、カードの列を広く */
   .plot { padding-top: 6px; gap: 6px; }
   .plot-head { gap: 4px 14px; justify-content: flex-start; }

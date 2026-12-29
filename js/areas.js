@@ -195,7 +195,10 @@
     }
     return n;
   }
-  /** 国の範囲のふち（陸だけの国は、海岸に沿う）。輪の並び（穴も入る）。地図の座標で、なめらかにつないである */
+  /**
+   * 国の範囲のふち（陸だけの国は、海岸に沿う）。輪の並び（穴も入る）。地図の座標で、なめらかにつないである。
+   * 国の中の湖は、国の内側として扱う（穴にするのは、別の国や、どの国でもない陸がある所だけ）
+   */
   function outline(T, key) {
     const { w, h, lab, land, px } = T;
     const r = indexOf(T, key);
@@ -211,7 +214,21 @@
       }
     }
     if (x1 < 0) return [];
-    return eng().traceRegion(L, w, h, 0, 2, 0, [x0, y0, x1, y1], true).map((l) => smooth(soften(l.pts).map((p) => [p[0] * px, p[1] * px]), 3));
+    return eng().traceRegion(L, w, h, 0, 2, 0, [x0, y0, x1, y1], true)
+      .filter((l) => l.area > 0 || !own.land || hasLand(T, l.pts, L))
+      .map((l) => smooth(soften(l.pts).map((p) => [p[0] * px, p[1] * px]), 3));
+  }
+  /** 輪（小マスの座標）の中に、この国（L が 0）ではない陸があるか */
+  function hasLand(T, pts, L) {
+    let x0 = Infinity; let y0 = Infinity; let x1 = 0; let y1 = 0;
+    pts.forEach(([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const k = y * T.w + x;
+        if (L[k] !== 0 && T.land[k] === 1 && inRing(x + 0.5, y + 0.5, pts)) return true;
+      }
+    }
+    return false;
   }
   /** 小マスの辺に沿った、階段のような輪を、辺の真ん中どうしをつないで なめらかにする（大きくして見ても、ギザギザに見えないように） */
   function soften(pts) {

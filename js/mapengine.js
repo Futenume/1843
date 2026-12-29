@@ -5662,13 +5662,20 @@
     });
     // 領域（国の塗りなど）は範囲で切り抜く
     (src.areas || []).forEach((ar) => {
-      const clipped = clipPolygon(ar.points || [], x0, y0, x1, y1);
-      if (clipped.length < 3) return;
-      const pts = clipped.map(tf);
-      let a2 = 0;
-      for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
-      if (Math.abs(a2) / 2 < cell * cell * 4) return;
-      map.areas.push(Object.assign({}, ar, { id: 'ar' + sid(), points: pts, nameLabel: ar.nameLabel ? (labelId.get(ar.nameLabel) || '') : ar.nameLabel, _a: Math.abs(a2) / 2 }));
+      const cut = (list) => { // 切り抜いた輪と、その広さ（小さすぎれば null）
+        const clipped = clipPolygon(list || [], x0, y0, x1, y1);
+        if (clipped.length < 3) return null;
+        const pts = clipped.map(tf);
+        let a2 = 0;
+        for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+        return Math.abs(a2) / 2 < cell * cell * 4 ? null : { pts, size: Math.abs(a2) / 2 };
+      };
+      const outer = cut(ar.points);
+      if (!outer) return;
+      const next = Object.assign({}, ar, { id: 'ar' + sid(), points: outer.pts, nameLabel: ar.nameLabel ? (labelId.get(ar.nameLabel) || '') : ar.nameLabel, _a: outer.size });
+      const holes = (ar.holes || []).map(cut).filter(Boolean); // 国の中にある別の国などの分の穴
+      if (holes.length) next.holes = holes.map((q) => q.pts); else delete next.holes;
+      map.areas.push(next);
     });
     // いちばん広く写っている国（この地図の主役）は淡く塗り、まわりの国は色を残す（地図帳の「地方図」の見せ方）
     if (map.areas.length) {

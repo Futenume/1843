@@ -622,7 +622,7 @@
       else if (m.errand) parts.push(kit.errandBox()); // だれのために来たか
       parts.push(h('div', { class: 'nat-modes', role: 'group', 'aria-label': '領域の直し方' }, MODES.map((x) => h('button', {
         type: 'button', class: 'nat-mode' + (md === x.id ? ' active' : ''), dataset: { mode: x.id }, 'aria-pressed': md === x.id ? 'true' : 'false', onclick: () => setMode(x.id),
-      }, icon(x.icon, 18), h('span', null, x.label)))));
+      }, icon(x.icon, 18), x.id === 'new' ? h('span', null, '新しく', h('wbr'), '作る') : h('span', null, x.label)))));
       if (md === 'new') return parts.concat(kit.newPane(!!box));
       if (!has()) {
         parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。「新しく作る」で囲むか、陸を自動で国に分けられます。'),
