@@ -3,7 +3,8 @@
  *   node tools/realmap/prep.mjs lists   <材料のフォルダ>   … 集める高さのタイルの一覧（t5・t7・t9・t10・t11・t12 の .list）
  *   node tools/realmap/prep.mjs heights <材料のフォルダ>   … 集めたタイルを、1枚の高さの絵（e5.i16・e7.i16）にまとめる
  *   node tools/realmap/prep.mjs isles   <材料のフォルダ>   … 日本の小さな島の海岸線と山を、タイルから読み直す（isles.json。3分ほど）
- *   node tools/realmap/prep.mjs isles-world <材料のフォルダ> … 外国の小さな島（world-isles.txt）も、同じように読み直す（isles-world.json）
+ *   node tools/realmap/prep.mjs isles-world <材料のフォルダ> [国の記号,…] … 外国の小さな島（world-isles.txt）も、同じように読み直す（isles-world.json）。
+ *       国の記号（FRO,ASM など）を書くと、その国の島だけを読み直して、差しかえる
  */
 import fs from 'node:fs'; import path from 'node:path';
 import * as T from './topo.mjs'; import * as I from './isles.mjs'; import * as N from './names.mjs'; import { readPng } from './png.mjs'; import { LAKES, ISLETS } from './japan.mjs'; import { curve } from './ground.mjs';
@@ -62,24 +63,26 @@ if (what === 'lists') {
   report(out, why); fs.writeFileSync(at('isles.json'), JSON.stringify(out));
 } else if (what === 'isles-world') {
   // 外国の小さな島：線のこまかさと高さの格子は、いちばん細かい地図の1マスに合わせる
-  const { all, list } = worldPlan(); const out = []; const why = {}; const rest = []; const sum = (l) => l.reduce((s, v) => s + v.area, 0);
+  const only = process.argv[4] ? process.argv[4].split(',') : null; const { all, list } = worldPlan(); const out = []; const why = {}; const rest = []; const done = new Set(); const sum = (l) => l.reduce((s, v) => s + v.area, 0);
   for (const q of list) {
+    if (only && !only.includes(q.c)) continue;
     const W = I.wider(I.wider(q.win)).box; const by = all.filter((v) => v.r !== q.near && v.b[0] < W[2] && v.b[2] > W[0] && v.b[1] < W[3] && v.b[3] > W[1]); const r = I.trace(DIR, q, by.map((v) => v.r)); const say = (k, more) => (why[k] ||= []).push(q.c + ':' + q.at.join(',') + '(' + q.area + (more || '') + ')'); if (!r.lands.length) { say(r.why); continue; }
     // 低い島は、岸の見分けがむずかしい（干潟や、木のしげる浅瀬）。もとの線と広さが大きくちがうときは、もとの線のままにする
     const low = Math.max(...r.lands.map((l) => l.hi)) < 30; const k = low ? r.lands[0].area / q.area : sum(r.lands) / q.area; if (low ? k < 0.7 || k > 1.5 : k < 0.3 || k > 3.2) { say(low ? '低い島で、広さが合わない' : '広さが合わない', '→' + sum(r.lands).toFixed(1)); continue; } say(r.why || 'よい');
-    // もとの線に無い、まわりの小さな島
-    for (const l of r.rest || []) if (l.area >= Math.max(0.3, (q.km * 2.5) ** 2) && l.hi >= 12 && !all.some((v) => v.b[0] < W[2] && v.b[2] > W[0] && v.b[1] < W[3] && v.b[3] > W[1] && (I.share(l.ring, v.r, 14) > 0.04 || I.share(v.r, l.ring, 14) > 0.04))) rest.push({ l, km: q.km, by });
+    // もとの線に無い、まわりの小さな島（もとの線のまま残す島と重なるものは、あとではずす）
+    done.add(q.near); for (const l of r.rest || []) if (l.area >= Math.max(0.3, (q.km * 2.5) ** 2) && l.hi >= 12) rest.push({ l, km: q.km, by, W });
     if (q.minor && out.some((o) => o.lands.some((l) => r.lands.some((m) => I.share(m.ring, l, 14) > 0.2)))) continue; // もう取り出した島
     const box = r.lands.flatMap((l) => l.ring).reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [999, 999, -999, -999]); const a = r.lands.reduce((s, l) => s + l.area, 0); const size = Math.max((box[2] - box[0]) * Math.cos(box[1] * Math.PI / 180), box[3] - box[1]) * 111.2;
     const rel = a > 5 ? I.isleRelief(r.S, box, Math.max(14, Math.min(44, size / q.km / 5)), curve, r.how) : null; const top = Math.round(Math.max(...r.lands.map((l) => l.top)));
     out.push({ c: q.c, at: q.at, near: q.minor ? null : q.near[0], ne: q.area, area: +a.toFixed(2), top, hi: Math.round(Math.max(...r.lands.map((l) => l.hi))), how: r.how, lands: r.lands.map((l) => I.thin(l.ring, Math.max(0.025, Math.min(0.2, q.km * 0.3)))), relief: rel && rel.hi > 60 ? { box: rel.box, step: rel.step, W: rel.W, H: rel.H, hi: Math.round(rel.hi), data: Buffer.from(rel.data).toString('base64') } : null });
   }
-  const mid = (r) => [r.reduce((s, v) => s + v[0], 0) / r.length, r.reduce((s, v) => s + v[1], 0) / r.length]; const n0 = out.length; for (const { l, km, by } of rest) {
+  const mid = (r) => [r.reduce((s, v) => s + v[0], 0) / r.length, r.reduce((s, v) => s + v[1], 0) / r.length]; const n0 = out.length; for (const { l, km, by, W } of rest) {
+    if (all.some((v) => !done.has(v.r) && v.b[0] < W[2] && v.b[2] > W[0] && v.b[1] < W[3] && v.b[3] > W[1] && (I.share(l.ring, v.r, 14) > 0.04 || I.share(v.r, l.ring, 14) > 0.04))) continue;
     const m = mid(l.ring); if (out.some((o) => o.lands.some((v) => Math.hypot(v[0][0] - m[0], v[0][1] - m[1]) < 1 && (I.share(l.ring, v, 14) > 0.04 || I.share(v, l.ring, 14) > 0.04)))) continue;
     let c = null; let bd = 1e9; for (const v of by) if (v.c) for (const p of v.r) { const d = Math.hypot((p[0] - m[0]) * Math.cos(m[1] * Math.PI / 180), p[1] - m[1]); if (d < bd) { bd = d; c = v.c; } } if (!c || N.SKIP.includes(c)) continue;
     out.push({ c, at: m.map((v) => +v.toFixed(3)), near: null, ne: 0, area: +l.area.toFixed(2), top: Math.round(l.top), hi: Math.round(l.hi), how: 'rest', lands: [I.thin(l.ring, Math.max(0.025, Math.min(0.2, km * 0.3)))], relief: null });
   }
-  report(out, why); console.log('もとの線に無かった小さな島', out.length - n0, out.slice(n0).map((o) => o.c + ':' + o.at.join(',') + '(' + o.area + ')').join(' ')); fs.writeFileSync(at('isles-world.json'), JSON.stringify(out));
+  report(out, why); console.log('もとの線に無かった小さな島', out.length - n0, out.slice(n0).map((o) => o.c + ':' + o.at.join(',') + '(' + o.area + ')').join(' ')); const file = at('isles-world.json'); fs.writeFileSync(file, JSON.stringify(only ? JSON.parse(fs.readFileSync(file, 'utf8')).filter((o) => !only.includes(o.c)).concat(out.filter((o) => only.includes(o.c))) : out));
 } else if (what === 'heights') {
   for (const [z, x0, x1, y0, y1] of [[5, 0, 31, 0, 31], [7, 105, 119, 43, 57]]) {
     const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256; const E = new Int16Array(W * H); let miss = 0;

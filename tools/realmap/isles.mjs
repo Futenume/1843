@@ -8,7 +8,8 @@
  * 岸のそばではそれが 0m より上になるので、「0m より上」で切ると、島がひとまわり（ひどい所では5割も）大きくなる。そこで、次のように見分ける：
  *   ・陸が SRTM・GMTED の所：陸の値は、きっちり整数。海の値には、はんぱが付く → 整数の所だけを陸にする
  *   ・陸がほかのデータ（ヨーロッパの EU-DEM、アメリカの 3DEP など）の所：陸の値にも、はんぱが付く
- *     → 2.2m で切ったものと、「でこぼこ」のある所（引きのばした海の値は、とてもなめらか）の、もとの広さに近いほう
+ *     → いくつかの切り方（2.2m・0.4m・「でこぼこ」のある所・「四すみの窓」で見た、でこぼこのある所）のうち、もとの広さにいちばん近いもの。
+ *     引きのばした海の値は、とてもなめらか。急な島では、海の値が 80m をこえることもある（アメリカ領サモア）ので、高さだけでは切れない
  */
 import fs from 'node:fs'; import path from 'node:path';
 import { readPng } from './png.mjs'; import * as T from './topo.mjs';
@@ -46,9 +47,9 @@ export function heights(dir, { z, box }) {
   return { D, w, h, X, Y, lon, lat, px: 40075.017 * Math.cos((box[1] + box[3]) / 2 * RAD) / n / 256, view: [Math.floor(X(box[0])), Math.floor(Y(box[3])), Math.ceil(X(box[2])), Math.ceil(Y(box[1]))].map((v, i) => Math.max(0, Math.min((i & 1 ? h : w) - 1, v))) };
 }
 
-/** 陸の見分け方：whole = 整数の所・cut = 2.2m より上・low = 0.4m より上（低い島）・rough = でこぼこのある所 */
+/** 陸の見分け方：whole = 整数の所・cut = 2.2m より上・low = 0.4m より上（低い島）・rough = でこぼこのある所・quad = 四すみの窓のどれで見ても、でこぼこのある所 */
 export function maskOf(S, how) {
-  const { D, w, h } = S; S.masks ||= {}; if (S.masks[how]) return S.masks[how]; const M = new Uint8Array(w * h);
+  const { D, w, h } = S; S.masks ||= {}; if (S.masks[how]) return S.masks[how]; if (how === 'quad') return (S.masks.quad = quad(S, 0.06, 0.3)); const M = new Uint8Array(w * h);
   if (how === 'whole') for (let i = 0; i < w * h; i++) M[i] = D[i] >= 1 && D[i] === Math.round(D[i]) ? 1 : 0;
   else if (how === 'cut' || how === 'low') { const t = how === 'cut' ? 2.2 : 0.4; for (let i = 0; i < w * h; i++) M[i] = D[i] > t ? 1 : 0; } else {
     // となりとの差の、そのまた差。まわり5×5の平均で見る
@@ -58,8 +59,22 @@ export function maskOf(S, how) {
   }
   return (S.masks[how] = M);
 }
-/** 陸の値が、きっちり整数のデータか（見分け方を選ぶため） */
-function isWhole(S) { let n = 0, k = 0; for (let i = 0; i < S.w * S.h; i++) if (S.D[i] > 12) { n++; if (S.D[i] === Math.round(S.D[i])) k++; } if (n < 60) { n = k = 0; for (let i = 0; i < S.w * S.h; i++) if (S.D[i] > 2.5) { n++; if (S.D[i] === Math.round(S.D[i])) k++; } } return k > n * 0.4; }
+/**
+ * 四すみの窓：点の左上・右上・左下・右下の、6×6 の窓。それぞれの中で、となりどうしの差の、差の、差（3回の差）の大きさを平均する。
+ * 引きのばした海の値は、坂になっていても、3回の差がほとんど 0。岸の段差のそばの海の点は、海がわの窓がなめらかなので、陸にまちがえない。
+ */
+function quad({ D, w, h }, thr, floor) {
+  const N = 5; const W1 = w + 1; const A = new Float64Array(W1 * (h + 1)); const B = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const i = y * w + x; if (x && x + 2 < w) a += Math.min(6, Math.abs(D[i + 2] - 3 * D[i + 1] + 3 * D[i] - D[i - 1])); if (y && y + 2 < h) b += Math.min(6, Math.abs(D[i + 2 * w] - 3 * D[i + w] + 3 * D[i] - D[i - w])); const k = (y + 1) * W1 + x + 1; A[k] = A[k - W1] + a; B[k] = B[k - W1] + b; } }
+  const sum = (T, x0, y0, x1, y1) => T[(y1 + 1) * W1 + x1 + 1] - T[y0 * W1 + x1 + 1] - T[(y1 + 1) * W1 + x0] + T[y0 * W1 + x0]; const M = new Uint8Array(w * h);
+  for (let y = N; y < h - N; y++) for (let x = N; x < w - N; x++) { const i = y * w + x; if (D[i] <= floor) continue; let lo = 1e9; for (const [ax, ay] of [[x - N, y - N], [x, y - N], [x - N, y], [x, y]]) lo = Math.min(lo, (sum(A, ax + 1, ay, ax + N - 2, ay + N) + sum(B, ax, ay + 1, ax + N, ay + N - 2)) / 36); if (lo > thr) M[i] = 1; }
+  // まわりの海とつながっていない穴（陸の中の、平らな所）は、陸にする
+  const sea = new Uint8Array(w * h); const q = []; const go = (i) => { if (!M[i] && !sea[i]) { sea[i] = 1; q.push(i); } }; for (let x = 0; x < w; x++) { go(x); go((h - 1) * w + x); } for (let y = 0; y < h; y++) { go(y * w); go(y * w + w - 1); }
+  for (let k = 0; k < q.length; k++) { const c = q[k]; const x = c % w; if (x) go(c - 1); if (x < w - 1) go(c + 1); if (c >= w) go(c - w); if (c < w * (h - 1)) go(c + w); }
+  for (let i = 0; i < w * h; i++) if (!M[i] && !sea[i] && D[i] > 0) M[i] = 1; return M;
+}
+/** 陸の値が、きっちり整数のデータか（見分け方を選ぶため）。はんぱの付くデータでは、整数になる点は 0.4% ほどしかない */
+function isWhole(S) { let n = 0, k = 0; for (let i = 0; i < S.w * S.h; i++) if (S.D[i] > 12) { n++; if (S.D[i] === Math.round(S.D[i])) k++; } if (n < 60) { n = k = 0; for (let i = 0; i < S.w * S.h; i++) if (S.D[i] > 2.5) { n++; if (S.D[i] === Math.round(S.D[i])) k++; } } return k > n * 0.05; }
 
 /** 細い所を消す：半径 r の円がまるごと入る所だけを残す */
 function open(m, w, h, r) {
@@ -80,6 +95,18 @@ function mineOnly(S, m, w, h, vx, vy, own, rivals) {
   let q = []; for (let i = 0; i < w * h; i++) if (lab[i] >= 0) q.push(i);
   while (q.length) { const nx = []; for (const c of q) { const x = c % w; const y = (c - x) / w; for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + e; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (lab[j] < 0) { lab[j] = lab[c]; nx.push(j); } } } q = nx; }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (lab[i] !== 0) m[i] = 0; else for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const X = x + a, Y = y + b; if (X >= 0 && Y >= 0 && X < w && Y < h && lab[Y * w + X] > 0) m[i] = 0; } }
+}
+
+/**
+ * Natural Earth の線は、場所が 1〜2km ずれていることがある（フェロー諸島など）。窓の中の輪をまとめて動かし、陸の絵にいちばんよく重なるずれを返す：[経度, 緯度]
+ */
+function shiftOf(S, M, rings) {
+  const [vx, vy, vX, vY] = S.view; const w = vX - vx + 1; const h = vY - vy + 1; const c = Math.max(1, Math.ceil(Math.max(w, h) / 220)); const W = Math.ceil(w / c); const H = Math.ceil(h / c); const F = new Float32Array(W * H).fill(-0.5); const N = new Uint8Array(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (M[(y + vy) * S.w + x + vx]) F[((y / c) | 0) * W + ((x / c) | 0)] += 1 / (c * c);
+  const small = { X: (x) => (S.X(x) - vx) / c, Y: (y) => (S.Y(y) - vy) / c }; for (const r of rings) fill(small, r, W, H, 0, 0, (i) => { N[i] = 1; }); const on = []; for (let i = 0; i < W * H; i++) if (N[i]) on.push(i); if (on.length < 12) return [0, 0];
+  const R = Math.ceil(2.6 / (S.px * c)); const score = (a, b) => { let s = 0; for (const i of on) { const x = i % W + a; const y = ((i / W) | 0) + b; s += x < 0 || y < 0 || x >= W || y >= H ? -0.3 : F[y * W + x]; } return s - on.length * 0.0015 * Math.hypot(a, b); };
+  const s0 = score(0, 0); let best = [s0 + on.length * 0.04, 0, 0]; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { if (Math.hypot(a, b) > R) continue; const s = score(a, b); if (s > best[0]) best = [s, a, b]; }
+  const cx = (vx + vX) / 2; const cy = (vy + vY) / 2; return [S.lon(cx + best[1] * c) - S.lon(cx), S.lat(cy + best[2] * c) - S.lat(cy)];
 }
 
 /**
@@ -147,23 +174,24 @@ export function share(a, b, n = 26) { const q = boxOf(a); let s = 0, t = 0; for 
  */
 export function trace(dir, q, rivals) {
   if (isWhole(readAt(dir, q.win))) return Object.assign(traceAt(dir, q, rivals, 'whole'), { how: 'whole' });
-  const sum = (l) => l.reduce((a, v) => a + v.area, 0); let best = null; for (const how of ['cut', 'rough', 'low']) { const t = Object.assign(traceAt(dir, q, rivals, how), { how }); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / q.area)); if (!best || !best.lands.length || (q.near && far < best.far)) best = Object.assign(t, { far }); }
+  const sum = (l) => l.reduce((a, v) => a + v.area, 0); let best = null; for (const how of ['cut', 'rough', 'low', 'quad']) { const t = Object.assign(traceAt(dir, q, rivals, how), { how }); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / q.area)); if (!best || !best.lands.length || (q.near && far < best.far)) best = Object.assign(t, { far }); }
   return best;
 }
 let memo = null; const readAt = (dir, win) => { const k = win.z + ' ' + win.box; if (!memo || memo.k !== k) memo = { k, S: heights(dir, win) }; return memo.S; };
 function traceAt(dir, q, rivals, how) {
-  const p = q.at; let win = q.win; const sum = (l) => l.reduce((a, v) => a + v.area, 0);
+  const p = q.at; let win = q.win; const sum = (l) => l.reduce((a, v) => a + v.area, 0); let mine = q.near; let foes = rivals;
+  const settle = () => { if (!q.near || !q.rest) return; const b = win.box; const [a, e] = shiftOf(S, maskOf(S, how), [q.near, ...rivals.filter((r) => { const c = boxOf(r); return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1]; })]); const mv = (r) => (a || e ? r.map(([x, y]) => [x + a, y + e]) : r); mine = mv(q.near); foes = rivals.map(mv); };
   const pick = (L) => {
-    const use = q.near ? L.filter((l) => share(q.near, l.ring) > 0.12 || (q.rest && l.area < q.area && share(l.ring, q.near) > 0.5)) : L.filter((l) => inside(l.ring, ...p)); if (use.length) return use;
+    const use = q.near ? L.filter((l) => share(mine, l.ring) > 0.12 || (q.rest && l.area < q.area && share(l.ring, mine) > 0.5)) : L.filter((l) => inside(l.ring, ...p)); if (use.length) return use;
     const d = (l) => Math.min(...l.ring.map((v) => Math.hypot((v[0] - p[0]) * Math.cos(p[1] * RAD), v[1] - p[1]))) * 111.2;
     // 名前の点だけがある島：その点が、海岸線の少し外に出ていることがある（1.2km まで）
     if (!q.near) { const by = L.filter((l) => !l.edge && d(l) < 1.2).sort((a, b) => d(a) - d(b))[0]; if (by) return [by]; }
     return L.filter((l) => !l.edge && l.area > q.area * 0.3 && l.area < (q.near ? q.area * 3.2 : 400)).map((l) => ({ l, d: d(l) })).filter((v) => v.d < 7).sort((a, b) => a.d - b.d).slice(0, 1).map((v) => v.l);
   };
-  let S = readAt(dir, win); let L = lands(S, null, 0.15, how); let use = pick(L); const bad = () => use.some((l) => l.edge || (q.near && rivals.some((r) => T.ringArea(r) > 0.5 && share(r, l.ring) > 0.3)));
-  if (use.some((l) => l.edge) && q.wide !== false) { win = wider(win); S = readAt(dir, win); L = lands(S, null, 0.15, how); use = pick(L); }
+  let S = readAt(dir, win); settle(); let L = lands(S, null, 0.15, how); let use = pick(L); const bad = () => use.some((l) => l.edge || (q.near && foes.some((r) => T.ringArea(r) > 0.5 && share(r, l.ring) > 0.3)));
+  if (use.some((l) => l.edge) && q.wide !== false) { win = wider(win); S = readAt(dir, win); settle(); L = lands(S, null, 0.15, how); use = pick(L); }
   let why = '';
-  if (bad() && q.near) { const b = win.box; const near = rivals.filter((r) => { const c = boxOf(r); return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1]; }); use = pick(lands(S, { own: q.near, rivals: near }, 0.15, how)).filter((l) => !l.edge); why = '切り分けた'; }
+  if (bad() && q.near) { const b = win.box; const near = foes.filter((r) => { const c = boxOf(r); return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1]; }); use = pick(lands(S, { own: mine, rivals: near }, 0.15, how)).filter((l) => !l.edge); why = '切り分けた'; }
   if (!use.length) return { lands: [], why: '見つからない' };
   if (q.near && !q.rest && sum(use) < q.area * 0.6) return { lands: [], why: '小さすぎる' };
   return { lands: use, why, S, rest: L.filter((l) => !use.includes(l) && !l.edge) };
