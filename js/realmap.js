@@ -680,6 +680,20 @@
     };
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x; if (x + 1 < gw) cut(k, k + 1); if (y + 1 < gh) { cut(k, k + gw); if (x + 1 < gw) cut(k, k + gw + 1); if (x) cut(k, k + gw - 1); } }
 
+    // 細長い島（環礁など）：マスの真ん中を通らない所は塗られず、短く切れたり消えたりする。広さが足りないときは、島がかかっているマスを、かかっている割合に合わせた太さで足す
+    if (!v.world) rs.R.forEach((r, i) => {
+      const a = r.area / (v.km * v.km); if (r.hole || !r.c || a < 0.8 || a > 90) return;
+      const cov = new Map(); scan(r.c, gw * 4, gh * 4, 4, (y, x0, x1) => { for (let x = x0; x < x1; x++) { const k = (y >> 2) * gw + (x >> 2); cov.set(k, (cov.get(k) || 0) + 1); } });
+      let n = 0; cov.forEach((c, k) => { if (land[k] && rs.ring[k] === i) n++; });
+      if (n > a * 0.75) return;
+      Array.from(cov).filter(([k, c]) => c > 1 && !land[k] && lake[k] < 0).forEach(([k, c]) => {
+        const x = k % gw; const y = (k - x) / gw; if (x < 1 || y < 1 || x > gw - 2 || y > gh - 2) return;
+        let sea = 0; let m = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = k + dy * gw + dx; if (land[j]) { if (mass[rs.ring[j]] !== mass[i]) return; } else if (!dx || !dy) { if (j !== k) { sea += H[j]; m++; } } }
+        H[k] = dotHeight(clamp(Math.sqrt(c / 16 / Math.PI) * 0.8, 0.2, 0.5), Math.min(-0.01, m ? sea / m : -0.02)); land[k] = 1; rs.ring[k] = i; rel[k] = 0.05; small[mass[i]]++;
+      });
+    });
+
     // 1マスに足りない小さな島：まわりが海なら、点で残す（多すぎる所では、大きい島から）
     const dots = [];
     rs.R.forEach((r, i) => {
@@ -1148,7 +1162,8 @@
     const unit = clamp(W / 92, 9, 18) * (style.labelScale || 1); const tsc = world ? 0.6 : 0.85;
     const towns = opts.towns ? townsOf(v, M, t, rs, target, opts) : []; const put = [];
     const most = world ? 60 : clamp(Math.round(v.gw * v.gh / 1500), 14, 62);
-    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q.flag === 2 || q.rank <= (it.kind === 'pref' ? 4 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
+    const chief = towns.some((q) => q.inn && q.flag === 2) ? null : towns.find((q) => q.inn && q.flag); // 首都の印の無い地域では、いちばん大事な町を、島の名前より先に
+    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q === chief || q.flag === 2 || q.rank <= (it.kind === 'pref' ? 4 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
     major.forEach((q) => { const s = putTown(q, b, unit, tsc); if (s) { put.push(s); q.done = true; } });
 
     // 国・都道府県
@@ -1293,5 +1308,5 @@
     return out;
   }
 
-  NS.RealMap = { load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, data: () => D } };
+  NS.RealMap = { load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
