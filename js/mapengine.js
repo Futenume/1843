@@ -2317,6 +2317,7 @@
     // 町・国・海の名前と同じ名前は付けない（遠くの町と同じ名前の森などは、まぎらわしい）
     const name = makeNamer((seed >>> 0) + 4243, (map.labels || []).map((l) => l.text).concat((map.stamps || []).map((st) => st.name)));
     const out = [];
+    const real = extra && extra.real; // { max }：線がもう名前（name）を持っている地図。川の名前だけを max 個まで
     const world = !!(map.style && map.style.world);
     const K = symbolScale(map);
     const W = map.gw * map.cell;
@@ -2474,7 +2475,7 @@
       for (let i = 1; i < ln.points.length; i++) C.push(C[i - 1] + Math.hypot(ln.points[i][0] - ln.points[i - 1][0], ln.points[i][1] - ln.points[i - 1][1]));
       const L = C[C.length - 1];
       return { ln, C, L, hw: riverHalfW(ln, L || 1) };
-    }).filter((r) => r.L > 110).sort((a, b) => b.L - a.L).slice(0, 6);
+    }).filter((r) => (real ? r.ln.name && r.L > 60 : r.L > 110)).sort((a, b) => b.L - a.L).slice(0, real ? 60 : 6);
     const rsize = world ? 12 : 11;
     const pitch = rsize * 1.2; // 川の名前の字の送り（字の大きさ＋字間 0.2）
     /** 川の上の、源からの長さ s の点 */
@@ -2697,13 +2698,16 @@
     // 長い順に3本まで。名前を置ける所のない川（町や山に囲まれた川など）は飛ばして、次に長い川へ
     let named = 0;
     let text = '';
+    const done = new Set();
     rivers.forEach((r) => {
-      if (named >= 3) return;
+      if (named >= (real ? real.max : 3)) return;
+      if (real) { text = done.has(r.ln.name) ? '' : r.ln.name; if (!text) return; }
       if (!text) text = name() + '川';
       // 川の中ほどを狙う（町が川沿いに多いので、置けなければ川全体から）
       const first = placeRiver(r, text, r.L * 0.52);
       if (!first) return;
       named++;
+      done.add(text);
       // とても長い川は、上流と下流でくり返す（はじめの名前から、川に沿って川の長さの4割以上、地図の上でも離して）
       if (first && r.L > Math.max(380, W * 0.45)) {
         const target = first.at < r.L / 2 ? first.at + r.L * 0.5 : first.at - r.L * 0.5;
@@ -2716,6 +2720,7 @@
       }
       text = '';
     });
+    if (real) return out; // 現実の地図（js/realmap.js）：川の名前だけを、ここで置く
     // 湖：名前の入る大きさの湖に、湖の中へ「〇〇湖」（とても大きな内海は「〇〇海」）。
     // 面の名前は面の中に、形の長い向きに沿わせて置く（岸からいちばん遠い所のまわりから）。水の名前なので水の色の斜体
     if (H) {
@@ -5688,7 +5693,8 @@
    * 範囲の番号の表（lab。gw×gh マス）から、番号 r の範囲の外周をたどって、間引いた輪にする（マスの角の座標）。
    * 穴（内側の輪）と、min マスより小さいかけらは除く。戻り値：[{ pts, area }]
    */
-  function traceRegion(lab, gw, gh, r, min, eps) {
+  function traceRegion(lab, gw, gh, r, min, eps, box) {
+    const [bx0, by0, bx1, by1] = box || [0, 0, gw - 1, gh - 1]; // 調べる所（分かっていれば、範囲を囲む箱）
     const W1 = gw + 1;
     const inR = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && lab[y * gw + x] === r;
     // 外周の向きつきの辺（国を左手に見て回る）
@@ -5698,8 +5704,8 @@
       if (!next.has(a)) next.set(a, []);
       next.get(a).push(by * W1 + bx);
     };
-    for (let y = 0; y < gh; y++) {
-      for (let x = 0; x < gw; x++) {
+    for (let y = by0; y <= by1; y++) {
+      for (let x = bx0; x <= bx1; x++) {
         if (!inR(x, y)) continue;
         if (!inR(x, y - 1)) addE(x, y, x + 1, y);
         if (!inR(x + 1, y)) addE(x + 1, y, x + 1, y + 1);
@@ -6399,6 +6405,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, autoWorldLabels, autoCountries, traceRegion, traceBorders, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
