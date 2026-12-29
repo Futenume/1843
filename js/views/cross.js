@@ -149,7 +149,7 @@
     if (!X.has(p)) { box.append(h('div', { class: 'empty' }, h('p', null, 'まだ、比べる設定がありません。人物や場所を登録すると、ここで本文と照らし合わせられます。'), btn('人物を登録する', { icon: 'users', onClick: () => NS.App.navigate('lore', { tab: 'character' }) }))); return box; }
     V = { box, bar: h('section', { class: 'cross-bar card' }), chips: h('div', { class: 'chips cross-chips', role: 'group', 'aria-label': '様子でしぼる' }), kinds: h('div', { class: 'chips cross-kinds', role: 'group', 'aria-label': '種類でしぼる', hidden: true }), list: h('div', { class: 'cross-list' }), run: 0, busy: false, err: null };
     box.append(V.bar, V.chips, V.kinds, V.list, h('p', { class: 'note-sub cross-end' }, '本文も設定も、書き換えません。この端末の中だけで調べるので、どこにも送らず、料金もかかりません。機械が読むので、見落としやまちがいがあります。')); const me = V; draw();
-    UI.afterPaint().then(() => { if (V !== me) return; const v = scroller(); if (v && keep.top) v.scrollTop = keep.top; if (!X.fresh(P(), keep.res)) run(); });
+    UI.afterPaint().then(() => { if (V !== me) return; const v = scroller(); if (v && keep.top) v.scrollTop = keep.top; if (!X.fresh(P(), keep.res, NS.App.settings.consistency)) run(); });
     return box;
   }
   /** 画面を離れる前に（位置を覚えて、調べている途中ならやめる） */
@@ -157,5 +157,5 @@
   /** 「食い違い」タブに出す数（調べたあとだけ） */
   const count = (p) => (keep.id === p.id && keep.res ? keep.res.counts.bad : 0);
 
-  NS.CrossView = { pane, leave, count };
+  NS.CrossView = { pane, leave, count, result: () => keep.res };
 })(window.Tsuzuri = window.Tsuzuri || {});

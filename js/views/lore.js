@@ -1997,7 +1997,8 @@
       if (hits.length > 150) scanOut.appendChild(h('p', { class: 'small muted' }, `ほか ${hits.length - 150}か所`));
     };
     secScan.append(h('p', { class: 'muted small' }, 'いまの世界観ルールで全話を調べ、合わない所を一覧にします。設定を変えたら、もう一度押して確かめられます。クリックすると、その場所へ移動します。'),
-      btn('全話を調べる', { icon: 'search', small: true, onClick: runScan }), scanOut);
+      btn('全話を調べる', { icon: 'search', small: true, onClick: runScan }), scanOut,
+      h('p', { class: 'muted small' }, '人物・場所・年表なども合わせて調べるときは、', h('button', { type: 'button', class: 'link-btn', onclick: () => NS.App.navigate('lore', { tab: 'check' }) }, '「食い違い」のタブ'), 'へ。'));
     return box;
   }
 

@@ -386,10 +386,16 @@
       if (/^欠け:/.test(h.feat)) sides(S).forEach((x) => { const w = h.feat.slice(3); if (x.side === h.side && partFit(x.part, h.part) && new RegExp('^(?:の)?' + w).test(S.str.slice(x.e)) && !LACK.test(S.str.slice(x.e, x.e + 10)) && mine(S, x.s, f)) out('bad', x.s, x.e + w.length + 1); });
     },
   });
+  /** 利き手でするのがふつうのこと（剣を抜く・字を書く・箸を使う・投げる）を、どちらの手でしたか */
+  const RE_HANDACT = /(左|右)(?:の)?手(?:だけ)?(?:で、?(?:[^。、「」]{0,12}?(?:(?:剣|刀|太刀|大剣|短剣|短刀|脇差|小刀|ナイフ|刃物?|サーベル|レイピア|木刀|竹刀|銃|拳銃|杖|斧|槍|鞭)(?:を|の柄を)(?:引き?抜|抜|握|構え|振[るりっわ]|突き?出|突き?[つた]|操|投げ|取り出)|(?:字|文字|手紙|名前?|サイン|署名|絵|似顔絵|日記|メモ|返事|手帳|地図|線|図|答え?|看板)[^。、「」]{0,4}[をに](?:書|描|した?ため|記)|(?:箸|筆|絵筆|ペン|羽ペン|万年筆|鉛筆|チョーク|包丁|はさみ|鋏|針|匙|スプーン|フォーク|ラケット|バット)(?:を|で)|(?:球|ボール|石|小石|石ころ|ダーツ|手裏剣|雪玉)を(?:投げ|放)))|に(?:剣|刀|太刀|短剣|箸|筆|ペン|包丁|銃|拳銃|ラケット)を(?:握|構え|取))/g;
+  const RE_ODDHAND = /慣れな|不慣れ|ぎこちな|不器用|下手|わざと|あえて|代わり|かわり|替え|換え|怪我|けが|傷つい|折れ|使えな|動かな|しびれ|痺れ|もう片方|もう一方|反対の手|逆の手|両方の手|交互|利き手(?:では|じゃ)|手でも/;
+  /** 「黒衣衛の男は、…」：その組織の1人が主語の文（「全員が左利き」のような、みんなに当てはまる設定のため） */
+  const member = (S, pos, f, K) => { if (K.type(f.owner) !== 'org') return null; const i = S.C.findIndex((c, k) => { const n = S.C[k + 1]; return c.ent === f.owner && /^の/.test(c.p) && n && n.kind === 'n' && !n.ent && isPerson(n) && /^(?:は|が|も)/.test(n.p) && c.s < pos; }); if (i < 0) return null; S.o = { id: f.owner, how: 'near', sure: 0.7 }; return S.o; };
   const handFact = (side) => ({
-    kind: '利き手', key: 'hand', gate: /利き/,
+    kind: '利き手', key: 'hand', gate: /利き|[左右](?:の)?手/,
     judge(S, f, K, out) {
       if (S.unreal) return;
+      if (/^[左右]$/.test(side) && !RE_ODDHAND.test(S.str)) all(RE_HANDACT, S.str).forEach((m) => { if (S.str.slice(m.index - 1, m.index) === '左' || !(mine(S, m.index, f) || member(S, m.index, f, K))) return; out(m[1] === side ? 'same' : 'maybe', m.index, m.index + m[0].indexOf('手') + 1); });
       all(/(左|右|両)利き|利き(?:手|腕)(?:の|は|である|が)?、?(左|右)/g, S.str).forEach((m) => { if (RE_NEGAFTER.test(S.str.slice(m.index + m[0].length)) || !mine(S, m.index, f)) return; const g = m[1] || m[2]; out(g === side ? 'same' : 'bad', m.index, m.index + m[0].length); });
     },
   });
@@ -1834,6 +1840,7 @@
       const F = e.fields; const id = e.id; const custom = (e.custom || []).filter((c) => c && str(c.k) && str(c.v)); const own = (S, pos) => { const o = ownerOf(S, pos, { types: (x) => K.type(x) === 'org' }); return !o || o.id === id || (!!o.other && !S.M.some((x) => x.entryId && x.entryId !== id)); };
       const gist = (S, it) => {
         counts(S).forEach((x) => { if (!own(S, x.s) || /^(?:回|度)$/.test(x.ctr)) return; const h = x.after[0] || x.before || ''; put(it, countFact({ ctr: x.ctr, n: x.n, lo: x.lo, hi: x.hi }, h || (x.ctr === '人' ? '総勢' : x.ctr))); });
+        { const m = /(?:全員|みな|皆|だれもが|誰もが|そろって)[^。]{0,8}(左|右)利き/.exec(S.str); if (m) put(it, handFact(m[1])); }
         colors(S).forEach((h) => { const h0 = h.heads[0]; if (!h0 || h.direct || h.type === 'adv' || !own(S, h.s)) return; put(it, colorFact(h.g, /服/.test(h.heads.join('')) ? '制服' : h0)); });
         spotsIn(S.str).forEach((h) => put(it, spotFact(h.k, h.v))); const sc = RE_SCHED.exec(S.str); const wd = wdays(S.str); if (sc && wd.length) put(it, dayFact(schedOf(sc[0]), wd.map((x) => x.d)));
         S.C.forEach((c) => { if (c.ent && K.type(c.ent) === 'place' && RE_BASE.test(S.str)) put(it, baseFact(c.ent)); });
@@ -2129,7 +2136,7 @@
   const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
   /** 食い違いを、短い文で言う */
   function say(h, K) {
-    const f = h.fact; const src = short(f.src.replace(/。$/, ''), 46); const more = `${h.note ? `（${h.note}）` : ''}${h.level === 'maybe' ? '。ちがう人やもののことなら、このままで大丈夫です' : ''}`;
+    const f = h.fact; const src = short(f.src.replace(/。$/, ''), 46); const more = `${h.note ? `（${h.note}）` : ''}${h.level === 'maybe' ? (f.key === 'hand' ? '。わざと持ち替えたのなら、このままで大丈夫です' : '。ちがう人やもののことなら、このままで大丈夫です') : ''}`;
     if (f.key === 'exit') return `「${f.name}」は、設定では${src.replace(/^第\d+話〜/, '').replace(/（(.+)）$/, 'で$1')}しています。このあとの話に出てきます`.replace(/話しています/, '話で退場しています');
     if (f.kind === '年表') return `年表に書いたことと違うようです。年表では「${src}」${more}`;
     const c = f.kind === '色' && /^color:(.+)$/.exec(f.key); const kind = c && c[1] !== 'self' && !(f.name || '').includes(c[1]) ? `${c[1] === '目' ? '瞳' : c[1]}の色` : f.kind; const what = f.name ? `「${f.name}」の${kind}` : kind; const where = f.label && f.label !== f.kind ? `設定（${f.label}）` : '設定';

@@ -822,8 +822,9 @@
     // 一度にたくさん消えたとき（すべて選んで消した・上から打ち替えた など）は、消す前の本文を版の履歴に残す
     // （打つ・貼る・消すなど、本文の欄の操作のときだけ。アプリが書き換えるとき（版に戻す・まとめて直す）は、その前に版を残している）
     if (ev && bigDrop(S.lastText, diff)) guardDrop(S.lastText, text, ev);
-    const n0 = S.issues.length;
+    const n0 = S.issues.length; const was = S.issues[S.active];
     S.issues = T.shiftRanges(S.issues, diff);
+    if (was && S.issues.length !== n0) { S.active = S.issues.findIndex((x) => x.idx === was.idx); if (S.active < 0) renderIssueBar(); } // 前の指摘が消えて番号がずれても、選んでいるものは同じ
     S.aiIssues = T.shiftRanges(S.aiIssues || [], diff);
     if (S.find.open) computeFind();
     // 指摘の印に重ならない所を打ったとき（ふだん書き進めるとき）：写し（下線用）は、打った所の文字だけを直す。
@@ -871,8 +872,9 @@
     if (!NS.Notes.ready()) { askNames(); return proof; }
     try { return NS.Proofread.dropNames(text, proof, NS.Notes.skim(p, text)); } catch (e) { console.error(e); return proof; }
   }
-  /** 手のあいたときに、読み取りの部品を読み込んで、いま出ている指摘を見直す（1回だけ。書くのを待たせない） */
+  /** 手のあいたときに */
   const whenIdle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
+  /** 手のあいたときに、読み取りの部品を読み込んで、いま出ている指摘を見直す（1回だけ。書くのを待たせない） */
   function askNames() {
     if (S.namesAsked) return; S.namesAsked = true; const s0 = S;
     const go = () => {
@@ -951,12 +953,18 @@
 
   /** 確かめの結果を、指摘の一覧（S.issues）・本文の下線・数の表示に入れる（text は今の本文） */
   function applyAnalysis(text, proof, cons) {
+    const was = S.issues && S.issues[S.active];
     S.cons = cons;
     const ai = (S.aiIssues || []).filter((x) => text.slice(x.start, x.end) === x.text);
     S.aiIssues = ai;
     S.issues = proof.concat(cons.issues, ai).sort((a, b) => a.start - b.start || SEV_ORDER[b.severity] - SEV_ORDER[a.severity]);
     S.issues.forEach((it, i) => { it.idx = i; });
-    if (S.active >= S.issues.length) S.active = -1;
+    // 選んでいた指摘は、選んだままにする（ほかの指摘が増えたり減ったりすると、番号がずれるため）
+    if (was) {
+      let k = -1; const far = (i) => Math.abs(S.issues[i].start - was.start);
+      S.issues.forEach((it, i) => { if (it.source === was.source && it.ruleId === was.ruleId && it.text === was.text && (k < 0 || far(i) < far(k))) k = i; });
+      S.active = k; const now = S.issues[k]; if (!now || now.start !== was.start || now.message !== was.message) renderIssueBar();
+    } else if (S.active >= S.issues.length) S.active = -1;
     renderBackdrop();
     fitTextarea();
     renderBadges();

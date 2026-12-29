@@ -16,7 +16,7 @@ function check(w, ch, text) {
   if (!p) throw new Error('作品がありません: ' + w);
   const cross = NS.CrossCheck ? (cache[w] = cache[w] || NS.CrossCheck.compile(p)) : null;
   // 「この世界の長さの単位は…」は、前からある別の知らせなので、数えない（見つけた数にも、誤りの数にも）
-  return NS.Consistency.check(text, { entries: p.entries, rules: p.rules, chapterNo: ch, narrator: 'auto', cross }).issues.filter((i) => i.worldKind !== 'unit');
+  return NS.Consistency.check(text, { entries: p.entries, rules: p.rules, chapterNo: ch, narrator: 'auto', cross: cross ? { K: cross } : null }).issues.filter((i) => i.worldKind !== 'unit');
 }
 function read(name) {
   return fs.readFileSync(path.join(__dirname, name + '.txt'), 'utf8').split('\n').filter((l) => l.trim() && l[0] !== '#').map((l) => {

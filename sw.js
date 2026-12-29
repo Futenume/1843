@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '10039b7ff678';
+const VERSION = 'd11b9758e9a5';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "4d50c2e16ef8e639",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "0a9a88ae10233991",
-  "js/version.js": "a4228e7bb1fa795a",
+  "js/version.js": "249654464e5bdd35",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -55,7 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "47ffa5383805a4cd",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "b5f7b11716c8c327",
+  "js/cross.js": "e95cf1c17f3f7625",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "3add796b5a77166f",
@@ -68,14 +68,14 @@ const FILES = {
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "1f2f306718e62a22",
-  "js/views/lore.js": "1b96606b2926226c",
+  "js/views/editor.js": "fade7408d26ad494",
+  "js/views/lore.js": "f5f94eddb2c39ee2",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c9eac2eaf759abf8",
   "js/views/notes.js": "4a1307b37cb00633",
-  "js/views/cross.js": "a363e287ea3507ca",
+  "js/views/cross.js": "8d448303b4eea069",
   "js/views/map.js": "8633ea453a243190",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
@@ -103,7 +103,7 @@ const FILES = {
   "js/crosswords.js": "711dda96ae880966",
   "js/crossgen.js": "000c9906bc2ce3c9",
   "js/crossact.js": "713e8b43eddb6267",
-  "js/crosscheck.js": "83bd663025328198",
+  "js/crosscheck.js": "b3883bc76f39ed73",
   "js/crossfind.js": "c42e65a325a8fb30",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",

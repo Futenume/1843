@@ -162,7 +162,8 @@
       r.part.forEach((x) => {
         const q = row[x.id] || (x.id === L.words.id && (rows.push(make(L.words)), row[x.id])); if (!q) return; (busy[x.id] = busy[x.id] || []).push(x);
         if (x.how === 'same') { if (q.it.field !== 'name') q.sames++; if (q.same.length < LOOK.most) q.same.push(at(x.s, x.e)); return; }
-        if (!on(x.rule)) return; const a = at(x.s, x.e, { rule: x.rule, key: x.key, say: x.say, fix: x.fix || '' }); if (skip.has(x.key)) q.hid.push(a); else if (!skip.has(`${x.rule}|${a.raw}`)) q[x.how].push(a);
+        if (!on(x.rule)) return; const a = at(x.s, x.e, { rule: x.rule, key: x.key, say: x.say, fix: x.fix || '' }); const old = `${x.rule}|${a.raw}`; // 前の形の「無視」の印
+        if (skip.has(x.key) || skip.has(old)) { if (!skip.has(x.key)) a.key = old; q.hid.push(a); } else q[x.how].push(a);
       });
       // 機械では決められない、関係のありそうな所（もう答えの出た文は除く）
       Object.keys(r.touches).forEach((id) => { const q = row[id]; if (q) r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score) q.looks.push(at(t.start, t.end, { score: n })); }); });
@@ -172,10 +173,13 @@
       q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s); q.more = Math.max(0, q.looks.length - LOOK.most); q.looks.length = Math.min(q.looks.length, LOOK.most); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
       q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : q.ok || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
     });
-    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: RULES.filter((id) => !on(id)), bodies: got.map((x) => [x.c.id, x.r.text]) };
+    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
   }
-  /** 前に調べた結果 res が、いまの作品（本文・設定）のものか */
-  const fresh = (p, res) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p);
+  const offOf = (enabled) => RULES.filter((id) => enabled && enabled[id] === false);
+  /** 「無視」「確かめた」の印と、オフにしている項目（ほかの画面で変えたとき、一覧も作り直すため） */
+  const marksOf = (p, enabled) => [offOf(enabled).join(' '), (p.crossOk || []).join(' ')].concat(p.chapters.map((c) => (c.ignored || []).join('\t'))).join('\n');
+  /** 前に調べた結果 res が、いまの作品（本文・設定・印）のものか */
+  const fresh = (p, res, enabled) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p) && res.marks === marksOf(p, enabled);
   /** 「確かめた」の印。設定の中身を書き直したら、変わる（また見てもらうため） */
   const okKey = (it) => { let h = 5381; const s = [it.owner || '', it.field, it.label, it.text].join('\n'); for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return `${it.owner || 'world'}|${h.toString(36)}`; };
 
