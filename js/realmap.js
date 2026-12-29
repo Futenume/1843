@@ -171,7 +171,7 @@
       }
       return out;
     };
-    const arcs = lines('arcJ', 0.001).concat(lines('arcW', 0.002));
+    const arcs = lines('arcJ', 0.001).concat(lines('arcW', 0.002), lines('arcI', 0.0002)); // 日本・世界・日本の小さな島（こまかい）
     // 形ごとの輪（線の番号の並び。負は逆向き）
     const RB = sec('rings')[0];
     let p = 0;
@@ -326,6 +326,8 @@
   function windowOf(it, rings, opts) {
     if (it.kind === 'world') return { world: true, gw: 420, gh: 210, km: 40030 / 420, lon0: 0, lat0: 0 };
     let use = rings; let box = it.box || null;
+    // 島のまとまり（伊豆諸島・小笠原諸島など）は、はなれた島まで、ぜんぶ入れる
+    if (!box && it.isle && it.isle.length > 1) { box = it.isle.map(([i, k]) => info(i, k).box).reduce((a, b) => { const sh = b[0] - a[0] > 180 ? -360 : a[0] - b[0] > 180 ? 360 : 0; return [Math.min(a[0], b[0] + sh), Math.min(a[1], b[1]), Math.max(a[2], b[2] + sh), Math.max(a[3], b[3])]; }); use = it.isle; }
     if (!box) {
       const L = rings.map((r) => ({ r, i: info(r[0], r[1]) })).filter((q) => !q.i.hole).sort((a, b) => b.i.area - a.i.area);
       const B = L[0].i.box.slice(); const kx = () => Math.cos((B[1] + B[3]) / 2 * RAD);
@@ -569,15 +571,23 @@
 
   // ───────────────── 高さと地面 ─────────────────
   /** 高さの格子の値（0〜1）。こまかい格子がある所はそれを使い、格子の縁では、あらい格子となめらかにつなぐ */
+  let reliefs = []; // いま作っている地図にかかる格子だけ（小さな島のこまかい格子が、たくさんあるため）
+  function useReliefs(v, M) {
+    if (v.world) { reliefs = D.reliefs.filter((g) => g.s > 0.15); return; }
+    let w = 999; let s = 99; let e = -999; let n = -99; const p = [0, 0]; const turn = (x) => (x - v.lon0 > 180 ? x - 360 : x - v.lon0 < -180 ? x + 360 : x);
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { M.from(v.gw * i / 12, v.gh * j / 12, p); const x = turn(p[0]); w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, p[1]); n = Math.max(n, p[1]); }
+    const m = 1 + (e - w) * 0.05;
+    reliefs = D.reliefs.filter((g) => g.s > 0.03 || (g.s * 111 > v.km * 0.3 && g.b[0] < e + m && g.b[2] > w - m && g.b[1] < n + m && g.b[3] > s - m));
+  }
   function reliefAt(lon, lat) {
     let left = 1; let sum = 0; lat = clamp(lat, -85.9, 83.9); // 高さの格子は、南緯86度・北緯84度まで
     if (lon > 180) lon -= 360; else if (lon < -180) lon += 360;
-    for (const g of D.reliefs) {
+    for (const g of reliefs) {
       const [w, s, e, n] = g.b;
       if (lon <= w || lon >= e || lat <= s || lat >= n) continue;
       const whole = e - w > 359;
       const edge = Math.min(whole ? 9 : lon - w, whole ? 9 : e - lon, lat - s, n - lat);
-      const k = whole ? 1 : Math.min(1, edge / 0.5);
+      const k = whole ? 1 : Math.min(1, edge / (g.s < 0.03 ? g.s * 1.5 : 0.5));
       const fx = (lon - w) / g.s - 0.5; const fy = (n - lat) / g.s - 0.5;
       const x0 = Math.floor(fx); const y0 = Math.floor(fy); const tx = fx - x0; const ty = fy - y0;
       const X = (x) => (whole ? (x + g.w) % g.w : clamp(x, 0, g.w - 1)); const Y = (y) => clamp(y, 0, g.h - 1) * g.w;
@@ -588,7 +598,7 @@
     return left < 0.99 ? sum / (1 - left) : 0.05;
   }
   /** 高さの格子の、そこでの1マスの大きさ（度） */
-  const reliefStep = (lon, lat) => { for (const g of D.reliefs) if (lon > g.b[0] && lon < g.b[2] && lat > g.b[1] && lat < g.b[3]) return g.s; return 0.2; };
+  const reliefStep = (lon, lat) => { for (const g of reliefs) if (lon > g.b[0] && lon < g.b[2] && lat > g.b[1] && lat < g.b[3]) return g.s; return 0.2; };
   /** 格子の値 → およその標高（m）。tools/realmap/ground.mjs の curve の逆 */
   const CURVE = [[0, 0.03], [50, 0.07], [200, 0.15], [500, 0.27], [900, 0.39], [1500, 0.52], [2200, 0.64], [3000, 0.76], [4000, 0.86], [5000, 0.93], [6500, 1]];
   const metres = (h) => { for (let i = 1; i < CURVE.length; i++) if (h <= CURVE[i][1]) { const [a, p] = CURVE[i - 1]; const [b, q] = CURVE[i]; return a + (b - a) * (h - p) / (q - p); } return 6500; };
@@ -604,7 +614,7 @@
   const dotHeight = (r, sea) => clamp(r / Math.max(0.12, 1 - r) * -sea, 0.012, 0.09);
 
   function terrain(v, M, rs, lakes, seed, ridge) {
-    const E = NS.MapEngine; const { gw, gh } = v; const N = gw * gh; const p = [0, 0];
+    const E = NS.MapEngine; const { gw, gh } = v; const N = gw * gh; const p = [0, 0]; useReliefs(v, M);
     const cd = new Float32Array(N).fill(99);
     rs.coasts.forEach((c) => near4(cd, gw, gh, c.c));
     lakes.forEach((l) => near4(cd, gw, gh, l.c));

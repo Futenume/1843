@@ -2,11 +2,12 @@
  * japan.mjs の表に、書きまちがいがないかを確かめる。
  *   node tools/realmap/check-japan.mjs peaks <材料のフォルダ>           … 山：高さのタイル（t9）と、山の高さ・位置をくらべる
  *   node tools/realmap/check-japan.mjs towns <latest.csv>              … 町：住所の位置（Geolonia 住所データ・CC BY 4.0）とくらべる
+ *   node tools/realmap/check-japan.mjs isles <latest.csv> [材料のフォルダ] … 小さな島：できあがった data/realmap.bin の島の都道府県と名前を、島の中の住所とくらべる
  * 住所のデータは、くらべるためだけに使う（夢筆には入れていない）。▲ の付いた行を、目で見て直す。
  */
-import fs from 'node:fs'; import path from 'node:path'; import * as J from './japan.mjs'; import { readPng } from './png.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import * as J from './japan.mjs'; import { readPng } from './png.mjs'; import { createRequire } from 'node:module'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
 
-const [what, SRC] = process.argv.slice(2); if (!SRC) { console.error('peaks か towns と、くらべる相手を書いてください'); process.exit(1); }
+const [what, SRC] = process.argv.slice(2); if (!SRC) { console.error('peaks か towns か isles と、くらべる相手を書いてください'); process.exit(1); }
 const N = 256 * 512; const X = (lon) => (lon + 180) / 360 * N; const Y = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N; };
 let bad = 0; let n = 0;
 if (what === 'peaks') {
@@ -16,6 +17,18 @@ if (what === 'peaks') {
     for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (Math.hypot(x, y) * km <= 0.7) near = Math.max(near, at(cx + x, cy + y) ?? -1e9);
     if (near < m - Math.max(220, m * 0.12)) { bad++; console.log('▲', name, '表', m + 'm', 'まわり 0.7km のいちばん高い所', Math.round(near) + 'm'); }
   }
+} else if (what === 'isles') {
+  const HERE = path.dirname(fileURLToPath(import.meta.url)); const req = createRequire(import.meta.url); globalThis.window = globalThis; req(path.join(HERE, '../../js/mapengine.js')); req(path.join(HERE, '../../js/realmap.js')); const R = globalThis.Tsuzuri.RealMap; R.open(new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(HERE, '../../data/realmap.bin'))))); const D = R._t.data();
+  const hit = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+  const isles = JSON.parse(fs.readFileSync(path.join(process.argv[4] || '.', 'isles.json'), 'utf8')); const names = D.islets.concat(D.isles2); const all = []; for (const r of fs.readFileSync(SRC, 'utf8').split('\n').slice(1)) { const c = r.match(/("([^"]*)"|[^,]*)(,|$)/g); if (!c || c.length < 14) continue; const v = c.map((s) => s.replace(/,$/, '').replace(/^"|"$/g, '')); all.push([+v[13], +v[12], v[1], v[5], v[8]]); }
+  const jp = D.shapes.map((s, i) => [s, i]).filter(([s]) => /^J/.test(s.c)); const rows = [];
+  for (const o of isles) {
+    const L = o.lands.map((l) => l.flat()); const b = L.flat().reduce((q, v, i) => { if (i % 2) { q[1] = Math.min(q[1], v); q[3] = Math.max(q[3], v); } else { q[0] = Math.min(q[0], v); q[2] = Math.max(q[2], v); } return q; }, [999, 99, -999, -99]); const mid = L[0]; const c0 = mid.reduce((q, v, i) => { q[i % 2] += v / (mid.length / 2); return q; }, [0, 0]);
+    const inn = all.filter((a) => a[0] > b[0] && a[0] < b[2] && a[1] > b[1] && a[1] < b[3] && L.some((l) => hit(l, a[0], a[1]))); const count = {}; inn.forEach((a) => { count[a[2]] = (count[a[2]] || 0) + 1; }); const pref = Object.keys(count).sort((p, q) => count[q] - count[p])[0] || '';
+    let own = ''; for (const [s, i] of jp) for (let k = 0; k < D.rings[i].length && !own; k++) { const b2 = R._t.info(i, k).box; if (c0[0] < b2[0] - 0.05 || c0[0] > b2[2] + 0.05 || c0[1] < b2[1] - 0.05 || c0[1] > b2[3] + 0.05 || R._t.info(i, k).area > 6000) continue; const r = Array.from(D.rings[i][k]).flatMap((v) => { const a = Array.from(D.arcs[v < 0 ? ~v : v]); if (v >= 0) return a.slice(0, -2); const q = []; for (let j = a.length - 2; j > 0; j -= 2) q.push(a[j], a[j + 1]); return q; }); if (hit(r, o.at[0], o.at[1]) || hit(r, c0[0], c0[1]) || hit(r, (L[0][0] + c0[0]) / 2, (L[0][1] + c0[1]) / 2)) own = s.n; }
+    const nm = names.filter((q) => L.some((l) => hit(l, q[1], q[2]))).map((q) => q[0]); n++; if (pref && pref !== own) bad++; rows.push([o.area, (pref && pref !== own ? '▲ ' : '') + o.at.map((v) => v.toFixed(2)).join(',') + ' ' + o.area + 'km² ' + own + (pref && pref !== own ? '（住所は ' + pref + '）' : '') + ' 名前[' + nm.join('・') + '] ' + [...new Set(inn.map((a) => a[3].replace(/^.*郡/, '') + ' ' + a[4]))].slice(0, 5).join('／')]);
+  }
+  rows.sort((p, q) => q[0] - p[0]).forEach((r) => console.log(r[1]));
 } else {
   const by = {}; for (const r of fs.readFileSync(SRC, 'utf8').split('\n').slice(1)) { const c = r.match(/("([^"]*)"|[^,]*)(,|$)/g); if (!c || c.length < 14) continue; const v = c.map((s) => s.replace(/,$/, '').replace(/^"|"$/g, '')); ((by[v[1]] ||= {})[v[5]] ||= []).push([+v[13], +v[12]]); }
   const ALIAS = { 東京: ['千代田区'], 木曽: ['木曽郡木曽町'], 箱根: ['足柄下郡箱根町'], 隠岐の島: ['隠岐郡隠岐の島町'], 高野: ['伊都郡高野町'], 白川: ['大野郡白川村'], 白馬: ['北安曇郡白馬村'] };
