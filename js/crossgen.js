@@ -54,6 +54,9 @@
 
     /** 「弓使いが」の人が、持ち主のことだと言えるか（同じ文で「カリンは…弓使いだ」のように言っている） */
     const K0 = (S, f, z) => S.C.some((c) => c.ent === f.owner && link(c) && headsFrom(S.C, c.i).includes(z)) || S.C.some((c) => c.ent === f.owner && z.next === c && /^(?:の|)$/.test(z.t));
+    /** 「洋服を着た若い女が」の「洋服」から見た「女」：動きの言葉を通して、かかっていく先の人 */
+    const relFolk = (S, i) => { let v = i; while (v < S.C.length && !S.C[v].brk && !(S.C[v].kind !== 'n' && link(S.C[v]))) v++; const h = S.C[v]; const z = h && h.kind !== 'n' && !h.brk && link(h) ? headsFrom(S.C, v).pop() : null; return z && z.kind === 'n' && !z.ent && (J.isPerson({ c: z.c, t: '', kind: 'n' }) || FOLKZ.test(z.c)) ? z : null; };
+    const FOLKZ = /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|師|士|者|員|人|女|男|子|客|兵|部下|仲間|団|隊|軍|会|組|族)$/;
     /** この文の i 番目のまとまりが、事がら f の持ち主のことか */
     function about(S, f, pos, loose) {
       if (!f.owner) return { id: '', how: 'world', sure: 1 };
@@ -61,6 +64,8 @@
       if (o && o.id && o.how === 'pos') return null;
       if (!loose) return null;
       { const j = chunkAt(S.C, pos); const hs = headsFrom(S.C, j); const z = hs.length ? hs[hs.length - 1] : S.C[j]; if (z && !z.ent && z.kind === 'n' && /^(?:は|が|も|に|を|と|から)/.test(z.p) && (isPerson(z) || J.isPerson({ c: z.c, t: '', kind: 'n' }) || /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|師|士|者|員|人)$/.test(z.c)) && !(K0(S, f, z))) return null; }
+      // 「洋服を着た若い女が、絹代の隣に」：かかる先の人が別にいれば、その人のこと
+      if (relFolk(S, chunkAt(S.C, pos))) return null;
       const i = chunkAt(S.C, pos); const p = S.C[i - 1]; if (p && !p.brk && link(p) === 'の' && !p.ent && /(?:隣|別|他|ほか|向かい|よそ|ビル|店|家|屋敷|町|村|街|国|駅|相手|敵|客|市民)$/.test(p.c)) return null;
       const M = S.M.filter((m) => m.entryId && f.types(m.entryId)); if (M.some((m) => m.entryId === f.owner) && !M.some((m) => m.entryId !== f.owner)) return { id: f.owner, how: 'near', sure: 0.7 };
       if (!M.length && S.carry && S.carry.id === f.owner) return { id: f.owner, how: 'carry', sure: S.carry.sure }; const th = !M.length && (S.carries || []).find((x) => x.id === f.owner); return th ? { id: f.owner, how: 'carry', sure: th.sure } : null;
@@ -95,7 +100,7 @@
           else if (h.ownUse && x.verb && USE.test(x.verb + (x.vt || '')) && /^(?:を|に|で)/.test(x.vp || '') && !(k === '乗り物' && RARE.test(S.str))) lv = 'maybe';
           else if (h.ownUse && x.pred && x.strongT.some((w) => /担当|奏者|使い|弾き|吹き/.test(w))) lv = 'bad';
           if (!lv) return;
-          let o = about(S, f, x.s); const hc = S.C[x.i]; const hz = headsFrom(S.C, hc.i).pop(); if (hz && !hz.ent && hz.kind === 'n' && !isPred(hz) && (isPerson(hz) || FOLKW.test(hz.c)) && /^(?:は|が|も|に|を|と|から|へ|って|さえ)/.test(hz.p) && !K0(S, f, hz)) return; const folk = isSubj(hc) && !hc.ent && (isPerson(hc) || FOLKW.test(hc.c)) && !K0(S, f, hc); if (!o) for (const q of x.at.concat(x.selfAt != null ? [x.selfAt] : [], folk ? [] : x.nat || [])) { o = about(S, f, q); if (o) break; }
+          let o = about(S, f, x.s); const hc = S.C[x.i]; const hz = headsFrom(S.C, hc.i).pop(); if (hz && !hz.ent && hz.kind === 'n' && !isPred(hz) && (isPerson(hz) || FOLKW.test(hz.c)) && /^(?:は|が|も|に|を|と|から|へ|って|さえ)/.test(hz.p) && !K0(S, f, hz)) return; { const rz = hc.kind === 'n' && /^(?:を|に|で)/.test(hc.p) && relFolk(S, hc.i); if (rz && /^(?:は|が|も|に|を|と|から|へ)/.test(rz.p) && !K0(S, f, rz)) return; } const folk = isSubj(hc) && !hc.ent && (isPerson(hc) || FOLKW.test(hc.c)) && !K0(S, f, hc); if (!o) for (const q of x.at.concat(x.selfAt != null ? [x.selfAt] : [], folk ? [] : x.nat || [])) { o = about(S, f, q); if (o) break; }
           if (!o && lv === 'bad') o = about(S, f, x.s, true); if (!o) return; S.o = o;
           if (r === 'same') { out('same', x.s, x.e); return; }
           if (said && x.ks.some((y) => said.some((z) => W.relOf(z, y) === 'same' && z.k === y.k))) return;
@@ -217,7 +222,7 @@
       kind: '回数', key: 'rate:' + slots.slice(0, 2).join('・'), gate: /に|毎|隔週|おき/,
       judge(S, f, K, out) {
         if (S.unreal || S.past) return; rates(S).forEach((x) => {
-          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
+          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const lone = S.C.filter((c) => c.kind === 'v' && c.c.length === 2).map((c) => c.c[1]); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q)) || lone.some((q) => sameVerb(w, q))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
           out(x.r / h.r < 1.7 && h.r / x.r < 1.7 ? 'same' : 'bad', x.s, x.e);
         });
       },

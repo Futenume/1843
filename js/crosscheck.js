@@ -1217,8 +1217,8 @@
       if (g === '草') all(/襲(?:って|い|う|った)/g, S.str).forEach((m) => { const v = /を$/.test(S.str.slice(0, m.index)); if (v && mine(S, m.index, f)) out('bad', m.index, m.index + m[0].length); });
     },
   });
-  const DAYW = '昼間|真昼|昼(?!食|寝|飯)|日中|白昼|朝の光|日の光|陽の光|日なた|日向|太陽の下'; const NIGHTW = '夜(?!明|空)|夜中|深夜|闇|月明かり|日が(?:沈|暮)|日没|宵|真夜中';
-  const ACTV = /動(?!かな)|出(?:る|て|た|没)|狩|歩|走|飛|食|襲|現れ|うろつ|目を光|日なたぼっこ|跳|活動|目を覚ま|目覚め|あさ|さまよ|吠/; const RESTV = /眠|寝|休|じっと|こも|籠|動かな|出な|隠れ|潜/;
+  const DAYW = '朝になると|夜が明けると|昼間|真昼|昼(?!食|寝|飯)|日中|白昼|朝の光|日の光|陽の光|日なた|日向|太陽の下'; const NIGHTW = '夜(?!明|空)|夜中|深夜|闇|月明かり|日が(?:沈|暮)|日没|宵|真夜中';
+  const ACTV = /動(?!かな)|出(?:る|て|た|没)|狩|歩|走|飛|食|襲|現れ|うろつ|目を光|日なたぼっこ|跳|活動|目を覚ま|目覚め|あさ|さまよ|吠|探し|探す|漁/; const RESTV = /眠|寝|休|じっと|こも|籠|動かな|出な|隠れ|潜/;
   const activeFact = (g) => ({
     kind: '活動する時間', key: 'active', gate: /昼|夜|日中|朝|闇|日[がな向の没]|陽|宵/,
     judge(S, f, K, out) {
@@ -1594,7 +1594,7 @@
   const liveFact = (d) => ({
     kind: '暮らし方', key: 'live', gate: /暮ら|住[んみ]/,
     judge(S, f, K, out) {
-      if (S.unreal || S.past || /一人暮らし(?:が|を|に)(?:したい|憧れ|始め)/.test(S.str)) return;
+      if (S.unreal || S.past || /一人暮らし(?:が|を|に)(?:したい|憧れ|始め)|正月|(?:の|る|た)(?:あいだ|間)(?:だけ|は|、)|夏休み|冬休み|春休み|休みの|しばらく|週末|お盆|たまに|ときどき|時々|年に一|月に一|だけ(?:は|、)/.test(S.str)) return;
       lives(S).forEach((h) => { if (!mine(S, h.s, f)) return; if (h.alone || d.alone) { out(h.alone === d.alone ? 'same' : 'bad', h.s, h.e); return; } const both = (a, b) => a === b || a === '両親' && /[父母]/.test(b) || a === '祖父母' && /^祖/.test(b); if (both(h.who, d.who) || both(d.who, h.who)) out(d.two && /^両親|^祖父母/.test(h.who) ? 'maybe' : 'same', h.s, h.e); else out(h.two || d.two ? 'bad' : 'maybe', h.s, h.e); });
     },
   });
@@ -1705,7 +1705,7 @@
       entries.forEach((e) => { if (e.type === 'character') return; const n = str(e.name); const k = str(e.fields.kind).split(/[、・／（(]/)[0]; [n, k].forEach((x) => { const m = T1.exec(x); if (m && m[0] !== n) add(m[0], e.id); }); K.selfWords[e.id].forEach((w) => { if (w !== n) add(w, e.id); }); });
       K.weak = Object.create(null); Object.keys(cnt).forEach((w) => { if (cnt[w].size === 1 && !entries.some((e) => str(e.name) === w || (e.aliases || []).some((a) => str(a) === w)) && !/^(?:道具|魔物|手紙|形見|装備|場所|建物|組織|会社|人|物|獣|動物|一族|神宝|武器|防具)$/.test(w)) K.weak[w] = [...cnt[w]][0]; });
       /** 文の中の弱い手がかり：[{ id, i, w, s, e }] */
-      K.weaks = (S) => memo(S, 'weak', () => S.C.filter((c) => c.c && !c.ent && c.kind === 'n' && K.weak[c.c] && !(c.i > 0 && /^(?:別の|他の|ほかの|隣の|よその|どこかの|ある|もう一つの|もうひとつの|知らない|見知らぬ|遠くの|小さな|古い)$/.test(S.str.slice(S.C[c.i - 1].s, S.C[c.i - 1].e))) && !(c.i > 0 && !S.C[c.i - 1].brk && link(S.C[c.i - 1]) && !/^(?:その|この|あの|例の|問題の|噂の)/.test(S.str.slice(S.C[c.i - 1].s))) && !/^(?:はずれ|外れ|なか|じゅう|ぐるみ|ざかい|ごと|っ子|かど|なみ)/.test(S.str.slice(c.ce)) && !/^(?:は|が|も)?(?:、)?(?:全部で|合わせて|合計)?[一二三四五六七八九十百千0-9０-９]+(?:つ|隻|匹|頭|本|人|軒|台|枚|個|羽|艘|基|棟)/.test(S.str.slice(c.ce)) && !/(?:別の|他の|ほかの|隣の|よその|どこかの|ある|知らない|見知らぬ|小さな|大きな|どの|何(?:軒|艘|隻)もの)$/.test(S.str.slice(0, c.s))).map((c) => ({ id: K.weak[c.c], i: c.i, w: c.c, s: c.s, e: c.ce })));
+      K.weaks = (S) => memo(S, 'weak', () => S.C.filter((c) => c.c && !c.ent && c.kind === 'n' && K.weak[c.c] && !(c.i > 0 && /^(?:別の|他の|ほかの|隣の|よその|どこかの|ある|もう一つの|もうひとつの|知らない|見知らぬ|遠くの|小さな|古い)$/.test(S.str.slice(S.C[c.i - 1].s, S.C[c.i - 1].e))) && !(c.i > 0 && !S.C[c.i - 1].brk && link(S.C[c.i - 1]) && !/^(?:その|この|あの|例の|問題の|噂の)/.test(S.str.slice(S.C[c.i - 1].s)) && !/(?:[一二三四五六七八九十0-9０-９]階|最上階|地下|奥|上|下)の$/.test(S.str.slice(0, c.s))) && !/^(?:はずれ|外れ|なか|じゅう|ぐるみ|ざかい|ごと|っ子|かど|なみ)/.test(S.str.slice(c.ce)) && !/^(?:は|が|も)?(?:、)?(?:全部で|合わせて|合計)?[一二三四五六七八九十百千0-9０-９]+(?:つ|隻|匹|頭|本|人|軒|台|枚|個|羽|艘|基|棟)/.test(S.str.slice(c.ce)) && !/(?:別の|他の|ほかの|隣の|よその|どこかの|ある|知らない|見知らぬ|小さな|大きな|どの|何(?:軒|艘|隻)もの)$/.test(S.str.slice(0, c.s))).map((c) => ({ id: K.weak[c.c], i: c.i, w: c.c, s: c.s, e: c.ce })));
       K.weakIn = (S, id) => !K.isPerson(id) && K.weaks(S).some((x) => x.id === id);
       /** はっきりした名前に、その言葉も足した一覧（足すものがなければ null） */
       K.addWeak = (text, base, M, skip) => { const S = sentence(text, base, M); const l = K.weaks(S).filter((x) => x.id !== skip && !M.some((m) => m.entryId === x.id)); return l.length ? M.concat(l.map((x) => ({ start: x.s + base, end: x.e + base, form: x.w, ids: [x.id], entryId: x.id, weak: true }))).sort((a, b) => a.start - b.start) : null; }; }
@@ -2171,7 +2171,7 @@
     const dialogue = (d) => {
       const who = sp.get(d.start) || null; let t = null; const list = T.innerSentences(m, d); let ask = false; const was = asked;
       list.forEach((q, i) => {
-        const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : null }); if (!S.str) return;
+        const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : who && who.sure >= 0.9 && !/[？?]|(?:か|かい|かな|かしら)$|でしょう?$|だろう?$|よね$|あなた|君|きみ|お前|おまえ|あんた|てめえ|貴様|おぬし|そなた|[あこそ]の(?:子|人|方|男|女|娘|御方|お方|者|やつ|奴)|彼|あいつ|こいつ|そいつ/.test(q.text.trim()) ? { id: who.id, sure: 0.6 } : null }); if (!S.str) return;
         S.pron = (w) => pronoun(w, S.speaker, true); if (flash) { S.flash = true; }
         run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = 'age'; else if (/血液型/.test(S.str)) ask = 'blood'; else if (/(?:誕生日|生まれ(?:た日|月)).{0,4}(?:いつ|何月|は？|は$)/.test(S.str)) ask = 'birthday'; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
       });
