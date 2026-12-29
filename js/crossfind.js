@@ -35,7 +35,7 @@
     歯: '歯 牙 噛 かじ 齧 入れ歯',
     服装: '服 着物 洋服 和服 制服 スカート ズボン ドレス 帯 袖 裾 袴 羽織 上着 外套 マント 鎧 帽子 靴 草履 裸足 素足 着替え 脱 羽織っ 纏 まとっ 身に着け 身につけ',
     素顔: '素顔 仮面 面 覆面 顔を隠 布で隠 頭巾 フード 顔',
-    歳: '歳 才 十代 還暦 いくつ 年齢 年上 年下 同い年 若い 若者 年寄り 老人 老婆 老 十代 二十代 三十代 四十代 五十代 六十代 還暦 古希 成人 未成年 子ども 子供 大人 いちばん若い 最年少 最年長',
+    歳: '歳 才 十代 還暦 いくつだ いくつな いくつに いくつか＊ 年齢 年上 年下 同い年 若い 若者 年寄り 老人 老婆 老 十代 二十代 三十代 四十代 五十代 六十代 還暦 古希 成人 未成年 子ども 子供 大人 いちばん若い 最年少 最年長',
     誕生日: '誕生日 生まれ 誕生 生誕 産まれ ケーキ＊ プレゼント＊ 夏休み＊ 冬休み＊ クリスマス＊ 正月＊',
     親: '父 母 両親 親 父親 母親 お父さん お母さん 父さん 母さん 親父 おやじ おふくろ 父上 母上 孤児 みなしご 捨て子 遺児 天涯孤独 育ての親 親代わり 拾われ 肉親 家族 実家 生家 血',
     夫婦: '夫 妻 奥さん 旦那 亭主 女房 嫁 婿 結婚 独身 未婚 既婚 結婚指輪 指輪 離婚 やもめ 未亡人 婚約 許嫁 恋人 縁談 花嫁 花婿 新婚 夫婦 連れ合い ひとりで＊ 一人で＊ 家庭',
@@ -185,15 +185,21 @@
   /** 設定ぜんぶの手がかりを、引きやすい形にする（K … NS.CrossCheck.compile の結果。1回だけ作って、K に付けておく） */
   function index(K) {
     if (K.find) return K.find;
-    const dict = new Map(); BASE.forEach((l, w) => dict.set(w, l.slice())); const clues = Object.create(null); const by = Object.create(null); const kinds = new Set();
-    K.items.forEach((it) => { const c = cluesOf(it, K, dict); clues[it.id] = c; Object.keys(c).forEach((k) => { (by[k] = by[k] || []).push(it); if (k[0] === 'k') kinds.add(k.slice(2)); }); });
+    const dict = new Map(); BASE.forEach((l, w) => dict.set(w, l.slice())); const clues = Object.create(null); const by = Object.create(null); const kinds = new Set(); const field = Object.create(null);
+    K.items.forEach((it) => { const c = cluesOf(it, K, dict); field[it.id] = new Set((FIELD[it.field] || []).map((g) => (g[1] === ':' ? g : 'g:' + g))); clues[it.id] = c; Object.keys(c).forEach((k) => { (by[k] = by[k] || []).push(it); if (k[0] === 'k') kinds.add(k.slice(2)); }); });
     // 種類の表の言葉は、設定に出てくる種類の分だけ
     W.WORDS.forEach((l, w) => { if (w.length > 1 || KANJI.test(w)) l.forEach((x) => { if (kinds.has(x.k)) put(dict, w, 'k:' + x.k); }); });
-    dict.longest = 0; return (K.find = { dict, clues, by });
+    dict.longest = 0; return (K.find = { dict, clues, by, field });
   }
 
   /** これだけ手がかりがそろえば、関係のありそうな所に入れる（3 … 持ち主の名前がその文にある、2 … 前の文から続いて持ち主のこと、1 … 近くに名前がある、0 … 名前がない） */
   const NEED = { 3: 0.5, 2: 0.55, 1: 1.1, 0: 1.7 };
+  /** 書くことが決まっている欄。その欄の言葉（髪・目・歳など）かほかの名前が文になければ、その設定のことではない（「瞳：緑」と「森の緑」） */
+  const CLOSED = /^(?:hair|eyes|age|gender|birthday|height|lifespan|length|wingspan|weight|nation|race|humanRace|ethnic|population|members|leader|base|parent|climate|personality)$/;
+  /** 名前のない、だれか（「大男が」「少女は」）。前の文から続く人とは、別の人 */
+  const RE_ONE = /(?:[男女人者娘子兵士王師主婆爺客]|少年|少女|青年|たち|達|さん|くん|君|ちゃん|さま|様|先生)$/; const RE_NOTONE = /(?:帽|様|調|椅|扇|格|拍|硝|冊|梯|障|菓|茄|厨|柱|辛|王)子$|(?:一人|自分)$/;
+  /** 「セレナ」のあとの「の金色の」まで（間に、ほかの事が入らない） */
+  const RE_OWN = /^の[^、。「」をがはにでもへ]{0,9}$/;
   /**
    * 本文を比べながら、設定ごとに関係のありそうな所を集める。step(ミリ秒) を、true が返るまで呼ぶ
    *  返すもの：{ step, hits, touches: { 設定の番号: [{ start, end, keys, near }] }, seen: { 手がかりの名前: 出てきた文の数 }, sentences }
@@ -203,14 +209,21 @@
     const add = (id, S, keys, near) => { const l = raw[id] = raw[id] || []; const z = l[l.length - 1]; if (z && z.start === S.base) { keys.forEach((k) => { if (!z.keys.includes(k)) z.keys.push(k); }); z.near = Math.max(z.near, near); return; } l.push({ start: S.base, end: S.base + S.str.length, keys, near }); };
     const run = X.begin(text, K, Object.assign({}, opt, {
       visit: (S, ids, open) => {
-        sentences++; const found = new Map(); scan(S.str, F.dict, (keys) => keys.forEach((k) => found.set(k, true)));
-        S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, true); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) found.set('n:' + unit(m[2]), true);
+        sentences++; const found = new Map(); // 手がかりの名前 → だれのものか（「セレナの金色の髪」の髪はセレナのもの。'' … 決まらない）
+        const whose = S.M.filter((m) => m.entryId && S.str[m.end - S.base] === 'の'); const of = (at) => { for (let i = whose.length - 1; i >= 0; i--) { const e = whose[i].end - S.base; if (e <= at) return at - e <= 10 && RE_OWN.test(S.str.slice(e, at)) ? whose[i].entryId : ''; } return ''; };
+        const put1 = (k, at) => { const w = of(at); const x = found.get(k); if (!x) found.set(k, new Set([w])); else x.add(w); };
+        const names = S.M.map((m) => [m.start - S.base, m.end - S.base]); // 名前の中の字（「黒霧の森」の森）は、手がかりにしない
+        scan(S.str, F.dict, (keys, i, j) => { if (!names.some(([a, b]) => a <= i && j <= b)) keys.forEach((k) => put1(k, i)); });
+        S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, new Set([''])); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) put1('n:' + unit(m[2]), m.index);
         found.forEach((_, k) => { seen[k] = (seen[k] || 0) + 1; });
         const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); });
-        const sum = new Map(); found.forEach((_, k) => (F.by[k] || []).forEach((it) => { let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; }));
+        const alien = (own, it) => it.owner && [...own].every((w) => w && w !== it.owner && K.byId[w].type === it.type); // その言葉は、ぜんぶ、ほかの人（同じ種類の設定）のもの
+        const sum = new Map(); found.forEach((own, k) => (F.by[k] || []).forEach((it) => { if (alien(own, it)) return; let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; }));
+        const someone = S.C.some((c) => !c.ent && c.kind !== 'v' && /^(?:は|が|も)/.test(c.p) && RE_ONE.test(str(c.c)) && !RE_NOTONE.test(str(c.c)));
         const live = new Set(); open.forEach((f) => live.add(f.item)); live.forEach((id) => { const it = K.itemById[id]; if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); }); // その事がらの言葉はあるのに、機械が決められなかった設定
         sum.forEach((x, it) => {
-          const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
+          const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) && !(someone && /^(?:character|creature)$/.test(it.type)) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
+          if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k))) return;
           const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);
         });
       },

@@ -502,7 +502,7 @@
           const lv = levelAt(mm.index, scope);
           if (!lv) continue;
           ngRanges.push([mm.index, mm.index + mm[0].length]);
-          add('ng-word', mm.index, mm.index + mm[0].length, base + lv.note, r.suggestion || null, { severity: lv.severity, inDialogue: lv.inDlg });
+          add('ng-word', mm.index, mm.index + mm[0].length, base + lv.note, r.suggestion || null, { severity: lv.severity, inDialogue: lv.inDlg, word: r.word });
         }
       });
     }
@@ -630,7 +630,7 @@
             if (calls.some((c) => c.length > said.length && m.slice(mt.start, mt.start + c.length) === c)) return;
             add('calls', mt.start, an.end,
               `設定では${e.name}は${nameOf(rel.targetId)}を「${calls.join('／')}」と呼びます（本文：「${said}」）${methodNote}`,
-              calls[0], Object.assign({ entryId: e.id, fixable: false }, weakSev));
+              calls[0], Object.assign({ entryId: e.id, targetId: rel.targetId, fixable: false }, weakSev));
           });
         });
       }
@@ -665,7 +665,7 @@
     }
 
     return {
-      issues: settle(issues, ctx),
+      issues: settle(text, issues, ctx),
       speakers: speakers.map((s) => Object.assign({ name: nameOf(s.entryId) }, s)),
       mentions,
       candidates: findCandidates(m, index),
@@ -694,13 +694,15 @@
   /** 照合だけが新しくなったとき：同じ本文の結果 res の、照合の分だけを入れかえる（ほかは調べ直さない） */
   function recross(text, res, ctx) {
     const issues = res.issues.filter((x) => !x.crossed && !/^(?:appearance|age|size)$/.test(x.ruleId)).map((x) => Object.assign({}, x));
-    addCross(text, ctx.cross, isOn(ctx), adder(text, issues)); return Object.assign({}, res, { issues: settle(issues, ctx) });
+    addCross(text, ctx.cross, isOn(ctx), adder(text, issues)); return Object.assign({}, res, { issues: settle(text, issues, ctx) });
   }
   /** 並べて、同じものを1つにし、「無視」にしたものを除く */
-  function settle(issues, ctx) {
+  function settle(text, issues, ctx) {
     const out = [];
     const seen = new Set();
-    issues.sort((x, y) => x.start - y.start || y.end - x.end).forEach((it) => {
+    // 退場したあとに出てくる人は、名前と台詞の両方で見つかる。同じ行のものは、照合のほう（名前）だけを出す
+    const gone = issues.filter((x) => x.crossed && x.ruleId === 'timeline'); const line = (i) => text.lastIndexOf('\n', i - 1);
+    issues.filter((x) => x.crossed || x.ruleId !== 'timeline' || !gone.some((g) => g.entryId === x.entryId && line(g.start) === line(x.start))).sort((x, y) => x.start - y.start || y.end - x.end).forEach((it) => {
       const k = it.ruleId + ':' + it.start + ':' + it.end;
       if (seen.has(k)) return;
       seen.add(k);

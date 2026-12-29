@@ -19,6 +19,7 @@
     { id: 'rules', label: '世界観ルール', icon: 'shield' },
     { id: 'timeline', label: '年表', icon: 'clock' },
     { id: 'cast', label: '出番表', icon: 'list' },
+    { id: 'check', label: '食い違い', icon: 'search' },
   ];
 
   // 人物の出自（舞台の設定と照らし合わせる）
@@ -337,7 +338,9 @@
     S = { view, tab, selected, q: '', mentionCache: null, linesCache: null, openCircle: params.circle || null };
     build();
   };
-  V.unmount = function () { if (S) lastTab = S.tab; S = null; if (tlLeave) tlLeave(); };
+  V.unmount = function () { if (S) lastTab = S.tab; S = null; if (tlLeave) tlLeave(); NS.CrossView.leave(); };
+  /** タブの数を書き直す（「食い違い」を調べ終わったとき） */
+  V.refreshTabs = function () { if (S) renderTabs(); };
 
   function build() {
     clear(S.view);
@@ -368,7 +371,7 @@
     TABS.forEach((t) => {
       const n = TYPE_LABEL[t.id] ? p.entries.filter((e) => e.type === t.id).length
         : t.id === 'rules' ? p.rules.ng.length + p.rules.style.length : t.id === 'sigil' ? (p.glyphs || []).length + (p.circles || []).length
-          : t.id === 'relmap' || t.id === 'cast' ? 0 : p.timeline.length;
+          : t.id === 'relmap' || t.id === 'cast' ? 0 : t.id === 'check' ? NS.CrossView.count(p) : p.timeline.length;
       S.tabsEl.appendChild(h('button', {
         type: 'button', class: 'lore-tab' + (S.tab === t.id ? ' active' : ''),
         onclick: () => {
@@ -665,6 +668,7 @@
   }
 
   function renderDetail() {
+    NS.CrossView.leave();
     clear(S.detail);
     if (tlLeave && S.tab !== 'timeline') tlLeave();
     S.refreshFigure = null;
@@ -675,6 +679,7 @@
     if (S.tab === 'rules') { S.detail.appendChild(rulesPane()); return; }
     if (S.tab === 'timeline') { S.detail.appendChild(timelinePane()); return; }
     if (S.tab === 'cast') { S.detail.appendChild(castPane()); return; }
+    if (S.tab === 'check') { const box = h('div'); S.detail.appendChild(box); box.replaceWith(NS.CrossView.pane()); return; }
     const p = P();
     const e = p.entries.find((x) => x.id === S.selected && x.type === S.tab);
     if (!e) {

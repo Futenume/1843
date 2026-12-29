@@ -95,8 +95,92 @@
     return { K: book.K, hits, exact: false };
   }
 
+  // ───── 全話を調べる ─────
+  /** 設定の様子：bad … 食い違い　maybe … 食い違いかも　look … 機械では決められない（見てほしい）　same … 合っている　none … まだ本文に出てこない */
+  const STATES = ['bad', 'maybe', 'look', 'same', 'none'];
+  /** 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score）と、設定ひとつに、はじめに出す数・出せる数 */
+  const LOOK = { score: 0.8, first: 3, most: 10 };
+  const RULES = ['appearance', 'age', 'size', 'timeline', 'first-person', 'calls', 'name-variant', 'ng-word', 'world', 'cross-person', 'cross-thing', 'cross-world', 'cross-time'];
+
+  /**
+   * 全話を調べて、設定ひとつずつの様子をまとめる。途中でやめたら null。前に調べて、本文も設定も変わっていない話は、調べ直さない。
+   * opt.live … まだ続けてよいか　opt.tick({ no, title, part 0〜1 }) … 途中の知らせ　opt.enabled … 設定チェックの項目のオン・オフ
+   */
+  async function sweep(p, opt) {
+    const o = opt || {}; await load(); const list = p.chapters.slice(); const total = list.reduce((a, c) => a + (c.body || '').length + 200, 0) || 1; let done = 0; const got = [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i]; const size = (c.body || '').length + 200; const tell = (x) => { if (o.tick) o.tick({ no: i + 1, title: c.title || '', part: (done + x * size) / total }); }; tell(0);
+      const r = await read(p, c, c.body || '', { wide: true, live: o.live, tick: tell }); if (!r) return null; if (!r.part) { await rest(); if (o.live && !o.live()) return null; r.part = partOf(p, book, r); }
+      got.push({ c, r }); done += size; if (i % 8 === 7) await rest(); if (o.live && !o.live()) return null;
+    }
+    return book ? gather(p, book, got, o.enabled || {}) : null;
+  }
+
+  /** 一覧にする設定（人物などの名前そのものも、1つの設定とみなす）と、その引き方 */
+  function listOf(b) {
+    if (b.list) return b.list; const K = b.K; const items = []; const own = Object.create(null); const world = Object.create(null); K.items.forEach((it) => { if (it.owner) (own[it.owner] = own[it.owner] || []).push(it); });
+    K.entries.forEach((e) => { items.push({ id: 'name:' + e.id, owner: e.id, type: e.type, name: K.name(e.id), field: 'name', label: '名前', text: K.names(e.id).join('・'), how: 'old' }, ...(own[e.id] || [])); });
+    K.items.forEach((it) => { if (it.owner) return; items.push(it); if (it.field === 'world') (world[it.label] = world[it.label] || []).push(it); });
+    const words = { id: 'world:words', owner: null, type: '', name: '', field: 'world', label: '世界の言葉', text: '世界観ルールに合わない言葉を使わない', how: 'old' };
+    const first = (id, f) => { const it = (own[id] || []).find(f); return it ? it.id : 'name:' + id; };
+    return (b.list = {
+      items, words, world, person: (id) => first(id, (it) => it.field === 'firstPerson'), exit: (id) => first(id, (it) => it.field === 'appear'), rel: (id, to) => first(id, (it) => it.field === 'relation' && it.text.startsWith(K.name(to) + '：')),
+      ng: (w) => ((world['使わない言葉'] || []).find((it) => it.text === w) || words).id,
+      kind: (k) => { const l = { unit: ['単位'], money: ['お金'], coin: ['お金'], calendar: ['年号', '月の名前', '曜日'], clock: ['時刻の言い方'], tech: ['文明の水準'], loan: ['文明の水準'] }[k] || []; const x = l.find((n) => world[n]); return x ? world[x][0].id : words.id; },
+    });
+  }
+
+  /** 1話分の結果を、「どの設定の・どこが・どうか」にする（オン・オフと「無視」は、あとで見る） */
+  function partOf(p, b, r) {
+    const K = b.K; const X = NS.CrossCheck; const L = listOf(b); const text = r.text; const out = []; const put = (id, how, s, e, more) => out.push(Object.assign({ id, how, s, e }, more)); const line = (i) => text.lastIndexOf('\n', i - 1);
+    // 1. 照合で見つけたもの
+    r.hits.forEach((h) => { if (h.level === 'same') put(h.fact.item, 'same', h.start, h.end); else put(h.fact.item, h.level, h.start, h.end, { rule: X.ruleOf(h.fact, K), key: X.keyOf(h, K, text.slice(h.start, h.end)), say: X.say(h, K) }); });
+    // 2. 前からある調べ方（名前の表記ゆれ・一人称・呼び方・登場範囲・使わない言葉・世界の言葉）
+    const old = NS.Consistency.check(text, { entries: p.entries, rules: p.rules, chapterNo: r.no, narrator: r.nar, enabled: {}, cross: { K, hits: [] } });
+    old.issues.forEach((x) => {
+      const id = x.ruleId === 'name-variant' ? 'name:' + x.entryId : x.ruleId === 'first-person' ? L.person(x.entryId) : x.ruleId === 'timeline' ? L.exit(x.entryId) : x.ruleId === 'calls' ? L.rel(x.entryId, x.targetId) : x.ruleId === 'ng-word' ? L.ng(x.word) : x.ruleId === 'world' ? L.kind(x.worldKind) : '';
+      if (!id || (x.ruleId === 'timeline' && out.some((y) => y.id === id && y.rule === 'timeline' && line(y.s) === line(x.start)))) return; put(id, x.severity === 'info' ? 'maybe' : 'bad', x.start, x.end, { rule: x.ruleId, key: x.key, say: x.message, fix: x.suggestion || '' });
+    });
+    // 3. 設定どおりに書いてあった所（名前・一人称・呼び方・年号や単位）
+    const n = Object.create(null); old.mentions.forEach((m) => { if (!m.entryId) return; const k = 'name:' + m.entryId; n[k] = (n[k] || 0) + 1; if (n[k] <= 3) put(k, 'same', m.start, m.end); });
+    const parts = (s) => String(s || '').split(/[／/、,，・\s（）()]+/).filter(Boolean); const FAM = NS.Consistency.PRONOUN_FAMILIES;
+    old.speakers.forEach((s) => {
+      const e = K.byId[s.entryId]; if (!e) return; const say = text.slice(s.start, s.end); const has = (w) => { const i = say.indexOf(w); return i < 0 ? null : [s.start + i, s.start + i + w.length]; };
+      if (e.fields && e.fields.firstPerson) { const l = parts(e.fields.firstPerson); const w = l.concat(...FAM.filter((f) => l.some((x) => f.forms.includes(x))).map((f) => f.forms)).map(has).find(Boolean); if (w) put(L.person(e.id), 'same', w[0], w[1]); }
+      (e.relations || []).forEach((q) => { if (!q || !q.calls || !K.byId[q.targetId]) return; const w = parts(q.calls).map(has).find(Boolean); if (w) put(L.rel(e.id, q.targetId), 'same', w[0], w[1]); });
+    });
+    ['年号', '単位', '曜日'].forEach((l) => (L.world[l] || []).forEach((it) => parts(it.text).forEach((w) => { const i = w.length > 1 || l === '年号' ? text.indexOf(w) : -1; if (i >= 0) put(it.id, 'same', i, i + w.length); })));
+    out.count = n; return out;
+  }
+
+  /** 全話の結果を、設定ごとにまとめる */
+  function gather(p, b, got, enabled) {
+    const K = b.K; const F = NS.CrossFind; const L = listOf(b); const on = (id) => enabled[id] !== false; const row = Object.create(null); const make = (it) => (row[it.id] = { it, state: 'none', bad: [], maybe: [], same: [], sames: 0, looks: [], more: 0, hid: [] });
+    const rows = L.items.map(make); const seen = Object.create(null); let count = 0; got.forEach(({ r }) => { count += r.count; Object.keys(r.seen).forEach((k) => { seen[k] = (seen[k] || 0) + r.seen[k]; }); });
+    got.forEach(({ c, r }) => {
+      const skip = new Set(c.ignored || []); const busy = Object.create(null); const at = (s, e, more) => Object.assign({ c: c.id, no: r.no, s, e, raw: r.text.slice(s, e) }, more); Object.keys(r.part.count).forEach((k) => { if (row[k]) row[k].sames += r.part.count[k]; });
+      r.part.forEach((x) => {
+        const q = row[x.id] || (x.id === L.words.id && (rows.push(make(L.words)), row[x.id])); if (!q) return; (busy[x.id] = busy[x.id] || []).push(x);
+        if (x.how === 'same') { if (q.it.field !== 'name') q.sames++; if (q.same.length < LOOK.most) q.same.push(at(x.s, x.e)); return; }
+        if (!on(x.rule)) return; const a = at(x.s, x.e, { rule: x.rule, key: x.key, say: x.say, fix: x.fix || '' }); if (skip.has(x.key)) q.hid.push(a); else if (!skip.has(`${x.rule}|${a.raw}`)) q[x.how].push(a);
+      });
+      // 機械では決められない、関係のありそうな所（もう答えの出た文は除く）
+      Object.keys(r.touches).forEach((id) => { const q = row[id]; if (q) r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score) q.looks.push(at(t.start, t.end, { score: n })); }); });
+    });
+    const ok = new Set(p.crossOk || []); const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 };
+    rows.forEach((q) => {
+      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s); q.more = Math.max(0, q.looks.length - LOOK.most); q.looks.length = Math.min(q.looks.length, LOOK.most); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
+      q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : q.ok || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
+    });
+    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: RULES.filter((id) => !on(id)), bodies: got.map((x) => [x.c.id, x.r.text]) };
+  }
+  /** 前に調べた結果 res が、いまの作品（本文・設定）のものか */
+  const fresh = (p, res) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p);
+  /** 「確かめた」の印。設定の中身を書き直したら、変わる（また見てもらうため） */
+  const okKey = (it) => { let h = 5381; const s = [it.owner || '', it.field, it.label, it.text].join('\n'); for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return `${it.owner || 'world'}|${h.toString(36)}`; };
+
   /** 覚えているものを忘れる（作品を閉じたとき） */
   function forget() { book = null; kept.clear(); }
 
-  NS.Cross = { ENGINE, SLICE, load, ready, unable, has, read, quick, forget, sigOf, book: () => book };
-})(window.Tsuzuri = window.Tsuzuri || {});
+  NS.Cross = { ENGINE, SLICE, load, ready, unable, has, read, quick, sweep, fresh, STATES, LOOK, okKey, forget, sigOf, book: () => book };
+})(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

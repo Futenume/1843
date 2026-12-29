@@ -2129,8 +2129,11 @@
   const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
   /** 食い違いを、短い文で言う */
   function say(h, K) {
-    const f = h.fact; const src = short(f.src.replace(/。$/, ''), 46); const what = f.name ? `「${f.name}」の${f.kind}` : f.kind; const where = f.label && f.label !== f.kind ? `設定（${f.label}）` : '設定';
-    return `${what}が、${where}と違うようです。設定では「${src}」${h.note ? `（${h.note}）` : ''}${h.level === 'maybe' ? '。ちがう人やもののことなら、このままで大丈夫です' : ''}`;
+    const f = h.fact; const src = short(f.src.replace(/。$/, ''), 46); const more = `${h.note ? `（${h.note}）` : ''}${h.level === 'maybe' ? '。ちがう人やもののことなら、このままで大丈夫です' : ''}`;
+    if (f.key === 'exit') return `「${f.name}」は、設定では${src.replace(/^第\d+話〜/, '').replace(/（(.+)）$/, 'で$1')}しています。このあとの話に出てきます`.replace(/話しています/, '話で退場しています');
+    if (f.kind === '年表') return `年表に書いたことと違うようです。年表では「${src}」${more}`;
+    const c = f.kind === '色' && /^color:(.+)$/.exec(f.key); const kind = c && c[1] !== 'self' && !(f.name || '').includes(c[1]) ? `${c[1] === '目' ? '瞳' : c[1]}の色` : f.kind; const what = f.name ? `「${f.name}」の${kind}` : kind; const where = f.label && f.label !== f.kind ? `設定（${f.label}）` : '設定';
+    return `${what}が、${where}と違うようです。設定では「${src}」${more}`;
   }
 
   /** 添削の画面での、項目の分け方（髪・瞳・年齢・生物の大きさ・登場範囲は、前からある項目に入れる） */

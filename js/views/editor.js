@@ -1745,6 +1745,7 @@
       e.stopPropagation();
       UI.menu(more, [
         { label: 'この指摘を無視', icon: 'eye', onClick: () => ignoreIssue(it) },
+        it.entryId && P().entries.some((e) => e.id === it.entryId) ? { label: '設定資料で開く', icon: 'users', onClick: () => App().navigate('lore', { id: it.entryId }) } : null,
         it.source !== 'ai' ? { label: `「${it.rule}」を無効にする`, icon: 'x', onClick: () => disableRule(it) } : null,
       ].filter(Boolean));
     });
@@ -1890,6 +1891,7 @@
         btn('設定資料を開く', { icon: 'users', onClick: () => App().navigate('lore') })));
     }
     wrap.appendChild(narratorRow());
+    if (NS.Cross.has(p)) wrap.appendChild(h('div', { class: 'row wrap' }, btn('全話を調べる', { small: true, icon: 'search', title: '設定資料の「食い違い」を開いて、全話をまとめて調べます', onClick: () => App().navigate('lore', { tab: 'check' }) })));
     // 世界観ルール・NGワードの言い換えを、まとめて
     const worldFix = items.filter((i) => (i.ruleId === 'world' || i.ruleId === 'ng-word') && i.suggestion != null && i.suggestion !== '');
     if (worldFix.length >= 2) wrap.appendChild(btn(`この世界の言い方にまとめて直す（${worldFix.length}件）`, { small: true, icon: 'check', onClick: () => bulkWorldFix(worldFix) }));
