@@ -19,13 +19,15 @@ const partsOf = (file) => {
 };
 const ENGINE = partsOf('js/notes.js'); // 創作ノートの読み取り
 const CROSS = partsOf('js/cross.js'); // 設定と本文の照合
+// ほかの人が作った部品の決まり（js/rights.js から開く）。オフラインでも読めるよう一緒に保存し、1ファイル版には埋め込む
+const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, ...CROSS, 'privacy.html', ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, ...CROSS, 'privacy.html', PARTS, ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
@@ -86,6 +88,14 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   const js = list.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
   html = html.replace(tag, () => `<script>\n// ${what}（1ファイル版に埋め込み。${file} の load() が、使うときに動かす）\nglobalThis.${name} = function () {\n${js}\n};\n</script>\n${tag}`);
 });
+
+// ほかの人が作った部品の決まりも、部品といっしょに入れる（スクリプトとしては動かない、ただの文。js/rights.js が見せる）。
+// 埋め込むスクリプトの中にも </body> という文字があるので、スクリプトを埋め込む前に入れる
+{
+  if (html.split('</body>').length !== 2) throw new Error('index.html の </body> が1つではありません');
+  const text = readFileSync(join(root, PARTS), 'utf8').replace(/<\/script/gi, '<\\/script');
+  html = html.replace('</body>', () => `<script type="text/plain" id="third-party">\n${text}\n</script>\n</body>`);
+}
 
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {
   const js = readFileSync(join(root, src), 'utf8').replace(/<\/script/gi, '<\\/script');

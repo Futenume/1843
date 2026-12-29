@@ -171,7 +171,7 @@ const PANEL = (id) => `Tsuzuri.App.route === 'write' && (() => { const x = docum
 const LORE = (re) => `Tsuzuri.App.route === 'lore' && ${re}.test((document.querySelector('.lore-tabs .active') || {}).textContent || '')`;
 const SEEN = (sel) => `(() => { const x = document.querySelector('${sel}'); if (!x) return false; const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -1 && r.left < innerWidth && r.top < innerHeight; })()`;
 const AT = {
-  home: `Tsuzuri.App.route === 'home'`, news: `!!document.querySelector('.news')`, help: H2('/^使い方$/'), rename: H2('/夢筆|名前/'), import: H2('/テキストを取り込む/'),
+  home: `Tsuzuri.App.route === 'home'`, news: `!!document.querySelector('.news')`, help: H2('/^使い方$/'), rights: `${H2('/^権利と、使うときの決まり$/')} && !!document.querySelector('.rights-list')`, rename: H2('/夢筆|名前/'), import: H2('/テキストを取り込む/'),
   write: `Tsuzuri.App.route === 'write' && ${SEEN('.editor-input')}`, chapters: `Tsuzuri.App.route === 'write' && ${SEEN('.chapters .chapter-item')}`, find: `Tsuzuri.App.route === 'write' && ${SEEN('.findbar input')}`, history: `Tsuzuri.App.route === 'write' && ${H2('/版/')}`,
   proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.pv-overlay'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
   lore: `Tsuzuri.App.route === 'lore'`, person: `Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ'`, place: LORE('/場所/'), term: LORE('/用語/'), org: LORE('/組織/'), creature: LORE('/生物/'), relmap: LORE('/相関図/'), glyph: LORE('/文字・魔法陣/'), rules: LORE('/世界観ルール/'), timeline: LORE('/年表/'), cast: LORE('/出番表/'), names: `Tsuzuri.App.route === 'lore' && ${H2('/名前/')}`,

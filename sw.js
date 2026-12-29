@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '0161d9e424e3';
+const VERSION = '695b37b9d6f1';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,16 +17,16 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "4d50c2e16ef8e639",
+  "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4758bdf2278ec5e5",
-  "js/version.js": "556d33a915aec767",
+  "css/app.css": "38185d3084f78d07",
+  "js/version.js": "d4558231e3c2e995",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
-  "js/publish.js": "65b08f637d9af207",
+  "js/publish.js": "fa0f30c1c33f4fe1",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
   "js/epub.js": "621754645c9248d7",
@@ -58,12 +58,13 @@ const FILES = {
   "js/cross.js": "dff980bf100bdd0f",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "3add796b5a77166f",
-  "js/news.js": "32cac7eec4fa1744",
-  "js/askdata.js": "2debea5126ce2d50",
-  "js/askwords.js": "ae2d42a2d66cc8cc",
+  "js/places.js": "2036082c60b31311",
+  "js/rights.js": "bc73264fea467f56",
+  "js/news.js": "3cc8bf50e14f9a48",
+  "js/askdata.js": "d1d9519cd7e9cbc9",
+  "js/askwords.js": "5c9fbe240cdc8c5b",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "212f8591c7d6514a",
+  "js/app.js": "4c17575b16901c93",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
@@ -79,7 +80,7 @@ const FILES = {
   "js/views/map.js": "8633ea453a243190",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
-  "js/views/publish-dialog.js": "780868970263cab1",
+  "js/views/publish-dialog.js": "cd045d3ee2bde95c",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "a6e4a88e79ee3124",
   "js/views/prize-dialog.js": "27a05a2c4dbb3ad6",
@@ -105,7 +106,8 @@ const FILES = {
   "js/crossact.js": "713e8b43eddb6267",
   "js/crosscheck.js": "310ef7c2d4bfaab0",
   "js/crossfind.js": "22f28cd7629f3faa",
-  "privacy.html": "3938392c90afa733",
+  "privacy.html": "c35c552a2e05a028",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -118,7 +120,8 @@ const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
 const abs = (p) => new URL(p, BASE).href;
 const SHELL = abs('index.html');
-const PRIVACY = abs('privacy.html');
+// アプリのほかに、この版の保存から返すページ（プライバシーポリシーと、ほかの人が作った部品の決まり）
+const PAGES = ['privacy.html', 'js/vendor/THIRD_PARTY_LICENSES.txt'].map(abs);
 const PARALLEL = 6;
 
 async function hashOf(buf) {
@@ -287,8 +290,7 @@ self.addEventListener('fetch', (e) => {
     // アプリを開くとき（./ と ./index.html）は、この版の index.html を返す
     if (req.mode === 'navigate') {
       if (path === BASE || path === SHELL) e.respondWith(fromCache(SHELL, req));
-      // プライバシーポリシーのページも、この版の保存から返す（オフラインでも開ける）
-      else if (path === PRIVACY) e.respondWith(fromCache(PRIVACY, req));
+      else if (PAGES.includes(path)) e.respondWith(fromCache(path, req)); // オフラインでも開ける
       return; // ほかのページ（1ファイル版など）は、ブラウザに任せる
     }
     if (path.startsWith(BASE)) {
