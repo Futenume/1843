@@ -9,18 +9,18 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '64e0484d3f7b';
-const DATE = '2026-12-27';
+const VERSION = 'ca85f9bea9ec';
+const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "14e51edd7864828e",
+  "index.html": "dc2d827a583356ea",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "213b0437232fa4a2",
-  "js/version.js": "140540013dc2f056",
+  "css/app.css": "9b47ae2c63f87dc8",
+  "js/version.js": "9436193a7c343a4b",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -45,7 +45,7 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "55c2da2c3ded4678",
+  "js/mapengine.js": "ce214b3628f11e83",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/util.js": "e3495f56786d86e1",
   "js/keyboard.js": "b66c2c7948457b61",
@@ -74,7 +74,8 @@ const FILES = {
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c9eac2eaf759abf8",
   "js/views/notes.js": "4a1307b37cb00633",
-  "js/views/map.js": "8633ea453a243190",
+  "js/views/map-real.js": "98e30bf0bdd4007c",
+  "js/views/map.js": "3c0daff8c1212bff",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "780868970263cab1",
@@ -97,6 +98,7 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
+  "js/realmap.js": "683db3771b4f70a9",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
@@ -105,6 +107,14 @@ const FILES = {
   "icons/apple-touch-icon.png": "7463a4513248698d",
   "icons/icon-small.png": "532d676e70c8f6ab"
 };
+/**
+ * 大きいので、入れるときには取り寄せないもの（現実の地図のデータ）。はじめて使ったときに取り寄せて保存し、次からは保存から返す
+ * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
+ */
+const LATER = {
+  "data/realmap.bin": "27bf938a9281ff4f"
+};
+const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
 const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
@@ -189,7 +199,41 @@ async function verify() {
       fixed++;
     } catch (e) { failed++; }
   }
+  // あとから取り寄せたデータは、こわれていたら消すだけ（次に使うときに、取り寄せ直す）
+  if (await caches.has(DATA_CACHE)) {
+    const data = await caches.open(DATA_CACHE);
+    for (const p of Object.keys(LATER)) {
+      const r = await data.match(laterKey(p));
+      if (!r) continue;
+      let fine = false;
+      try { fine = await hashOf(await r.arrayBuffer()) === LATER[p]; } catch (e) { /* 読めない */ }
+      if (!fine) { await data.delete(laterKey(p)); fixed++; }
+    }
+  }
   return { total: paths.length, fixed, failed };
+}
+
+const laterKey = (p) => abs(p) + '?v=' + LATER[p];
+/** あとから取り寄せるもの：保存にあればそれを、なければ取り寄せて、中身を確かめてから保存する */
+async function later(p, req) {
+  const key = laterKey(p);
+  const hit = await caches.match(key, { cacheName: DATA_CACHE });
+  if (hit) return hit;
+  try {
+    const f = await obtain(p, LATER[p], []);
+    const res = new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} });
+    try { await (await caches.open(DATA_CACHE)).put(key, res.clone()); } catch (e) { /* 保存できなくても、使うことはできる */ }
+    return res;
+  } catch (e) {
+    try { return await fetch(req); } catch (err) { return Response.error(); }
+  }
+}
+/** もう使わないデータ（前の版の中身）を消す */
+async function tidyLater() {
+  if (!(await caches.has(DATA_CACHE))) return;
+  const c = await caches.open(DATA_CACHE);
+  const want = new Set(Object.keys(LATER).map(laterKey));
+  await Promise.all((await c.keys()).filter((r) => !want.has(r.url)).map((r) => c.delete(r)));
 }
 
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
@@ -249,7 +293,7 @@ self.addEventListener('activate', (e) => {
   // （web.dev「The service worker lifecycle」）。古い版の保存を消すのに時間がかかっても、3秒で先へ進む（消すのは続く）
   e.waitUntil((async () => {
     const cleanup = caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))));
+      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
     await within(cleanup, 3000);
     await within(self.clients.claim(), 3000);
   })());
@@ -286,6 +330,7 @@ self.addEventListener('fetch', (e) => {
     if (path.startsWith(BASE)) {
       const rel = path.slice(BASE.length);
       if (Object.prototype.hasOwnProperty.call(FILES, rel)) e.respondWith(fromCache(abs(rel), req));
+      else if (Object.prototype.hasOwnProperty.call(LATER, rel)) e.respondWith(later(rel, req));
     }
     return;
   }

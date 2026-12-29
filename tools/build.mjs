@@ -15,17 +15,22 @@ const VERSION_FILE = 'js/version.js';
 // 創作ノートの読み取りの部品（一覧は js/notes.js の ENGINE）。AI ライブラリと同じく、使うときに読み込む
 const ENGINE = [...((/const ENGINE = \[([^\]]+)\]/.exec(readFileSync(join(root, 'js/notes.js'), 'utf8')) || [])[1] || '').matchAll(/'(js\/[^']+)'/g)].map((m) => m[1]);
 if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの部品の一覧）を読めません');
+// 現実の地図：部品（js/views/map-real.js が、使うときに読み込む）は、ほかのファイルと一緒に保存しておく。
+// データは大きいので、入れるときには取り寄せず、はじめて使ったときに保存する（sw.js の LATER）
+const REAL = 'js/realmap.js';
+const REAL_DATA = 'data/realmap.bin';
+const LATER = [REAL_DATA];
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, 'privacy.html', ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, REAL, 'privacy.html', ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
-  files.filter((f) => f !== VERSION_FILE).forEach((f) => { h.update(f + '\n'); h.update(readFileSync(join(root, f))); });
+  files.filter((f) => f !== VERSION_FILE).concat(LATER).forEach((f) => { h.update(f + '\n'); h.update(readFileSync(join(root, f))); });
   h.update(template);
   const version = h.digest('hex').slice(0, 12);
   // 日付は日本時間。版が前と同じなら、前の日付のまま
@@ -36,9 +41,8 @@ if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの
   } catch (e) { /* はじめて作るとき */ }
   writeFileSync(join(root, VERSION_FILE), '// 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）\n' +
     `(function (NS) { NS.VERSION = { id: '${version}', date: '${date}' }; })(window.Tsuzuri = window.Tsuzuri || {});\n`);
-  const map = {};
-  files.forEach((f) => { map[f] = createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16); });
-  const sw = template.replace('__VERSION__', () => version).replace('__DATE__', () => date).replace('__FILES__', () => JSON.stringify(map, null, 2));
+  const hashes = (list) => Object.fromEntries(list.map((f) => [f, createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16)]));
+  const sw = template.replace('__VERSION__', () => version).replace('__DATE__', () => date).replace('__FILES__', () => JSON.stringify(hashes(files), null, 2)).replace('__LATER__', () => JSON.stringify(hashes(LATER), null, 2));
   writeFileSync(join(root, 'sw.js'), sw);
   console.log(`sw.js を作成しました（版 ${version}・${date}、${files.length} ファイル）`);
 }
@@ -81,6 +85,16 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
   const js = ENGINE.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
   html = html.replace(tag, () => `<script>\n// 創作ノートの読み取りの部品（1ファイル版に埋め込み。js/notes.js の load() が、使うときに動かす）\nglobalThis.__tsuzuriGather = function () {\n${js}\n};\n</script>\n${tag}`);
+}
+
+// 現実の地図の部品とデータも埋め込む。部品は関数に包み、データは文字（base64）にして、実行されない <script> に入れておく
+{
+  const tag = '<script src="js/views/map-real.js"></script>';
+  if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
+  const js = readFileSync(join(root, REAL), 'utf8').replace(/<\/script/gi, '<\\/script');
+  html = html.replace(tag, () => `<script>\n// ${REAL}（1ファイル版に埋め込み。js/views/map-real.js の load() が、使うときに動かす）\nglobalThis.__tsuzuriRealMap = function () {\n${js}\n};\n</script>\n${tag}`);
+  if (html.split('</body>').length !== 2) throw new Error('</body> が1つではありません');
+  html = html.replace('</body>', () => `<script type="application/octet-stream" id="realmap-data">${readFileSync(join(root, REAL_DATA)).toString('base64')}</script>\n</body>`);
 }
 
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {

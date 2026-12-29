@@ -1778,6 +1778,21 @@
     return out;
   }
 
+  /**
+   * 森の木が多すぎる地図では、まばらに抜く（現実の地図用）。木は重なって生えているので、見た目はほとんど変わらない。
+   * 動きを軽く、保存を小さくするため。B は地面の種類（1 森・5 密林）、k は山や木の大きさ
+   */
+  const TREES = 7000;
+  function thinTrees(list, gw, cell, B, seed, k) {
+    const rnd = (a, b, c) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35) ^ Math.imul(c + 1, 0x27d4eb2f); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+    const wood = list.filter((s) => /^tree/.test(s.a) && [1, 5].includes(B[Math.floor(s.y / cell) * gw + Math.floor(s.x / cell)]));
+    if (wood.length <= TREES) return list;
+    const step = 4.8 * Math.pow(k, 0.62);
+    const rank = new Map(wood.map((s) => { const gx = Math.round(s.x / step); const gy = Math.round(s.y / step); return [s, ((gx + gy * 2) % 5) / 5 + rnd(Math.round(s.x * 10), Math.round(s.y * 10), seed) * 0.3]; }));
+    const drop = new Set(wood.sort((p, q) => rank.get(p) - rank.get(q)).slice(TREES));
+    return list.filter((s) => !drop.has(s));
+  }
+
   // ───── 保存形式 ─────
   function bytesToB64(bytes) {
     let s = '';
@@ -6405,7 +6420,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
