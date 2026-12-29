@@ -582,9 +582,10 @@
    *  ・本人の物・新しく足した物 → そのまま、もとの地図の場所へ。ただし、名前のない木や山は、拡大したときだけの物に
    *    （もとの地図では、せまい所に重なってしまうので）。設定資料とつないだ物は、いつも出す（設定資料から、いつでも見つかるように）
    * was は、今の姿に直しておく（続けて直したとき、その分だけを写せるように）
+   * maybe(id) … 変わったかもしれない物か（なければ、ぜんぶ調べる。木や山は多いので、選んでいる物だけを調べれば足りる）
    * 返り値：id が変わった物の Map（前の id → 新しい id）。何も変わっていなければ null
    */
-  function back(root, sheet, was) {
+  function back(root, sheet, was, maybe) {
     const { k, f, X0, Y0, src } = sheet.sheet; const E = NS.MapEngine; const real = root.real; const P = 10 ** Math.max(1, Math.ceil(Math.log10(f * 10)));
     const own = real.own || (real.own = {}); const edit = () => real.edit || (real.edit = {}); const ids = new Map(); let any = false; let sort = false;
     const bx = (x) => Math.round((x + X0 * CELL) / f * P) / P; const by = (y) => Math.round((y + Y0 * CELL) / f * P) / P; const line = (pts) => pts.map(([x, y]) => [bx(x), by(y)]);
@@ -614,7 +615,7 @@
         if (moved && kind === 'labels') { real.deep = Object.assign({}, real.deep, { labels: deep('labels').filter((q) => q.key !== key || q.lv !== k || Math.hypot(q.x - bx(o.x), q.y - by(o.y)) > 1) }); const id = E.sid(); ids.set(s.id, id); delete src[s.id]; s.id = id; inDeep(kind, s, key); }
       };
       sheet[kind].forEach((s) => {
-        const id0 = s.id; seen.add(id0); const o0 = old.get(id0); if (o0 !== undefined && o0 === JSON.stringify(s)) return; any = true; if (kind === 'stamps') sort = true;
+        const id0 = s.id; seen.add(id0); const o0 = old.get(id0); if (o0 !== undefined && ((maybe && !maybe(id0)) || o0 === JSON.stringify(s))) return; any = true; if (kind === 'stamps') sort = true;
         put(s, o0); if (kind === 'stamps' && s.entryId) depth(root, sheet, s, 0);
         if (s.id !== id0) { old.delete(id0); seen.add(s.id); } old.set(s.id, JSON.stringify(s));
       });
