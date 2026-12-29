@@ -68,10 +68,12 @@ Natural Earth は、小さな島の形がとても粗い（父島は14点）の�
 - それでも合わない所は、`FIX` の表で直す。もとにした記事：
   [カーボベルデ](https://ja.wikipedia.org/wiki/カーボベルデ)（非常に乾燥。雨は年130〜300mm）、[ソコトラ島](https://ja.wikipedia.org/wiki/ソコトラ島)、[アルバ](https://ja.wikipedia.org/wiki/アルバ)、[ボネール島](https://ja.wikipedia.org/wiki/ボネール島)、
   [サンタ・クルス島](https://ja.wikipedia.org/wiki/サンタ・クルス島_(ガラパゴス))（ガラパゴス。低地は乾燥、高地は緑）、[フエルテベントゥラ島](https://ja.wikipedia.org/wiki/フエルテベントゥラ島)（砂漠と半砂漠）、
-  [キクラデス諸島](https://ja.wikipedia.org/wiki/キクラデス諸島)、[アセンション島](https://en.wikipedia.org/wiki/Ascension_Island)、[セントヘレナの地理](https://en.wikipedia.org/wiki/Geography_of_Saint_Helena)、
+  [キクラデス諸島](https://ja.wikipedia.org/wiki/キクラデス諸島)（乾いた、やせた土地）、[アセンション島](https://en.wikipedia.org/wiki/Ascension_Island)、[セントヘレナの地理](https://en.wikipedia.org/wiki/Geography_of_Saint_Helena)、
   [オークニー諸島](https://ja.wikipedia.org/wiki/オークニー諸島)（自生した樹木を欠く）、[アウター・ヘブリディーズ](https://en.wikipedia.org/wiki/Outer_Hebrides)、[ケルゲレン諸島の動植物](https://en.wikipedia.org/wiki/Flora_and_fauna_of_the_Kerguelen_Islands)、
   [メセタ](https://ja.wikipedia.org/wiki/メセタ)（スペイン。中部と東部は亜熱帯ステップ）、[セネガル](https://ja.wikipedia.org/wiki/セネガル)、[カタールの地理](https://ja.wikipedia.org/wiki/カタールの地理)、[キプロス島](https://ja.wikipedia.org/wiki/キプロス島)（肥えたメサオリア平野）。
-- マルタは、はっきり書いた記事が見つからなかったので、近くのキクラデス諸島に合わせた「まばらな林」にしています。
+- 日本と北方四島は、森にしてから、地図に描くときに、平らな所の木を少なくする（`js/realmap.js` の `hilly`）。できた地図の森の広さは、日本全体で 67%、長野県で 78% で、
+  [森林率](https://ja.wikipedia.org/wiki/森林率)の記事にある林野庁の数字（67%・79%）に近い。[西表島](https://ja.wikipedia.org/wiki/西表島)は 9割が亜熱帯の自然林、[北方四島](https://ja.wikipedia.org/wiki/北方地域)は北海道に近い針葉樹の林。
+- マルタは、はっきり書いた記事が見つからなかったので、「まばらな林」にしています。
 
 ## 直すとき
 

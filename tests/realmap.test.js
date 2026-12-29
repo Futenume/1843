@@ -83,6 +83,9 @@ test('地面の種類：砂漠の国に森が無く、草地や畑の国が砂�
   // 0 草地・1 森・2 砂漠・4 雪・5 密林・6 乾いた草原
   const qat = share('c:QAT'); assert.ok(qat[2] > 0.95 && qat[1] + qat[5] < 0.02, 'カタール ' + qat.map((v) => v.toFixed(2)));
   for (const id of ['c:CYP', 'c:ESP', 'c:PRT', 'c:SEN', 'c:ITA', 'c:GRC']) { const s = share(id); assert.ok(s[2] < 0.03, `${R.item(id).name} の砂漠 ${s[2].toFixed(2)}`); }
+  // 日本の森林率は 67%（林野庁）。山がちな島は森、平らな島は畑や草地に
+  const wood = (id) => { const s = share(id); return s[1] + s[5]; };
+  for (const [id, lo, hi] of [['c:JPN', 0.55, 0.78], ['p:20', 0.65, 0.88], ['p:39', 0.65, 0.9], ['i:西表島', 0.7, 0.95], ['i:奄美大島', 0.5, 0.9], ['i:対馬', 0.45, 0.95], ['i:宮古島', 0, 0.3], ['i:キクラデス諸島', 0, 0.15]]) { const w = wood(id); assert.ok(w > lo && w < hi, `${R.item(id).name} の森 ${w.toFixed(2)}`); }
   const cpv = share('c:CPV'); assert.ok(cpv[1] + cpv[5] < 0.12, 'カーボベルデの森 ' + cpv.map((v) => v.toFixed(2)));
   const fro = share('c:FRO'); assert.ok(fro[4] < 0.02, 'フェロー諸島の氷 ' + fro[4].toFixed(2)); const isl = share('c:ISL'); assert.ok(isl[4] > 0.05 && isl[4] < 0.3, 'アイスランドの氷 ' + isl[4].toFixed(2));
 });

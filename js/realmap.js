@@ -712,6 +712,15 @@
       H[k] = dotHeight(clamp(Math.sqrt(o.a / Math.PI), 0.3, 0.62), Math.min(-0.01, sea)); land[k] = 1; rs.ring[k] = o.i; rel[k] = 0.05;
     });
 
+    // 斜面の多さ（0〜1。まわり 1.2km の中の、高さの差 25m〜90m）。低い島でも、山がちなら森になる（平らな所は、畑や草地）
+    const hilly = new Float32Array(N);
+    if (!v.world && v.km < 2.6) {
+      const w = clamp(Math.round(1.2 / v.km), 1, 8); const wide = Math.max(1, w * v.km / 1.2); const m = new Float32Array(N).fill(-1); for (let k = 0; k < N; k++) if (land[k]) m[k] = metres(rel[k]);
+      const lo = new Float32Array(N).fill(9e9); const hi = new Float32Array(N).fill(-1);
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x; let a = 9e9; let b = -1; for (let j = Math.max(0, x - w); j <= Math.min(gw - 1, x + w); j++) { const q1 = m[y * gw + j]; if (q1 < 0) continue; if (q1 < a) a = q1; if (q1 > b) b = q1; } lo[k] = a; hi[k] = b; }
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x; if (!land[k]) continue; let a = 9e9; let b = -1; for (let j = Math.max(0, y - w); j <= Math.min(gh - 1, y + w); j++) { const i = j * gw + x; if (lo[i] < a) a = lo[i]; if (hi[i] > b) b = hi[i]; } hilly[k] = smooth((b - a) / wide, 25, 90); }
+    }
+
     // 地面
     const B = new Uint8Array(N); const world = !!v.world; const ns = 40 / (gw + gh) + 0.05;
     const bare = new Uint8Array(N); // 木の生えない所（氷・ツンドラ・高い荒れ地）
@@ -727,7 +736,7 @@
       if (cv === 9 && (world || Math.abs(p[1]) > 58)) H[k] = ridge && ridge[k] && cd[k] > 1 ? 0.42 + 0.24 * ridged(x * 0.09 + seed % 97, y * 0.09) : Math.min(H[k], world ? 0.43 : 0.41); // 高い雪原は岩の色になるので、氷は低めに。氷の上に出ている山脈だけ、山に
       const lat = Math.abs(p[1]); const r = rel[k];
       const n = clamp(((E.vnoise(x * ns * 1.6 + seed % 71, y * ns * 1.6) * 0.62 + E.vnoise(x * ns * 4 + 31, y * ns * 4 + 7) * 0.38) - 0.5) * 2.1 + 0.5, 0, 1);
-      const trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * smooth(r, 0.08, 0.24) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
+      const trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * Math.max(smooth(r, 0.08, 0.24), hilly[k]) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
       let b;
       if (n < trees) b = g[1];
       else {
