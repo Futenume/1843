@@ -134,7 +134,11 @@
     /** いま光らせる国（なければ ''） */
     function litKey() {
       const m = M();
-      if (PREF.tool === 'area') return mode() === 'new' ? '' : st().key;
+      if (PREF.tool === 'area') {
+        if (mode() !== 'new') return st().key;
+        const a = m.newArea && !m.draft && !(m.freehand && m.freehand.active) ? m.map.areas.find((x) => x.id === m.newArea) : null; // 描いたばかりの領域（次を描き始めるまで）
+        return a ? A.keyOf(a) : '';
+      }
       if (m.sel.length !== 1) return '';
       const s = m.sel[0];
       if (s.k === 'area') { const a = m.map.areas.find((x) => x.id === s.id); return a ? A.keyOf(a) : ''; }
@@ -183,9 +187,26 @@
       }
       drawPaint(ctx);
       drawCutLine(ctx);
+      if (sample()) { // 筆の大きさを変えている間：地図の真ん中に、今の大きさの輪を見せる
+        const c = kit.center(); const z = M().zoom;
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(c[0], c[1], size(), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'; ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4 / z; ctx.stroke();
+        ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1.6 / z; ctx.stroke();
+        ctx.restore();
+      }
+    }
+    const sample = () => !!st().sample;
+    function showSize() {
+      const N = st();
+      clearTimeout(N.sample);
+      N.sample = setTimeout(() => { N.sample = 0; if (M() && st() === N) kit.draw(true); }, 900);
+      kit.draw(true);
     }
     /** 光らせている・なぞった所を見せている間は、地図の絵の一部だけを貼り直すことはできない（map.js の ringOnlyOverlay） */
-    const busy = () => !!(st().paint || (M().drag && M().drag.kind === 'nation') || litKey());
+    const busy = () => !!(st().paint || sample() || (M().drag && M().drag.kind === 'nation') || litKey());
 
     // ───── なぞっている所の色 ─────
     // 画面と同じ大きさの画像に、動いた分だけを描き足し、陸の形で切り抜く。離したあとは、地図の絵を描き直し終えるまで残しておく
@@ -272,17 +293,23 @@
       N.key = key; N.mode = md; N.hold = true;
       PREF.area.mode = md; kit.savePref();
       M().newArea = null;
+      kit.tall(false);
       kit.setTool('area', true);
     }
-    const size = () => Math.max(3, Math.min(160, +PREF.area.size || Math.max(8, M().map.cell * 3)));
+    /** 筆の半径（画面の上での px）。地図を大きくして見ているときほど、細かく直せる */
+    const brush = () => Math.max(4, Math.min(60, +PREF.area.brush || (coarse() ? 16 : 12)));
+    const coarse = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    /** 筆の半径（地図の px） */
+    const size = () => Math.max(2.5, brush() / (M().zoom || 1));
     /** 筆の輪の半径（地図の px。輪を出さないやり方なら 0） */
     const ring = () => (PREF.tool === 'area' && (mode() === 'grow' || mode() === 'cut') && has() ? size() : 0);
-    function sizeBy(f) { PREF.area.size = Math.round(Math.max(3, Math.min(160, size() * f)) * 10) / 10; }
+    function sizeBy(f) { PREF.area.brush = Math.round(Math.max(4, Math.min(60, brush() * f)) * 10) / 10; }
 
     /** 押した（map.js の onDown から）。自分の仕事なら true */
     function down(w) {
       const m = M();
       const md = mode();
+      UI.hideToast(); // 前の知らせが、直したい所に重ならないように
       if (md === 'new') return false;
       if (kit.layerLocked('areas')) { toast('領域のレイヤーが隠れているか、ロックされています'); return true; }
       if (!has()) { toast('まだ国や領域がありません。「新しく作る」で囲むか、「国に分ける」で作れます'); return true; }
@@ -400,7 +427,7 @@
       N.key = g.key;
       const info = commit(T, C, true);
       const ar = info && areasOf(g.key)[0];
-      if (ar) { m.newArea = ar.id; kit.renderInspector(); }
+      if (ar) { m.newArea = ar.id; m.newWhy = 'split'; kit.renderInspector(); }
       toast(`「${nameOf(own)}」を2つに分けました`, null, { label: '元に戻す', onClick: kit.undo });
     }
     /** となりの国と違う色 */
@@ -419,8 +446,9 @@
       const C = A.merge(T, key, from);
       if (!C.before.size) return;
       kit.clearSel();
+      M().newArea = null;
       commit(T, C, true);
-      if (PREF.tool === 'area') st().key = key; else kit.select(key);
+      if (PREF.tool === 'area') { st().key = key; kit.renderInspector(); } else kit.select(key);
       toast(`「${nameOf(b)}」を「${nameOf(a)}」にまとめました`, null, { label: '元に戻す', onClick: kit.undo });
     }
     function mergeDialog(key) {
@@ -430,6 +458,7 @@
       const near = A.neighbors(T, i).map((q) => T.list[q]);
       const rest = T.list.filter((g) => g !== own && !near.includes(g) && g.areas.length);
       let close = null;
+      UI.hideToast();
       const row = (list) => h('div', { class: 'nat-chips' }, list.map((g) => h('button', { type: 'button', class: 'chip nat-chip', onclick: () => { if (close) close(); mergeInto(key, g.key); } }, dot(g.color), h('span', null, nameOf(g)))));
       close = UI.modal({
         title: `「${nameOf(own)}」にまとめる`, light: true,
@@ -488,7 +517,7 @@
       settle(T);
       N.key = g.key;
       const made = areasOf(g.key)[0];
-      m.newArea = made ? made.id : null;
+      m.newArea = made ? made.id : null; m.newWhy = 'carve';
       kit.changed();
       kit.renderInspector();
       toast(`「${g.name || '新しい領域'}」を、独立した国にしました`, null, { label: '元に戻す', onClick: kit.undo });
@@ -523,7 +552,7 @@
       const many = table().list.filter((x) => x.areas.length).length > 1;
       return h('div', { class: 'nat-head' },
         h('div', { class: 'nat-title' }, dot(g.color), h('strong', null, nameOf(g)),
-          btn('一覧へ', { icon: 'rows', small: true, ghost: true, class: 'nat-back', title: '国・領域の一覧に戻る', onClick: () => { PREF.tab = 'nation'; kit.savePref(); kit.clearSel(); kit.renderInspector(); kit.draw(true); } })),
+          btn('一覧へ', { icon: 'rows', small: true, ghost: true, class: 'nat-back', title: '国・領域の一覧に戻る', onClick: () => { PREF.tab = 'nation'; kit.savePref(); kit.clearSel(); kit.tall(true); kit.renderInspector(); kit.draw(true); kit.setSheet(true); } })),
         h('p', { class: 'small nat-lit' }, '光っている所が範囲です。', km2 > 0 ? h('span', { class: 'nat-size', title: '面積' }, '約' + kit.fmtArea(km2) + '（' + compare(km2) + '）') : null),
         h('div', { class: 'nat-tiles' },
           tile('広げる', 'expand', 'なぞった所まで、この範囲を広げる', () => start('grow', key)),
@@ -543,14 +572,14 @@
       const parts = [];
       if (has()) {
         const now = kit.look();
-        parts.push(UI.field('範囲の見せ方', h('div', { class: 'nat-look2', role: 'group', 'aria-label': '範囲の見せ方' }, [['fill', '中まで塗る'], ['edge', 'ふちだけ塗る']].map(([v, l]) => h('button', {
+        parts.push(UI.field('国・領域の塗り方', h('div', { class: 'nat-look2', role: 'group', 'aria-label': '国・領域の塗り方' }, [['fill', '中まで塗る'], ['edge', 'ふちだけ塗る']].map(([v, l]) => h('button', {
           type: 'button', class: 'nat-pick' + (now === v ? ' active' : ''), dataset: { look: v }, 'aria-pressed': String(now === v), onclick: () => { if (now !== v) kit.setLook(v); },
         }, l)))));
         parts.push(h('p', { class: 'small nat-lit' }, '国を押すと、その範囲が地図で光ります。'));
-        parts.push(list((key) => { kit.low(); kit.select(key); show(key); }, ''));
+        parts.push(list((key) => { kit.select(key); kit.setSheet(true); setTimeout(() => { if (M()) show(key); }, 0); }, ''));
       } else parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
       parts.push(h('div', { class: 'nat-acts' },
-        has() ? btn('範囲を直す', { icon: 'polygon', small: true, title: '道具「領域」で、広げる・けずる・分ける', onClick: () => { kit.setTool('area', true); if (mode() === 'new') setMode('grow'); } }) : null,
+        has() ? btn('範囲を直す', { icon: 'polygon', small: true, title: '道具「領域」で、広げる・けずる・分ける', onClick: () => { kit.tall(false); kit.setTool('area', true); if (mode() === 'new') setMode('grow'); } }) : null,
         btn(has() ? '描いて足す' : '自分で描く', { icon: 'pen', small: true, title: '国や領地の形を、囲んで描く', onClick: () => start('new', '') }),
         btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: kit.countriesDialog })));
       return parts;
@@ -561,8 +590,8 @@
       const box = h('div', { class: 'nat-intro' },
         h('strong', null, '「領域」は、国や領地の範囲です'),
         h('ol', null,
-          h('li', null, '国を押すと、範囲が光ります。'),
-          h('li', null, 'なぞると、そこまで国が広がります。'),
+          h('li', null, has() ? '国を押すと、範囲が光ります。' : '国にしたい所を、' + (coarse() ? '指' : 'ドラッグ') + 'で囲みます。'),
+          h('li', null, has() ? 'なぞると、そこまで国が広がります。' : '名前を付けると、できあがりです。'),
           h('li', null, '間違えても「元に戻す」で戻せます。')),
         btn('わかった', { small: true, primary: true, onClick: () => { UI.lsSet('tsuzuri.map.areaIntro', true); kit.renderInspector(); M().inspector.scrollTop = 0; } }));
       return box;
@@ -583,20 +612,20 @@
       const parts = [];
       const it = intro();
       if (it) parts.push(it);
+      const box = m.newArea ? kit.newBox() : null; // 作ったばかりの国の名前（次にすることなので、いちばん上に）
+      if (box) parts.push(box);
       parts.push(h('div', { class: 'nat-modes', role: 'group', 'aria-label': '領域の直し方' }, MODES.map((x) => h('button', {
         type: 'button', class: 'nat-mode' + (md === x.id ? ' active' : ''), dataset: { mode: x.id }, 'aria-pressed': md === x.id ? 'true' : 'false', onclick: () => setMode(x.id),
       }, icon(x.icon, 18), h('span', null, x.label)))));
-      if (md === 'new') return parts.concat(kit.newPane());
+      if (md === 'new') return parts.concat(kit.newPane(!!box));
       if (!has()) {
         parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。「新しく作る」で囲むか、陸を自動で国に分けられます。'),
           btn('国に分ける', { icon: 'flag', small: true, onClick: kit.countriesDialog }));
         return parts;
       }
       const g = find(N.key);
-      const box = m.newArea ? kit.newBox() : null;
-      if (box) parts.push(box);
       if (!box) parts.push(h('p', { class: 'small nat-now' }, g ? [dot(g.color), h('strong', null, nameOf(g)), '：', HOW[md]] : FIRST[md]));
-      if (md !== 'split') parts.push(h('div', { class: 'nat-size-row' }, h('span', { class: 'field-label' }, '筆の大きさ'), kit.range(size(), 3, 160, 1, (v) => { PREF.area.size = v; kit.savePref(); kit.draw(true); }, (v) => Math.round(v))));
+      if (md !== 'split') parts.push(h('div', { class: 'nat-size-row' }, h('span', { class: 'field-label' }, '筆の大きさ'), kit.range(brush(), 4, 60, 1, (v) => { PREF.area.brush = v; kit.savePref(); showSize(); }, (v) => Math.round(v))));
       parts.push(h('div', { class: 'nat-acts' },
         g ? btn('名前・色など', { icon: 'pen', small: true, onClick: () => { kit.setTool('select'); kit.select(g.key); kit.setSheet(true); } }) : null,
         g && !isOver(g.key) && table().list.filter((x) => x.areas.length).length > 1 ? btn('まとめる', { icon: 'link', small: true, onClick: () => mergeDialog(g.key) }) : null,
@@ -622,7 +651,7 @@
 
     return {
       MODES, table, pickAt, find, nameOf, keyOfLabel, labelOf, areasOf, isOver, sizeOf, compare, litKey, drawUnder, busy, mode, setMode, enter, start, ring, sizeBy,
-      down, move, up, cancel, escape, showName, removeKeys, removeAsk, overlap, carveOut, rename, head, list, tab, pane, show, hint, dot, groups, has, dropPaint,
+      down, move, up, cancel, escape, showName, removeKeys, removeAsk, overlap, carveOut, rename, head, list, tab, pane, show, hint, dot, groups, has, dropPaint, painting: () => !!st().paint,
       get key() { return st().key; }, set key(k) { st().key = k; },
     };
   }

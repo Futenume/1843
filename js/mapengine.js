@@ -6457,6 +6457,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

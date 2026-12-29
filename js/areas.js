@@ -211,7 +211,21 @@
       }
     }
     if (x1 < 0) return [];
-    return eng().traceRegion(L, w, h, 0, 2, 0.6, [x0, y0, x1, y1], true).map((l) => smooth(l.pts.map((p) => [p[0] * px, p[1] * px]), 3));
+    return eng().traceRegion(L, w, h, 0, 2, 0, [x0, y0, x1, y1], true).map((l) => smooth(soften(l.pts).map((p) => [p[0] * px, p[1] * px]), 3));
+  }
+  /** 小マスの辺に沿った、階段のような輪を、辺の真ん中どうしをつないで なめらかにする（大きくして見ても、ギザギザに見えないように） */
+  function soften(pts) {
+    const q = [];
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      const n = Math.round(Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]));
+      for (let t = 0.5; t < n; t++) q.push([a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n]);
+    });
+    if (q.length < 8) return q;
+    // まっすぐな所の点を間引く（閉じた輪なので、始点から一番遠い点で2つに分ける）
+    let far = 0; let fd = -1;
+    q.forEach((p, i) => { const d = Math.hypot(p[0] - q[0][0], p[1] - q[0][1]); if (d > fd) { fd = d; far = i; } });
+    return eng().rdp(q.slice(0, far + 1), 0.36).concat(eng().rdp(q.slice(far).concat([q[0]]), 0.36).slice(1, -1));
   }
   /** となり合う国（陸で接している国）の番号 */
   function neighbors(T, r) {

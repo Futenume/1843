@@ -1492,6 +1492,7 @@ ruby rt { font-size: 0.5em; }
 .marker-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
 .marker-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .marker-row:hover { background: var(--surface-2); }
+@media (pointer: coarse) { .marker-row { min-height: 44px; font-size: 14px; } }
 .hint-list { margin: 6px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .hint-details summary { cursor: pointer; color: var(--ink-2); }
 .map-empty { height: 100%; display: grid; place-items: center; overflow: auto; }
@@ -3084,9 +3085,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
   #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 /* 地図の道具の列が下にあるとき：知らせは、道具の上に出す（知らせの中で「〇〇を使って」と案内した道具を、隠さないため） */
-@media (max-width: 899px) { html.on-map #toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) { html.on-map #toast { bottom: calc(80px + var(--sheet-h, 0px) + env(safe-area-inset-bottom)); } } /* --sheet-h：開いている「詳細」の高さ（js/views/map.js） */
 @media (max-width: 759px) {
-  html.on-map #toast { bottom: calc(134px + env(safe-area-inset-bottom)); }
+  html.on-map #toast { bottom: calc(134px + var(--sheet-h, 0px) + env(safe-area-inset-bottom)); }
   /* スマートフォンの地図の上の帯：1段目に地図の名前・元に戻す・「地図の設定」、2段目に残り（2段に収めて、地図を広く） */
   .map-topbar { gap: 4px 8px; }
   .map-topbar .map-select { flex: 1 1 90px; min-width: 0; max-width: none; }
