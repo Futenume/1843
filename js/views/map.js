@@ -639,10 +639,13 @@
     if (PREF.tool !== 'area' && NAT.litKey()) { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
     setSheet(false);
   }
-  /** 上の「地図の設定」：選んだ物や、ほかの道具から離れて、「詳細」の「地図の設定」を開く。もう出ていれば閉じる */
+  /** 上の「地図の設定」：選んだ物や、ほかの道具から離れて、「詳細」の「地図の設定」を開く。もう出ているときは、閉じずに、ここだと分かるように一度だけ光らせる */
   function openMapSettings() {
-    const open = M.layout.classList.contains('sheet-open');
-    if (open && inspTab() === 'map') { setSheet(false); return; }
+    if (M.layout.classList.contains('sheet-open') && inspTab() === 'map') {
+      const box = M.inspector;
+      box.classList.remove('here'); void box.offsetWidth; box.classList.add('here');
+      setTimeout(() => box.classList.remove('here'), 1200);
+    }
     PREF.tab = 'map'; savePref();
     sheetTall(true); // スマートフォンでは、設定がたくさん見える高さで
     if (M.draft) finishDraft();
@@ -8581,7 +8584,7 @@
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
         m.real ? null : btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }), // 現実の形の地図では、空想の地形に置きかわってしまうので出さない
-        btn('国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: countriesDialog }),
+        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: countriesDialog }),
         btn('範囲を詳しい地図に', { icon: 'search', small: true, title: '地図の一部を囲んで、その範囲を拡大した詳しい地図を新しく作ります（世界地図 → 国 → 地方）', onClick: () => {
           M.regionPick = true;
           M.sel = [];

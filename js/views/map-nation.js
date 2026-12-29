@@ -21,6 +21,8 @@
     { id: 'split', label: '分ける', icon: 'flip' },
     { id: 'new', label: '新しく作る', icon: 'polygon' },
   ];
+  const LIT = 'tsuzuri.map.lit'; // 国の範囲を、一度でも光らせたか
+  let told = false;
   const DIM = 'rgba(14, 18, 30, 0.42)'; // 光らせるとき、範囲の外側にかける暗さ
   const PALE = '#fbf5e6'; // けずっている所の色（紙の色）
 
@@ -168,6 +170,7 @@
       const key = litKey();
       const L = key && litShape(key);
       if (L) {
+        if (!told) { told = true; if (!UI.lsGet(LIT, false)) UI.lsSet(LIT, true); } // もう知っている人には、「国を押すと光る」のヒント（js/tips.js）を出さない
         const z = M().zoom;
         ctx.save();
         ctx.setLineDash([]);
@@ -316,7 +319,7 @@
       UI.hideToast(); // 前の知らせが、直したい所に重ならないように
       if (md === 'new') return false;
       if (kit.layerLocked('areas')) { toast('領域のレイヤーが隠れているか、ロックされています'); return true; }
-      if (!has()) { toast('まだ国や領域がありません。「新しく作る」で囲むか、「国に分ける」で作れます'); return true; }
+      if (!has()) { toast('まだ国や領域がありません。「新しく作る」で囲むか、「自動で国に分ける」で作れます'); return true; }
       m.drag = { kind: 'nation', mode: md, start: w, pts: [[w.x, w.y]], moved: false, r: size(), key: '' };
       return true;
     }
@@ -584,7 +587,7 @@
       } else parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
       parts.push(h('div', { class: 'nat-acts' },
         has() ? btn('範囲を直す', { icon: 'polygon', small: true, title: '道具「領域」で、広げる・けずる・分ける', onClick: () => { kit.tall(false); kit.setTool('area', true); if (mode() === 'new') setMode('grow'); } }) : null,
-        btn(has() ? '描いて足す' : '自分で描く', { icon: 'pen', small: true, title: '国や領地の形を、囲んで描く', onClick: () => start('new', '') }),
+        btn('新しく作る', { icon: 'pen', small: true, title: '国や領地の形を、なぞって囲む', onClick: () => start('new', '') }),
         btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: kit.countriesDialog })));
       return parts;
     }
@@ -626,7 +629,7 @@
       if (md === 'new') return parts.concat(kit.newPane(!!box));
       if (!has()) {
         parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。「新しく作る」で囲むか、陸を自動で国に分けられます。'),
-          btn('国に分ける', { icon: 'flag', small: true, onClick: kit.countriesDialog }));
+          btn('自動で国に分ける', { icon: 'flag', small: true, onClick: kit.countriesDialog }));
         return parts;
       }
       const g = find(N.key);

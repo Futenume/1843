@@ -380,8 +380,6 @@
     const C = change();
     if (a < 0 || b < 0 || a === b) return C;
     for (let k = 0; k < T.lab.length; k++) if (T.lab[k] === b) put(T, C, k, a);
-    C.gone = from;
-    C.into = into;
     return C;
   }
   /** なくす：国 key の範囲を、どの国のものでもなくする */
