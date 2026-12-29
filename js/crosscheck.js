@@ -1995,13 +1995,21 @@
    *  opt … { chapterNo, narrator（'first'|'third'|…）, narratorPronoun, only（調べる事がらの番号の一覧） }
    *  返すもの：{ hits: [{ level 'bad'|'maybe'|'same', fact, start, end, note }] }
    */
-  function check(text, K, opt) {
+  function check(text, K, opt) { const r = begin(text, K, opt); r.step(0); return { hits: r.hits }; }
+  /**
+   * 少しずつ比べる（長い話でも、書く画面を待たせないように）。step(ミリ秒) を、true が返るまで呼ぶ。0 なら最後まで続ける
+   *  opt.visit(S, ids) … 文ひとつを読むたびに呼ぶ（js/crossfind.js が、関係のありそうな所を集める）
+   *  opt.touch(f, S) … 事がら f の言葉が文にあるのに、合っているとも違うとも決められなかったときに呼ぶ
+   */
+  function begin(text, K, opt) {
     opt = opt || {}; const bare = noRuby(text || '', opt.analysis);
-    if (bare) {
-      const r = checkText(bare.text, K, Object.assign({}, opt, { analysis: null, mentions: null, speakers: null })); // 話し手も、ルビのない文で読み直す
-      r.hits.forEach((h) => { h.end = bare.back(h.end - 1) + 1; h.start = bare.back(h.start); }); return r;
-    }
-    return checkText(text, K, opt);
+    const r = bare ? checkText(bare.text, K, Object.assign({}, opt, { analysis: null, mentions: null, speakers: null })) : checkText(text, K, opt); // 話し手も、ルビのない文で読み直す
+    const run = { hits: r.hits, total: r.total, at: 0, done: false, back: bare ? (s, e) => [bare.back(s), bare.back(e - 1) + 1] : (s, e) => [s, e] };
+    run.step = (ms) => {
+      if (run.done) return true; const end = r.step(ms); run.at = r.at(); if (!end) return false; run.done = true;
+      if (bare) r.hits.forEach((h) => { [h.start, h.end] = run.back(h.start, h.end); }); return true;
+    };
+    return run;
   }
   /** ルビの印を外した本文と、位置の読みかえ（ルビで言葉が切れて、文の作りを読みちがえないように）。ルビがなければ null */
   function noRuby(text, a) {
@@ -2012,7 +2020,7 @@
     return { text: out.join(''), back: (pos) => { const k = find(P, pos); return R[k] + (pos - P[k]); } };
   }
   function checkText(text, K, opt) {
-    KNOW = K; const a = opt.analysis || T.analyze(text || ''); const m = a.masked; const ments = opt.mentions || Con.findMentions(m, K.index); const hits = []; if (!K.facts.length || !m) return { hits };
+    KNOW = K; const a = opt.analysis || T.analyze(text || ''); const m = a.masked; const ments = opt.mentions || Con.findMentions(m, K.index); const hits = []; if (!m || !K.facts.length && !opt.visit) return { hits, total: 0, at: () => 0, step: () => true };
     const speech = []; a.dialogues.forEach((d) => { if (spoken(m, d, a.paragraphs[d.para])) speech.push(d); });
     const sp = new Map(); (opt.speakers || Con.attributeSpeakers(a, ments)).forEach((x) => sp.set(x.start, { id: x.entryId, sure: x.method === 'context' ? 0.7 : 1 }));
     // 語り手
@@ -2050,8 +2058,8 @@
         if (opt.only && !opt.only.includes(f.id)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
         const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
-        f.judge(S, f, K, out);
-      })); return found;
+        const n0 = found.length; f.judge(S, f, K, out); if (opt.touch && found.length === n0) opt.touch(f, S);
+      })); if (opt.visit) opt.visit(S, ids); return found;
     };
 
     const base = (start, end, str0, more) => {
@@ -2074,7 +2082,7 @@
     };
 
     recent.push(new Set());
-    a.sentences.forEach((q, qi) => {
+    const read1 = (q, qi) => {
       flash = fl[qi];
       if (q.para !== para) {
         const P = a.paragraphs[q.para]; const line = m.slice(P.start, P.end); if (RE_SCENE.test(line)) { topic = null; things = []; head = null; }
@@ -2097,8 +2105,14 @@
       const g = topicOf(S); crowd++; S.M.forEach((x) => { if (x.entryId) note(x.entryId); });
       if (g) topic = g.id ? { id: g.id, sure: g.rel ? 0.6 : 0.85 } : null; else if (topic) topic.sure *= 0.9; const th = {}; S.M.forEach((x) => { const t = K.type(x.entryId); if (!t || t === 'character' || (topic && topic.id === x.entryId)) return; (th[t] = th[t] || new Set()).add(x.entryId); }); Object.keys(th).forEach((t) => { things = things.filter((x) => K.type(x.id) !== t); th[t].forEach((id) => things.push({ id, sure: th[t].size > 1 ? 0.4 : 0.6 })); });
       if (!inside.length && S.str.replace(/[^一-龠ァ-ヴぁ-ん]/g, '').length > 3) asked = false; recent.push(new Set(S.M.map((x) => x.entryId).filter(Boolean))); if (recent.length > 4) recent.shift();
-    });
-    return { hits };
+    };
+    let qi = 0; const L = a.sentences;
+    const step = (ms) => {
+      KNOW = K; const t0 = ms > 0 ? Date.now() : 0; // 途中で、ほかの作品や話を比べていることがある
+      while (qi < L.length) { read1(L[qi], qi); qi++; if (ms > 0 && Date.now() - t0 >= ms) return qi >= L.length; }
+      return true;
+    };
+    return { hits, total: L.length, at: () => qi, step };
   }
 
   // ───── 知らせの文 ─────
@@ -2115,5 +2129,5 @@
     if (/^(?:ev:|span:|pace:|weekday)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
   }
 
-  NS.CrossCheck = { compile, check, say, ruleOf, flashAt, sentence, context, verbs, evHits };
+  NS.CrossCheck = { compile, check, begin, say, ruleOf, flashAt, sentence, context, verbs, evHits };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
