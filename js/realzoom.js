@@ -4,8 +4,14 @@
  * もとの地図（1マスが数km〜95km）はそのままにして、拡大して見ている範囲だけを、もとのデータ（data/realmap.bin）から
  * こまかいマスで作り直す。これを「紙」と呼ぶ。倍率は 2・4・8… 倍（もとの地図の1マスを、2・4・8… に分ける）。
  *  ・保存するのは、もとの地図だけ。紙は、見るたびに同じ形にできる（地図ぜんぶで数えた番地から、ゆらぎや木の場所を決める）
- *  ・本人が変えた所（消した・動かした・名前を変えた・地形を塗った）は、紙でもそのまま。もとのデータで上書きしない
+ *  ・本人が変えた所（消した・動かした・名前を変えた・国の範囲や地形を直した）は、紙でもそのまま。もとのデータで上書きしない
  *  ・紙の上で直したことは、もとの地図へ書き戻す（back）
+ *
+ * 本人が変えたことの控え（map.real の中。もとの地図といっしょに保存する）：
+ *   own  … 物の id → [もとのデータの印, 作ったときの場所や形の印]。合わなくなった物は、本人が動かした・形を変えた物
+ *   edit … 印 → 0（消した。どの倍率でも出さない）か、変えた所だけ（拡大したときだけ出る川の名前・文字の場所など）
+ *   mod  … 地形（高さ・地面）を本人が変えたマス　bare … 拡大して木や山を消した所 [x, y, 半径]　wild … 木や山のあった所
+ * もとの地図の物に lv（倍率の番号）があれば、その倍率まで拡大したときだけ出る物（拡大すると出てくる町を直した、など）
  * 画面（js/views/map.js）にも通信にも触れない、計算だけの部品。画面を止めないように、js/realwork.js（別の作業場）でも動く
  */
 (function (NS) {
@@ -107,33 +113,153 @@
   }
 
   // ───────────────── 本人が変えた所 ─────────────────
+  const KINDS = ['stamps', 'lines', 'areas', 'labels'];
   const keyOf = (a) => a.group || a.id;
   const sigOf = { stamps: (s) => s.x + ',' + s.y, lines: (l) => K.sig(l.points) + ',' + l.w, areas: (a) => K.sig(a.points), labels: K.labelSig };
+  /** 国（地図の国・分けた国・飛び地のある国）の範囲と、引き直された国境。紙では、範囲の表（ruled）から作り直す */
+  const isLand = (a) => a.land && !a.creature && (a.gen === 'country' || !!a.group);
+  const isEdge = (l) => l.kind === 'border' && l.gen === 'country';
   /**
-   * もとの地図の物を分ける。
+   * もとの地図の物を、紙の範囲 z（{ k, f, X0, Y0, gw, gh }）のために分ける。
    *   keep … 印（もとのデータの何か）→ 場所も形も、作ったときのままの物（名前や色などは、変わっているかもしれない）
    *   mine … 本人の物（足した・動かした・形を変えた）。そのまま紙へ写す
    *   gone … もとのデータからは出さない印（消した・本人の物になった）
+   *   look … 印 → 自動の場所に出すときに写す、名前や見た目（場所は、ほかの所か、もっと拡大したときだけ）
+   *   redo … 国の範囲か、陸の形を、本人が変えたか
    */
-  function sortOut(map) {
-    const own = map.real.own || {}; const edit = map.real.edit || {};
-    const total = new Map(); const now = new Map(); const mine = { stamps: [], lines: [], areas: [], labels: [] };
-    for (const id in own) { const k = own[id][0]; total.set(k, (total.get(k) || 0) + 1); }
-    for (const kind of ['stamps', 'lines', 'areas', 'labels']) map[kind].forEach((s) => {
+  function sortOut(map, z) {
+    const own = map.real.own || {}; const edit = map.real.edit || {}; const deep = map.real.deep || {};
+    const total = new Map(); const now = new Map(); const keep = new Map(); const look = new Map(); const gone = new Set(Object.keys(edit).filter((q) => edit[q] === 0));
+    const mine = { stamps: [], lines: [], areas: [], labels: [] }; const lands = []; const edges = [];
+    const here = (s) => { const x = s.x / CELL * z.f - z.X0; const y = s.y / CELL * z.f - z.Y0; return x >= 0 && y >= 0 && x < z.gw && y < z.gh; };
+    for (const id in own) { const q = own[id][0]; total.set(q, (total.get(q) || 0) + 1); }
+    for (const kind of KINDS) map[kind].forEach((s) => {
       const o = own[s.id];
-      if (!o) { if (kind !== 'stamps' || !K.isWild(s)) mine[kind].push(s); return; }
-      let e = now.get(o[0]); if (!e) now.set(o[0], e = { list: [], same: 0, kind });
-      e.list.push(s); if (sigOf[kind](s) === o[1]) e.same++;
+      if (o) { let e = now.get(o[0]); if (!e) now.set(o[0], e = { list: [], same: 0, kind }); e.list.push(s); if (sigOf[kind](s) === o[1]) e.same++; return; }
+      if (kind === 'areas' && isLand(s)) lands.push(s); else if (kind === 'lines' && isEdge(s)) edges.push(s); else if (kind !== 'stamps' || !K.isWild(s)) mine[kind].push(s);
     });
-    const keep = new Map(); const gone = new Set(Object.keys(edit).filter((k) => edit[k] === 0));
-    total.forEach((n, k) => { const e = now.get(k); if (e && e.same === n) keep.set(k, e.list); else { gone.add(k); if (e) mine[e.kind].push(...e.list); } });
-    return { keep, mine, gone, edit };
+    const moved = new Set(); total.forEach((n, q) => { if (q[0] !== 'c') return; const e = now.get(q); if (!e || e.same !== n) moved.add(q.slice(1)); });
+    const redo = moved.size > 0 || lands.length > 0 || !!map.real.mod;
+    total.forEach((n, q) => {
+      const e = now.get(q);
+      if (e && e.same === n) { keep.set(q, e.list); return; }
+      if (!e) { if (!(q[0] === 'b' && q.slice(1).split(',').some((c) => moved.has(c)))) gone.add(q); return; }
+      if (q[0] === 'c' || (q[0] === 'b' && redo)) { keep.set(q, e.list); return; } // 形は範囲の表から、名前や色は今の物から
+      if (q[0] === 'l') { const l = e.list.filter(here); if (l.length) { gone.add(q); mine.labels.push(...l); } else look.set(q, e.list[0]); return; }
+      gone.add(q); mine[e.kind].push(...e.list);
+    });
+    (deep.stamps || []).forEach((s) => { if (s.lv > z.k) { if (s.key) look.set(s.key, s); return; } if (s.key) gone.add(s.key); mine.stamps.push(s); });
+    (deep.labels || []).forEach((s) => { if (s.lv > z.k || (s.key && !here(s))) { if (s.key && !keep.has(s.key)) look.set(s.key, s); return; } if (s.key) gone.add(s.key); mine.labels.push(s); });
+    return { keep, mine, gone, look, edit, redo, lands, edges };
+  }
+
+  /** 本人が筆で変えた地形を、紙に写す（なめらかにつなぐ。変えていない所は、もとのデータのまま） */
+  function painted(t, map, H0, B0, z) {
+    const E = NS.MapEngine; const { f, X0, Y0, gw, gh } = z; const w = map.gw; const h = map.gh; const bits = K.unpack(map.real.mod, w * h); const at = (A, x, y) => A[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+    const mix = (A, x, y) => { const i = Math.floor(x); const j = Math.floor(y); const a = x - i; const b = y - j; return (at(A, i, j) * (1 - a) + at(A, i + 1, j) * a) * (1 - b) + (at(A, i, j + 1) * (1 - a) + at(A, i + 1, j + 1) * a) * b; };
+    for (let y = 0; y < gh; y++) {
+      const by = (Y0 + y + 0.5) / f - 0.5; const j = Math.floor(by);
+      for (let x = 0; x < gw; x++) {
+        const bx = (X0 + x + 0.5) / f - 0.5; const i = Math.floor(bx);
+        if (!at(bits, i, j) && !at(bits, i + 1, j) && !at(bits, i, j + 1) && !at(bits, i + 1, j + 1)) continue;
+        const k = y * gw + x; const X = X0 + x; const Y = Y0 + y; const q = smooth(mix(bits, bx, by) + (E.vnoise(X * 0.17 + 3, Y * 0.17 + 8) - 0.5) * 0.24, 0.32, 0.68); if (q <= 0) continue;
+        t.H[k] = t.H[k] * (1 - q) + mix(H0, bx, by) * q; t.land[k] = t.H[k] > 0 ? 1 : 0;
+        if (q > 0.5) { t.lake[k] = -1; t.bare[k] = 0; t.B[k] = at(B0, Math.round(bx + (E.vnoise(X * 0.21 + 17, Y * 0.21) - 0.5) * 1.3), Math.round(by + (E.vnoise(X * 0.21, Y * 0.21 + 23) - 0.5) * 1.3)); }
+      }
+    }
+  }
+
+  // ───────────────── 本人が変えた国の範囲 ─────────────────
+  /** データの形（番号）→ 国の印。県ごとの地図でなければ、日本は1つに */
+  const codeOf = (s, opts) => { const D = R._t.data(); const q = D.shapes[s]; return q && !D.nobody.includes(q.c) ? (q.t === 'jp' && !opts.prefs ? 'JPN' : q.c) : ''; };
+  /**
+   * もとの地図の小マス（1マスを 2×2 に分けたもの）ごとに、本人が持ち主を変えた所か（1）。
+   * 国境は、もとの地図の粗さで少しずれているだけの所もあるので、まわり1小マスに、今の持ち主のもとの土地が無い所だけを「変えた」とみて、少し広げる。
+   * 16 小マスに足りないかたまりは、数えない（小さな島は、もとの地図では色を付けていないため）
+   */
+  const ruledOf = new Map();
+  function changedLands(map, H0, base, who, opts, see) {
+    const A = NS.Areas; const T = A.table(map, H0, '', null, see || null); const n = T.w * T.h; const own = map.real.own || {};
+    const key = [base.it.id, map.seed, opts.around, opts.prefs, map.gw].join(); let own2 = ruledOf.get(key);
+    if (!own2) { own2 = K.raster(base, base.M, base.target, base.world || opts.around, map.seed).own2; ruledOf.set(key, own2); if (ruledOf.size > 3) ruledOf.delete(ruledOf.keys().next().value); }
+    const no = new Map([['', 0]]); const num = (c) => { if (!no.has(c)) no.set(c, no.size); return no.get(c); };
+    const of = T.list.map((g) => { const a = g.areas.find((q) => own[q.id]); return num(a ? own[a.id][0].slice(1) : 'g' + g.key); });
+    const shape = new Map(); const was = new Int16Array(n); const now = new Int16Array(n);
+    for (let k = 0; k < n; k++) { const s = own2[k]; if (s >= 0) { if (!shape.has(s)) shape.set(s, num(codeOf(s, opts))); was[k] = shape.get(s); } if (T.lab[k] >= 0) now[k] = of[T.lab[k]]; }
+    const { w, h } = T; const out = new Uint8Array(n); const core = []; let edge = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x; if (now[k] === was[k] || (T.land[k] !== 1 && own2[k] < 0)) continue; let ok = false;
+      for (let b = -1; b <= 1 && !ok; b++) for (let a = -1; a <= 1; a++) { const X = x + a; const Y = y + b; if (X >= 0 && Y >= 0 && X < w && Y < h && was[Y * w + X] === now[k]) { ok = true; break; } }
+      if (!ok) { out[k] = 2; core.push(k); }
+    }
+    core.forEach((k0) => {
+      if (out[k0] !== 2) return; const q = [k0]; out[k0] = 1; for (let i = 0; i < q.length; i++) { const k = q[i]; const x = k % w; [x ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w].forEach((j) => { if (j >= 0 && j < n && out[j] === 2) { out[j] = 1; q.push(j); } }); }
+      if (q.length < 16) q.forEach((k) => { out[k] = 0; }); else edge.push(...q);
+    });
+    const any = edge.length > 0;
+    for (let s = 0; s < 3; s++) { const next = []; edge.forEach((k) => { const x = k % w; const put = (j) => { if (!out[j]) { out[j] = 1; next.push(j); } }; if (x) put(k - 1); if (x < w - 1) put(k + 1); if (k >= w) put(k - w); if (k < n - w) put(k + w); }); edge = next; }
+    return any ? { out, w, h } : null;
+  }
+  /** 国と国の間の、細いすきま（-2。もとの地図の粗い形どうしが、少しずれている所）を、近い国でうめる。広い空き地は、そのまま */
+  function fillGaps(L, w, h, r) {
+    const n = L.length; const d = new Int16Array(n); const from = new Int16Array(n); let q = [];
+    const each = (k, fn) => { const x = k % w; if (x) fn(k - 1); if (x < w - 1) fn(k + 1); if (k >= w) fn(k - w); if (k < n - w) fn(k + w); };
+    for (let k = 0; k < n; k++) if (L[k] >= 0) each(k, (j) => { if (L[j] === -2 && !d[j]) { d[j] = 1; from[j] = L[k]; q.push(j); } });
+    for (let i = 0; i < q.length; i++) { const k = q[i]; if (d[k] > r) continue; each(k, (j) => { if (L[j] === -2 && !d[j]) { d[j] = d[k] + 1; from[j] = from[k]; q.push(j); } }); }
+    const all = q; const wide = new Uint8Array(n); q = []; for (let k = 0; k < n; k++) if (L[k] === -2 && (!d[k] || d[k] > r)) { wide[k] = 1; q.push(k); }
+    for (let s = 0; s < r; s++) { const next = []; q.forEach((k) => each(k, (j) => { if (L[j] === -2 && !wide[j]) { wide[j] = 1; next.push(j); } })); q = next; }
+    all.forEach((k) => { if (!wide[k]) L[k] = from[k]; });
+  }
+  /**
+   * 紙の、国の範囲と国境を、範囲の表から作り直す（regs：データだけで作ったもの）。本人が変えた所は今の範囲、ほかはデータのこまかい形。
+   * 紙の中に変えた所が無ければ、regs をそのまま返す
+   */
+  function ruled(regs, map, H0, base, v, rs, t, who, opts, z, see) {
+    const C = changedLands(map, H0, base, who, opts, see); if (!C) return regs;
+    const { f, X0, Y0, gw, gh } = z; const w2 = gw * 2; const h2 = gh * 2; const at = new Uint8Array(w2 * h2); let any = false;
+    for (let y = 0; y < h2; y++) { const by = Math.floor((Y0 * 2 + y + 0.5) / f); for (let x = 0; x < w2; x++) { const bx = Math.floor((X0 * 2 + x + 0.5) / f); if (bx >= 0 && by >= 0 && bx < C.w && by < C.h && C.out[by * C.w + bx]) { at[y * w2 + x] = 1; any = true; } } }
+    if (!any) return regs;
+    const E = NS.MapEngine; const A = NS.Areas; const own = map.real.own || {}; const move = (pts) => pts.map(([x, y]) => [x * f - X0 * CELL, y * f - Y0 * CELL]);
+    const back = new Map(); const areas = map.areas.filter((a) => isLand(a) && a.points && a.points.length > 2).map((a) => { const q = Object.assign({}, a, { points: move(a.points) }, a.holes ? { holes: a.holes.map(move) } : null); back.set(q, a); return q; });
+    const T = A.table({ gw, gh, cell: CELL, areas }, t.H, '', null, see || null); const list = regs.regs.slice(); const idx = new Map(list.map((g, i) => [g.code, i]));
+    const of = T.list.map((g) => { const a = g.areas.find((q) => own[q.id]); const c = a ? own[a.id][0].slice(1) : 'g' + g.key; if (!idx.has(c)) { idx.set(c, list.length); list.push({ name: g.name || '', code: c, group: E.sid(), made: back.get(g.areas[0]) }); } return idx.get(c); });
+    const L2 = new Int16Array(w2 * h2).fill(-1); const shape = new Map();
+    for (let k = 0; k < L2.length; k++) {
+      if (at[k]) { L2[k] = T.lab[k] >= 0 && T.land[k] ? of[T.lab[k]] : T.land[k] === 1 ? -2 : -1; continue; }
+      const s = rs.own2[k]; if (s < 0) { L2[k] = -1; continue; }
+      if (!shape.has(s)) { const c = codeOf(s, opts); shape.set(s, c && idx.has(c) ? idx.get(c) : -2); } L2[k] = shape.get(s);
+    }
+    fillGaps(L2, w2, h2, Math.max(2, Math.ceil(f * 0.75)));
+    const n = list.length; const lab = new Int16Array(gw * gh).fill(-1); const size = new Array(n).fill(0);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x; if (!t.land[k]) continue; const g = L2[(y * 2) * w2 + x * 2]; lab[k] = g < 0 ? -1 : g; if (g >= 0) size[g]++; }
+    const lines = E.traceBorders(L2, w2, h2, (k) => T.land[k] === 1, 0.7);
+    // 岸の外へ少しはみ出させる（塗りは陸の形で切り抜かれるので、岸との間にすきまができない）
+    let edge = []; for (let i = 0; i < L2.length; i++) if (L2[i] >= 0) { const x = i % w2; if ((x && L2[i - 1] === -1) || (x < w2 - 1 && L2[i + 1] === -1) || (i >= w2 && L2[i - w2] === -1) || (i < L2.length - w2 && L2[i + w2] === -1)) edge.push(i); }
+    for (let pass = 0; pass < 5; pass++) { const next = []; edge.forEach((i) => { const x = i % w2; const put = (j) => { if (L2[j] === -1) { L2[j] = L2[i]; next.push(j); } }; if (x) put(i - 1); if (x < w2 - 1) put(i + 1); if (i >= w2) put(i - w2); if (i < L2.length - w2) put(i + w2); }); edge = next; }
+    const px = (q) => r1(q * CELL / 2); const pt = ([x, y]) => [px(x), px(y)]; const made = [];
+    const box = list.map(() => [w2, h2, -1, -1]); for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const g = L2[y * w2 + x]; if (g < 0) continue; const b = box[g]; if (x < b[0]) b[0] = x; if (x > b[2]) b[2] = x; if (y < b[1]) b[1] = y; if (y > b[3]) b[3] = y; }
+    const ring = (pts, x, y) => A.inRing(x, y, pts);
+    list.forEach((g, i) => {
+      if (box[i][2] < 0) return; const loops = E.traceRegion(L2, w2, h2, i, 14, 0.8, box[i], true); const out = loops.filter((q) => q.area > 0).map((q) => ({ points: q.pts.map(pt), a: q.area, holes: [] }));
+      loops.filter((q) => q.area < 0).forEach((q) => { const p = q.pts.map(pt); const o = out.filter((r) => ring(r.points, p[0][0], p[0][1])).sort((a, b) => a.a - b.a)[0]; if (o) o.holes.push(p); });
+      out.forEach((o) => { const a = { id: 'ar' + E.sid(), points: o.points, color: '', opacity: 0.36, name: g.name, land: true, group: g.group, gen: 'country', _a: o.a, _k: 'c' + g.code }; if (o.holes.length) a.holes = o.holes; made.push(a); });
+    });
+    made.sort((a, b) => b._a - a._a).forEach((a) => { delete a._a; });
+    // 国境。どの国とどの国の間かは、線の真ん中の両がわを見て決める
+    const borders = []; const pref = opts.prefs; const cell = (x, y) => { const k = clamp(Math.floor(y), 0, h2 - 1) * w2 + clamp(Math.floor(x), 0, w2 - 1); return L2[k]; };
+    lines.forEach((pts) => {
+      let best = null; let bl = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (l > bl) { bl = l; best = [pts[i - 1], pts[i]]; } } if (!best) return;
+      const [p, q] = best; const mx = (p[0] + q[0]) / 2; const my = (p[1] + q[1]) / 2; const nx = -(q[1] - p[1]) / bl; const ny = (q[0] - p[0]) / bl; let a = -1; let b = -1; for (const d of [0.8, 1.4, 2.2]) { if (a < 0) a = cell(mx + nx * d, my + ny * d); if (b < 0 || b === a) b = cell(mx - nx * d, my - ny * d); }
+      const codes = [a, b].map((i) => (i >= 0 ? list[i].code : '')).sort(); const jp = pref && codes.every((c) => /^J/.test(c));
+      borders.push({ id: 'ln' + E.sid(), kind: 'border', points: E.evenEdges(pts).map(pt), name: '', w: base.world ? 0.7 : jp ? 0.75 : 0.95, wobble: 0.05, gen: 'country', over: !base.world, _k: 'b' + codes.join() });
+    });
+    return { regs: list, lab, size, areas: made, borders };
   }
 
   // ───────────────── 山・木 ─────────────────
   /**
    * 山・丘・木・草・波。もとの地図の autoStamps と同じ考え方で、乱数は場所ごとに決める（見る範囲が変わっても、同じ木は同じ所に立つ）。
-   * o: { size 山や木の大きさ, seed, X0, Y0, rivers, roads, bare(マスの番地) 植えない所, mask 文字や町の下（1 木・2 山） }
+   * o: { size 山や木の大きさ, seed, X0, Y0, rivers, roads, bare(マスの番地) 植えない所, cut 本人がまいた木も植えない所, mask 文字や町の下（1 木・2 山）, groves 本人がまいた所 }
    */
   function plant(v, t, o) {
     const E = NS.MapEngine; const { gw, gh } = v; const W = gw * CELL; const Hp = gh * CELL; const ax = o.X0 * CELL; const ay = o.Y0 * CELL; const { H, B } = t; const Z = o.size; const KT = Z ** 0.62; const seed = o.seed;
@@ -147,12 +273,12 @@
     draw(o.rivers, 1, 1); draw(o.roads || [], 0, 2);
     const onRoad = (x, y) => (wet[cellAt(x, y)] & 2) !== 0;
     const covers = (x, y, w, h) => { if (!o.roads || !o.roads.length) return false; for (let yy = y + 1; yy >= y - h; yy -= 3) { const half = w * Math.min(1, 1 - (y - yy) / h); for (let xx = x - half; xx <= x + half; xx += 3) if (onRoad(xx, yy)) return true; } return false; };
-    const out = []; let no = 0;
-    const put = (a, x, y, s, i, j, big) => {
-      if (x < 2 || y < 2 || x > W - 2 || y > Hp - 2) return; const k = cellAt(x, y);
-      if (wet[k] & 1 || (!big && (onRoad(x, y) || onRoad(x, y - 4 * s))) || (o.bare && o.bare[k]) || (!big && t.bare[k])) return;
-      if (o.mask && o.mask[cellAt(x, y - (big ? 9 : 5) * s)] & (big ? 2 : 1)) return;
-      out.push({ id: 'zn' + (no++).toString(36), a, x: r1(x), y: r1(y), s: Math.round(s * 100) / 100, r: 0, f: K.rnd(i, j, seed + 91) < 0.5, v: Math.floor(K.rnd(i, j, seed + 92) * 8) });
+    const out = []; let no = 0; const used = new Set(); // 木を植えた番地
+    let bare = o.bare; const put = (a, x, y, s, i, j, big) => {
+      if (x < 2 || y < 2 || x > W - 2 || y > Hp - 2) return null; const k = cellAt(x, y);
+      if (wet[k] & 1 || (!big && (onRoad(x, y) || onRoad(x, y - 4 * s))) || (bare && bare[k]) || (!big && t.bare[k])) return null;
+      if (o.mask && o.mask[cellAt(x, y - (big ? 9 : 5) * s)] & (big ? 2 : 1)) return null;
+      const st = { id: 'zn' + (no++).toString(36), a, x: r1(x), y: r1(y), s: Math.round(s * 100) / 100, r: 0, f: K.rnd(i, j, seed + 91) < 0.5, v: Math.floor(K.rnd(i, j, seed + 92) * 8) }; out.push(st); if (!big) used.add(i + ',' + j); return st;
     };
     // 山
     const GS = 40; const nx = Math.ceil(W / GS) + 1; const ny = Math.ceil(Hp / GS) + 1; const grid = Array.from({ length: nx * ny }, () => []);
@@ -215,6 +341,21 @@
       const n = 3 + Math.floor(u(3) * 5); const L = (6 + n * 1.3) * KT;
       for (let q = 0; q < n; q++) { const a = u(10 + q) * Math.PI * 2; const rr = Math.sqrt(u(20 + q)) * L; const x = cx + Math.cos(a) * rr; const y = cy + Math.sin(a) * rr * 0.65; if (at(x, y) > 0.03 && B[cellAt(x, y)] === 0) put(u(30 + q) < 0.8 ? 'tree-round' : 'bush', x, y, (0.8 + u(40 + q) * 0.25) * KT, i * 8 + q, j); }
     }
+    // 本人が筆でまいた木や山：まいた所ぜんぶへ（もとの地図の1本ずつを、そのまま広げると、まばらになるため）
+    const groves = (big, cs1, cs2, half) => {
+      const best = new Map(); (o.groves || []).forEach((g) => { if (g.big !== big) return;
+        for (let j = Math.floor((g.y - g.r + ay) / cs2) - 1; j <= (g.y + g.r + ay) / cs2; j++) for (let i = Math.floor((g.x - g.r + ax) / cs1) - 1; i <= (g.x + g.r + ax) / cs1; i++) {
+          const x = (i + half * (j & 1) + 0.5 + (K.rnd(i, j, seed + 21) - 0.5) * 0.9) * cs1 - ax; const y = (j + 0.5 + (K.rnd(i, j, seed + 22) - 0.5) * 0.8) * cs2 - ay; const d = Math.hypot(x - g.x, y - g.y); if (d > g.r) continue;
+          const id = i + ',' + j; const q = best.get(id); if (!q || d < q.d) best.set(id, { d, g, x, y, i, j });
+        } });
+      return Array.from(best.values()).filter((q) => at(q.x, q.y) > 0.012 && K.rnd(q.i, q.j, seed + 23) < q.g.p);
+    };
+    const paint = (st, g) => { if (st && g.tint) st.tint = g.tint; };
+    if (o.groves && o.groves.length) { bare = o.cut;
+      groves(true, 15 * Z, 11 * Z, 0.5).sort((p, q) => K.rnd(p.i, p.j, seed + 24) - K.rnd(q.i, q.j, seed + 24)).forEach(({ g, x, y, i, j }) => { const sc = g.s * (0.82 + K.rnd(i, j, seed + 25) * 0.36); const r = 14 * sc; if (near(x, y, (q) => Math.hypot(x - q.x, (y - q.y) * 1.45) < (r + q.r) * 0.72)) return; const st = put(g.a, x, y, sc, i, j, true); if (st) { paint(st, g); add({ x, y, r, k: g.a === 'hill' ? 3 : 1, h: 0.6 }); } });
+
+      groves(false, ts, tr, 0.5).forEach(({ g, x, y, i, j }) => { if (!used.has(i + ',' + j)) paint(put(g.a, x, y, g.s * (0.86 + K.rnd(i, j, seed + 25) * 0.28), i, j), g); }); bare = o.bare;
+    }
     // 沖の波
     const ws = 105; const wr = ws * 0.75;
     for (let j = Math.floor(ay / wr); j <= (ay + Hp) / wr; j++) for (let i = Math.floor(ax / ws); i <= (ax + W) / ws; i++) {
@@ -222,6 +363,22 @@
       if ([[0, 0], [34, 0], [-34, 0], [0, 34], [0, -34]].every(([p, q]) => at(x + p, y + q) < -0.12)) put('wave', x, y, 0.9 + u(3) * 0.35, i, j, true);
     }
     return out.sort((p, q) => p.y - q.y);
+  }
+
+  /** 本人の物のうち、筆でまいた木や山（1本だけ置いた物・名前のある物はのぞく）を、まいた所（丸の集まり）にする */
+  function grovesOf(list, f, X0, Y0, W, Hp, Zb, Z) {
+    const rest = []; const nat = []; list.forEach((s) => (!s.lv && !s.name && !s.entryId && !s.note && K.LANDY.test(s.a) && s.a !== 'volcano' ? nat : rest).push(s)); const groves = [];
+    [true, false].forEach((big) => {
+      const l = nat.filter((s) => /^(mountain|hill)/.test(s.a) === big); if (!l.length) return; const G = big ? 70 : 34; const far = G * Math.max(0.6, Zb); const grid = new Map(); const id = (x, y) => Math.floor(x / G) * 100003 + Math.floor(y / G);
+      l.forEach((s) => { const q = id(s.x, s.y); if (!grid.has(q)) grid.set(q, []); grid.get(q).push(s); });
+      const typical = (big ? 17 * Zb : 6.7 * Zb ** 0.62) * 1.15; const k = big ? Z / Zb : (Z / Zb) ** 0.62;
+      l.forEach((s) => {
+        const x = s.x * f - X0 * CELL; const y = s.y * f - Y0 * CELL; let d = far; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) (grid.get(id(s.x + a * G, s.y + b * G)) || []).forEach((q) => { if (q !== s) d = Math.min(d, Math.hypot(q.x - s.x, q.y - s.y)); });
+        if (d >= far) { rest.push(s); return; } const r = Math.max(d * 0.8, typical * 0.6) * f; if (x < -r || y < -r || x > W + r || y > Hp + r) return;
+        groves.push({ x, y, r, a: s.a, s: (s.s || 1) * k, tint: s.tint, big, p: clamp((typical / Math.max(1, d)) ** 1.2, 0.12, 1) });
+      });
+    });
+    return { rest, groves };
   }
 
   // ───────────────── 紙を作る ─────────────────
@@ -232,7 +389,7 @@
 
   /**
    * 紙を1枚作る（段ごとに、これからすることの名前を返す）。
-   * map … もとの地図、H0・B0 … もとの地図の高さと地面、plan … { k 倍率（2 の何乗か）, X0, Y0, gw, gh }
+   * map … もとの地図、H0・B0 … もとの地図の高さと地面、plan … { k 倍率（2 の何乗か）, X0, Y0, gw, gh }、o.hide … いまの時代には無い領域の id
    * 返り値：地図と同じ形の物（高さと地面は H・B に、そのまま）。sheet.src … 紙の物の id → [印, もとの地図の物の id の一覧]
    */
   function* derive(map, H0, B0, plan, o) {
@@ -241,13 +398,14 @@
     const base = baseOf(map); const it = base.it;
     const landAt = (X, Y) => { const x = Math.floor(X / f); const y = Math.floor(Y / f); return x >= 0 && y >= 0 && x < map.gw && y < map.gh && H0[y * map.gw + x] > 0; };
     const v = windowAt(base, f, X0, Y0, gw, gh, seed, landAt); const M = K.mapper(v);
-    const who = sortOut(map); const { keep, mine, gone } = who; const src = {};
+    const z = { k, f, X0, Y0, gw, gh }; const who = sortOut(map, z); const { keep, mine, gone, look } = who; const src = {}; const hide = o.hide && o.hide.length ? new Set(o.hide) : null; const see = hide ? (a) => !hide.has(a.id) : null;
     const toX = (x) => x * f - X0 * CELL; const toY = (y) => y * f - Y0 * CELL;
     yield '海岸線';
     const rs = K.raster(v, M, base.target, base.world || opts.around, seed);
     const lakes = opts.rivers === false ? [] : K.lakesOf(v, M);
     yield '高さと地面';
     const t = K.terrain(v, M, rs, lakes, seed, Math.abs(v.lat0) < 55 ? null : K.iceRidges(v, M));
+    if (real.mod) painted(t, map, H0, B0, z);
     yield '川と湖';
 
     // 見た目。山や文字の大きさを本人が変えていれば、同じ割合で
@@ -262,7 +420,7 @@
       const from = keep.get(key); const n = count.get(key) || 0; count.set(key, n + 1);
       if (from && from.length === 1 && !n) q.id = from[0].id; else q.id = idOf(key, n);
       src[q.id] = [key, from ? from.map((s) => s.id) : []]; delete q._k;
-      if (from) for (const p in from[0]) if (!skip.includes(p)) q[p] = from[0][p];
+      const l = from ? from[0] : look.get(key); if (l) for (const p in l) if (!skip.includes(p) && p !== 'key' && p !== 'lv') q[p] = l[p];
       const e = !from && who.edit[key]; if (e) Object.assign(q, e);
       return q;
     };
@@ -272,7 +430,8 @@
     let rivers = opts.rivers === false ? [] : K.riversOf(v, M, t, seed).filter((l) => !gone.has(l._k)); const names0 = new Map(); const ids = new Map();
     rivers.forEach((l) => { const old = l.id; const key = l._k; const w = l.w; const n0 = l.name; sign(l, key, LOOK); ids.set(old, l.id); names0.set(l.id, n0); const b = keep.get(key); if (b) { l.w = w; if (b[0].kind !== 'river' && b[0].kind !== 'stream') l.kind = b[0].kind; } });
     rivers.forEach((l) => { if (l.into) { if (ids.has(l.into)) l.into = ids.get(l.into); else delete l.into; } });
-    const own = mineOf(mine, f, X0, Y0, W, Hp, map); sheet.lines = rivers;
+    const gr = grovesOf(mine.stamps, f, X0, Y0, W, Hp, +map.style.symbolScale || bs, st.symbolScale); mine.stamps = gr.rest;
+    const own = mineOf(mine, f, X0, Y0, W, Hp); sheet.lines = rivers;
     const wetLines = rivers.concat(own.lines.filter((l) => l.kind === 'river' || l.kind === 'stream'));
 
     // 文字と町の場所
@@ -281,18 +440,18 @@
     own.stamps.forEach(block); own.labels.forEach((l) => b.addText(E.labelGlyphs(l), l.size || 16));
     const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts).filter((q) => !gone.has(q.key)) : []; const put = []; const most = clamp(Math.round(N / 1100), 14, 90);
     const place = (q, sc) => {
-      const from = (keep.get(q.key) || [])[0]; const q2 = from && from.name !== q.name ? Object.assign({}, q, { name: from.name || '' }) : q; const s = K.putTown(q2, b, unit, sc || tsc); if (!s) return null;
-      const lp = s.lp; const s0 = s.s; sign(s, q.key, ['id', 'x', 'y', 's', 'lp', 'z']); s.lp = lp; if (from) { const b0 = q.key[0] === 'p' ? 0.8 : base.world ? 0.6 : 0.85; s.s = Math.round(s0 * (from.s || b0) / b0 * 100) / 100; } q.done = true; return s;
+      const from = (keep.get(q.key) || [])[0] || look.get(q.key); const q2 = from && from.name !== q.name ? Object.assign({}, q, { name: from.name || '' }) : q; const s = K.putTown(q2, b, unit, sc || tsc); if (!s) return null;
+      const lp = s.lp; const s0 = s.s; sign(s, q.key, ['id', 'x', 'y', 's', 'lp', 'z']); s.lp = lp; if (from) { const b0 = q.key[0] === 'p' ? 0.8 : base.world && keep.has(q.key) ? 0.6 : 0.85; s.s = Math.round(s0 * (from.s || b0) / b0 * 100) / 100; } q.done = true; return s;
     };
     const go = (list, max) => { for (const q of list) { if (put.length >= max) break; if (!q.done) { const s = place(q); if (s) put.push(s); } } };
     go(towns.filter((q) => keep.has(q.key)), 999); // もとの地図に出ている町は、かならず先に
     go(towns.filter((q) => q.flag === 2 || q.rank <= 2 || (q.flag && inJapan(v.lon0, v.lat0))), Math.max(put.length, Math.round(most * 0.55)));
 
     yield '国境と名前';
-    let regs = null; const texts = (T) => { const key = 'l' + T; if (gone.has(key)) return null; const from = (keep.get(key) || [])[0]; return { key, text: from ? from.text : T }; };
+    let regs = null; const texts = (T) => { const key = 'l' + T; if (gone.has(key)) return null; const from = (keep.get(key) || [])[0] || look.get(key) || who.edit[key]; return { key, text: (from && from.text) || T }; };
     /** 自動の文字を1つ足す（もとの地図の同じ文字に、本人が付けた名前・色・書体を使う） */
-    const label = (lb, T) => { const text = lb.text; sign(lb, 'l' + T, ['id', 'x', 'y', 'size', 'rotation', 'vertical', 'curve', 'spacing', 'group', 'gen']); if (!(keep.get('l' + T) || who.edit['l' + T])) lb.text = text; sheet.labels.push(lb); };
-    if (opts.borders) regs = countries(sheet, map, v, M, rs, t, opts, who, own, { f, X0, Y0, sign, b, put, label, texts, home: base.home, title: it.name });
+    const label = (lb, T) => { const text = lb.text; sign(lb, 'l' + T, ['id', 'x', 'y', 'size', 'rotation', 'vertical', 'curve', 'spacing', 'group', 'gen']); lb.text = lb.text || text; sheet.labels.push(lb); };
+    if (opts.borders) regs = countries(sheet, map, v, M, rs, t, opts, who, own, { z, H0, base, see, sign, b, put, label, texts, home: base.home, title: it.name });
     // 都道府県の境と名前（こまかい段だけ）
     const jp = !opts.prefs && v.km < 2.4 && inJapan(v.lon0, v.lat0) ? prefectures(v, rs, t) : null;
     if (jp) {
@@ -332,7 +491,7 @@
     const Z = st.symbolScale; const KT = Z ** 0.62;
     sheet.labels.concat(own.labels).forEach((lb) => { if (lb.style === 'sea' || lb.style === 'river') return; E.labelGlyphs(lb).forEach(([x, y]) => { const s = lb.size || 16; cover(x, y, s * 0.5 + 2 * KT, s * 0.5 + 3 * KT, 1); cover(x, y, s * 0.62 + 5 * Z, s * 0.62 + 7 * Z, 2); }); });
     put.concat(peaks, own.stamps).forEach((s) => { cover(s.x, s.y, 11 * (s.s || 1), 11 * (s.s || 1), 3); const fs = unit; const n = s.name ? Array.from(s.name).length * fs : 0; if (n) { const at = s.lp === 'right' ? [s.x + 8 + n / 2, s.y] : s.lp === 'left' ? [s.x - 8 - n / 2, s.y] : s.lp === 'above' ? [s.x, s.y - 6 - fs * 0.6] : [s.x, s.y + 6 + fs * 0.6]; cover(at[0], at[1], n / 2, fs * 0.5, 1); cover(at[0], at[1], n / 2 + 2, fs * 0.6 + 2, 2); } });
-    const wild = plant(v, t, { size: Z, seed, X0, Y0, rivers: wetLines, roads: own.lines.filter((l) => /^(highway|road|trail)$/.test(l.kind)), mask, bare: erased(map, f, X0, Y0, gw, gh), sparse: o.sparse });
+    const no = erased(map, f, X0, Y0, gw, gh); const wild = plant(v, t, { size: Z, seed, X0, Y0, rivers: wetLines, roads: own.lines.filter((l) => /^(highway|road|trail)$/.test(l.kind)), mask, bare: no.bare, cut: no.cut, sparse: o.sparse, groves: gr.groves });
     sheet.lines = sheet.lines.concat(own.lines); sheet.labels = sheet.labels.concat(own.labels); sheet.areas = sheet.areas.concat(own.areas);
     sheet.stamps = wild.concat(put, own.stamps).sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y)).concat(peaks);
     sheet.lines.forEach((l) => { delete l._a; delete l._rank; delete l._k; });
@@ -352,13 +511,16 @@
     return out;
   }
 
-  /** 本人が木や山をぜんぶ消した所（もとの地図の 4×4 マスごと）には、紙でも植えない */
+  /** 植えない所。bare … 本人が木や山をぜんぶ消した所（もとの地図の 4×4 マスごと）と、拡大して消した所。cut … 拡大して消した所だけ */
   function erased(map, f, X0, Y0, gw, gh) {
     const now = K.wildBlocks(map); const was = K.unpack(map.real.wild, now.bits.length); let any = false; const no = new Uint8Array(was.length); for (let i = 0; i < no.length; i++) if (was[i] && !now.bits[i]) { no[i] = 1; any = true; }
-    if (!any) return null;
-    const E = NS.MapEngine; const out = new Uint8Array(gw * gh); const w = 1 / Math.max(3, f * 0.8);
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = X0 + x; const Y = Y0 + y; const bx = Math.floor((X / f + (E.vnoise(X * w, Y * w) - 0.5) * 1.4) / 4); const by = Math.floor((Y / f + (E.vnoise(X * w + 40, Y * w + 90) - 0.5) * 1.4) / 4); if (bx >= 0 && by >= 0 && bx < now.w && by < now.h && no[by * now.w + bx]) out[y * gw + x] = 1; }
-    return out;
+    // もとの地図で、たまたま木の無かったマスも、まわりがぜんぶ消してあれば、消した所に入れる
+    if (any) for (let pass = 0; pass < 3; pass++) { const more = []; for (let y = 0; y < now.h; y++) for (let x = 0; x < now.w; x++) { const i = y * now.w + x; if (no[i] || was[i] || now.bits[i]) continue; let cutN = 0; let left = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const p = x + a; const q = y + b; if (p < 0 || q < 0 || p >= now.w || q >= now.h) continue; const j = q * now.w + p; if (no[j]) cutN++; else if (was[j]) left++; } if (cutN > 2 && cutN > left * 2) more.push(i); } more.forEach((i) => { no[i] = 1; }); if (!more.length) break; }
+    const E = NS.MapEngine; const w = 1 / Math.max(3, f * 0.8); let out = null; let cuts = null; const cut = (x, y) => { if (!out) out = new Uint8Array(gw * gh); out[y * gw + x] = 1; };
+    (map.real.bare || []).forEach(([bx, by, r]) => { const x = bx / CELL * f - X0; const y = by / CELL * f - Y0; const q = Math.max(0.71, r / CELL * f); for (let j = Math.max(0, Math.floor(y - q)); j <= Math.min(gh - 1, Math.floor(y + q)); j++) for (let i = Math.max(0, Math.floor(x - q)); i <= Math.min(gw - 1, Math.floor(x + q)); i++) if (Math.hypot(i + 0.5 - x, j + 0.5 - y) <= q) cut(i, j); });
+    if (out) cuts = out.slice(); if (!any) return { bare: out, cut: cuts };
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = X0 + x; const Y = Y0 + y; const bx = Math.floor((X / f + (E.vnoise(X * w, Y * w) - 0.5) * 1.4) / 4); const by = Math.floor((Y / f + (E.vnoise(X * w + 40, Y * w + 90) - 0.5) * 1.4) / 4); if (bx >= 0 && by >= 0 && bx < now.w && by < now.h && no[by * now.w + bx]) cut(x, y); }
+    return { bare: out, cut: cuts };
   }
 
   /** 国や都道府県の名前を、範囲の真ん中のあたりに置く */
@@ -376,16 +538,19 @@
 
   /** 国の範囲・国境・国の名前 */
   function countries(sheet, map, v, M, rs, t, opts, who, own, q) {
-    const { keep, gone } = who; const regs = K.regionsOf(v, rs, t, opts); const C = NS.MapEngine.COUNTRY_COLORS;
+    const { keep, gone } = who; let regs = K.regionsOf(v, rs, t, opts); const C = NS.MapEngine.COUNTRY_COLORS; if (who.redo) regs = ruled(regs, map, q.H0, q.base, v, rs, t, who, opts, q.z, q.see);
     const near = new Map(); regs.borders.forEach((l) => { const [a, c] = l._k.slice(1).split(','); [[a, c], [c, a]].forEach(([p, r]) => { if (!near.has(p)) near.set(p, new Set()); near.get(p).add(r); }); });
-    const base = (code) => (keep.get('c' + code) || [])[0]; const color = new Map(); regs.regs.forEach((g) => { const a = base(g.code); if (a) color.set(g.code, a.color); });
+    const base = (code) => (keep.get('c' + code) || [])[0] || (regs.regs.find((g) => g.code === code) || {}).made; const color = new Map(); regs.regs.forEach((g) => { const a = base(g.code); if (a) color.set(g.code, a.color); });
     regs.regs.forEach((g) => { if (color.has(g.code)) return; let h = 7; for (const c of g.code) h = Math.imul(h, 31) + c.charCodeAt(0) >>> 0; const no = new Set(Array.from(near.get(g.code) || [], (c) => color.get(c))); let i = 0; while (i < C.length && no.has(C[(h + i) % C.length])) i++; color.set(g.code, C[(h + i) % C.length]); });
     const groups = new Map(regs.regs.map((g) => [g.group, g]));
     regs.regs.forEach((g) => { const a = base(g.code); g.gone = gone.has('c' + g.code); g.g2 = a ? keyOf(a) : idOf('c' + g.code); g.show = a && a.name && a.name !== g.name ? a.name : null; });
-    regs.areas.forEach((a) => { const g = groups.get(a.group); if (g.gone) return; const a0 = base(g.code); q.sign(a, a._k, ['id', 'points', 'holes', 'group', 'nameLabel', 'gen']); a.color = color.get(g.code); if (a0) a.color = a0.color; a.group = g.g2; sheet.areas.push(a); });
-    regs.borders.forEach((l) => { if (gone.has(l._k)) return; const w = l.w; q.sign(l, l._k, ['id', 'points', 'tr', 'kind']); if (!keep.has(l._k)) l.w = w; sheet.lines.push(l); });
-    // 名前
-    const names = regs.regs.map((g) => plain(g.name)); const size = regs.size.map((n, i) => (regs.regs[i].gone || names[i] === q.title || (q.home && names[i] === '日本') ? 0 : n));
+    regs.areas.forEach((a) => { const g = groups.get(a.group); if (g.gone) return; const a0 = base(g.code); q.sign(a, a._k, ['id', 'points', 'holes', 'group', 'nameLabel', 'gen']); a.color = color.get(g.code); if (a0) { if (g.made) for (const p in a0) if (!['id', 'points', 'holes', 'group', 'nameLabel'].includes(p)) a[p] = a0[p]; a.color = a0.color; } a.group = g.g2; sheet.areas.push(a); });
+    // 国境。もとの地図で、本人がぜんぶ消していれば出さない。本人が作った国との境は、ほかの国境と同じ見た目に
+    const noEdge = Object.keys(map.real.own || {}).some((id) => map.real.own[id][0][0] === 'b') && !map.lines.some(isEdge); const like = who.edges[0];
+    regs.borders.forEach((l) => { const key = l._k; if (noEdge || gone.has(key)) return; const w = l.w; q.sign(l, key, ['id', 'points', 'tr', 'kind']); if (!keep.has(key)) { l.w = w; if (like && regs.regs.some((g) => g.made && key.slice(1).split(',').includes(g.code))) ['w', 'color', 'wobble', 'over'].forEach((p) => { if (like[p] !== undefined) l[p] = like[p]; }); } sheet.lines.push(l); });
+    // 名前。本人が作った国は、本人の置いた名前が紙の中にあれば、それだけ
+    const hasOwn = (g) => own.labels.some((l) => l.group === g.g2 && l.x > 0 && l.y > 0 && l.x < sheet.gw * CELL && l.y < sheet.gh * CELL);
+    const names = regs.regs.map((g) => plain(g.name)); const size = regs.size.map((n, i) => { const g = regs.regs[i]; return g.gone || !names[i] || names[i] === q.title || (q.home && names[i] === '日本') || (g.made && (g.made.nameLabel === 'none' || hasOwn(g))) ? 0 : n; });
     let at = []; if (size.filter((n) => n >= 40).length > 1 || opts.prefs) at = nameRegions(sheet, v, t, regs.lab, names, size, q.put, q.b, (n) => { const T = q.texts(n); const g = regs.regs[names.indexOf(n)]; return T && g.show && T.text === n ? { key: T.key, text: g.show } : T; }, q.label, (i, p) => { const n = Array.from(names[i]).length; const fs = clamp(p.fs, 11, 24); return Object.assign({ style: 'region', size: fs, rotation: p.rot || 0, vertical: false, curve: fs >= 19 && n >= 4 ? 10 : 0, gen: 'country', group: regs.regs[i].g2 }, n >= 6 ? { spacing: 0.2 } : null); }, {});
     const lbl = new Map(regs.regs.map((g, i) => [g.g2, at[i] || 'none'])); sheet.areas.forEach((a) => { a.nameLabel = lbl.get(a.group) || 'none'; });
     return regs;
@@ -401,7 +566,99 @@
     return { lines, names, size, lab };
   }
 
+  // ───────────────── 紙の上で直したことを、もとの地図へ ─────────────────
+  const SPOT = { stamps: ['x', 'y'], labels: ['x', 'y', 'size', 'rotation', 'vertical', 'curve', 'spacing'], lines: ['points'], areas: ['points', 'holes'] }; // 場所や形
+  /** 紙の物の写し。直した後に、何が変わったかを調べるため */
+  const photo = (sheet) => { const o = {}; KINDS.forEach((kind) => { o[kind] = new Map(sheet[kind].map((s) => [s.id, JSON.stringify(s)])); }); return o; };
+  const natural = (id) => id.charCodeAt(0) === 122 && id.charCodeAt(1) === 110; // 'zn…'：場所から決めて植えた木や山
+  /**
+   * 紙で直したことを、もとの地図 root へ書き戻す。was … 直す前の写し（photo）。
+   *  ・もとの地図にもある物 → その物の名前や色・場所を直す（文字の場所や大きさは、拡大したときだけのものとして、別に覚える）
+   *  ・拡大したときだけ出る物 → root.real.deep へ（lv … この倍率から先で出す）。消したら、どの倍率でも出さない
+   *  ・本人の物・新しく足した物 → そのまま、もとの地図の場所へ
+   * 返り値：id が変わった物の Map（前の id → 新しい id）。何も変わっていなければ null
+   */
+  function back(root, sheet, was) {
+    const { k, f, X0, Y0, src } = sheet.sheet; const E = NS.MapEngine; const real = root.real; const P = 10 ** Math.max(1, Math.ceil(Math.log10(f * 10)));
+    const own = real.own || (real.own = {}); const edit = () => real.edit || (real.edit = {}); const ids = new Map(); let any = false; let sort = false;
+    const bx = (x) => Math.round((x + X0 * CELL) / f * P) / P; const by = (y) => Math.round((y + Y0 * CELL) / f * P) / P; const line = (pts) => pts.map(([x, y]) => [bx(x), by(y)]);
+    const conv = { x: bx, y: by, points: line, holes: (hs) => hs.map(line) }; const val = (s, p) => (conv[p] && s[p] != null ? conv[p](s[p]) : s[p]);
+    const rootOf = (s) => { const q = {}; for (const p in s) q[p] = val(s, p); return q; };
+    const deep = (kind) => { const d = real.deep || (real.deep = {}); return d[kind] || (d[kind] = []); };
+    const every = (kind, fn) => root[kind].filter(fn).concat(((real.deep || {})[kind] || []).filter(fn));
+    const drop = (kind, fn) => { root[kind] = root[kind].filter((s) => !fn(s)); if (real.deep && real.deep[kind]) real.deep[kind] = real.deep[kind].filter((s) => !fn(s)); };
+    const clear = (o) => { const r = Math.max(5, 9 * (o.s || 1)) / f; (real.bare || (real.bare = [])).push([bx(o.x), by(o.y), Math.round(r * P) / P]); };
+    /** 変わった所だけを写す。only … 写す名前（なければぜんぶ） */
+    const copy = (to, s, o, only) => { for (const p of new Set(Object.keys(s).concat(Object.keys(o)))) { if (p === 'id' || p === 'key' || p === 'lv' || (only && !only(p)) || JSON.stringify(s[p]) === JSON.stringify(o[p])) continue; if (s[p] === undefined) delete to[p]; else to[p] = val(s, p); } };
+    const inDeep = (kind, s, key) => { const q = rootOf(s); q.lv = k; if (key) q.key = key; deep(kind).push(q); s.lv = k; if (key) s.key = key; delete src[s.id]; };
+    for (const kind of KINDS) {
+      const old = was[kind]; const seen = new Set(); const spot = SPOT[kind];
+      sheet[kind].forEach((s) => {
+        seen.add(s.id); const o0 = old.get(s.id); if (o0 !== undefined && o0 === JSON.stringify(s)) return; any = true; if (kind === 'stamps') sort = true;
+        if (o0 === undefined) { root[kind].push(rootOf(s)); return; }
+        const o = JSON.parse(o0); const from = src[s.id];
+        if (kind === 'stamps' && natural(s.id)) { clear(o); const id = E.sid(); ids.set(s.id, id); s.id = id; inDeep(kind, s, null); return; }
+        if (!from) { const l = every(kind, (q) => q.id === s.id); if (l.length) l.forEach((q) => copy(q, s, o)); else root[kind].push(rootOf(s)); return; }
+        const [key, no] = from; const real0 = no.length ? root[kind].filter((q) => no.includes(q.id)) : [];
+        if (kind === 'stamps') {
+          if (!real0.length) { inDeep(kind, s, key); return; }
+          real0.forEach((q) => { copy(q, s, o, (p) => p !== 's'); if (s.s !== o.s) q.s = Math.round((q.s || 1) * s.s / (o.s || 1) * 100) / 100; }); return;
+        }
+        const plainOnly = (p) => !spot.includes(p) && !(kind === 'areas' && (p === 'group' || (p === 'nameLabel' && s[p] !== 'none' && s[p]))); const said = Object.keys(Object.assign({}, s, o)).some((p) => p !== 'id' && plainOnly(p) && JSON.stringify(s[p]) !== JSON.stringify(o[p])); const moved = spot.some((p) => JSON.stringify(s[p]) !== JSON.stringify(o[p]));
+        if (said) { if (real0.length) real0.forEach((q) => copy(q, s, o, plainOnly)); else { const e = edit(); if (!e[key]) e[key] = {}; copy(e[key], s, o, plainOnly); } if (kind === 'labels') ((real.deep || {}).labels || []).forEach((q) => { if (q.key === key) copy(q, s, o, plainOnly); }); }
+        if (moved && kind === 'labels') { real.deep = Object.assign({}, real.deep, { labels: deep('labels').filter((q) => q.key !== key || q.lv !== k || Math.hypot(q.x - bx(o.x), q.y - by(o.y)) > 1) }); const id = E.sid(); ids.set(s.id, id); delete src[s.id]; s.id = id; inDeep(kind, s, key); }
+      });
+      const lost = []; old.forEach((o0, id) => { if (!seen.has(id)) lost.push(JSON.parse(o0)); }); if (!lost.length) continue; any = true;
+      lost.forEach((o) => {
+        if (kind === 'stamps' && natural(o.id)) { clear(o); return; }
+        const from = src[o.id]; const key = from ? from[0] : o.key;
+        if (!key) { drop(kind, (q) => q.id === o.id); return; }
+        const l = root[kind].filter((q) => own[q.id] && own[q.id][0] === key); if (!l.length) edit()[key] = 0;
+        drop(kind, (q) => l.includes(q) || q.key === key || q.id === o.id); delete src[o.id];
+      });
+    }
+    if (!any) return null;
+    if (real.bare && real.bare.length > 6000) real.bare.splice(0, real.bare.length - 6000);
+    if (sort) root.stamps.sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y));
+    return ids;
+  }
+  /** 物を、いつも出すか（lv = 0）、ある倍率まで拡大したときだけ出すか（lv ≧ 1）を変える */
+  function depth(root, kind, id, lv) {
+    const real = root.real; const d = (real.deep || {})[kind] || []; let s = d.find((q) => q.id === id);
+    if (s) { if (lv) { s.lv = lv; return true; } real.deep[kind] = d.filter((q) => q !== s); if (s.key) (real.own || (real.own = {}))[s.id] = [s.key, '']; delete s.lv; delete s.key; root[kind].push(s); if (kind === 'stamps') root.stamps.sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y)); return true; }
+    s = root[kind].find((q) => q.id === id); if (!s || !lv) return !!s;
+    root[kind] = root[kind].filter((q) => q !== s); if (!real.deep) real.deep = {}; if (!real.deep[kind]) real.deep[kind] = []; const o = (real.own || {})[id]; if (o) s.key = o[0]; s.lv = lv; real.deep[kind].push(s); return true;
+  }
+  /** 地形を変えたマスを、控えに足す（was … 変える前の高さと地面、now … 今。小さなちがいは、保存のときに丸められるので、見ない） */
+  function touched(map, was, H, B) {
+    const n = map.gw * map.gh; const bits = K.unpack(map.real.mod, n); let any = false; const q = (v) => Math.round(clamp(v, -1, 1) * 127);
+    for (let k = 0; k < n; k++) if (!bits[k] && (was.B[k] !== B[k] || q(was.H[k]) !== q(H[k]))) { bits[k] = 1; any = true; }
+    if (any) map.real.mod = K.pack(bits); return any;
+  }
+
+  // ───────────────── この仕組みより前に作った地図 ─────────────────
+  /**
+   * 控えのない地図に、控えを付ける。同じ作り方でもう一度作って、同じ場所の同じ物を見つける。
+   * 返り値：{ real（足す控え）, ids: [[木や山の、前の id, 新しい id] …] }。作り方が分からなければ null
+   */
+  function adopt(map, H, B) {
+    const q = map.real; const it = q && R.item(q.id); if (!it || q.own) return null; const base = baseOf(map); const n = map.gw * map.gh; const gen = (kind, g) => map[kind].some((s) => s.gen === g);
+    const opts = { seed: map.seed, borders: gen('lines', 'country') || gen('areas', 'country'), towns: gen('stamps', 'town'), rivers: gen('lines', 'river'), names: gen('labels', 'feature') };
+    opts.prefs = base.home && opts.borders && map.areas.filter((a) => a.gen === 'country' && /[都道府県]$/.test(a.name || '')).length > 1;
+    if (!base.world) { const rs = K.raster(base, base.M, base.target, true, map.seed); let sea = 0; let all = 0; for (let k = 0; k < n; k++) { const r = rs.ring[k]; if (r >= 0 && !rs.R[r].t) { all++; if (H[k] <= 0) sea++; } } opts.around = all < 4 || sea < all * 0.5; }
+    let m; try { m = R.make(q.id, opts); } catch (e) { return null; } if (m.gw !== map.gw || m.gh !== map.gh) return null;
+    const E = NS.MapEngine; const own = {}; const left = {}; const at = { stamps: (s) => s.gen + '|' + s.x + ',' + s.y, lines: (l) => K.sig(l.points), areas: (a) => K.sig(a.points), labels: K.labelSig };
+    KINDS.forEach((kind) => { const by = new Map(); map[kind].forEach((s) => { if (kind === 'stamps' && s.gen !== 'town' && s.gen !== 'peak') return; const p = at[kind](s); if (!by.has(p)) by.set(p, []); by.get(p).push(s); }); m[kind].forEach((s) => { const e = m.real.own[s.id]; if (!e) return; const l = by.get(at[kind](s)); const hit = l && l.shift(); own[hit ? hit.id : s.id] = e; left[kind] = (left[kind] || 0) + (hit ? 0 : 1); }); });
+    const total = Object.keys(own).length; const miss = Object.values(left).reduce((a, c) => a + c, 0); if (total > 6 && miss > total * 0.6) return null;
+    const wild = new Set(m.stamps.filter((s) => K.isWild(s)).map((s) => s.id)); const ids = []; map.stamps.forEach((s) => { if (s.gen || K.isWild(s)) return; const id = K.wildId(s); if (wild.delete(id)) ids.push([s.id, id]); });
+    // 地形。もとのデータが新しくなっていて、どこも少しずつ違うときは、大きく違う所だけを、本人が変えた所とみる
+    const H1 = E.decodeHeights(m.height, n); const B1 = E.decodeBiomes(m.biome, n); const bits = new Uint8Array(n); let c = 0; let land = 0; for (let k = 0; k < n; k++) { if (H1[k] > 0 || H[k] > 0) land++; if (Math.abs(H[k] - H1[k]) > 0.006 || B[k] !== B1[k]) { bits[k] = 1; c++; } }
+    if (c > land * 0.25) for (let k = 0; k < n; k++) bits[k] = Math.abs(H[k] - H1[k]) > 0.22 ? 1 : 0;
+    const real = { opts: m.real.opts, own, wild: ids.length > m.stamps.length * 0.2 ? m.real.wild : '' }; if (bits.some(Boolean)) real.mod = K.pack(bits);
+    return { real, ids };
+  }
+
   const make = (map, H0, B0, plan, o) => { const g = derive(map, H0, B0, plan, o); for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
-  NS.RealZoom = { baseOf, deepest, windowAt, inJapan, sortOut, plant, derive, make, keyOf, sigOf, idOf, TEXT, GEN };
+  NS.RealZoom = { baseOf, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, depth, touched, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

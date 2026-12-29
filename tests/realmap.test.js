@@ -160,7 +160,7 @@ test('入れるものを選べる：形だけ・その形だけ・都道府県',
 });
 
 test('同じ場所からは、いつも同じ地図ができる。少しずつ作っても同じ', async () => {
-  const clean = (m) => { const c = JSON.parse(JSON.stringify(m)); delete c.id; delete c.createdAt; delete c.updatedAt; const strip = (l) => l.forEach((o) => { delete o.id; delete o.into; delete o.from; delete o.nameLabel; delete o.group; }); strip(c.stamps); strip(c.lines); strip(c.areas); strip(c.labels); return JSON.stringify(c); };
+  const clean = (m) => { const c = JSON.parse(JSON.stringify(m)); delete c.id; delete c.createdAt; delete c.updatedAt; const strip = (l) => l.forEach((o) => { delete o.id; delete o.into; delete o.from; delete o.nameLabel; delete o.group; }); strip(c.stamps); strip(c.lines); strip(c.areas); strip(c.labels); c.real.own = Object.values(c.real.own).map((o) => o.join('|')).sort(); return JSON.stringify(c); }; // 控え（own）は id で引くので、中身だけを比べる
   const a = clean(R.make('p:26')); assert.strictEqual(clean(R.make('p:26')), a);
   const said = []; const m = await R.makeSoftly('p:26', {}, { wait: async () => {}, say: (w, f) => { said.push(w); assert.ok(f >= 0 && f <= 1); } });
   assert.strictEqual(clean(m), a); assert.ok(said.length >= 5 && said.every((w) => /^[ぁ-んァ-ヶ一-龠々]+$/.test(w)), said.join());
