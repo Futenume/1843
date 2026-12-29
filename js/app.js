@@ -419,7 +419,7 @@
       exportBtn.addEventListener('click', () => UI.menu(exportBtn, [
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
         { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
-        { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '投稿サイト用に書き出す（小説家になろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '新人賞に応募する（公募の一覧・応募の形）', icon: 'trophy', onClick: () => NS.PrizeDialog.open() },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
@@ -895,7 +895,8 @@
           h('p', { class: 'small' },
             // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
             h('a', { href: /^https?:$/.test(location.protocol) ? 'privacy.html' : 'https://futenume.github.io/1843/privacy.html', target: '_blank', rel: 'noopener', class: 'privacy-link' }, 'プライバシーポリシー（データの扱い）'),
-            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')));
+            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')),
+          NS.Rights.section());
       },
     };
     modal({ title: '設定', body, wide: true });
@@ -1144,6 +1145,7 @@
           h('p', { class: 'small' }, '使いやすかった所、困った所、ほしい機能など、ひとことでも助かります。夢筆をよくするための参考にします。'),
           h('p', { class: 'small muted' }, 'Google フォームが、新しいタブで開きます。作品の中身は送りません。')),
         App.feedbackLink()));
+      wrap.appendChild(NS.Rights.footer());
     },
   };
 
