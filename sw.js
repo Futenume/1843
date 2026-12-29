@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '60cd97426845';
+const VERSION = '227b98adab17';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "dc2d827a583356ea",
+  "index.html": "edaa1ead14656511",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "9c4a59b0a2e5b2d3",
-  "js/version.js": "c43da47face3e204",
+  "js/version.js": "ca31529d2ff369ff",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -45,7 +45,8 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "ce214b3628f11e83",
+  "js/mapengine.js": "4efee52a31572676",
+  "js/areas.js": "e362dcb3a7be18f8",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/util.js": "e3495f56786d86e1",
   "js/keyboard.js": "b66c2c7948457b61",
