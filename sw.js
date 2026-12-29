@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '5d234b0a5d60';
+const VERSION = '4f55e5a01fec';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "ef9a3c9a24f57bba",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "a01c32e64bd81c47",
-  "js/version.js": "0b1d7311e6510330",
+  "css/app.css": "7a3cd30a155074f5",
+  "js/version.js": "d5e40620e05e0441",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -62,7 +62,7 @@ const FILES = {
   "js/rights.js": "8b4eeda450c32f0e",
   "js/dateproof.js": "de29d7ee35b7b610",
   "js/news.js": "3cc8bf50e14f9a48",
-  "js/askdata.js": "69d9d02b208cb89c",
+  "js/askdata.js": "ceb50043496d615e",
   "js/askwords.js": "75ed545748e8856a",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "4f6f7424d02ae599",
@@ -79,8 +79,8 @@ const FILES = {
   "js/views/notes.js": "4a1307b37cb00633",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map-zoom.js": "d5f9605451992313",
-  "js/views/map.js": "458eac427d9d7ce4",
+  "js/views/map-zoom.js": "59791321bd1d0e7c",
+  "js/views/map.js": "0a46a9e0ac6b12c7",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "cd045d3ee2bde95c",
@@ -94,7 +94,7 @@ const FILES = {
   "js/ai.js": "86eb126b66e4ec38",
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "e7719c97039dbb66",
+  "js/tour.js": "a8726b367aae22ff",
   "js/tips.js": "4c5e7834806b3aa6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
@@ -104,9 +104,9 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "js/realmap.js": "1b853ee59b3c244c",
-  "js/realzoom.js": "e8678bd38994e620",
-  "js/realwork.js": "ecd1070ce3e565c4",
+  "js/realmap.js": "08d340d9c222232c",
+  "js/realzoom.js": "65c98acb978de4e8",
+  "js/realwork.js": "d6917b612e1a8927",
   "privacy.html": "edf548e5a482605e",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "1f6c4da742df2419",
   "icons/icon-192.png": "f607e8c4b492587a",
