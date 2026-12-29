@@ -34,6 +34,11 @@ self.Tsuzuri = self.Tsuzuri || {};
   /** たまっている知らせ（とりやめなど）を受け取るために、ひと息つく */
   const breathe = () => new Promise((r) => setTimeout(r, 0));
   const image = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+  /** 画素の列 → 画面の側で、そのまま貼れる画像（何百万画素も写し直さずに済む）。作れない環境では、画素の列のまま */
+  async function ready(img) {
+    try { return await createImageBitmap(new ImageData(img.data, img.width, img.height)); } catch (e) { return img.data; }
+  }
+  const load = (p) => p.buffer || p;
   /** 地形の絵を、帯に分けて描く。stop() が true になったら、やめて false */
   async function paint(map, H, B, img, res, mask, x0, y0, stop) {
     let y = 0; let rows = 48;
@@ -57,13 +62,16 @@ self.Tsuzuri = self.Tsuzuri || {};
     // こまかい地形を描くときのために、こちらにも写しを残す
     sheets.set(q.no, { map: { gw: s.gw, gh: s.gh, cell: s.cell, seed: s.seed, style: s.style, region: s.region }, H: H.slice(), B: B.slice() });
     while (sheets.size > 3) sheets.delete(sheets.keys().next().value);
-    self.postMessage({ t: 'sheet', no: q.no, rev: q.rev, sheet: s, H, B, res: q.res, w, h, img: img.data, mask: mask.data }, [H.buffer, B.buffer, img.data.buffer, mask.data.buffer]);
+    const a = await ready(img); const b = await ready(mask); if (off()) return;
+    self.postMessage({ t: 'sheet', no: q.no, rev: q.rev, sheet: s, H, B, res: q.res, w, h, img: a, mask: b }, [H.buffer, B.buffer, load(a), load(b)]);
   }
 
   async function makeDetail(q) {
     fine = q.no; const s = q.sheet ? sheets.get(q.sheet) : land; if (!s) return;
     const img = image(Math.ceil(q.w * q.res), Math.ceil(q.h * q.res));
-    if (await paint(s.map, s.H, s.B, img, q.res, null, q.x0, q.y0, () => fine !== q.no)) self.postMessage({ t: 'detail', no: q.no, sheet: q.sheet, x: q.x0, y: q.y0, w: img.width / q.res, h: img.height / q.res, res: q.res, pw: img.width, ph: img.height, img: img.data }, [img.data.buffer]);
+    if (!await paint(s.map, s.H, s.B, img, q.res, null, q.x0, q.y0, () => fine !== q.no)) return;
+    const a = await ready(img); if (fine !== q.no) return;
+    self.postMessage({ t: 'detail', no: q.no, sheet: q.sheet, x: q.x0, y: q.y0, w: img.width / q.res, h: img.height / q.res, res: q.res, pw: img.width, ph: img.height, img: a }, [load(a)]);
   }
 
   async function adopt(q) {
