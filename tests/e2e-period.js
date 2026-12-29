@@ -62,7 +62,7 @@ async function run(browser, name) {
   // 波線を押すと、直し方の案が出る。押すと「。」が足される
   await pressText(BODY.length - 2); await page.waitForSelector('.issue-bar:not([hidden])');
   const bar = await page.evaluate(() => document.querySelector('.issue-bar').textContent.replace(/\s+/g, ' '));
-  ok(/句点の付け忘れ/.test(bar) && /文の終わりに、句点（。）がありません/.test(bar) && /「魔王だった。」にする/.test(bar), `波線を押すと、理由と直し方の案が出る（${bar.slice(0, 60)}）`);
+  ok(/句点の付け忘れ/.test(bar) && /文の終わりに「。」がありません/.test(bar) && /「魔王だった。」にする/.test(bar), `波線を押すと、理由と直し方の案が出る（${bar.slice(0, 60)}）`);
   await press(page.locator('.issue-bar button', { hasText: '「魔王だった。」にする' })); await until(page, []);
   ok((await text(page)) === BODY + '。' && !(await marks(page)).length, '案を押すと、その行の終わりに「。」が1つ足されて、印が消える。ほかの字は変わらない');
 
