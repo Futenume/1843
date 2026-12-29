@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '971eda769a43';
+const VERSION = '05a618b14f9e';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "8689c09397bb4387",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "0daa547731364b56",
-  "js/version.js": "c40e4d50e47417b5",
+  "js/version.js": "a4a149003fff7091",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -69,7 +69,7 @@ const FILES = {
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
   "js/views/editor.js": "2377c95161214a2d",
-  "js/views/lore.js": "22e4312813017d13",
+  "js/views/lore.js": "115f0d822fb92168",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
@@ -77,8 +77,8 @@ const FILES = {
   "js/views/notes.js": "4a1307b37cb00633",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map-zoom.js": "25a5387c3dc4559c",
-  "js/views/map.js": "c285c605e9d519f0",
+  "js/views/map-zoom.js": "5d9cbc79b92ed9de",
+  "js/views/map.js": "e3e570c820e925b4",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "780868970263cab1",
@@ -101,8 +101,8 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "js/realmap.js": "208c31bd05d2a88a",
-  "js/realzoom.js": "4998af72eb2dd65e",
+  "js/realmap.js": "3cf913780f94fe95",
+  "js/realzoom.js": "a7999ee2def48bbc",
   "js/realwork.js": "ecd1070ce3e565c4",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",

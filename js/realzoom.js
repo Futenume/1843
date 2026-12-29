@@ -386,6 +386,7 @@
   }
 
   // ───────────────── 紙を作る ─────────────────
+  const CROWD = 5;
   const scaleOf = (km) => Math.round(clamp(0.98 - 0.27 * Math.log10(Math.max(1, km)), 0.5, 1) * 100) / 100;
   /** 印 → 紙の上での id（いつも同じ。選んだまま倍率が変わっても、同じ物と分かるように） */
   function idOf(key, no) { let h = 5381; for (const c of key) h = Math.imul(h, 33) ^ c.codePointAt(0); return 'z' + key[0] + (h >>> 0).toString(36) + (no ? '_' + no : ''); }
@@ -441,14 +442,16 @@
     const b = K.board(W, Hp, 3); const unit = TEXT * tr; const tsc = 0.85;
     const block = (s) => { const r = 11 * (s.s || 1); const fs = +s.ls || unit; const n = s.name ? Array.from(s.name).length * fs / 2 + 2 : 0; b.add([s.x - r, s.y - r * 1.6, s.x + r, s.y + r * 0.6]); if (n) b.add([s.x - n, s.y + r * 0.4, s.x + n, s.y + r * 0.4 + fs * 1.3]); };
     own.stamps.forEach(block); own.labels.forEach((l) => b.addText(E.labelGlyphs(l), l.size || 16));
-    const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts).filter((q) => !gone.has(q.key)) : []; const put = []; const most = clamp(Math.round(N / 1100), 14, 90);
+    const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts).filter((q) => !gone.has(q.key)) : []; const put = [];
+    /** まわり（半径 26 マス）に、もう CROWD 個あるか。紙の大きさや形によらず、同じ所には、いつも同じくらいの数の町が出るように */
+    const full = (q) => { let n = 0; for (const s of put) if (Math.hypot(s.x - q.x, s.y - q.y) < 26 * CELL && ++n >= CROWD) return true; return false; };
     const place = (q, sc) => {
       const from = (keep.get(q.key) || [])[0] || look.get(q.key); const q2 = from && from.name !== q.name ? Object.assign({}, q, { name: from.name || '' }) : q; const s = K.putTown(q2, b, unit, sc || tsc); if (!s) return null;
       const lp = s.lp; const s0 = s.s; sign(s, q.key, ['id', 'x', 'y', 's', 'lp', 'z']); s.lp = lp; if (from) { const b0 = q.key[0] === 'p' ? 0.8 : base.world && keep.has(q.key) ? 0.6 : 0.85; s.s = Math.round(s0 * (from.s || b0) / b0 * 100) / 100; } q.done = true; return s;
     };
-    const go = (list, max) => { for (const q of list) { if (put.length >= max) break; if (!q.done) { const s = place(q); if (s) put.push(s); } } };
-    go(towns.filter((q) => keep.has(q.key)), 999); // もとの地図に出ている町は、かならず先に
-    go(towns.filter((q) => q.flag === 2 || q.rank <= 2 || (q.flag && inJapan(v.lon0, v.lat0))), Math.max(put.length, Math.round(most * 0.55)));
+    const go = (list, all) => { for (const q of list) { if (put.length >= 160) break; if (!q.done && (all || !full(q))) { const s = place(q); if (s) put.push(s); } } };
+    go(towns.filter((q) => keep.has(q.key)), true); // もとの地図に出ている町は、かならず先に
+    go(towns.filter((q) => q.flag === 2 || q.rank <= 2 || (q.flag && inJapan(v.lon0, v.lat0))), base.world ? false : true);
 
     yield '国境と名前';
     let regs = null; const texts = (T) => { const key = 'l' + T; if (gone.has(key)) return null; const from = (keep.get(key) || [])[0] || look.get(key) || who.edit[key]; return { key, text: (from && from.text) || T }; };
@@ -480,7 +483,7 @@
     }
 
     yield '町と川の名前';
-    go(towns, most);
+    go(towns);
     if (opts.names) {
       const wet = new Set(); lakes.slice().sort((p, q) => q.cells - p.cells).slice(0, 16).forEach((l) => { const T = l.name && !wet.has(l.name) && texts(l.name); if (!T) return; const lb = K.lakeName(v, t, b, Object.assign({}, l, { name: T.text }), lakes.indexOf(l)); if (lb) { label(lb, l.name); wet.add(l.name); } });
       peak(3, 99);

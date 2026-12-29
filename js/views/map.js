@@ -553,9 +553,10 @@
     } else if (focus && focus.mapId === map.id) {
       NS.App.pendingMapFocus = null;
       const st = map.stamps.find((x) => x.id === (focus.stampId || focus.markerId));
+      const far = !st && focus.stampId && NS.MapZoom.stampsOf(map).find((x) => x.id === focus.stampId); // 拡大したときだけ出る物：出てくる倍率まで寄る
       const ar = focus.areaId ? map.areas.find((x) => x.id === focus.areaId) : null;
       // 先に「詳細」を開いてから寄せる（スマートフォンでは、寄せた物が「詳細」の上の見える所の真ん中に来る）
-      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; setSheet(true); renderInspector(); centerOn(st.x, st.y, 2.5); } else if (ar) { const c = centroid(ar.points); M.sel = [{ k: 'area', id: ar.id }]; setSheet(true); renderInspector(); centerOn(c[0], c[1], 1.6); }
+      if (st) { M.sel = [{ k: 'stamp', id: st.id }]; setSheet(true); renderInspector(); centerOn(st.x, st.y, 2.5); } else if (far) { setSheet(true); renderInspector(); centerOn(far.x, far.y, ZOOM.wish(far)); } else if (ar) { const c = centroid(ar.points); M.sel = [{ k: 'area', id: ar.id }]; setSheet(true); renderInspector(); centerOn(c[0], c[1], 1.6); }
     }
   }
 

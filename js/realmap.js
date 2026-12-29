@@ -1035,8 +1035,9 @@
       const name = o.q.n.replace(/（.*?）/g, ''); if (out.length >= max || name === it.name || (it.g === 'jp' && /^(本州|九州|四国)$/.test(name)) || o.l.some((i) => done.has(i)) || taken.has(name) || taken.has('国 ' + name.replace(/島$/, ''))) return;
       const n = Array.from(name).length; const cx = (o.x / o.n + 0.5) * CELL; const cy = (o.y / o.n + 0.5) * CELL; const fs = Math.round(clamp(10 + Math.sqrt(o.n) / 9, 11, 17)); const w = n * fs; const [x0, y0, x1, y1] = [o.b[0] * CELL, o.b[1] * CELL, (o.b[2] + 1) * CELL, (o.b[3] + 1) * CELL];
       const one = o.q.r.length < 2; const sp = []; const inn = (x, y) => { const k = Math.floor(y / CELL) * gw + Math.floor(x / CELL); return t.land[k] === 1 && o.l.includes(rs.ring[k]); };
-      if (one && o.n > 260) for (const f of [0, -0.12, 0.12, -0.24, 0.24]) for (const g of [0, -0.12, 0.12, -0.24, 0.24]) sp.push([cx + (x1 - x0) * g, cy + (y1 - y0) * f, 1]);
-      sp.push([x1 + w / 2 + 5, cy], [x0 - w / 2 - 5, cy], [cx, y1 + fs * 0.9], [cx, y0 - fs * 0.9]);
+      const big = v.sheet && one && o.n > 700; const steps = big ? [0, -0.12, 0.12, -0.24, 0.24, -0.36, 0.36] : [0, -0.12, 0.12, -0.24, 0.24]; // 拡大した地図の大きな島は、一部しか見えていないことがある：そばの海には書かない
+      if (one && o.n > 260) for (const f of steps) for (const g of steps) sp.push([cx + (x1 - x0) * g, cy + (y1 - y0) * f, 1]);
+      if (!big) sp.push([x1 + w / 2 + 5, cy], [x0 - w / 2 - 5, cy], [cx, y1 + fs * 0.9], [cx, y0 - fs * 0.9]);
       if (!one) sp.unshift([cx, cy]);
       for (const [x, y, inside] of sp) {
         const lb = { id: 'lb' + E.sid(), x: r1(x), y: r1(y), text: name, style: 'range', size: fs, spacing: 0.08, rotation: 0, vertical: false, curve: 0, gen: 'feature' }; const pts = E.labelGlyphs(lb);
