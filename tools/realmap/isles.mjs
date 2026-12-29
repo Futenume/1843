@@ -173,9 +173,18 @@ export function share(a, b, n = 26) { const q = boxOf(a); let s = 0, t = 0; for 
  * rivals = そばの、ほかの島と本土の輪（Natural Earth）
  */
 export function trace(dir, q, rivals) {
-  if (isWhole(readAt(dir, q.win))) return Object.assign(traceAt(dir, q, rivals, 'whole'), { how: 'whole' });
-  const sum = (l) => l.reduce((a, v) => a + v.area, 0); let best = null; for (const how of ['cut', 'rough', 'low', 'quad']) { const t = Object.assign(traceAt(dir, q, rivals, how), { how }); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / q.area)); if (!best || !best.lands.length || (q.near && far < best.far)) best = Object.assign(t, { far }); }
-  return best;
+  const sum = (l) => l.reduce((a, v) => a + v.area, 0); const go = (how) => Object.assign(traceAt(dir, q, rivals, how), { how }); const goal = q.real || q.area; let quadT = null;
+  // まわりの島が窓のふちで切れているときは、ひとまわり広い窓で、まわりの島だけを取り出し直す
+  const around = (t) => { if (!q.rest || !q.wide || !t.lands.length || !t.torn || t.win !== q.win) return t; const S = readAt(dir, wider(q.win)); return Object.assign(t, { restS: S, rest: lands(S, null, 0.15, t.how).filter((l) => !l.edge && !t.lands.some((m) => share(l.ring, m.ring) > 0.2 || share(m.ring, l.ring) > 0.2)) }); };
+  if (isWhole(readAt(dir, q.win))) {
+    const t = go('whole'); if (!q.rest) return t; // 日本
+    // となりの島だけが整数のデータで、この島はちがうことがある（米領のセント・ジョン島など）。整数の所だけでは、ずっと小さくなるなら、ほかの見分け方にする
+    quadT = go('quad'); if (t.lands.length && sum(t.lands) > 0.45 * sum(quadT.lands)) return around(t);
+  }
+  // 山のある島は、四すみの窓がいちばん正しい（広さの分かっている島で、ほんとうの 1.00〜1.06 倍）。平らな島では、岸のそばのなめらかな畑を落とすので、もとの広さにいちばん近いものにする
+  if (q.near) { quadT ||= go('quad'); const k = sum(quadT.lands) / goal; if (k > 0.85 && k < 1.25 && Math.max(...quadT.lands.map((l) => l.hi)) >= 100) return around(quadT); }
+  let best = null; for (const how of ['cut', 'rough', 'low', 'quad']) { const t = how === 'quad' && quadT ? quadT : go(how); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / goal)); if (!best || !best.lands.length || (q.near && far < best.far)) best = Object.assign(t, { far }); }
+  return around(best);
 }
 let memo = null; const readAt = (dir, win) => { const k = win.z + ' ' + win.box; if (!memo || memo.k !== k) memo = { k, S: heights(dir, win) }; return memo.S; };
 function traceAt(dir, q, rivals, how) {
@@ -194,12 +203,12 @@ function traceAt(dir, q, rivals, how) {
   if (bad() && q.near) { const b = win.box; const near = foes.filter((r) => { const c = boxOf(r); return c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1]; }); use = pick(lands(S, { own: mine, rivals: near }, 0.15, how)).filter((l) => !l.edge); why = '切り分けた'; }
   if (!use.length) return { lands: [], why: '見つからない' };
   if (q.near && !q.rest && sum(use) < q.area * 0.6) return { lands: [], why: '小さすぎる' };
-  return { lands: use, why, S, rest: L.filter((l) => !use.includes(l) && !l.edge) };
+  return { lands: use, why, S, win, torn: L.some((l) => !use.includes(l) && l.edge), rest: L.filter((l) => !use.includes(l) && !l.edge) };
 }
 export const wider = ({ z, box: b }) => { const gx = (b[2] - b[0]) * 0.45; const gy = (b[3] - b[1]) * 0.45; return { z, box: [b[0] - gx, b[1] - gy, b[2] + gx, b[3] + gy] }; };
 
 /** 点の列（経度・緯度の輪）を間引く。tol は km */
-export function thin(ring, tol) { const k = 1e5; const q = []; for (const [x, y] of ring) q.push(Math.round(x * k), Math.round(y * k)); const o = T.simplify(q, tol * k / T.Q); const r = []; for (let i = 0; i < o.length; i += 2) r.push([o[i] / k, o[i + 1] / k]); return r; }
+export function thin(ring, tol) { const k = 1e5; const q = []; for (const [x, y] of ring) q.push(Math.round(x * k), Math.round(y * k)); const o = T.simplify(q, tol, k); const r = []; for (let i = 0; i < o.length; i += 2) r.push([o[i] / k, o[i + 1] / k]); return r; }
 
 const smooth = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /**
