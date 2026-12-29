@@ -91,12 +91,12 @@
   const ringsOf = (ar) => [ar.points].concat(ar.holes || []).filter((r) => r && r.length > 2).map((r) => smooth(r, 3));
 
   // ───── 国ごとにまとめる ─────
-  /** 領域を、同じ国（group）ごとにまとめる。描く順（大きい国が先） */
-  function groups(map) {
+  /** 領域を、同じ国（group）ごとにまとめる。描く順（大きい国が先）。see(領域)：いま見えているものだけにするとき（地図の「時代」） */
+  function groups(map, see) {
     const list = [];
     const by = new Map();
     (map.areas || []).forEach((a) => {
-      if (!a || !a.points || a.points.length < 3) return;
+      if (!a || !a.points || a.points.length < 3 || (see && !see(a))) return;
       const key = keyOf(a);
       let g = by.get(key);
       if (!g) { g = { key, areas: [], name: a.name || '', color: a.color, opacity: a.opacity, land: !!a.land, creature: a.creature || '', gen: a.gen || '', nameLabel: a.nameLabel }; by.set(key, g); list.push(g); }
@@ -133,12 +133,13 @@
   }
   /**
    * 表を作る。only（国の key）があれば、その国だけの表（すみかや、国の上に重ねた領域を直すとき）。
+   * see(物)：いま見えている領域・線だけを扱うとき（ほかの時代の国や国境には触れない）。
    * 戻り値：{ map, w, h, px, lab（小マスごとの国の番号。−1＝なし）, list（番号順の国）, over（上に重ねた領域の key）, land }
    */
-  function table(map, H, only, land) {
+  function table(map, H, only, land, see) {
     const w = map.gw * SUB; const h = map.gh * SUB;
-    const T = { map, H, w, h, px: map.cell / SUB, lab: new Int16Array(w * h).fill(-1), list: [], over: new Set(), only: only || '', land: land || landOf(map, H) };
-    groups(map).forEach((g) => {
+    const T = { map, H, w, h, px: map.cell / SUB, lab: new Int16Array(w * h).fill(-1), list: [], over: new Set(), only: only || '', land: land || landOf(map, H), see: see || null };
+    groups(map, see).forEach((g) => {
       if (only ? g.key !== only : g.creature) { if (!only) T.over.add(g.key); return; }
       const cells = [];
       let hit = 0;
@@ -166,6 +167,33 @@
     const n = new Array(T.list.length).fill(0);
     for (let k = 0; k < T.lab.length; k++) { const r = T.lab[k]; if (r >= 0 && (T.land[k] === 1 || !T.list[r].land)) n[r]++; }
     return n;
+  }
+  /** 国ごとの広さ。row(y)：上から y 番目の小マス1つの広さ（世界地図では、緯度で変わる） */
+  function sizes(T, row) {
+    const n = new Array(T.list.length).fill(0);
+    for (let y = 0, k = 0; y < T.h; y++) {
+      const v = row(y);
+      for (let x = 0; x < T.w; x++, k++) { const r = T.lab[k]; if (r >= 0 && (T.land[k] === 1 || !T.list[r].land)) n[r] += v; }
+    }
+    return n;
+  }
+  /** 国の範囲のふち（陸だけの国は、海岸に沿う）。輪の並び（穴も入る）。地図の座標で、なめらかにつないである */
+  function outline(T, key) {
+    const { w, h, lab, land, px } = T;
+    const r = indexOf(T, key);
+    if (r < 0) return [];
+    const own = T.list[r];
+    const L = new Int16Array(w * h).fill(-1);
+    let x0 = w; let y0 = h; let x1 = -1; let y1 = -1;
+    for (let y = 0, k = 0; y < h; y++) {
+      for (let x = 0; x < w; x++, k++) {
+        if (lab[k] !== r || (own.land && land[k] !== 1)) continue;
+        L[k] = 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) return [];
+    return eng().traceRegion(L, w, h, 0, 2, 0.6, [x0, y0, x1, y1], true).map((l) => smooth(l.pts.map((p) => [p[0] * px, p[1] * px]), 3));
   }
   /** となり合う国（陸で接している国）の番号 */
   function neighbors(T, r) {
@@ -305,6 +333,13 @@
     for (let k = 0; k < T.lab.length; k++) if (T.lab[k] === b) put(T, C, k, a);
     C.gone = from;
     C.into = into;
+    return C;
+  }
+  /** なくす：国 key の範囲を、どの国のものでもなくする */
+  function drop(T, key) {
+    const i = indexOf(T, key);
+    const C = change();
+    if (i >= 0) for (let k = 0; k < T.lab.length; k++) if (T.lab[k] === i) put(T, C, k, -1);
     return C;
   }
   /** 表に、新しい国を足す（g：{ key, name, color, opacity, land, gen }）。戻り値：番号 */
@@ -599,6 +634,32 @@
   }
 
   // ───── 国境の線 ─────
+  /** 国境を引くための表：自動で分けた国どうしの間と、国と「どの国でもない陸」（自分で描いた領域も）の間に線を引く。ごく小さなすき間には引かない */
+  function sides(T, Z) {
+    const { w, h, lab, land } = T;
+    const wild = T.list.length;
+    const auto = T.list.map((g) => g.gen === 'country');
+    const S = new Int16Array(lab.length).fill(-1);
+    for (let k = 0; k < S.length; k++) if (Z[k] === 1 && land[k] === 1) S[k] = lab[k] >= 0 && auto[lab[k]] ? lab[k] : wild;
+    const seen = new Uint8Array(S.length);
+    for (let k0 = 0; k0 < S.length; k0++) {
+      if (S[k0] !== wild || seen[k0]) continue;
+      const q = [k0]; seen[k0] = 1;
+      const near = new Map();
+      let edge = false; // 変わった所の外まで続いている（小さいかどうか、ここだけでは分からない）
+      for (let i = 0; i < q.length; i++) {
+        const k = q[i]; const x = k % w; const y = (k / w) | 0;
+        for (const n of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1]) {
+          if (n < 0) continue;
+          if (S[n] === wild) { if (!seen[n]) { seen[n] = 1; q.push(n); } } else if (S[n] >= 0) near.set(S[n], (near.get(S[n]) || 0) + 1); else if (land[n] === 1) edge = true;
+        }
+      }
+      if (q.length >= MIN_RING || edge || !near.size) continue;
+      const best = Array.from(near).sort((a, b) => b[1] - a[1])[0][0];
+      q.forEach((k) => { S[k] = best; });
+    }
+    return S;
+  }
   /**
    * 変わった所の国境の線だけを引き直す。変わった所に入っている線の部分を切り、新しい境をたどって、切り口につなぐ。
    * 自動で引いた国境（gen:'country'）だけを扱い、自分で描いた線には触れない
@@ -606,7 +667,7 @@
   function borders(T, C, lines) {
     const { w, h, px, lab, land } = T;
     const { Z, box } = zoneOf(T, C, 3);
-    const mine = lines.filter((l) => l.kind === 'border' && l.gen === 'country');
+    const mine = lines.filter((l) => l.kind === 'border' && l.gen === 'country' && (!T.see || T.see(l)));
     const auto = T.list.some((g) => g.gen === 'country' && g.areas.length);
     if (!mine.length && !auto) return lines;
     const world = !!(T.map.style && T.map.style.world);
@@ -650,7 +711,7 @@
       });
     });
     // 新しい境：変わった所の中で、陸の上で違う国が接する所
-    const fresh = eng().traceBorders(lab, w, h, (k) => land[k] === 1 && Z[k] === 1, 0.7, box).map((pts) => ({ pts: eng().evenEdges(pts).map((p) => [round1(p[0] * px), round1(p[1] * px)]) }));
+    const fresh = eng().traceBorders(sides(T, Z), w, h, (k) => land[k] === 1 && Z[k] === 1, 0.7, box).map((pts) => ({ pts: eng().evenEdges(pts).map((p) => [round1(p[0] * px), round1(p[1] * px)]) }));
     // 切り口につなぐ
     const tip = (l, at) => (at ? l.pts[l.pts.length - 1] : l.pts[0]);
     const pairs = [];
@@ -705,5 +766,5 @@
     return out;
   }
 
-  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, indexOf, at, counts, neighbors, grow, erase, merge, carve, split, apply, bannerOf, spot, ringsOf, eachCell };
+  NS.Areas = { SUB, keyOf, smooth, inRing, inside, groups, landOf, table, indexOf, at, counts, sizes, outline, neighbors, grow, erase, merge, drop, carve, split, apply, bannerOf, spot, ringsOf, eachCell };
 })(typeof window !== 'undefined' ? window : globalThis);
