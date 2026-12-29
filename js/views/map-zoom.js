@@ -161,8 +161,13 @@
       const X0 = clamp(lo(w.x0 - vw * g), 0, w.W); const Y0 = clamp(lo(w.y0 - vh * g), 0, w.H);
       return { k: w.k, X0, Y0, gw: Math.min(w.W, Math.max(hi(w.x1 + vw * g), X0 + 40)) - X0, gh: Math.min(w.H, Math.max(hi(w.y1 + vh * g), Y0 + 40)) - Y0 };
     }
-    /** 欄に打っている途中か（つまみや印は、のぞく） */
-    const typing = (m) => { const a = document.activeElement; return !!(a && m.inspector && m.inspector.contains(a) && (/^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|color|button)$/.test(a.type)))); };
+    /** 欄に打っている途中か（つまみや印は、のぞく。選ぶ欄は、選び終わるまで） */
+    const typing = (m) => {
+      const a = document.activeElement; if (!a || !m.inspector || !m.inspector.contains(a)) return false;
+      return a.tagName === 'SELECT' ? a !== Q.picked : a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|color|button)$/.test(a.type));
+    };
+    /** 地図の上でホイールを回した：打っていた欄は、打ち終わったことにする（地図を押したときと同じ） */
+    function wheel() { const m = M(); if (Q && m && m.canvas && typing(m)) m.canvas.focus({ preventScroll: true }); }
     /** 紙を替えてよいときか（指で動かしている間・描きかけの間・つまみを動かしている間・欄に打っている間・窓が開いている間は、替えない） */
     const idle = (m) => !Q.press.size && performance.now() - Q.touch > 240 && !m.drag && !m.pinch && !m.pointers.size && !m.draft && !m.freehand && !m.regionPick && !m.navigating && !typing(m) && !document.querySelector('.modal-overlay, .popover, .popmenu');
     const again = (ms) => { if (!Q.timer) Q.timer = setTimeout(look, ms); };
@@ -388,7 +393,7 @@
      * その動きの前に、もとの地図へ戻る（欄は、もとの地図の中身で作ってある）
      */
     function guard(e) {
-      const m = M(); if (!Q || !m) return; Q.touch = performance.now(); const t = e.target; if (!m.low || !(t instanceof Element) || !t.closest('button, select, input, textarea, label')) return;
+      const m = M(); if (!Q || !m) return; Q.touch = performance.now(); const t = e.target; if (e.type === 'change') Q.picked = t; if (!m.low || !(t instanceof Element) || !t.closest('button, select, input, textarea, label')) return;
       if (m.stage.contains(t) || t.closest('.map-tools, .sheet-handle, .insp-tabs, .zoom-ok')) return;
       if (m.inspector.contains(t) && Q.pane !== 'base' && !t.closest('[data-base]')) return;
       leave(true);
@@ -427,7 +432,7 @@
       const q = Q = { map: m.map, no: 0, ready: false, asked: null, job: null, done: null, spare: null, sent: '', wait: 0, pane: '', press: new Set(), touch: 0, ears: [] };
       const hear = (on, name, fn) => { on.addEventListener(name, fn, true); q.ears.push(() => on.removeEventListener(name, fn, true)); }; const up1 = (e) => { q.press.delete(e.pointerId); q.touch = performance.now(); };
       ['click', 'input', 'change'].forEach((name) => hear(m.view, name, guard));
-      hear(m.view, 'pointerdown', (e) => { if (e.isPrimary) q.press.clear(); q.press.add(e.pointerId); q.touch = performance.now(); }); hear(window, 'pointerup', up1); hear(window, 'pointercancel', up1);
+      hear(m.view, 'pointerdown', (e) => { if (e.isPrimary) q.press.clear(); q.press.add(e.pointerId); q.touch = performance.now(); q.picked = null; }); hear(m.view, 'keydown', () => { q.picked = null; }); hear(window, 'pointerup', up1); hear(window, 'pointercancel', up1);
       hear(window, 'online', () => { q.bad = 0; q.off = false; q.wait = 0; again(0); });
       setTimeout(() => {
         if (Q === q) load().then(() => { if (Q !== q) return; q.ground = NS.RealZoom.ground(q.map); q.ready = true; if (q.before) { earth(...q.before); q.before = null; } again(0); }, (e) => { console.warn('くわしい地図の部品を読み込めません', e); });
@@ -452,7 +457,7 @@
     /** もとの地図の座標 → いま見せている紙の座標 */
     function toSheet(x, y) { const m = M(); if (!m.low) return [x, y]; const s = m.sheet; return [x * s.f - s.X0 * CELL, y * s.f - s.Y0 * CELL]; }
 
-    return { open, close, tick, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, drawing, tool, away, limits, toSheet, fixed, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming(), sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
+    return { open, close, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, drawing, tool, away, limits, toSheet, fixed, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming(), sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
   }
 
   NS.MapZoom = { make, load, TOOLS };

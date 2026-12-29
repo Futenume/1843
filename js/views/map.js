@@ -1561,6 +1561,7 @@
     });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
+      ZOOM.wheel();
       const w = toWorld(e);
       if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
         zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), w.sx, w.sy);
