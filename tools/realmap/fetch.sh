@@ -1,6 +1,6 @@
 #!/bin/bash
 # 現実の地図のデータの材料を集める：bash tools/realmap/fetch.sh <集める先のフォルダ>
-# あわせて 300MB ほど。もう一度動かすと、足りないものだけを集める。使うもの：curl・node・tar・python3（Pillow）
+# あわせて 600MB ほど。もう一度動かすと、足りないものだけを集める。使うもの：curl・node・tar・python3（Pillow）
 set -euo pipefail
 D="${1:?集める先のフォルダを書いてください}"; HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$D/ne" "$D/t5" "$D/t7" "$D/t9" "$D/t10" "$D/t11" "$D/t12" "$D/cesium"
@@ -21,7 +21,8 @@ tile() { [ -s "$1/$3_$4.png" ] || curl -fsS --retry 4 -o "$1/$3_$4.png" "https:/
 export -f tile
 for z in 5 7 9 10 11 12; do xargs -P 8 -L 1 bash -c 'tile "$0" "$1" "$2" "$3"' "$D/t$z" "$z" < "$D/t$z.list"; done
 node "$HERE/prep.mjs" heights "$D"
-node "$HERE/prep.mjs" isles "$D"   # 日本の小さな島を読み直す（3分ほど）
+node "$HERE/prep.mjs" isles "$D"         # 日本の小さな島を読み直す（3分ほど）
+node "$HERE/prep.mjs" isles-world "$D"   # 外国の小さな島を読み直す（10分ほど）
 
 # 3. Natural Earth II（地面のようす）。配布の zip は大きいので、Cesium に入っている小さなタイルを使う
 if [ ! -s "$D/ne2.png" ]; then

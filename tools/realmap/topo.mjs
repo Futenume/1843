@@ -77,33 +77,33 @@ export function topology(shapes) {
   return { arcs, shapes: out };
 }
 
-/** 点 p と線分 a-b の距離（km。経度は、その緯度での長さに直す） */
-function segKm(px, py, ax, ay, bx, by) {
-  const k = Math.cos(((ay + by) / 2 / Q) * RAD); const U = 111.195 / Q;
+/** 点 p と線分 a-b の距離（km。経度は、その緯度での長さに直す。q = 1度を何目盛りにしたか） */
+function segKm(px, py, ax, ay, bx, by, q) {
+  const k = Math.cos(((ay + by) / 2 / q) * RAD); const U = 111.195 / q;
   const vx = (bx - ax) * k; const vy = by - ay; const wx = (px - ax) * k; const wy = py - ay; const l = vx * vx + vy * vy;
   let t = l > 0 ? (wx * vx + wy * vy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
   return Math.hypot(wx - vx * t, wy - vy * t) * U;
 }
-/** 線を間引く（Douglas–Peucker 法。tol はずれてよい距離 km。輪は、いちばん遠い点で2つに分けて間引く） */
-export function simplify(pts, tol) {
+/** 線を間引く（Douglas–Peucker 法。tol はずれてよい距離 km。輪は、いちばん遠い点で2つに分けて間引く。q = 1度を何目盛りにしたか） */
+export function simplify(pts, tol, q = Q) {
   const n = pts.length / 2; if (n <= 2) return pts.slice();
   const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const stack = [];
   const closed = pts[0] === pts[(n - 1) * 2] && pts[1] === pts[(n - 1) * 2 + 1];
   if (closed) {
     let far = 0; let best = -1;
-    for (let i = 1; i < n - 1; i++) { const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[0], pts[1], pts[0], pts[1]); if (d > best) { best = d; far = i; } }
+    for (let i = 1; i < n - 1; i++) { const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[0], pts[1], pts[0], pts[1], q); if (d > best) { best = d; far = i; } }
     keep[far] = 1; stack.push([0, far], [far, n - 1]);
   } else stack.push([0, n - 1]);
   while (stack.length) {
     const [a, b] = stack.pop(); let best = 0; let at = -1;
-    for (let i = a + 1; i < b; i++) { const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1]); if (d > best) { best = d; at = i; } }
+    for (let i = a + 1; i < b; i++) { const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], q); if (d > best) { best = d; at = i; } }
     if (at >= 0 && best > tol) { keep[at] = 1; stack.push([a, at], [at, b]); }
   }
   const out = []; for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[i * 2], pts[i * 2 + 1]);
   if (closed && out.length / 2 < 4 && n >= 4) { // 島が線になってしまわないように、少なくとも三角形に
     const f = out[2] === undefined ? 1 : Math.max(1, Math.min(n - 2, [...Array(n).keys()].find((i) => pts[i * 2] === out[2] && pts[i * 2 + 1] === out[3]) || 1));
     let best = -1; let at = -1;
-    for (let i = 1; i < n - 1; i++) { if (i === f) continue; const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[0], pts[1], pts[f * 2], pts[f * 2 + 1]); if (d > best) { best = d; at = i; } }
+    for (let i = 1; i < n - 1; i++) { if (i === f) continue; const d = segKm(pts[i * 2], pts[i * 2 + 1], pts[0], pts[1], pts[f * 2], pts[f * 2 + 1], q); if (d > best) { best = d; at = i; } }
     if (at > 0) { const l = [0, f, at].sort((p, q) => p - q); return l.concat([0]).flatMap((i) => [pts[i * 2], pts[i * 2 + 1]]); }
   }
   return out;

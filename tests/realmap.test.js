@@ -21,7 +21,7 @@ const onLand = (m, H, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = 
 
 test('データを広げる自前の部品は、Node の zlib と同じ結果になる（古いブラウザ用）', () => {
   assert.ok(Buffer.from(R.inflate(new Uint8Array(packed))).equals(zlib.gunzipSync(packed)));
-  assert.ok(packed.length < 1.3e6, 'データの大きさ：' + packed.length);
+  assert.ok(packed.length < 1.4e6, 'データの大きさ：' + packed.length);
 });
 
 test('目録：選べる場所がそろっていて、名前・読み・番号に重なりや抜けがない', () => {
@@ -61,8 +61,41 @@ test('日本の小さな島：県・大きさ・形が正しく、諸島の地�
   const at = { 奄美大島: [129.35, 28.3, '鹿児島県', 712], 徳之島: [128.95, 27.8, '鹿児島県', 248], 沖永良部島: [128.6, 27.37, '鹿児島県', 94], 伊豆大島: [139.4, 34.73, '東京都', 91], 八丈島: [139.79, 33.11, '東京都', 69], 父島: [142.2, 27.08, '東京都', 24], 利尻島: [141.24, 45.18, '北海道', 182], 佐渡島: [138.4, 38.0, '新潟県', 855], 屋久島: [130.52, 30.34, '鹿児島県', 504], 小豆島: [134.3, 34.51, '香川県', 153], 隠岐島後: [133.28, 36.25, '島根県', 242], 久米島: [126.78, 26.35, '沖縄県', 59], 宮古島: [125.3, 24.78, '沖縄県', 159], 直島: [133.99, 34.46, '香川県', 8] };
   Object.entries(at).forEach(([n, [lon, lat, p, km2]]) => { const q = pref(lon, lat); assert.ok(q, n + ' が無い'); assert.strictEqual(q.n, p, n + ' の都道府県'); assert.ok(q.a > km2 * 0.85 && q.a < km2 * (km2 < 15 ? 1.45 : 1.3), `${n} の面積 ${q.a.toFixed(1)} / ${km2}`); });
   const all = { 'i:伊豆諸島': [[139.4, 34.73], [139.79, 33.11], [139.77, 32.46]], 'i:小笠原諸島': [[142.2, 27.08], [142.15, 26.66]], 'i:先島諸島': [[125.3, 24.78], [124.2, 24.4], [123.0, 24.46]], 'i:五島列島': [[128.75, 32.68], [129.09, 32.96]], 'i:隠岐諸島': [[133.28, 36.25], [133.02, 36.02]] };
-  Object.assign(all, { 'c:CPV': [[-23.6, 15.1], [-25.1, 17.05], [-22.8, 16.1], [-22.93, 16.75]], 'c:COM': [[43.35, -11.65], [44.4, -12.2], [43.75, -12.3]], 'c:STP': [[6.6, 0.2], [7.4, 1.62]], 'c:ATG': [[-61.8, 17.07], [-61.77, 17.62]] }); // 小さな島国
+  Object.assign(all, { 'c:CPV': [[-23.6, 15.1], [-25.1, 17.05], [-22.8, 16.1], [-22.93, 16.75]], 'c:COM': [[43.35, -11.65], [44.4, -12.2], [43.75, -12.3]], 'c:STP': [[6.6, 0.2], [7.4, 1.62]], 'c:ATG': [[-61.8, 17.07], [-61.77, 17.62]], 'c:MDV': [[73.2, 6.9], [73.5, 4.18], [73.15, -0.62]], 'c:TUV': [[176.13, -5.68], [179.2, -8.51]], 'c:MHL': [[171.2, 7.1], [165.55, 11.63], [168.73, 4.59]], 'c:COK': [[-159.78, -21.23], [-157.93, -21.92], [-159.78, -18.86]], 'c:TON': [[-175.2, -21.15], [-173.99, -18.63], [-175.03, -19.67]], 'c:FSM': [[138.13, 9.53], [158.22, 6.88], [163, 5.32]], 'i:ガラパゴス諸島': [[-91.1, -0.8], [-89.42, -0.85], [-90.75, 0.58]] }); // 小さな島国と、はなれた島の国
   Object.entries(all).forEach(([id, pts]) => { const it = R.item(id); const v = R._t.windowOf(it, it.rings(), {}); const M = R._t.mapper(v); const q = [0, 0]; pts.forEach(([x, y]) => { M.to(x, y, q); assert.ok(q[0] > 4 && q[1] > 4 && q[0] < v.gw - 4 && q[1] < v.gh - 4, `${it.name} の地図の外：${x},${y}`); }); });
+});
+
+test('外国の小さな島：広さが資料の数字に近く、名前が出る。陸の輪の中に、にせの陸の輪が無い', () => {
+  const D = R._t.data(); const inside = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const at = (lon, lat) => { let best = null; D.shapes.forEach((s, i) => D.rings[i].forEach((_, k) => { const q = R._t.info(i, k); if (q.hole || lon < q.box[0] - 0.01 || lon > q.box[2] + 0.01 || lat < q.box[1] - 0.01 || lat > q.box[3] + 0.01) return; if (!best || q.area < best) best = q.area; })); return best; };
+  // 広さ（km²）は、ウィキペディアの島の一覧の表から
+  const known = { ライアテア島: [-151.44, -16.82, 167.7], モーレア島: [-149.83, -17.53, 134], タハア島: [-151.49, -16.62, 90.2], ゴゾ島: [14.25, 36.05, 67], カホオラウェ島: [-156.61, 20.55, 115.5], サイパン島: [145.75, 15.19, 115.38], テニアン島: [145.63, 15, 101.01], ロタ島: [145.2, 14.15, 85.39], ポンペイ島: [158.22, 6.88, 330], マン島: [-4.5, 54.23, 572], アティウ島: [-158.11, -19.99, 26.9], カオ島: [-175.03, -19.67, 11.6], トーシンエ島: [10.62, 55.03, 70] };
+  Object.entries(known).forEach(([n, [lon, lat, km2]]) => { const a = at(lon, lat); assert.ok(a > km2 * 0.86 && a < km2 * 1.12, `${n} の面積 ${a && a.toFixed(1)} / ${km2}`); });
+  // 陸の輪の中の、もう1つの陸の輪は、地図では「池」に見えてしまう
+  D.shapes.forEach((s, i) => { const L = D.rings[i].map((_, k) => ({ q: R._t.info(i, k), k })).filter((o) => !o.q.hole).sort((a, b) => b.q.area - a.q.area); const pts = L.map((o) => { const p = []; R._t.points(i, o.k, (x, y) => p.push([x, y])); return p; }); L.forEach((o, n) => { for (let m = 0; m < n; m++) { const b = L[m].q.box; const c = o.q.box; if (c[0] < b[0] || c[2] > b[2] || c[1] < b[1] || c[3] > b[3]) continue; const p = pts[n]; if ([0, p.length >> 2, p.length >> 1, (p.length * 3) >> 2].every((v) => inside(pts[m], ...p[v])) && !D.rings[i].some((_, k) => { const h = R._t.info(i, k); return h.hole && c[0] >= h.box[0] && c[2] <= h.box[2] && c[1] >= h.box[1] && c[3] <= h.box[3]; })) assert.fail(`${s.n} の陸の中に、陸の輪：${c.map((v) => v.toFixed(2))}`); } }); });
+  const names = (id) => { const m = make(id); return new Set([...m.stamps.map((s) => s.name), ...m.labels.map((l) => l.text)].filter(Boolean)); };
+  const want = { 'c:SYC': ['マヘ島', 'プララン島', 'ラ・ディーグ島'], 'c:MDV': ['マレ', 'アッドゥ環礁', 'アリ環礁'], 'c:MHL': ['マジュロ', 'ビキニ環礁', 'クェゼリン環礁', 'ジャルート環礁'], 'c:TUV': ['フナフティ', 'ナヌメア環礁', 'ヴァイツプ島'], 'c:COK': ['ラロトンガ島', 'マンガイア島', 'アイツタキ島'], 'c:WSM': ['サバイイ島', 'ウポル島', 'アピア'], 'c:BHS': ['ナッソー', 'アンドロス島', 'エルーセラ島', 'ロング島'], 'c:TON': ['トンガタプ島', 'ヴァヴァウ島', 'カオ島'], 'c:VGB': ['ロードタウン'], 'c:NRU': ['ヤレン'], 'c:ZAF': ['ポート・エリザベス'], 'i:ガラパゴス諸島': ['イサベラ島', 'サンタ・クルス島', 'サン・クリストバル島'] };
+  Object.entries(want).forEach(([id, l]) => { const n = names(id); l.forEach((x) => assert.ok(n.has(x), `${R.item(id).name} に「${x}」がない（${[...n].join('・')}）`)); });
+});
+
+test('地面の種類：砂漠の国に森が無く、草地や畑の国が砂漠になっていない。暖かい島に氷が無い', () => {
+  const share = (id) => { const m = make(id, { around: false }); const B = E.decodeBiomes(m.biome, m.gw * m.gh); const H = E.decodeHeights(m.height, m.gw * m.gh); const k = new Array(10).fill(0); let t = 0; H.forEach((h, i) => { if (h > 0) { k[B[i]]++; t++; } }); return k.map((v) => v / t); };
+  // 0 草地・1 森・2 砂漠・4 雪・5 密林・6 乾いた草原
+  const qat = share('c:QAT'); assert.ok(qat[2] > 0.95 && qat[1] + qat[5] < 0.02, 'カタール ' + qat.map((v) => v.toFixed(2)));
+  for (const id of ['c:CYP', 'c:ESP', 'c:PRT', 'c:SEN', 'c:ITA', 'c:GRC']) { const s = share(id); assert.ok(s[2] < 0.03, `${R.item(id).name} の砂漠 ${s[2].toFixed(2)}`); }
+  // 日本の森林率は 67%（林野庁）。山がちな島は森、平らな島は畑や草地に
+  const wood = (id) => { const s = share(id); return s[1] + s[5]; };
+  for (const [id, lo, hi] of [['c:JPN', 0.55, 0.78], ['p:20', 0.65, 0.88], ['p:39', 0.65, 0.9], ['i:西表島', 0.7, 0.95], ['i:奄美大島', 0.5, 0.9], ['i:対馬', 0.45, 0.95], ['i:宮古島', 0, 0.3], ['i:キクラデス諸島', 0, 0.15]]) { const w = wood(id); assert.ok(w > lo && w < hi, `${R.item(id).name} の森 ${w.toFixed(2)}`); }
+  const cpv = share('c:CPV'); assert.ok(cpv[1] + cpv[5] < 0.12, 'カーボベルデの森 ' + cpv.map((v) => v.toFixed(2)));
+  const fro = share('c:FRO'); assert.ok(fro[4] < 0.02, 'フェロー諸島の氷 ' + fro[4].toFixed(2)); const isl = share('c:ISL'); assert.ok(isl[4] > 0.05 && isl[4] < 0.3, 'アイスランドの氷 ' + isl[4].toFixed(2));
+});
+
+test('島の形をなめらかに間引いても、広さは変わらない（南の海でも、北の海でも）', async () => {
+  const I = await import('../tools/realmap/isles.mjs'); const T = await import('../tools/realmap/topo.mjs');
+  for (const lat of [0, 27, 55, 70, -52]) for (const km of [0.8, 4, 20]) { // 半径
+    const r = []; const kx = Math.cos(lat * Math.PI / 180); for (let i = 0; i <= 240; i++) { const a = i / 240 * Math.PI * 2; const d = km / 111.2 * (1 + 0.12 * Math.sin(a * 5) + 0.05 * Math.sin(a * 13)); r.push([20 + Math.cos(a) * d / kx, lat + Math.sin(a) * d]); } r[240] = r[0].slice();
+    const s = I.thin(r, 0.05); const k = T.ringArea(s) / T.ringArea(r); assert.ok(s.length < r.length && s.length > 7, `点の数 ${s.length}`); assert.ok(k > 0.9 && k < 1.06, `緯度${lat}・半径${km}km：${k.toFixed(3)}`);
+  }
 });
 
 test('どの場所も、地図の範囲と見本を出せる（形が枠の中に大きく入る）', () => {
