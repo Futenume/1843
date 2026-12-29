@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '256b75afe88f';
+const VERSION = '98da3b69cba4';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "38185d3084f78d07",
-  "js/version.js": "2744ac8b5bc4911d",
+  "js/version.js": "541861347cb3ecd2",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -103,9 +103,9 @@ const FILES = {
   "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
   "js/crosswords.js": "711dda96ae880966",
   "js/crossgen.js": "75eddf974b7b5d82",
-  "js/crossact.js": "57e2c792dc1f26af",
-  "js/crossmore.js": "54b7a1200aa9d14b",
-  "js/crosscheck.js": "f376d23340d529ba",
+  "js/crossact.js": "01f0c78047033b34",
+  "js/crossmore.js": "c1b6c09aea975ac9",
+  "js/crosscheck.js": "0ae89d09bbe1773b",
   "js/crossfind.js": "22f28cd7629f3faa",
   "privacy.html": "c35c552a2e05a028",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",

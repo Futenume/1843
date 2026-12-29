@@ -334,7 +334,7 @@
         if (S.unreal || S.past || TODAY.test(S.str) || /ことにな|始め|はじめ|引っ越|移っ|辞め|やめ|たい|ほし/.test(S.str)) return;
         const eq = (a, b) => (a.ent && b.ent ? K.within(a.ent, b.ent) || K.within(b.ent, a.ent) : sameHead(K.nameOf(a), K.nameOf(b)) || K.nameOf(a).includes(K.nameOf(b)) || K.nameOf(b).includes(K.nameOf(a)));
         const own = (l) => l.filter((x) => x.ent || PROPER(x.w));
-        ats(S).forEach((x) => { if (x.k !== d.k || !mineAt(S, f, x.s, true)) return; const A = own([d.head].concat(d.mods)); const B = own([x.head].concat(x.mods)); if (A.some((a) => B.some((b) => eq(a, b)))) { out('same', x.s, x.e); return; } if (A.length && B.length && (sameHead(K.nameOf(d.head), K.nameOf(x.head)) || d.k === '住む')) out('bad', x.s, x.e); else if (sameHead(K.nameOf(d.head), K.nameOf(x.head))) out('same', x.s, x.e); });
+        ats(S).forEach((x) => { if (x.k !== d.k || !mineAt(S, f, x.s, true)) return; const MA = own(d.mods); const MB = own(x.mods); const mod = MA.length && MB.length && sameHead(K.nameOf(d.head), K.nameOf(x.head)); const A = mod ? MA : own([d.head].concat(d.mods)); const B = mod ? MB : own([x.head].concat(x.mods)); if (A.some((a) => B.some((b) => eq(a, b)))) { out('same', x.s, x.e); return; } if (A.length && B.length && (sameHead(K.nameOf(d.head), K.nameOf(x.head)) || d.k === '住む')) out('bad', x.s, x.e); else if (sameHead(K.nameOf(d.head), K.nameOf(x.head))) out('same', x.s, x.e); });
       },
     });
     /** 「木星の近く」↔「土星の輪のそば」 */

@@ -10,7 +10,7 @@
   const T = NS.Text; const J = NS.JaRead; const Con = NS.Consistency; const WR = NS.WorldRules;
   const { NUM, toNum, spanOf, chunk, link, owner, chunkAt, headsFrom, isPerson, isSubj, norm, sameHead, COPULA } = J;
   const NUMS = `(?:${NUM}|${Object.keys(J.TSU).join('|')})`;
-  const re = (s, f) => new RegExp(s, f || 'g');
+  const re = (s, f) => new RegExp(s, f == null ? 'g' : f); // '' を渡すと、続きから探さない形（exec・test で使う）
   const all = (r, s) => { r.lastIndex = 0; const out = []; let m; while ((m = r.exec(s)) !== null) { out.push(m); if (!m[0]) r.lastIndex++; } return out; };
   const esc = T.escapeRegExp;
   const str = (v) => (v == null ? '' : String(v)).trim();
@@ -207,6 +207,7 @@
         if (/^、/.test(s0.slice(e))) return;
         const q = /^(?:半ば|なかば)/.test(s0.slice(e)); const p = spanOf(n, '', s0.slice(e)); put(q ? n + 3 : p.open ? p.lo : n, q ? n + 7 : p.open ? p.hi : n, s, e, { about: p.about || p.open, bare: true });
       });
+      S.M.forEach((x) => { if (!x.entryId) return; const b = s0.slice(0, x.start - S.base); const m = re(`(?<![第年月日時分数〇零一二三四五六七八九十百千0-9０-９])(${NUMS})の$`, '').exec(b); const n = m ? toNum(m[1]) : 0; if (n >= 11 && n <= 120) put(n, n, m.index, m.index + m[1].length, { bare: true }); });
       if (S.dlg && S.asked === 'age') { const m = new RegExp(`^(?:[…・、。\\s　]|ええと|えっと|もう|まだ|今年で|数えで|たしか|確か|あたしは|俺は|僕は|私は)*(${NUMS})(?:つ)?(?=[。…！!、]|よ|さ|だ|です|になっ|$)`).exec(s0); const n = m ? toNum(m[1]) : 0; if (n >= 1 && n <= 400) put(n, n, m[0].length - m[1].length, m[0].length, { bare: true }); }
       all(re(`(?:齢|よわい|御年|当年とって)(${NUM})|(${NUM})年(?:あまり|余り|以上|近く|もの歳月|もの時)?(?:を|も|ほど)?(?:生き|の(?:人生|生涯|時を生き|歳月を生き))`), s0).forEach((m) => { const n = toNum(m[1] || m[2]); put(n * 0.85, /あまり|余り|以上/.test(m[0]) ? n * 1.5 : n * 1.15, m.index, m.index + m[0].length, { about: true }); });
       Object.entries({ 還暦: [60, 61], 古希: [70, 70], 喜寿: [77, 77], 傘寿: [80, 80], 米寿: [88, 88], 卒寿: [90, 90], 白寿: [99, 99], 三十路: [30, 39], 四十路: [40, 49], 五十路: [50, 59], 不惑: [40, 40] }).forEach(([w, [lo, hi]]) => { const k = s0.indexOf(w); if (k >= 0) put(lo, hi, k, k + w.length, { at: false }); });
@@ -656,7 +657,7 @@
   const kinFact = (cls, d) => ({
     kind: CLASSNAME[cls], key: 'kin:' + cls, gate: cls === 'sp' ? /妻|夫|女房|嫁|旦那|亭主|独身|結婚|未婚|既婚|所帯|家庭|家族|独り|ひとり身|天涯/ : cls === 'child' ? /娘|息子|長男|長女|次男|次女|子ども|子供|子は|倅|せがれ|家族|天涯/ : /兄|姉|弟|妹|一人っ子|ひとりっ子|一人娘|一人息子|きょうだい/,
     judge(S, f, K, out) {
-      if (cls === 'child' && d.none) { const m = /(?:倅|せがれ|息子|娘|長男|長女|次男|跡取り|跡継ぎ)(?:に|が)(?:、)?(?:[^、。]{0,6})?(?:継|譲|任せ)/.exec(S.str); if (m && !S.past && mine(S, m.index, f)) { out('bad', m.index, m.index + m[0].length); return; } }
+      if (cls === 'child' && d.none) { const m = /(?:倅|せがれ|息子|娘|長男|長女|次男|跡取り|跡継ぎ)(?:に|が)(?:、)?(?:[^、。]{0,6})?(?:継|譲|任せ)/.exec(S.str); if (m && !S.past && (mine(S, m.index, f) || S.dlg && S.speaker === f.owner && !S.M.some((x) => x.entryId) && (S.o = { id: f.owner, how: 'carry', sure: 0.8 }))) { out('bad', m.index, m.index + m[0].length); return; } }
       if (S.unreal) return;
       if (cls === 'sib') all(RE_ONLY, S.str).forEach((m) => { if (!mine(S, m.index, f)) return; if (/^一人(?:息子|娘)$/.test(m[0]) && link(S.C[chunkAt(S.C, m.index)]) === '' && !COPULA.test(S.C[chunkAt(S.C, m.index)].t)) return; out(d.none ? 'same' : 'bad', m.index, m.index + m[0].length); });
       if (cls === 'sp') {
@@ -1226,7 +1227,7 @@
       if (/夜行性|昼行性/.test(S.str) || !S.M.some((x) => x.entryId === f.owner)) return;
       // 節ごとに、時間の言葉と動きの言葉を組にする（「昼間しか動かない霧狼は、日が沈むと巣にこもる」）
       const only = new RegExp(`(${DAYW}|${NIGHTW})(?:に)?(?:しか|だけ|のみ)`).exec(S.str); if (only) { if (!mine(S, only.index, f)) return; const k = new RegExp(`^(?:${NIGHTW})`).test(only[1]) ? '夜' : '昼'; const act = ACTV.test(S.str.slice(only.index)) || /動かな|出な/.test(S.str.slice(only.index)); if (act) out(k === g ? 'same' : 'bad', only.index, only.index + only[0].length); return; }
-      all(re(`(${DAYW})|(${NIGHTW})`), S.str).forEach((m) => { const k = m[1] ? '昼' : '夜'; const cl = S.str.slice(m.index + m[0].length).split(/。/)[0]; const rest = RESTV.test(cl); const act = ACTV.test(cl); if (!rest && !act) return; if (!S.C.some((c) => c.ent === f.owner && /^(?:は|が|も)/.test(c.p))) return; S.o = { id: f.owner, how: 'subj', sure: 1 }; const first = rest && act ? cl.search(RESTV) < cl.search(ACTV) : rest; const k2 = first ? (k === '昼' ? '夜' : '昼') : k; if (k2 === g) out('same', m.index, m.index + m[0].length); else if (!first || /いつも|必ず|毎/.test(S.str)) out(/(?:する|出る|動く|狩る|る)(?:。|$)/.test(S.str) ? 'bad' : 'maybe', m.index, m.index + m[0].length); });
+      all(re(`(${DAYW})|(${NIGHTW})`), S.str).forEach((m) => { const k = m[1] ? '昼' : '夜'; const cl = S.str.slice(m.index + m[0].length).split(/。/)[0]; const rest = RESTV.test(cl); const act = ACTV.test(cl); if (!rest && !act) return; if (!S.C.some((c) => c.ent === f.owner && (/^(?:は|が|も)/.test(c.p) || /^の(?:群れ|大群|一群|一団|一匹|一頭|親子|影)(?:が|は|も)/.test(S.str.slice(c.ce))))) return; S.o = { id: f.owner, how: 'subj', sure: 1 }; const first = rest && act ? cl.search(RESTV) < cl.search(ACTV) : rest; const k2 = first ? (k === '昼' ? '夜' : '昼') : k; if (k2 === g) out('same', m.index, m.index + m[0].length); else if (!first || /いつも|必ず|毎/.test(S.str)) out(/(?:する|出る|動く|狩る|る)(?:。|$)/.test(S.str) ? 'bad' : 'maybe', m.index, m.index + m[0].length); });
     },
   });
   const RE_HERD = /(群れを(?:作ら|なさ|組ま)(?:な|ず)|群れな|群れず|単独(?:で|行動|生活|性)|一(?:頭|匹|羽)(?:だけ|きり)?で(?:暮ら|生き|狩|行動|現れ|飛|動)|孤独(?:な|を好))|(群れ(?!を離|から(?:はぐ|離)|に(?:は)?加わらな)(?:で|が|は|を|の|となって|て(?:い|暮)|る)|群れをな|大群)/g;
@@ -1952,7 +1953,7 @@
       each(e, 'looks', '姿の特徴', F.looks, gist); each(e, 'ability', '能力・習性', F.ability, gist);
       if (str(F.weakness)) each(e, 'weakness', '弱点', F.weakness, (S, it) => { const ws = S.str.replace(/。$/, '').split(/[、・,，]|(?:や|と)(?=[一-龠ァ-ヴ])/).map((w) => w.replace(/(?:に(?:は)?(?:弱い|めっぽう弱い)|が(?:弱点|苦手)|を(?:嫌う|恐れる)).*$/, '').trim()).filter((w) => w && w.length <= 10 && !/特にな|なし$/.test(w)); if (ws.length) put(it, weakFact(ws)); });
       each(e, 'desc', '人との関わり・言い伝え', F.desc, gist);
-      if (str(F.active)) { const it = item(e, 'active', '活動する時間', F.active); const v = str(F.active); const n = /夜行|夜だけ|夜に|深夜|闇/.test(v); const d = /昼行|昼だけ|昼間|日中/.test(v); if (n !== d) put(it, activeFact(n ? '夜' : '昼')); }
+      if (str(F.active)) { const it = item(e, 'active', '活動する時間', F.active); const v = str(F.active); const n = /夜|闇|宵/.test(v); const d = /昼|日中|日の出/.test(v); if (n !== d) put(it, activeFact(n ? '夜' : '昼')); }
       each(e, 'social', '群れ・暮らし方', F.social, gist);
       [['breed', '繁殖・子育て'], ['growth', '成長・一生'], ['season', '季節の行動・渡り'], ['voice', '鳴き声・合図'], ['chain', '天敵・ほかの生き物との関係'], ['body', '体のしくみ']].forEach(([k, l]) => each(e, k, l, F[k], gist));
       custom.forEach((c) => each(e, 'custom', str(c.k), str(c.v), gist)); each(e, 'notes', 'メモ', e.notes, gist);
