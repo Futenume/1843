@@ -1543,11 +1543,12 @@ html.kbd-up .rm { min-height: 0; }
 /* スマホの横向き：縦が短いので、見本は右に置いて、選ぶ所を隠さない */
 @media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) {
   .gen-dialog.rm-form { grid-template-columns: minmax(0, 1fr) minmax(190px, 36%); }
+  .gen-all:has(.rm-settle) > .gen-kind { display: none; } /* 低い画面では、場所を選んだあとは、見本と入れるものを広く見せる（「場所を選び直す」で戻れる） */
   .rm-form .gen-preview-wrap { order: 0; position: sticky; top: 0; }
   .rm-sketch.gen-preview { max-height: calc(100vh - 170px); }
 }
 @media (max-width: 759px) { .rm-sketch.gen-preview { max-height: 42vh; } }
-@media (any-pointer: coarse) { .rm-place, .rm-check, .gen-kind-btn { min-height: 44px; } .rm-results .chips { gap: 8px; } }
+@media (any-pointer: coarse) { .rm-place, .rm-check, .gen-kind-btn, .rm-form .input, .rm .btn { min-height: 44px; } .rm-results .chips { gap: 8px; } }
 .popover {
   position: fixed; z-index: 200; min-width: 220px; max-width: calc(100vw - 16px); background: var(--surface); border: 1px solid var(--line);
   border-radius: 10px; box-shadow: var(--shadow-lg); padding: 10px;
