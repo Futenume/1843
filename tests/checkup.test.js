@@ -316,7 +316,8 @@ test('ほかのタブが先に書いたら、点検は書かない（少し前�
   // 点検が読んだあと・書く前に、もう1つのタブが書き足して保存した
   const swap = A.Store.care.swap; let done = false;
   A.Store.care.swap = async (k, r, v) => {
-    if (!done && k.startsWith('project:')) { done = true; const p = await B.Store.loadProject(a.id); p.chapters[0].body += 'もう1つのタブで書いた。'; await B.Store.saveProject(p); }
+    // 作ったときと同じミリ秒に保存すると、一覧の行がどちらの版のものか分からない（まねの環境は速すぎるので、少しだけ待つ）
+    if (!done && k.startsWith('project:')) { done = true; await new Promise((ok) => setTimeout(ok, 3)); const p = await B.Store.loadProject(a.id); p.chapters[0].body += 'もう1つのタブで書いた。'; await B.Store.saveProject(p); }
     return swap(k, r, v);
   };
   const r = await A.Checkup.run();
