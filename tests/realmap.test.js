@@ -130,6 +130,15 @@ test('地図を作る：大きさ・町・名前・線が正しく、重すぎ�
   }
 });
 
+test('日本の市区町村：都道府県の地図に、となりの県の町をまぜずに入る。位置の表に、書きまちがいがない', () => {
+  const towns = (id) => make(id, {}).stamps.filter((s) => s.gen === 'town').map((s) => s.name); const g = towns('p:10'); ['前橋', '高崎', '伊勢崎', '館林', '渋川', '草津'].forEach((n) => assert.ok(g.includes(n), '群馬県：' + n)); ['深谷', '足利', '佐野'].forEach((n) => assert.ok(!g.includes(n), '群馬県に、' + n));
+  const t = towns('p:13'); ['東京', '新宿区', '渋谷区', '八王子', '府中'].forEach((n) => assert.ok(t.includes(n), '東京都：' + n)); ['多摩区', '中原区', '高津区'].forEach((n) => assert.ok(!t.includes(n), '東京都に、川崎市の' + n)); assert.ok(towns('p:01').includes('帯広'), '北海道：帯広'); assert.ok(towns('p:47').includes('石垣'), '沖縄県：石垣');
+  const D = R._t.data(); assert.ok(D.more.length > 1500, '市区町村 ' + D.more.length); const seen = new Map(D.places.map(([n, lo, la]) => [Math.round(lo * 100) + ',' + Math.round(la * 100), n])); D.more.forEach(([n, lo, la]) => { const k = Math.round(lo * 100) + ',' + Math.round(la * 100); assert.ok(!seen.has(k), n + ' と ' + seen.get(k) + ' が同じ所'); seen.set(k, n); });
+  D.more.forEach(([n, lo, la, rank, , , , code]) => { assert.ok(/^[一-龠々ヶケノぁ-んァ-ヴー]+$/.test(n) && n.length < 8, '名前 ' + n); assert.ok(lo > 122.9 && lo < 146 && la > 24 && la < 45.6 && rank >= 10 && /^(0[1-9]|[1-3]\d|4[0-7])$/.test(code), n + ' ' + lo + ' ' + la); });
+  // どの町も、自分の県の中か、県境のすぐそばにある
+  const at = (lo, la) => (D.shapes[R._t.shapeAt(lo, la)] || {}).c; const off = D.more.filter(([, lo, la, , , , , code]) => ![0, 0.02, 0.04].some((d) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => at(lo + a * d, la + b * d) === 'J' + code))).map((q) => q[7] + q[0]); assert.deepStrictEqual(off, ['30北山']); // 北山村は、三重県と奈良県にかこまれた、和歌山県の飛び地（もとの地図データには、この飛び地の形が無い）
+});
+
 test('地図の中身：よく知られた町・国・海・川が入り、いらない名前は入らない', () => {
   const names = (m) => new Set([...m.stamps.map((s) => s.name), ...m.labels.map((l) => l.text), ...m.lines.map((l) => l.name)].filter(Boolean));
   const has = (id, list, not) => { const n = names(make(id)); list.forEach((x) => assert.ok(n.has(x), `${R.item(id).name} に「${x}」がない`)); (not || []).forEach((x) => assert.ok(!n.has(x), `${R.item(id).name} に「${x}」がある`)); };
@@ -160,7 +169,7 @@ test('入れるものを選べる：形だけ・その形だけ・都道府県',
 });
 
 test('同じ場所からは、いつも同じ地図ができる。少しずつ作っても同じ', async () => {
-  const clean = (m) => { const c = JSON.parse(JSON.stringify(m)); delete c.id; delete c.createdAt; delete c.updatedAt; const strip = (l) => l.forEach((o) => { delete o.id; delete o.into; delete o.from; delete o.nameLabel; delete o.group; }); strip(c.stamps); strip(c.lines); strip(c.areas); strip(c.labels); return JSON.stringify(c); };
+  const clean = (m) => { const c = JSON.parse(JSON.stringify(m)); delete c.id; delete c.createdAt; delete c.updatedAt; const strip = (l) => l.forEach((o) => { delete o.id; delete o.into; delete o.from; delete o.nameLabel; delete o.group; }); strip(c.stamps); strip(c.lines); strip(c.areas); strip(c.labels); c.real.own = Object.values(c.real.own).map((o) => o.join('|')).sort(); return JSON.stringify(c); }; // 控え（own）は id で引くので、中身だけを比べる
   const a = clean(R.make('p:26')); assert.strictEqual(clean(R.make('p:26')), a);
   const said = []; const m = await R.makeSoftly('p:26', {}, { wait: async () => {}, say: (w, f) => { said.push(w); assert.ok(f >= 0 && f <= 1); } });
   assert.strictEqual(clean(m), a); assert.ok(said.length >= 5 && said.every((w) => /^[ぁ-んァ-ヶ一-龠々]+$/.test(w)), said.join());

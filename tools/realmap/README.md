@@ -17,6 +17,7 @@ node --test tests/realmap.test.js                     # 確かめる
 | [Natural Earth](https://github.com/nvkelso/natural-earth-vector)（5.2.0-pre） | 国・都道府県・島の形、国境、町、川、湖、海や山脈の名前 | パブリックドメイン。[LICENSE.md](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/LICENSE.md) に「Everything here is public domain.」「No permission is needed to use Natural Earth.」とある |
 | [Terrain Tiles（Mapzen・AWS）](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | 陸の高さ、日本の川すじと湖の形、小さな島の海岸線と山 | 使ったタイルのもとは ETOPO1・GMTED2010・SRTM・3DEP（アメリカの政府機関）、EU-DEM（ヨーロッパの島）、CDEM（カナダの島）。どれも、出どころを書けば自由に使える。書くように求められている文を、js/vendor/THIRD_PARTY_LICENSES.txt に書いた。どのタイルが何から作られたかは、タイルを読むときの見出し `x-amz-meta-x-imagery-sources` で確かめた |
 | Natural Earth II（[Cesium](https://github.com/CesiumGS/cesium) に入っている小さな絵） | 森・草地・砂漠・氷などの、おおよその広がり | パブリックドメイン（Cesium の LICENSE.md にもそう書いてある） |
+| [localgovjp](https://github.com/code4fukui/localgovjp)（2026-12-30 に取ったもの） | 日本の市区町村（1,741の市町村と特別区、政令指定都市の区）の名前と、役所の位置。都道府県・日本の島の地図と、拡大したときに使う | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)（README.md の「License」）。もとは国土地理院と地方公共団体情報システム機構だと、README にある |
 | 自分で書いた表（`japan.mjs`・`names.mjs`） | 日本の町・山・川・湖・島、読みがな、Natural Earth の日本語名の直し | 夢筆のもの |
 
 - **国境は、日本から見たもの**：Natural Earth の「日本の見方」の版（`ne_10m_admin_0_countries_jpn`）を使っています。
@@ -39,8 +40,9 @@ node --test tests/realmap.test.js                     # 確かめる
 | `ground.mjs` | 高さと、地面のようすの、あらい格子 |
 | `world-rivers.mjs`・`japan-water.mjs` | 世界の川のつながり・日本の川と湖（高さのデータを水が流れる向きにたどる） |
 | `names.mjs`・`japan.mjs` | 名前と読みがなの表・日本だけの表 |
+| `pick-towns.mjs` → `japan-towns.txt` | 市区町村の一覧から、名前と位置の表を作る。もとの表（`japan.mjs`）にある町は、くわしい位置だけを足す。役場がよその市にある村（三島村・十島村・竹富町）と、避難していたころの位置のままの双葉町は、`FIX` で直してある |
 | `png.mjs` | PNG を読む小さな部品 |
-| `check-japan.mjs` | 日本の表の書きまちがいを確かめる（`peaks` 山の高さ・`towns` 町の位置・`isles` 島の都道府県と名前） |
+| `check-japan.mjs` | 日本の表の書きまちがいを確かめる（`peaks` 山の高さ・`towns` 町の位置・`isles` 島の都道府県と名前・`more` 市区町村の役所の位置） |
 
 ## 小さな島
 

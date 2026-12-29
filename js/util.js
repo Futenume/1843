@@ -14,7 +14,7 @@
   const swPolicy = TT ? TT.createPolicy('tsuzuri-sw', {
     createScriptURL: (u) => {
       const x = new URL(u, location.href);
-      if (x.origin === location.origin && /\/sw\.js$/.test(x.pathname)) return x.href;
+      if (x.origin === location.origin && /\/(sw|js\/realwork)\.js$/.test(x.pathname)) return x.href;
       throw new TypeError('読み込めないスクリプトです');
     },
   }) : null;
@@ -50,7 +50,7 @@
   function parseHTMLDoc(html) {
     return new DOMParser().parseFromString(inertPolicy ? inertPolicy.createHTML(html) : String(html), 'text/html');
   }
-  /** サービスワーカーの URL（このサイトの sw.js だけ） */
+  /** 画面とは別に動くスクリプトの URL（このサイトの sw.js と、地図の計算をする js/realwork.js だけ） */
   function swURL(u) { return swPolicy ? swPolicy.createScriptURL(u) : u; }
 
   function h(tag, props, ...children) {

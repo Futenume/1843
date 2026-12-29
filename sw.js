@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '563bc39332a0';
+const VERSION = '729b62e3fb4d';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "0daf42901d45b02e",
+  "index.html": "ef9a3c9a24f57bba",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "1bef72047334adaf",
-  "js/version.js": "2b3711c07a081dbf",
+  "css/app.css": "a01c32e64bd81c47",
+  "js/version.js": "5f76f502ba1cec3b",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -45,10 +45,10 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "f3be1d6f6339e211",
+  "js/mapengine.js": "71839b8e042a7286",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "e3495f56786d86e1",
+  "js/util.js": "d4f327aab58098ae",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -62,8 +62,8 @@ const FILES = {
   "js/rights.js": "8b4eeda450c32f0e",
   "js/dateproof.js": "de29d7ee35b7b610",
   "js/news.js": "3cc8bf50e14f9a48",
-  "js/askdata.js": "af3129a197650d94",
-  "js/askwords.js": "72a8a116908d6a63",
+  "js/askdata.js": "69d9d02b208cb89c",
+  "js/askwords.js": "75ed545748e8856a",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "14cca0ce37e31adb",
   "js/update.js": "2b49457c5848e379",
@@ -71,7 +71,7 @@ const FILES = {
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
   "js/views/editor.js": "2268a14e8b7890f2",
-  "js/views/lore.js": "22e4312813017d13",
+  "js/views/lore.js": "115f0d822fb92168",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
@@ -79,7 +79,8 @@ const FILES = {
   "js/views/notes.js": "4a1307b37cb00633",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map.js": "df282ce0c57e6b18",
+  "js/views/map-zoom.js": "d5f9605451992313",
+  "js/views/map.js": "458eac427d9d7ce4",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "cd045d3ee2bde95c",
@@ -103,9 +104,11 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "js/realmap.js": "3bf25b66809d312c",
+  "js/realmap.js": "1b853ee59b3c244c",
+  "js/realzoom.js": "e8678bd38994e620",
+  "js/realwork.js": "ecd1070ce3e565c4",
   "privacy.html": "edf548e5a482605e",
-  "js/vendor/THIRD_PARTY_LICENSES.txt": "68a43ef40ba59231",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "1f6c4da742df2419",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -118,7 +121,7 @@ const FILES = {
  * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
  */
 const LATER = {
-  "data/realmap.bin": "6566d6bcefddf696"
+  "data/realmap.bin": "2e9f5f3734c8ccaf"
 };
 const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
