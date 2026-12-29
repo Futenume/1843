@@ -1,11 +1,13 @@
 /*
- * 夢筆 — 「現実の世界」の地図を拡大したときの、くわしい地図（紙）を、画面とは別の作業場（Web Worker）で作る
+ * 夢筆 — 「現実の世界」の地図を拡大したときの、くわしい地図（紙）を、画面とは別の作業場（Web Worker）で作る。
+ * どの地図でも、拡大したときの細かい地形は、ここで描く
  *
  * 紙を1枚作るには、形・高さ・川・町の計算がいる。画面と同じ所で計算すると、その間、指で動かしている地図が止まるので、
  * 計算だけを、こちらで行う。画面（js/views/map-zoom.js）とは、短い知らせ（postMessage）でやりとりする：
  *   画面から … { t: 'map', rev, map, H, B } もとの地図（変わったときだけ）
  *              { t: 'sheet', no, rev, plan, hide, res } 紙を1枚。前の頼みは、とりやめる
- *              { t: 'detail', no, sheet, x0, y0, w, h, res } 紙の一部の地形を、こまかく
+ *              { t: 'land', gen, map, H, B } もとの地図の、地形だけ（変わったときだけ）
+ *              { t: 'detail', no, sheet, x0, y0, w, h, res } 紙（sheet が 0 なら、もとの地図）の一部の地形を、こまかく
  *              { t: 'adopt', rev } 控えのない地図に、控えを付ける
  *   こちらから … { t: 'say', no, what } いま何をしているか　{ t: 'sheet', no, rev, sheet, H, B, res, img, mask }
  *                { t: 'detail', no, img … }　{ t: 'adopt', rev, real, ids }　{ t: 'error', no, message }
@@ -18,9 +20,13 @@ self.Tsuzuri = self.Tsuzuri || {};
   const here = new URL(self.location.href); const ver = here.search;
   NS.BASE = new URL('../', here).href; // data/ と js/ のある所
   NS.VERSION = { id: here.searchParams.get('v') || '' };
-  importScripts(...['mapengine', 'areas', 'realmap', 'realzoom'].map((f) => NS.BASE + 'js/' + f + '.js' + ver));
-  const E = NS.MapEngine; const Z = NS.RealZoom;
+  const need = (...files) => importScripts(...files.map((f) => NS.BASE + 'js/' + f + '.js' + ver));
+  need('mapengine');
+  const E = NS.MapEngine;
+  /** くわしい地図を作る部品（空想の地図では要らないので、使うときに読む） */
+  const parts = () => { if (!NS.RealZoom) need('areas', 'realmap', 'realzoom'); return NS.RealZoom; };
   let root = null; // { rev, map, H, B }
+  let land = null; // { gen, map, H, B } 細かい地形を描くための、もとの地図の地形
   let now = 0; // いま頼まれている紙の番号
   const sheets = new Map(); // 番号 → { map, H, B }（こまかい地形を描くため。新しい方から3枚まで）
   let fine = 0; // いま頼まれている、こまかい地形の番号
@@ -41,7 +47,7 @@ self.Tsuzuri = self.Tsuzuri || {};
   }
 
   async function makeSheet(q) {
-    now = q.no; const off = () => now !== q.no;
+    now = q.no; fine = 0; const off = () => now !== q.no; const Z = parts();
     await NS.RealMap.load(); if (off() || !root || root.rev !== q.rev) return;
     const it = Z.derive(root.map, root.H, root.B, q.plan, { hide: q.hide }); let r;
     for (;;) { r = it.next(); if (r.done) break; self.postMessage({ t: 'say', no: q.no, what: r.value }); await breathe(); if (off()) return; }
@@ -55,13 +61,13 @@ self.Tsuzuri = self.Tsuzuri || {};
   }
 
   async function makeDetail(q) {
-    fine = q.no; const s = sheets.get(q.sheet); if (!s) return;
+    fine = q.no; const s = q.sheet ? sheets.get(q.sheet) : land; if (!s) return;
     const img = image(Math.ceil(q.w * q.res), Math.ceil(q.h * q.res));
     if (await paint(s.map, s.H, s.B, img, q.res, null, q.x0, q.y0, () => fine !== q.no)) self.postMessage({ t: 'detail', no: q.no, sheet: q.sheet, x: q.x0, y: q.y0, w: img.width / q.res, h: img.height / q.res, res: q.res, pw: img.width, ph: img.height, img: img.data }, [img.data.buffer]);
   }
 
   async function adopt(q) {
-    await NS.RealMap.load(); if (!root || root.rev !== q.rev) return;
+    const Z = parts(); await NS.RealMap.load(); if (!root || root.rev !== q.rev) return;
     const r = Z.adopt(root.map, root.H, root.B); self.postMessage({ t: 'adopt', rev: q.rev, real: r && r.real, ids: r && r.ids });
   }
 
@@ -70,6 +76,7 @@ self.Tsuzuri = self.Tsuzuri || {};
     const bad = (err) => { self.postMessage({ t: 'error', of: q.t, no: q.no || 0, message: String((err && err.message) || err) }); };
     if (q.t === 'map') root = { rev: q.rev, map: q.map, H: q.H, B: q.B };
     else if (q.t === 'sheet') makeSheet(q).catch(bad);
+    else if (q.t === 'land') { land = { gen: q.gen, map: q.map, H: q.H, B: q.B }; fine = 0; }
     else if (q.t === 'stop') now = 0;
     else if (q.t === 'detail') makeDetail(q).catch(bad);
     else if (q.t === 'adopt') adopt(q).catch(bad);

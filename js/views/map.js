@@ -102,7 +102,7 @@
     m: () => M, tool: () => PREF.tool, coarse: () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches,
     draw: (v) => draw(v), renderInspector: () => renderInspector(), updateHint: () => updateHint(), viewCenter: () => viewCenter(), halt: () => haltJobs(),
     hidden: (d) => { const at = eraAt(); return at ? d.map.areas.filter((a) => !aliveAt(a, at)).map((a) => a.id) : []; },
-    steps: (ctx, view, opts) => renderSteps(ctx, view, opts), budget: (n) => sliceBudget(n), used: (t0) => sliceUsed(t0), flush: (c) => flushCanvas(c), freeLayer: (n) => freeSliceLayer(n), sceneEnv: () => sceneEnv(),
+    steps: (ctx, view, opts) => renderSteps(ctx, view, opts), cap: (W, Hpx, low) => capOf(W, Hpx, low), budget: (n) => sliceBudget(n), used: (t0) => sliceUsed(t0), handOn: (ms) => handOn(ms), flush: (c) => flushCanvas(c), freeLayer: (n) => freeSliceLayer(n), sceneEnv: () => sceneEnv(),
     boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; },
   });
   /** こまに分けている仕事を、全部やめる（見せている地図を入れ替える前に） */
@@ -785,7 +785,9 @@
     if (!M || !M.stage) return;
     const r = M.stage.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
-    const dpr = window.devicePixelRatio || 1;
+    // 指で使う端末は、画面の1点を3画素近くで描くものが多い。地図は1点を2画素までにする（見た目はほとんど同じで、描く量は半分近くになる）
+    M.coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const dpr = Math.min(window.devicePixelRatio || 1, M.coarse ? 2 : 4);
     const w = Math.round(r.width * dpr);
     const hh = Math.round(r.height * dpr);
     // 大きさが変わらないとき（スマホで下のパネルを開け閉めしたときなど）は何もしない。
@@ -2821,8 +2823,14 @@
     M.navTimer = setTimeout(() => { if (!M) return; M.navigating = false; draw(true); ZOOM.look(); if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep(); }, 170);
   }
 
-  /** 場面の画像の最大の細かさ（大きすぎる画像は端末の負担になる） */
-  function sceneCap() { return Math.min(3, 3200 / Math.max(M.W, M.Hpx)); }
+  /** 場面の画像の最大の細かさ（大きすぎる画像は端末の負担になる）。low … 拡大した所の、くわしい地図の紙（せまい範囲なので、もう少しこまかく） */
+  function capOf(W, Hpx, low) { const k = Math.min(low ? 3.4 : 3, 3200 / Math.max(W, Hpx)); return M.coarse ? Math.min(k, Math.sqrt((low ? 7e6 : 5e6) / (W * Hpx))) : k; }
+  function sceneCap() { return capOf(M.W, M.Hpx, !!M.low); }
+  /**
+   * 倍率 S（1単位を何画素で見せているか）のときの、場面の画像の細かさ。最大の細かさを越えて拡大しているときは、地図を
+   * 動かす間の下絵だけに使うので、指で使う端末では粗くてよい（描く量とメモリを減らす。はっきりした絵は、見えている所だけ別に描く）
+   */
+  function sceneCs(S) { const cap = sceneCap(); return M.coarse && S > cap + 1e-6 ? Math.min(cap, Math.max(1, S * 0.5)) : Math.min(S, cap); }
 
   function buildScene(cs) {
     cancelSceneJob();
@@ -2892,7 +2900,7 @@
     }
     if (J.rev !== M.contentRev || J.maskRev !== M.maskRev) { cancelSceneJob(); draw(true); return; }
     const busy = !J.urgent && performance.now() - (M.lastInput || 0) < 300;
-    if (sceneCanWait()) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
+    if (sceneCanWait() || restFirst(J.cs)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // 画面の絵を作り直している間は休む（見えている絵が先。場面の画像は地図を動かすときの下絵）
     if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || busy || (M.viewJob && !J.urgent)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
@@ -2975,7 +2983,17 @@
   function spareOk(c) { return c && c.width * c.height <= 4e6 ? c : null; }
 
   /** くわしい地図（紙）を待っている間は、倍率だけがちがう場面の画像の作り直しを待つ（紙が出れば、この倍率の絵は要らない） */
-  function sceneCanWait() { return ZOOM.coming() && !!M.scene && !M.sceneDirty && !M.tpart; }
+  function sceneCanWait() { return !!M.scene && !M.sceneDirty && !M.tpart && ZOOM.wanted(); }
+  /**
+   * 指で使う端末で、倍率だけが変わったとき：指を離してから少しの間は、場面の画像の作り直しを始めない（続けて動かす・
+   * 拡大することが多い。それまでは、前の絵を伸ばして見せる）。前の絵を縮めて見せているときは、ぼやけないので、もっと待つ
+   */
+  function restFirst(cs) {
+    if (!M.coarse || !M.scene || M.sceneDirty || M.tpart) return false;
+    const k = cs / M.scene.scale; return handOn(k < 1 && k > 0.45 ? 1500 : 380);
+  }
+  /** 指で使う端末で、指がふれているか、離してから ms ミリ秒たっていないか */
+  function handOn(ms) { return !!M.coarse && (M.pointers.size > 0 || performance.now() - (M.lastInput || 0) < ms); }
 
   function scheduleSceneBuild() {
     if (M.sceneTimer || M.sceneJob) return;
@@ -2985,7 +3003,7 @@
       if (!M) return;
       M.sceneTimer = 0;
       if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || sceneCanWait()) { scheduleSceneBuild(); return; }
-      const cs = Math.min(M.dpr * M.zoom, sceneCap());
+      const cs = sceneCs(M.dpr * M.zoom);
       // 場面の画像の細かさを越えて拡大しているとき（場面の画像は地図を動かす間の下絵だけ）：中身が同じで、
       // 細かさが足りていれば作り直さない（拡大のたびに、地図全体の大きな画像を描き直さない）
       const fine = !!(M.scene && M.dpr * M.zoom > sceneCap() + 1e-6 && M.scene.scale >= cs * 0.75);
@@ -3792,7 +3810,8 @@
     const V = M.vcache;
     if (V && V.key === key && V.detail === detail) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(V.canvas, 0, 0); return; }
     const L = M.live;
-    const terrainTool = TERRAIN_TOOLS.includes(PREF.tool);
+    // 指で使う端末では、どの道具でも層に分けて描く：細かい地形が後からできたとき、上の絵を描き直さず、重ね直すだけで済む
+    const terrainTool = M.coarse || TERRAIN_TOOLS.includes(PREF.tool);
     // 地形の筆を選んでいる間：取っておいた層がそろっていれば、それがそのまま画面の絵（細かい地形ができたら重ね直すだけ）
     if (terrainTool && liveFresh(view)) {
       if (M.liveDirty) { const r = M.liveDirty; M.liveDirty = null; composeRegion(L, view, r); }
@@ -3883,7 +3902,8 @@
     const y = same ? Math.round(view.ty) : view.ty;
     if (!same) {
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = M.navigating ? 'low' : 'high';
+      // 指で使う端末では、つなぎの絵（はっきりした絵を描き終えるまで）は軽い伸ばし方で。大きく縮めるときだけは、線が欠けないように
+      ctx.imageSmoothingQuality = M.navigating ? 'low' : M.coarse ? (k < 0.6 ? 'medium' : 'low') : 'high';
     }
     if (!hole) {
       if (same) ctx.drawImage(c, x, y);
@@ -3933,7 +3953,8 @@
   function stepViewJob(J) {
     if (!M || !M.ctx || M.viewJob !== J) return;
     J.raf = 0;
-    if (ZOOM.drawing()) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; } // くわしい地図の絵を先に（でき上がれば、この絵は要らない）
+    // くわしい地図の絵を先に（でき上がれば、この絵は要らない）。続けて動かしている間（指を離してすぐ）も、まだ描き始めない
+    if (ZOOM.wanted() || (!M.drag && !J.it && handOn(260))) { J.raf = requestAnimationFrame(() => stepViewJob(J)); return; }
     // 中身・見る位置が変わったら、描きかけは捨てる（新しい位置で描き直すかは、次のこまで決める）。
     // 取っておく層（live）は地形の絵によらないので、地形を描き直しても続ける
     const lk = liveKey(curView()) + '|' + (M.contentRev || 0);
@@ -4044,7 +4065,8 @@
   /** 見えている範囲（少し広め）の地形を細かい解像度で描く。重いので少しずつ */
   function scheduleDetail(x0, y0, x1, y1, res) {
     if (M.low && ZOOM.detail(x0, y0, x1, y1, res)) return; // くわしい地図は、画面の裏で計算する
-    if (!M.low && ZOOM.coming()) return; // もうすぐ、くわしい地図に替わる（替わらなかったときは、もう一度描くので、そのとき呼ばれる）
+    if (!M.low && ZOOM.wanted()) return; // もうすぐ、くわしい地図に替わる（替わらなかったときは、もう一度描くので、そのとき呼ばれる）
+    if (!M.low && ZOOM.fine(x0, y0, x1, y1, res)) return; // もとの地図でも、画面の裏で計算する（使えない所だけ、下で少しずつ描く）
     // カーソルが動くたびに呼ばれても、同じ範囲を描いている途中・待っている途中なら、やり直さない
     // （やり直すと、マウスを動かし続ける間いつまでも細かい地形ができない）
     const j = M.detailJob;
@@ -4082,7 +4104,7 @@
       const step = () => {
         if (!M || job.cancel || gen !== M.terrainGen) return;
         // 地図を動かしている間・筆や素材を動かしている間は休む（その こまを先に描く）。くわしい地図を待っている間も
-        if (M.navigating || M.drag || (!M.low && ZOOM.coming())) { requestAnimationFrame(step); return; }
+        if (M.navigating || M.drag || (!M.low && ZOOM.wanted())) { requestAnimationFrame(step); return; }
         // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
         const budget = sliceBudget(8);
         if (budget <= 0) { requestAnimationFrame(step); return; }
@@ -4156,7 +4178,7 @@
       } else {
         drawBare(ctx, view);
         M.shown = 'bare';
-        if (!M.job && !M.sceneJob) startSceneJob(Math.min(S, cap));
+        if (!M.job && !M.sceneJob) startSceneJob(sceneCs(S));
       }
       ctx.setTransform(S, 0, 0, S, view.tx, view.ty);
       drawOverlay(ctx);
@@ -4212,7 +4234,7 @@
       //  見えていた所の新しい絵（画面の絵）を重ねて間に合わせる：動かし始めた瞬間に、地図全体を描き直して止まらない）
       else if (M.navigating && (!M.scene || (M.sceneDirty && !M.job && !M.consistent))) {
         overlay = M.scene ? currentPicture() : null;
-        if (!overlay) buildScene(Math.min(S, cap));
+        if (!overlay) buildScene(sceneCs(S));
       }
     }
     // 地形を少しずつ描いている途中の拡大・移動は、少し前の場面の画像で間に合わせる（止まったら描き直す）
@@ -4469,7 +4491,7 @@
     }
     if ((drawU || OBJ) && !layerHidden('areas')) {
       const landAreas = m.areas.filter((ar) => ar.land);
-      if (landAreas.length) yield* drawLandAreas(ctx, landAreas, layerHidden('terrain') ? null : (opts.mask || M.mask), st.areaStyle || pl.areaStyle || 'fill', NB, opts.slice);
+      if (landAreas.length) yield* drawLandAreas(ctx, landAreas, layerHidden('terrain') ? null : (opts.mask || M.mask), st.areaStyle || pl.areaStyle || 'fill', NB, opts.slice, !!view.editing);
       m.areas.forEach((ar) => { if (!ar.land) drawArea(ctx, ar); });
       yield ctx.canvas;
     }
@@ -4541,12 +4563,12 @@
     yield ctx.canvas;
     const textRects = [];
     if ((MID || OBJ) && !layerHidden('labels')) {
-      const shown = new Set();
-      m.areas.forEach((ar) => {
+      const shown = new Set(); let words = 0; // 字は、縁取りと中身で2回描くので重い。少しずつ区切る
+      for (const ar of m.areas) {
         const title = layerHidden('areas') ? '' : areaTitle(ar);
-        if (!title) return;
-        if (ar.nameLabel != null && ar.nameLabel !== '') return; // 国名は「文字」として置いてある
-        if (ar.group) { if (shown.has(ar.group)) return; shown.add(ar.group); }
+        if (!title) continue;
+        if (ar.nameLabel != null && ar.nameLabel !== '') continue; // 国名は「文字」として置いてある
+        if (ar.group) { if (shown.has(ar.group)) continue; shown.add(ar.group); }
         const c = centroid(ar.points);
         // すみかは、国名より小さく控えめに、範囲の下の縁の内側へ（真ん中の地名や絵と重ならないように）
         if (habitatOf(ar)) {
@@ -4554,16 +4576,18 @@
           drawText(ctx, title, c[0], Math.max(c[1], bottom - 12), { size: 12, weight: 600, color: hexA(ar.color, 0.95), spacing: 0.2, halo: pl.halo });
         }
         else drawText(ctx, title, c[0], c[1], { size: 16, weight: 700, color: hexA(ar.color, 0.95), spacing: 0.4, halo: pl.halo, font: 'shippori' });
-      });
+        if (++words % 10 === 0) yield ctx.canvas;
+      }
       if (!layerHidden('stamps')) {
         // 地名どうし・文字・町の絵と重ならない向きを選んでから描く。字の幅を測る・縁取りをして描くのは重いので、少しずつ
         const named = m.stamps.filter((s) => AS.BY_ID[s.a] && stampName(s)); let n = 0;
         if (st.declutter !== false) for (const s of named) { const f = stampLabelFont(s, AS.BY_ID[s.a]); measureLabel(ctx, stampName(s), f.size, f.weight, 'serif', 0); if (++n % 10 === 0) yield null; }
         const plan = st.declutter === false ? null : planStampLabels(ctx, layerHidden('areas'), m);
         yield null;
-        for (const s of named) { const r = drawStampLabel(ctx, s, stampName(s), pl, plan && plan.get(s.id)); if (r) textRects.push(r); if (++n % 20 === 0) yield ctx.canvas; }
+        for (const s of named) { const r = drawStampLabel(ctx, s, stampName(s), pl, plan && plan.get(s.id)); if (r) textRects.push(r); if (++n % 10 === 0) yield ctx.canvas; }
       }
-      m.labels.forEach((lb) => {
+      for (const lb of m.labels) {
+        if (++words % 8 === 0) yield ctx.canvas;
         const sty = LABEL_STYLES[lb.style] || LABEL_STYLES.region;
         // 暗い海の配色では、海の名前は淡い色で（濃い縁取りは付けない）
         const seaPale = lb.style === 'sea' && pl.seaLabel;
@@ -4589,7 +4613,7 @@
           const [bx, by] = labelBoxCenter(lb, box);
           textRects.push({ x0: bx - ex, x1: bx + ex, y0: by - ey, y1: by + ey });
         }
-      });
+      }
     }
     if (reach) drawReachLabels(ctx, pl, reach, textRects);
     yield ctx.canvas;
@@ -5064,8 +5088,49 @@
     c.setTransform(T);
   }
   let pathBoost = 1;
+  /** 縁の色の帯（look が 'edge' のとき）：太さと、重ねる数・1回分の濃さ */
+  const EDGE = { steps: 7, width: (cell) => Math.max(6, cell * 3.2), alpha: (op) => Math.min(0.15, op * 0.27), fill: 0.22 };
+  function edgeBands(c, ar, i0, i1) {
+    const op = ar.opacity != null ? ar.opacity : 0.22;
+    c.lineJoin = 'round';
+    c.strokeStyle = hexA(ar.color, EDGE.alpha(op));
+    for (let i = i0; i < i1; i++) { c.lineWidth = EDGE.width(M.map.cell) * 2 * (1 - i / EDGE.steps); c.stroke(); }
+  }
+  /**
+   * 国などの、縁のやわらかい色の帯（外から内へうすれていく）だけを、粗い画像に描いておいたもの。ぼんやりした絵なので、
+   * 伸ばして貼っても見た目は変わらない。場面の画像を作り直すたびに、海岸線の長い国の太い線を何本も引くのが、いちばん
+   * 重かったので、領域か陸の形が変わったときだけ描き直す（拡大・縮小では描き直さない）
+   */
+  const SOFT = 0.75; // 地図の1単位を、何画素で描くか
+  function* softEdges(list, mask) {
+    let a = 0x811c9dc5 | 0; const add = (t) => { for (let i = 0; i < t.length; i++) a = Math.imul(a ^ t.charCodeAt(i), 16777619); };
+    list.forEach(({ ar }) => add(JSON.stringify([ar.id, ar.color, ar.opacity, ar.points, ar.holes || 0]))); add([list.length, M.maskRev || 0, M.map.cell, M.W, M.Hpx].join());
+    const key = (a >>> 0).toString(36) + ':' + list.length; const was = M.soft;
+    if (was && was.key === key) return was.canvas;
+    yield null;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(M.W * SOFT));
+    c.height = Math.max(1, Math.ceil(M.Hpx * SOFT));
+    const g = c.getContext('2d');
+    g.setTransform(SOFT, 0, 0, SOFT, 0, 0);
+    for (const { ar, rings } of list) {
+      g.save();
+      g.beginPath();
+      traceRings(g, rings);
+      g.fillStyle = hexA(ar.color, (ar.opacity != null ? ar.opacity : 0.22) * EDGE.fill);
+      g.fill();
+      g.clip();
+      for (let i = 0; i < EDGE.steps; i += 2) { edgeBands(g, ar, i, Math.min(EDGE.steps, i + 2)); yield c; }
+      g.restore();
+    }
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(mask, 0, 0, M.W, M.Hpx);
+    yield c;
+    M.soft = { key, canvas: c };
+    return c;
+  }
   /** 陸だけを塗る領域（国など）：塗りと、内側の縁取りを、陸の形で切り抜いて描く */
-  function* drawLandAreas(ctx, areas, mask, look, nb, slice) {
+  function* drawLandAreas(ctx, areas, mask, look, nb, slice, fast) {
     // なめらかにした輪郭は1回だけ求める（帯に分けて描くときも使い回す）
     const shapes = [];
     // 画像にかからない領域は描かない（拡大しているとき・一部だけ描き直すとき）
@@ -5079,6 +5144,9 @@
       if (onCanvas(pts, T0, M.map.cell + 4, cw0, ch0)) shapes.push({ ar, pts, rings });
     });
     if (!shapes.length) return;
+    // 画面に出す絵では、縁のやわらかい帯を、描いておいた粗い画像から貼る（はっきりした細い線は、ここで引く）。保存する画像では、すべて描く
+    const soft = fast && mask && look === 'edge' && !T0.b && !T0.c && T0.a > SOFT * 1.3 && T0.a <= 3.6 ? shapes.filter(({ ar }) => !habitatOf(ar)) : [];
+    const under = soft.length ? yield* softEdges(soft, mask) : null;
     const paint = (c, y0, y1) => {
       shapes.forEach(({ ar, rings, span }) => {
         // 帯に分けて描くとき：この帯にかからない領域は描かない
@@ -5089,20 +5157,12 @@
         const op = ar.opacity != null ? ar.opacity : 0.22;
         if (habitatOf(ar)) { hatchArea(c, ar, rings); c.restore(); return; }
         if (look === 'edge') {
-          // 境の内側だけを、外から内へうすれていく色の帯で示す（中はほとんど塗らず、地形の絵を活かす）
-          c.fillStyle = hexA(ar.color, op * 0.22);
-          c.fill();
-          c.clip();
-          c.lineJoin = 'round';
+          // 境の内側だけを、外から内へうすれていく色の帯で示す（中はほとんど塗らず、地形の絵を活かす）。
           // 帯は控えめに（地形の絵が主役。参考の手描き地図では国の色は淡いにじみ程度）
-          const bw = Math.max(6, M.map.cell * 3.2);
-          const steps = 7;
-          const a = Math.min(0.15, op * 0.27);
-          c.strokeStyle = hexA(ar.color, a);
-          for (let i = 0; i < steps; i++) {
-            c.lineWidth = bw * 2 * (1 - i / steps);
-            c.stroke();
-          }
+          if (!under) { c.fillStyle = hexA(ar.color, op * EDGE.fill); c.fill(); }
+          c.clip();
+          if (!under) edgeBands(c, ar, 0, EDGE.steps);
+          c.lineJoin = 'round';
           c.strokeStyle = hexA(ar.color, Math.min(0.62, op * 1.7));
           c.lineWidth = Math.max(1.2, M.map.cell * 0.42);
           c.stroke();
@@ -5137,6 +5197,14 @@
     const o = areaLayer.getContext('2d');
     const pad = M.map.cell + 4;
     for (const [y0, y1] of B) {
+      if (under) {
+        clipBand(ctx, cw, y0, y1);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(under, 0, 0, under.width / SOFT, under.height / SOFT);
+        ctx.restore();
+        if (banded) yield ctx.canvas;
+      }
       // この帯にかかる領域が覆う所だけを描いて切り抜く
       const here = banded ? shapes.filter((sh) => !(sh.span[1] < y0 || sh.span[0] > y1)) : shapes;
       if (here.length) maskedBand(ctx, o, areaLayer, T, mask, boxOfPts(here, (sh) => sh.pts, () => pad, T, cw, ch), y0, y1, (c) => paint(c, y0, y1));
