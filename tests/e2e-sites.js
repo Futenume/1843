@@ -161,6 +161,7 @@ async function run(browser, name, dev) {
   ok(said2.length === 1 && /公式アプリではありません/.test(said2[0]) && /「小説家になろう」は、株式会社ヒナプロジェクトの登録商標です。「pixiv」は、ピクシブ株式会社の登録商標です。/.test(said2[0]), '夢筆は公式アプリではないことと、登録商標のことが、書き出しの画面に書いてある');
   await open(page, { guest: true });
   ok((await notice()).length === 0, '新人賞の画面から開いたときは、投稿サイトの注意書きを出さない');
+  await open(page, { format: 'narou' });
 
   // はじめに選んでおく書き出し先は、この窓だけ（覚えている書き出し先を変えない）
   await press(page.locator('.publish .chip', { hasText: 'ルビなし' }));
