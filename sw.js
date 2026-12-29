@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'f445751fd437';
+const VERSION = '55ef655e3436';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "dc2d827a583356ea",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "2aaffad7d812a0e7",
-  "js/version.js": "14ee60fa91ef356d",
+  "js/version.js": "26603ef7317bdc30",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -98,7 +98,7 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "js/realmap.js": "a5529d6b90ad1fcb",
+  "js/realmap.js": "1aadc0fe1f3fe27a",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
@@ -112,7 +112,7 @@ const FILES = {
  * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
  */
 const LATER = {
-  "data/realmap.bin": "625ba66a1b84a36d"
+  "data/realmap.bin": "0a53b5ce4074c26e"
 };
 const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */

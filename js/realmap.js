@@ -342,6 +342,14 @@
         inn.add(q.r);
         B[0] = Math.min(B[0], b[0] + sh); B[1] = Math.min(B[1], b[1]); B[2] = Math.max(B[2], b[2] + sh); B[3] = Math.max(B[3], b[3]);
       }
+      // 小さな島国（カーボベルデ・コモロなど）：いちばん大きな島だけでなく、はなれた島も、およそ340kmまでの広さに入るなら入れる
+      const all = L.reduce((n, q) => n + q.i.area, 0);
+      if (all < 12000) for (const q of L) {
+        if (inn.has(q.r) || q.i.area < Math.max(1, all * 0.01)) continue;
+        const b = q.i.box; const sh = b[0] - B[2] > 180 ? -360 : B[0] - b[2] > 180 ? 360 : 0; const n = [Math.min(B[0], b[0] + sh), Math.min(B[1], b[1]), Math.max(B[2], b[2] + sh), Math.max(B[3], b[3])];
+        if (Math.max((n[2] - n[0]) * Math.cos((n[1] + n[3]) / 2 * RAD), n[3] - n[1]) * 111.2 > 340) continue;
+        inn.add(q.r); B.splice(0, 4, ...n);
+      }
       use = Array.from(inn); box = B;
     }
     const polar = box[1] <= -89 || box[3] >= 89.9;
@@ -985,7 +993,7 @@
     const list = D.isles.map((q) => { const l = q.r.map((r) => at.get(r.join())).filter((i) => i != null && st.has(i)); const o = { q, l, n: 0, x: 0, y: 0, b: [gw, gh, 0, 0] }; l.forEach((i) => { const s = st.get(i); o.n += s.n; o.x += s.x; o.y += s.y; o.b = [Math.min(o.b[0], s.b[0]), Math.min(o.b[1], s.b[1]), Math.max(o.b[2], s.b[2]), Math.max(o.b[3], s.b[3])]; }); return o; });
     const land = t.land.reduce((a, c) => a + c, 0);
     list.filter((o) => o.n && o.n < land * 0.6 && o.n < 9000).map((o) => Object.assign(o, { p: o.q.r.length < 2 ? 1 : o.l.every((i) => st.get(i).n < 14) ? 0 : 2 })).sort((p, q) => p.p - q.p || q.n - p.n).forEach((o) => {
-      const name = o.q.n.replace(/（.*?）/g, ''); if (out.length >= max || name === it.name || o.l.some((i) => done.has(i)) || taken.has(name) || taken.has('国 ' + name.replace(/島$/, ''))) return;
+      const name = o.q.n.replace(/（.*?）/g, ''); if (out.length >= max || name === it.name || (it.g === 'jp' && /^(本州|九州|四国)$/.test(name)) || o.l.some((i) => done.has(i)) || taken.has(name) || taken.has('国 ' + name.replace(/島$/, ''))) return;
       const n = Array.from(name).length; const cx = (o.x / o.n + 0.5) * CELL; const cy = (o.y / o.n + 0.5) * CELL; const fs = Math.round(clamp(10 + Math.sqrt(o.n) / 9, 11, 17)); const w = n * fs; const [x0, y0, x1, y1] = [o.b[0] * CELL, o.b[1] * CELL, (o.b[2] + 1) * CELL, (o.b[3] + 1) * CELL];
       const one = o.q.r.length < 2; const sp = []; const inn = (x, y) => { const k = Math.floor(y / CELL) * gw + Math.floor(x / CELL); return t.land[k] === 1 && o.l.includes(rs.ring[k]); };
       if (one && o.n > 260) for (const f of [0, -0.12, 0.12, -0.24, 0.24]) for (const g of [0, -0.12, 0.12, -0.24, 0.24]) sp.push([cx + (x1 - x0) * g, cy + (y1 - y0) * f, 1]);
@@ -999,11 +1007,11 @@
       }
     });
     // 目録には無い小さな島。大きければ中に、小さければそばに
-    if (!v.world) { const p = [0, 0]; let more = 0; (v.km < 5 ? D.islets : []).concat(D.isles2).forEach(([name, lon, lat]) => {
+    if (!v.world) { const p = [0, 0]; let more = 0; (v.km < 5 ? D.islets.map((q) => q.concat(1)) : []).concat(D.isles2).forEach(([name, lon, lat, tiny]) => {
       if (more >= 26 || taken.has(name) || v.P.near(lon, lat) < 0.2) return;
       M.to(lon, lat, p); let hit = -1; let hd = 2.6;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = Math.floor(p[0]) + dx; const y = Math.floor(p[1]) + dy; if (x < 3 || y < 3 || x > gw - 4 || y > gh - 4) continue; const k = y * gw + x; const d = Math.hypot(x + 0.5 - p[0], y + 0.5 - p[1]); if (t.land[k] && rs.ring[k] >= 0 && d < hd) { hd = d; hit = rs.ring[k]; } }
-      const s = st.get(hit); if (!s || done.has(hit) || s.n > land * 0.6) return;
+      const s = st.get(hit); if (!s || done.has(hit) || s.n > land * 0.6 || (tiny && rs.R[hit].area > 2000)) return; // 小さな島が地図に出ていないときに、そばの本土をその島と思わない
       const fs = Math.round(clamp(10 + Math.sqrt(s.n) / 9, 11, 17)); const w = Array.from(name).length * fs; const cy = (s.y / s.n + 0.5) * CELL; const cx = (s.x / s.n + 0.5) * CELL; const big = [];
       if (s.n > 260) for (const f of [0, -0.12, 0.12, -0.24, 0.24]) for (const g of [0, -0.12, 0.12, -0.24, 0.24]) big.push([cx + (s.b[2] - s.b[0]) * CELL * g, cy + (s.b[3] - s.b[1]) * CELL * f, 1]);
       for (const [x, y, inside] of big.concat([[(s.b[2] + 1) * CELL + w / 2 + 5, cy], [s.b[0] * CELL - w / 2 - 5, cy], [cx, (s.b[3] + 1) * CELL + fs * 0.9], [cx, s.b[1] * CELL - fs * 0.9]])) {
@@ -1092,7 +1100,7 @@
     const opts = Object.assign(defaults(it), o || {});
     const seed = (opts.seed || Array.from(it.id).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)) % 1e9;
     const target = it.rings();
-    const v = windowOf(it, target, opts); const M = mapper(v); const world = !!v.world;
+    const v = windowOf(it, target, opts); const M = mapper(v); const world = !!v.world; const home = it.g === 'jp' || it.g === 'ji'; // 日本の地方・都道府県・島
     yield '海岸線';
     const rs = raster(v, M, target, world || opts.around, seed);
     yield '高さと地面';
@@ -1134,7 +1142,7 @@
       map.areas = regs.areas; map.lines = map.lines.concat(regs.borders);
       const few = regs.regs.length < 2 && !opts.prefs; // 1つの国だけの地図では、題名と同じ国名は書かない
       const size = regs.size.map((n, i) => (n < (regs.regs[i].t ? 14 : 30) ? 0 : n)); const names = regs.regs.map((g) => g.name.replace(/（.*?）/g, ''));
-      names.forEach((n, i) => { if (n === it.name) size[i] = 0; }); // 地図の題名と同じ名前は、もう一度は書かない
+      names.forEach((n, i) => { if (n === it.name || (home && n === '日本')) size[i] = 0; }); // 地図の題名と同じ名前や、県や島の地図の「日本」は、書かない
       if (!few) {
         const { posOf } = E.placeRegionNames(map, t.H, regs.lab, names, size, put);
         const order = names.map((_, i) => i).filter((i) => posOf[i]).sort((p, q) => (regs.regs[q].t ? 1 : 0) - (regs.regs[p].t ? 1 : 0) || size[q] - size[p]);
@@ -1161,10 +1169,13 @@
       const lim = limOf(v); const cand = [];
       D.areas.forEach((a, i) => { if (isNear(v, D.areaPts[i], lim)) cand.push(i); });
       const seas = seasOf(v, M, t, cand.filter((i) => D.areas[i][1] === 'sea'));
+      // 県や島の地図では、日本の南の海は「太平洋」と書く（海図の区分では「フィリピン海」。日本全体の地図には、その名前も出す）
+      const south = home && it.kind !== 'japan' ? cand.find((i) => D.areas[i][0] === 'フィリピン海') : undefined; const pac = south == null ? undefined : cand.filter((i) => D.areas[i][0] === '太平洋' && seas.has(i)).sort((p, q) => seas.get(q).length - seas.get(p).length)[0];
+      if (pac != null && seas.has(south)) { seas.set(pac, seas.get(pac).concat(seas.get(south))); seas.delete(south); }
       const used = new Map(); let nS = 0; let nL = 0; const maxS = world ? 22 : clamp(Math.round(v.gw * v.gh / 9000), 4, 11); const maxL = world ? 16 : clamp(Math.round(v.gw * v.gh / 5200), 6, 18);
       const wl = new Map(D.world.lands.map((n, i) => [n, 2 + i / 100])); const rk = (i) => (world && D.areas[i][1] !== 'sea' ? wl.get(D.areas[i][0]) || 99 : D.areas[i][2]); let oceans = world;
       cand.filter((i) => rk(i) < 90).sort((p, q) => rk(p) - rk(q)).forEach((i) => {
-        const a = D.areas[i]; const sea = a[1] === 'sea'; if (oceans && rk(i) > 0) { oceans = false; rest(); } // 世界地図では、国 → 大きな海 → 町 → ほかの海や山脈 の順に
+        const a = i === south ? ['太平洋', 'sea', 0] : D.areas[i]; const sea = a[1] === 'sea'; if (oceans && rk(i) > 0) { oceans = false; rest(); } // 世界地図では、国 → 大きな海 → 町 → ほかの海や山脈 の順に
         if (used.has(a[0]) || (sea ? nS >= maxS : nL >= maxL)) return;
         const lb = areaName(v, M, t, b, a, i, { seas });
         if (lb) { map.labels.push(lb); used.set(a[0], 1); if (sea) nS++; else nL++; }

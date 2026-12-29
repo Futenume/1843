@@ -631,7 +631,7 @@ https://github.com/nvkelso/natural-earth-vector
 You may use the maps in any manner, including modifying the content and design, electronic dissemination,
 and offset printing. ... No permission is needed to use Natural Earth."
 
-Terrain Tiles（陸の高さ）
+Terrain Tiles（陸の高さと、日本の小さな島の海岸線）
 https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 使ったタイルの出どころ：
 * Mapzen

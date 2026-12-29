@@ -1,6 +1,6 @@
 /*
  * 現実の地図のデータの材料を、build.mjs が読む形にする。
- *   node tools/realmap/prep.mjs lists   <材料のフォルダ>   … 集める高さのタイルの一覧（t5.list・t7.list・t9.list・t10.list）
+ *   node tools/realmap/prep.mjs lists   <材料のフォルダ>   … 集める高さのタイルの一覧（t5・t7・t9・t10・t11・t12 の .list）
  *   node tools/realmap/prep.mjs heights <材料のフォルダ>   … 集めたタイルを、1枚の高さの絵（e5.i16・e7.i16）にまとめる
  *   node tools/realmap/prep.mjs isles   <材料のフォルダ>   … 日本の小さな島の海岸線と山を、タイルから読み直す（isles.json。3分ほど）
  */
