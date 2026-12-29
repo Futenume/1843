@@ -2245,7 +2245,7 @@
    * 方位記号の置き場所：手描きの世界地図のように、広く開けた海の中に大きめに（方位線はここから放射状に引かれる）。
    * 題名の帯・海の名前・船や海の生き物・極地の氷を避ける。よい所がなければ右上の隅に小さく
    */
-  function compassSpot(map, H) {
+  function compassSpot(map, H, busy) {
     const { gw, gh, cell } = map;
     const W = gw * cell; const Hp = gh * cell;
     const CD = coastDistance(H, gw, gh);
@@ -2272,6 +2272,7 @@
         if (edge < rad + 60) continue; // 地図の縁にくっつけない（海の中に浮かべる）
         if (px < 300 && py > Hp - 90) continue; // 左下の縮尺
         if (avoid.some((q) => Math.hypot(q.x - px, q.y - py) < q.r + rad * 0.6)) continue;
+        if (busy && busy(px, py, rad)) continue;
         // 開けた所ほどよい。地図の中央より、左右の海に寄せる（中央は大陸や題名のじゃまになりやすい）
         const side = Math.abs(px / W - 0.5) * 2;
         const sc = rad + side * 5 - Math.abs(py / Hp - 0.5) * 6;

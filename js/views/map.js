@@ -2112,6 +2112,8 @@
   };
   const BIOME_COST = [1.2, 1.5, 1.4, 2.0, 1.6, 2.0, 1.2, 1.5, 1.1, 1.3];
   const ROAD_KINDS = ['highway', 'road', 'trail', 'rail'];
+  /** 山や森の絵の上に描く線：道と、「山や森の上に描く」にした国境（現実の地図の境など） */
+  const overLine = (ln) => ROAD_KINDS.includes(ln.kind) || (ln.kind === 'border' && !!ln.over);
   /** 山・木の素材（町や建物より先に、道より下に描く。下の層に入る） */
   const NATURAL_CATS = { '山・丘': 1, '木・植物': 1 };
   /** 地形を描く筆（地名や素材の絵は変えない） */
@@ -4222,12 +4224,12 @@
       // 川は陸の上だけに描き、海や湖に入ったら水面に溶け込ませる
       if (rivers.length) yield* drawRivers(ctx, rivers, pl, layerHidden('terrain') ? null : (opts.mask || M.mask), NB, opts.slice);
       // 航路・国境・城壁は素材の下。道は山や森の上に描く（森や山の陰に隠れないように）
-      sorted.forEach((ln) => { if (ln.kind !== 'river' && ln.kind !== 'stream' && !ROAD_KINDS.includes(ln.kind)) drawPath(ctx, ln, pl); });
+      sorted.forEach((ln) => { if (ln.kind !== 'river' && ln.kind !== 'stream' && !overLine(ln)) drawPath(ctx, ln, pl); });
       yield ctx.canvas;
     }
     // 素材は2回に分けて描く：山・木 → 道 → 町・建物など（道が町の絵の上を横切らないように）
     const isNatural = (s) => { const a = AS.BY_ID[s.a]; return !!(a && NATURAL_CATS[a.cat]); };
-    const drawRoads = () => { sorted.forEach((ln) => { if (ROAD_KINDS.includes(ln.kind)) drawPath(ctx, ln, pl); }); if (!layerHidden('paths')) drawBridges(ctx, m.lines, pl); };
+    const drawRoads = () => { sorted.forEach((ln) => { if (overLine(ln)) drawPath(ctx, ln, pl); }); if (!layerHidden('paths')) drawBridges(ctx, m.lines, pl); };
     // 素材の影（Inkarnate の「影」のように、建物・遺跡・船などの右下に落ちる、やわらかい影）
     const SHADOW_CATS = { '町・建物': 1, '和風': 1, '不思議・遺跡': 1, '紋章・旗': 1, '海': 1 };
     const shadowOn = st.stampShadow !== false && !view.thumb;
@@ -8253,7 +8255,7 @@
       UI.field('国・領域の塗り方', h('select', { class: 'input', onchange: (e) => { set('areaStyle', e.target.value); renderInspector(); } },
         [['fill', '中まで塗る'], ['edge', '境の内側だけ（うすれる色の帯）']].map(([v, l]) => h('option', { value: v, selected: (st.areaStyle || (E.PALETTES[st.palette] || {}).areaStyle || 'fill') === v }, l)))),
       UI.field('地名の大きさ', h('select', { class: 'input', onchange: (e) => { set('labelScale', parseFloat(e.target.value)); renderInspector(); } },
-        [[0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
+        [[0.65, 'とても小さく'], [0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
       h('div', { class: 'grid-2' },
         sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）']].concat(geo && !geo.whole ? [['geo', '経緯線（度数つき）']] : [], [['latlon', '経緯線（世界地図）']]), 'マス目'),
         UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) }))),
