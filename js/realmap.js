@@ -514,7 +514,7 @@
   // ───────────────── 高さと地面 ─────────────────
   /** 高さの格子の値（0〜1）。こまかい格子がある所はそれを使い、格子の縁では、あらい格子となめらかにつなぐ */
   function reliefAt(lon, lat) {
-    let left = 1; let sum = 0;
+    let left = 1; let sum = 0; lat = clamp(lat, -85.9, 83.9); // 高さの格子は、南緯86度・北緯84度まで
     if (lon > 180) lon -= 360; else if (lon < -180) lon += 360;
     for (const g of D.reliefs) {
       const [w, s, e, n] = g.b;
@@ -547,7 +547,7 @@
   /** 1マスより小さい島の、真ん中のマスの高さ（となりの海との間で、岸がちょうどその大きさになるように） */
   const dotHeight = (r, sea) => clamp(r / Math.max(0.12, 1 - r) * -sea, 0.012, 0.09);
 
-  function terrain(v, M, rs, lakes, seed) {
+  function terrain(v, M, rs, lakes, seed, ridge) {
     const E = NS.MapEngine; const { gw, gh } = v; const N = gw * gh; const p = [0, 0];
     const cd = new Float32Array(N).fill(99);
     rs.coasts.forEach((c) => near4(cd, gw, gh, c.c));
@@ -636,7 +636,7 @@
       M.from(x + 0.5 + bend(x, y, 3), clamp(y + 0.5 + bend(x, y, 9), 0.1, gh - 0.1), p);
       const cv = coverAt(p[0], p[1]); const g = GROUND[cv] || GROUND[0];
       if (cv >= 9) bare[k] = cv;
-      if (cv === 9 && world) H[k] = Math.min(H[k], 0.43); // 世界地図の配色は、高い雪原を岩の色にするので、氷は低めに
+      if (cv === 9 && (world || Math.abs(p[1]) > 58)) H[k] = ridge && ridge[k] && cd[k] > 1 ? 0.42 + 0.24 * ridged(x * 0.09 + seed % 97, y * 0.09) : Math.min(H[k], world ? 0.43 : 0.41); // 高い雪原は岩の色になるので、氷は低めに。氷の上に出ている山脈だけ、山に
       const lat = Math.abs(p[1]); const r = rel[k];
       const n = clamp(((E.vnoise(x * ns * 1.6 + seed % 71, y * ns * 1.6) * 0.62 + E.vnoise(x * ns * 4 + 31, y * ns * 4 + 7) * 0.38) - 0.5) * 2.1 + 0.5, 0, 1);
       const trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * smooth(r, 0.08, 0.24) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
@@ -667,6 +667,13 @@
   /** 地図の近くにあるか（点のどれかが） */
   const isNear = (v, a, lim) => { if (v.world) return true; for (let i = 0; i < a.length; i += 2) if (v.P.near(a[i], a[i + 1]) > lim) return true; return false; };
   const limOf = (v) => (v.world ? -2 : Math.cos(Math.min(Math.PI, Math.hypot(v.gw, v.gh) / 2 * v.km * 1.05 / EARTH)));
+
+  /** 氷でおおわれた土地で、氷の上に頭を出している山脈のマス */
+  function iceRidges(v, M) {
+    const out = new Uint8Array(v.gw * v.gh); const lim = limOf(v);
+    D.areas.forEach((a, i) => { if (a[1] === 'range' && isNear(v, D.areaPts[i], lim)) scan(toCells(D.areaPts[i], M, 0, false), v.gw, v.gh, 1, (y, x0, x1) => { if (x1 > x0) out.fill(1, y * v.gw + x0, y * v.gw + x1); }); });
+    return out;
+  }
 
   function lakesOf(v, M) {
     const lim = limOf(v); const out = []; const min = v.world ? 1.6 : 2.2;
@@ -917,16 +924,18 @@
         b.addText(pts, fs); out.push(lb); o.l.forEach((i) => done.add(i)); return;
       }
     });
-    // 目録には無い小さな島（日本だけ）。名前だけを、そばに
-    if (v.km < 5) { const p = [0, 0]; let more = 0; D.islets.forEach(([name, lon, lat]) => {
+    // 目録には無い小さな島。大きければ中に、小さければそばに
+    if (!v.world) { const p = [0, 0]; let more = 0; (v.km < 5 ? D.islets : []).concat(D.isles2).forEach(([name, lon, lat]) => {
       if (more >= 26 || taken.has(name) || v.P.near(lon, lat) < 0.2) return;
       M.to(lon, lat, p); let hit = -1; let hd = 2.6;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = Math.floor(p[0]) + dx; const y = Math.floor(p[1]) + dy; if (x < 3 || y < 3 || x > gw - 4 || y > gh - 4) continue; const k = y * gw + x; const d = Math.hypot(x + 0.5 - p[0], y + 0.5 - p[1]); if (t.land[k] && rs.ring[k] >= 0 && d < hd) { hd = d; hit = rs.ring[k]; } }
-      const s = st.get(hit); if (!s || done.has(hit) || s.n > 2600) return;
-      const fs = 11; const w = Array.from(name).length * fs; const cy = (s.y / s.n + 0.5) * CELL; const cx = (s.x / s.n + 0.5) * CELL;
-      for (const [x, y] of [[(s.b[2] + 1) * CELL + w / 2 + 5, cy], [s.b[0] * CELL - w / 2 - 5, cy], [cx, (s.b[3] + 1) * CELL + fs * 0.9], [cx, s.b[1] * CELL - fs * 0.9]]) {
+      const s = st.get(hit); if (!s || done.has(hit) || s.n > land * 0.6) return;
+      const fs = Math.round(clamp(10 + Math.sqrt(s.n) / 9, 11, 17)); const w = Array.from(name).length * fs; const cy = (s.y / s.n + 0.5) * CELL; const cx = (s.x / s.n + 0.5) * CELL; const big = [];
+      if (s.n > 260) for (const f of [0, -0.12, 0.12, -0.24, 0.24]) for (const g of [0, -0.12, 0.12, -0.24, 0.24]) big.push([cx + (s.b[2] - s.b[0]) * CELL * g, cy + (s.b[3] - s.b[1]) * CELL * f, 1]);
+      for (const [x, y, inside] of big.concat([[(s.b[2] + 1) * CELL + w / 2 + 5, cy], [s.b[0] * CELL - w / 2 - 5, cy], [cx, (s.b[3] + 1) * CELL + fs * 0.9], [cx, s.b[1] * CELL - fs * 0.9]])) {
         const lb = { id: 'lb' + E.sid(), x: r1(x), y: r1(y), text: name, style: 'range', size: fs, spacing: 0.05, rotation: 0, vertical: false, curve: 0, gen: 'feature' }; const pts = E.labelGlyphs(lb);
-        if (pts.some(([a, c]) => t.land[Math.floor(c / CELL) * gw + Math.floor(a / CELL)] === 1) || !b.freeText(pts, fs, 2)) continue;
+        const on = (a, c) => { const k = Math.floor(c / CELL) * gw + Math.floor(a / CELL); return t.land[k] === 1 && (!inside || rs.ring[k] === hit); };
+        if ((inside ? !pts.every(([a, c]) => on(a, c)) : pts.some(([a, c]) => on(a, c))) || !b.freeText(pts, fs, 2)) continue;
         b.addText(pts, fs); out.push(lb); done.add(hit); more++; return;
       }
     }); }
@@ -940,6 +949,7 @@
     if (sea) cells = opt.seas.get(i) || []; else scan(toCells(D.areaPts[i], M, 0, false), gw, gh, 1, (y, x0, x1) => { for (let x = x0; x < x1; x++) { const k = y * gw + x; if (t.land[k]) cells.push(k); } });
     if (cells.length < 12) return null;
     // その場所の、ほんの端だけがうつる地図では、名前を書かない
+    if (!sea && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.02) return null;
     if (cells.length < gw * gh * (sea ? 0.045 : 0.06) && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.2) return null;
     const n = Array.from(name).length;
     let mx = 0; let my = 0; cells.forEach((k) => { mx += k % gw; my += Math.floor(k / gw); }); mx = mx / cells.length + 0.5; my = my / cells.length + 0.5;
@@ -1011,7 +1021,7 @@
     const v = windowOf(it, target, opts); const M = mapper(v); const world = !!v.world;
     const rs = raster(v, M, target, world || opts.around, seed);
     const lakes = opts.rivers === false ? [] : lakesOf(v, M);
-    const t = terrain(v, M, rs, lakes, seed);
+    const t = terrain(v, M, rs, lakes, seed, world || Math.abs(v.lat0) < 55 ? null : iceRidges(v, M));
     const W = v.gw * CELL; const Hp = v.gh * CELL;
 
     const style = E.defaultStyle(opts.palette || (world ? 'watercolor' : 'teal'));
