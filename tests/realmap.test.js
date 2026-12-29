@@ -65,6 +65,25 @@ test('日本の小さな島：県・大きさ・形が正しく、諸島の地�
   Object.entries(all).forEach(([id, pts]) => { const it = R.item(id); const v = R._t.windowOf(it, it.rings(), {}); const M = R._t.mapper(v); const q = [0, 0]; pts.forEach(([x, y]) => { M.to(x, y, q); assert.ok(q[0] > 4 && q[1] > 4 && q[0] < v.gw - 4 && q[1] < v.gh - 4, `${it.name} の地図の外：${x},${y}`); }); });
 });
 
+test('地図の枠：選んだ国や地方の島が、枠の線で切れない（日本の択捉島など）', () => {
+  const T = R._t; const D = T.data(); const q = [0, 0];
+  // 日本：東の端（択捉島 東経148.9度）・北の端（北緯45.55度）・西の端（与那国島）・南の端（沖ノ鳥島は小さすぎるので、火山列島）が、余白をあけて入る
+  const jp = R.item('c:JPN'); const v = T.windowOf(jp, jp.rings(), {}); const M = T.mapper(v);
+  [[148.85, 45.35], [146.9, 44.45], [142.0, 45.5], [123.0, 24.45], [141.3, 24.8]].forEach(([x, y]) => { M.to(x, y, q); assert.ok(q[0] > 6 && q[1] > 6 && q[0] < v.gw - 6 && q[1] < v.gh - 6, `日本の地図の端に近い：${x},${y} → ${q.map(Math.round)} / ${v.gw}×${v.gh}`); });
+  // どの地図でも：その国や地方の島で、枠の内と外の両方にまたがる物がない（大きな陸の一部だけを見せる地図と、点にもならない島はのぞく）
+  const cut = []; let n = 0;
+  R.list().forEach((it) => {
+    if (it.kind === 'world') return; n++; const rings = it.rings(); const w = T.windowOf(it, rings, {}); const m = T.mapper(w); let main = true;
+    for (const [i, k] of rings.slice().sort((a, b) => T.info(b[0], b[1]).area - T.info(a[0], a[1]).area)) {
+      const f = T.info(i, k); if (f.hole || w.near((f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2) < 0.2) continue; let inn = 0; let out = 0;
+      T.points(i, k, (x, y) => { m.to(x, y, q); if (q[0] > 0 && q[1] > 0 && q[0] < w.gw && q[1] < w.gh) inn++; else out++; });
+      if (!inn) continue; if (main && out) return; main = false;
+      if (out && f.area > 3 * w.km * w.km) cut.push(`${it.name}：${Math.round(f.area)}km²（${f.box.map((z) => z.toFixed(1))}）`);
+    }
+  });
+  assert.ok(n > 400 && D); assert.deepStrictEqual(cut, []);
+});
+
 test('外国の小さな島：広さが資料の数字に近く、名前が出る。陸の輪の中に、にせの陸の輪が無い', () => {
   const D = R._t.data(); const inside = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
   const at = (lon, lat) => { let best = null; D.shapes.forEach((s, i) => D.rings[i].forEach((_, k) => { const q = R._t.info(i, k); if (q.hole || lon < q.box[0] - 0.01 || lon > q.box[2] + 0.01 || lat < q.box[1] - 0.01 || lat > q.box[3] + 0.01) return; if (!best || q.area < best) best = q.area; })); return best; };

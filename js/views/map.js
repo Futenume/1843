@@ -585,7 +585,7 @@
         btn('全体', { ghost: true, small: true, title: '全体を表示（0）', onClick: fit })),
       h('div', { class: 'toolbar-group' },
         layersBtn,
-        btn('書き出し', { icon: 'image', small: true, title: '画像（PNG）として書き出す', onClick: exportDialog }),
+        btn('画像で保存', { icon: 'image', small: true, title: '地図を、画像（PNG・JPEG）にして保存する', onClick: exportDialog }),
         btn('詳細', { ghost: true, small: true, class: 'zoom-ok', title: 'パネルを表示/隠す', onClick: toggleSheet }),
         btn('', { icon: 'info', ghost: true, class: 'map-keys zoom-ok', title: 'キー操作の一覧（?）', onClick: showShortcuts })));
 
@@ -7218,15 +7218,15 @@
     const upd = () => {
       const k = opts.find(([v]) => v === sel.value)[1];
       const px = M.W * k * M.Hpx * k;
-      warn.textContent = px > 16e6 ? 'とても大きな画像です。書き出しに時間がかかり、スマートフォンでは失敗することがあります（そのときは小さい大きさを選んでください）。' : '大きいほどきれいですが、書き出しに時間がかかります。';
+      warn.textContent = px > 16e6 ? 'とても大きな画像です。保存に時間がかかり、スマートフォンでは失敗することがあります（そのときは小さい大きさを選んでください）。' : '大きいほどきれいですが、保存に時間がかかります。';
     };
     sel.addEventListener('change', upd);
     upd();
     UI.modal({
-      title: '画像として書き出す',
+      title: '地図を、画像で保存',
       body: h('div', { class: 'stack' }, h('div', { class: 'grid-2' }, UI.field('大きさ', sel), UI.field('形式', fmt)), warn,
-        h('p', { class: 'muted small' }, '隠しているレイヤーは書き出されません。枠・題名・縮尺・凡例は「地図の設定」で選べます。印刷するときは、用紙の向きを地図に合わせてください。')),
-      actions: [{ label: 'キャンセル', ghost: true }, { label: '書き出す', primary: true, onClick: () => { exportPng(opts.find(([v]) => v === sel.value)[1], fmt.value); } }],
+        h('p', { class: 'muted small' }, '隠しているレイヤーは、画像に入りません。枠・題名・縮尺・凡例は「地図の設定」で選べます。印刷するときは、用紙の向きを地図に合わせてください。')),
+      actions: [{ label: 'キャンセル', ghost: true }, { label: '保存する', primary: true, onClick: () => { exportPng(opts.find(([v]) => v === sel.value)[1], fmt.value); } }],
     });
   }
 
@@ -7249,7 +7249,7 @@
     for (let y = 0; y < ih; y += 48) {
       E.renderTerrain(M.map, M.H, M.B, img, 0, y, iw, Math.min(ih, y + 48), scale, mimg);
       if (y % 240 === 0) {
-        M.progress.textContent = `書き出し中… ${Math.round((y / ih) * 100)}%`;
+        M.progress.textContent = `画像を作っています… ${Math.round((y / ih) * 100)}%`;
         await new Promise((r) => setTimeout(r, 0));
         if (!M) return;
       }
@@ -7283,16 +7283,16 @@
       g.fillRect(0, 0, iw, ih);
       g.drawImage(c, 0, 0);
       bg.toBlob((blob) => {
-        if (!blob) { toast('書き出せませんでした（画像が大きすぎる可能性があります）', 'error'); return; }
+        if (!blob) { toast('保存できませんでした（画像が大きすぎる可能性があります）', 'error'); return; }
         UI.download(UI.safeFilename(M.map.name) + '.jpg', blob);
-        toast('JPEG を書き出しました');
+        toast('画像（JPEG）を保存しました');
       }, 'image/jpeg', 0.92);
       return;
     }
     c.toBlob((blob) => {
-      if (!blob) { toast('書き出せませんでした（画像が大きすぎる可能性があります）', 'error'); return; }
+      if (!blob) { toast('保存できませんでした（画像が大きすぎる可能性があります）', 'error'); return; }
       UI.download(UI.safeFilename(M.map.name) + '.png', blob);
-      toast('PNG を書き出しました');
+      toast('画像（PNG）を保存しました');
     }, 'image/png');
   }
 
@@ -8692,7 +8692,7 @@
           updateHint();
           draw();
         } }),
-        btn('画像で書き出す', { icon: 'image', small: true, onClick: exportDialog })),
+        btn('画像で保存', { icon: 'image', small: true, onClick: exportDialog })),
       h('div', { class: 'row wrap' },
         btn('地図を複製', { icon: 'copy', small: true, ghost: true, onClick: () => {
           const copy = JSON.parse(JSON.stringify(m));

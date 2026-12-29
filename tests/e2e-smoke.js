@@ -558,16 +558,16 @@ function assert(cond, msg) {
     assert(/^label:[^,]+$/.test(s1) && /^stamp:[^,]+$/.test(s2) && s3 === s2 && s4 === s1 && s5 === s2 && /文字の下に素材があります/.test(tip),
       '地名の文字の下に素材があるとき、同じ所をもう一度クリックすると下の素材を選べ、選んだ素材はそのままつかめる（はじめての時は知らせる）' + (s5 === s2 ? '' : JSON.stringify([s1, s2, s3, s4, s5, tip])));
   }
-  await page.getByRole('button', { name: '書き出し', exact: true }).click();
+  await page.locator('.map-topbar').getByRole('button', { name: '画像で保存', exact: true }).click();
   await page.locator('.modal').getByLabel('大きさ', { exact: true }).selectOption('1');
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '書き出す' }).click()]);
-  assert(/\.png$/.test(download.suggestedFilename()), 'PNG を書き出せる（' + download.suggestedFilename() + '）');
-  // JPEG（白い下地）でも書き出せる
-  await page.getByRole('button', { name: '書き出し', exact: true }).click();
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '保存する', exact: true }).click()]);
+  assert(/\.png$/.test(download.suggestedFilename()), 'PNG で保存できる（' + download.suggestedFilename() + '）');
+  // JPEG（白い下地）でも保存できる
+  await page.locator('.map-topbar').getByRole('button', { name: '画像で保存', exact: true }).click();
   await page.locator('.modal').getByLabel('大きさ', { exact: true }).selectOption('1');
   await page.locator('.modal').getByLabel('形式').selectOption('jpeg');
-  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '書き出す' }).click()]);
-  assert(/\.jpe?g$/.test(dl2.suggestedFilename()), 'JPEG を書き出せる（' + dl2.suggestedFilename() + '）');
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '保存する', exact: true }).click()]);
+  assert(/\.jpe?g$/.test(dl2.suggestedFilename()), 'JPEG で保存できる（' + dl2.suggestedFilename() + '）');
   await page.screenshot({ path: path.join(OUT, 'map-edited.png') });
 
   // 自動で作った国の地図：川・山脈・森の名前と、地名をまとめて設定資料に登録
