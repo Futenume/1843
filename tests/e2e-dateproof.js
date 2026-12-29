@@ -365,7 +365,7 @@ async function back(browser) {
   const json = JSON.parse(file.data.toString('utf8'));
   ok(json.proofs && json.proofs[pid] && json.proofs[pid].items.length === 2 && Object.values(json.proofs[pid].texts).every((x) => typeof x === 'string') && Object.keys(json.proofs[pid].texts).length === 3, '作品のバックアップに、証拠と、その時の本文が入る');
   ok(!JSON.stringify(json.project || json.projects || json.chapters).includes('dateproof') && !JSON.stringify(json.project || {}).includes(mine.items[0].nonce), '作品の部分には、何も足さない');
-  await shut(page);
+  await page.waitForSelector('.modal .bk-done'); await shut(page); // 「書き出しました」の画面は、少しあとに出る
   // ほかの端末で読み込む
   const b = await open(browser, PHONE, { R }); const q = b.page; const n = b.seen.length;
   const load = async (pg, data, name) => { const [ch] = await Promise.all([pg.waitForEvent('filechooser'), pg.evaluate(() => { Tsuzuri.App.importBackup(); })]); await ch.setFiles({ name, mimeType: 'application/json', buffer: data }); };
