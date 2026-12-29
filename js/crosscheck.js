@@ -852,6 +852,60 @@
       });
     },
   });
+  // ───── 亡くなったあと・生まれる前（年表と、人物の設定に書いた年） ─────
+  const DIES = '(?:病|戦|事故|焼|溺|急|凍|餓|獄|討ち|轢)死|死[ぬにすっん]|死(?=$|去|亡|。|、|と)|亡くな|没(?=$|する|し|。)|息を引き取|息絶え|命を(?:落と|失)|逝(?=[くっきい]|去)|他界|絶命|落命|崩御|薨去|帰らぬ人|最期を(?:遂|迎)|殺され|処刑され|処刑(?=$|。)|暗殺され|討たれ|討ち取られ|自害|自決'; const BORN = '生まれ(?!変|つき|持|故郷|育)|誕生(?!日|会|祝)|産声';
+  const RE_DIENOT = /死にかけ|死にそう|死に別れ|死に(?:至る病|場所|目|物狂|急)|死なな|瀕死|必死|決死|九死|生死|仮死|死神|死者|死体|死闘|死守|ふり|(?:こと|もの)に(?:され|な)|と(?:され|思われ|信じ|噂)|偽|免れ|覚悟|未遂|恐れ|危機|淵|宣告|予言|呪い|知[りるっ]|知らせ|弔|葬|命日|法要|追悼|供養|よみがえ|蘇|甦|生き返|復活|生まれ変わ|転生/;
+  /** 題や設定の文で、亡くなった人・生まれた人。「セレナの母が亡くなる」は、セレナではない */
+  function whoIn(S, words, K) {
+    const got = new Set(); const M = S.M.filter((x) => x.entryId && K.isPerson(x.entryId)).map((x) => ({ id: x.entryId, s: x.start - S.base, e: x.end - S.base }));
+    all(re(words), S.str).forEach((d) => {
+      const fit = (x) => { if (x.e > d.index) return false; const mid = S.str.slice(x.e, d.index); if (/を$/.test(mid)) return false; if (/^[\s　、：:]?$/.test(mid)) return true; if (/^の$/.test(mid)) return true; if (/^(?:と|や|・|、)[一-龠々ァ-ヴーA-Za-z0-9０-９]{1,12}(?:が|は|も)[^がは。]*$/.test(mid)) return true; const v = S.C[chunkAt(S.C, d.index)]; if (/^(?:は|も)/.test(mid) && v && link(v) && !/^(?:の(?=[はがを])|こと|とき|時|夜|日|朝|年|あと|後)/.test(S.str.slice(v.e))) return false; /* 「セレナは、戦で死んだ兄の…」 */ return /^(?:が|は|も)/.test(mid) && !/が|。/.test(mid.slice(1)); };
+      M.forEach((x) => { if (fit(x)) { got.add(x.id); return; } const y = M.find((q) => q.s > x.e && q.s - x.e <= 2 && /^(?:と|や|、|・)$/.test(S.str.slice(x.e, q.s)) && fit(q)); if (y) got.add(x.id); });
+    }); return [...got];
+  }
+  /** もう亡くなった人が出てきても、おかしくない文（墓・思い出・いない・幽霊…） */
+  const RE_DEADOK = /死|亡|墓|眠って|永い眠り|いな(?:い|く|か)|いませ|この世|去っ(?:て|た)(?:から|あと|後|か)|遺|残した|残して|言ってい|教えて(?:くれ|い)た|生前|生きてい(?:た[らな]|れ)|葬|弔|冥福|語り継|祀|偲|思い出|思い返|面影|形見|写真|肖像|銅像|石像|の像|(?<!精)霊|幻|夢|声が(?:聞こえ|よみがえ|蘇|した)|記憶|として|名を|名前|なら(?:、|$|ば|き)|(?:よう|みたい)(?:に|な|だ)|らしい|という|はず|だろう|ても|天国|空の上|見守|魂|命日|法事/;
+  const RE_NOTYET = /前世|生まれ(?:る|て(?:い|も)|変わ)|先祖|祖先|同じ名|名を継|名前|まだ(?:い|存在)|なら(?:、|$|ば|き)|(?:よう|みたい)(?:に|な|だ)|という|だろう|夢|幻|過去へ|時を(?:さかのぼ|遡|越え|超え)/;
+  const RE_ATEV = /^[ぁ-ん]{0,3}?(?:の)?(?:夜|朝|日|晩|昼|とき|時(?!間)|頃|ころ|さなか|最中|際|あと|後|翌|直後|当日)(?!の?(?:前|まえ))/;
+  const RE_WITH = /^(?:と(?:いっしょに|一緒に|ともに|共に|二人で|ふたりで|並んで)?(?:、)?(?:[^、。]{0,8}?)(?:踊[っりる]|話[しす]|会[いっう]|笑い合|語[りら]|歩[いく]|並[んぶ]|暮ら|食事|旅を|別れ|再会|手を(?:つな|繋|取)|見つめ合|結婚|出会)|に(?:、)?(?:[^、。]{0,6}?)(?:会[いっう](?!た[くいか])|話しかけ|手を振|声をかけ|尋ね|抱きつ|駆け寄|手渡)|を(?:、)?(?:[^、。]{0,6}?)(?:抱きし|抱きよ|迎え(?:に|入)|呼び止|見送))/;
+  /** 本文の時（年・日付・「三年前」・何日目・ほかの出来事）が、その人の亡くなったあと（end）か、生まれる前（start）になっていないか */
+  const lifeFactOf = (d) => rule({
+    kind: d.kind, key: (d.end ? 'dead' : 'born') + 'at', ev: d.ev ? d.ev.i : undefined, gate: null,
+    judge(S, f, K, out) {
+      if (S.unreal || S.dlg || !S.C.some((c) => c.ent === f.owner || !c.ent && /^彼女?$/.test(c.c))) return; if ((d.end ? RE_DEADOK : RE_NOTYET).test(S.str)) return; const T0 = d.time; const YD = K.yearDays; const MD = K.monthDays;
+      const off = (t, w) => (d.end ? t >= T0.t + T0.w : t + w <= T0.t); const verb = (a, b) => S.C.some((q) => q.s >= a && q.e <= b && (q.kind === 'v' || !!q.x)); const era = (x) => !(x.era && T0.era && x.era !== T0.era && !T0.era.includes(x.era) && !x.era.includes(T0.era));
+      // その文の時。年のない日付は、すぐ前に書いてある年から
+      const list = []; const ds = dates(S, K); const abs = (x, s, e, w, head) => { if (T0.rel || !era(x)) return; const t = x.y * YD + (x.m ? (x.m - 1) * MD : 0) + (x.d ? x.d - 1 : 0); if (off(t, x.d ? 1 : x.m ? MD : YD)) list.push({ s, e, w, head }); };
+      ds.forEach((x) => { if (x.y != null) abs(x, x.s, x.e, x.w); else if (S.head && S.head.y != null && x.m) abs(Object.assign({}, x, { y: S.head.y, era: S.head.era }), x.s, x.e, x.w); }); if (!ds.length && S.head && S.head.y != null) abs(S.head, -1, -1, S.head.w, true);
+      const now = d.ev ? K.nowOf(d.ev) : null; if (now && !now.soft) spans(S).forEach((x) => { const aft = /^(?:も|ほど|くらい|近く|以上|あまり|ばかり)?前/.exec(S.str.slice(x.e)); if (!aft) return; const u = /年/.test(x.u) ? YD : /月/.test(x.u) ? MD : /週/.test(x.u) ? 7 : 1; const n = (x.n || 1) * u; const tol = u === 1 ? 1 : u * 0.95; if (off(now.t - n - tol, now.w + tol * 2)) list.push({ s: x.s, e: x.e + aft[0].length, w: S.str.slice(x.s, x.e + aft[0].length) }); });
+      if (T0.rel === 'n' && T0.n) all(re(`(${NUM})日目`), S.str).forEach((m) => { if (/(?:て|で|から)(?:、)?(?:ちょうど|まだ)?$/.test(S.str.slice(0, m.index)) && !/(?:この世界|異世界|こちら|召喚|転移|飛ばされ)[^、。]{0,8}(?:て|で|から)(?:、)?(?:ちょうど|まだ)?$/.test(S.str.slice(0, m.index))) return; const n = toNum(m[1]); if (n > 0 && off(n - 1, 1)) list.push({ s: m.index, e: m.index + m[0].length, w: m[0] }); });
+      if (d.ev) evHits(S, K).forEach((h) => { if (h.ref || h.ev === d.ev || !h.ev.time || h.ev.lane !== d.ev.lane || h.ev.yearly || !off(h.ev.time.t, h.ev.time.w) || !(h.full || h.uniq) || !RE_ATEV.test(S.str.slice(h.act ? h.act[2] : h.e))) return; list.push({ s: h.s, e: h.act ? h.act[2] : h.e, w: evText(h.ev), ev: true }); });
+      if (!list.length) return; const note = (x) => `この文は${x.ev ? '、' + x.w : `「${x.w}」`}のことで、${d.end ? '亡くなったあと' : '生まれる前'}になります`;
+      S.C.forEach((c, i) => {
+        const pro = !c.ent && /^彼女?$/.test(c.c); if (!(c.ent === f.owner || pro && S.pron(c.c) === f.owner) || !/^(?:たち)?(?:は|が|も)(?!な)/.test(c.p)) return; const C = S.C;
+        let v = C.findIndex((x, k) => k >= i && (x.kind === 'v' || !!x.x || k > i && /^(?:だ|で(?:あ|し|す)|。|$)/.test(x.t))); if (v < 0) return; while (C[v + 1] && !C[v].brk && C[v + 1].kind === 'v') v++; const aft = S.str.slice(C[v].e); if (/^が/.test(c.p) && link(C[v]) && !/^(?:の(?=[をはが])|とき|時|瞬間|姿|様子|声|ので|のに)/.test(S.str.slice(C[v].ce).replace(/^[ぁ-ん]*?(?:た|だ|る|う|く|す|つ|ぬ|む|ぶ|ぐ)(?=の|と|時|瞬|姿|様|声)/, ''))) return;
+        if (NEG.test(C[v].t + aft.slice(0, 2)) || /(?:な(?:い|かった|く)|ず|ぬ|ません(?:でした)?)。?$/.test(S.str)) return;
+        const x = list.find((q) => { if (q.head) return true; const a = S.str.slice(q.e); if (/^(?:から|まで|以来|より|生まれ|製|版|以前)/.test(a)) return false; if (q.e <= c.s) return !verb(q.e, c.s) || q.ev || q.s <= 3 && /^(?:の[^、。はがをに]{1,6}|に|は|には)?、/.test(a); const k = C[chunkAt(C, q.s)]; return !verb(c.ce, q.s) && !(k && k.next && link(k.next) === 'rel'); }); if (!x) return;
+        S.o = { id: f.owner, how: 'subj', sure: 1 }; out(x.ev || pro ? 'maybe' : 'bad', c.s, c.ce, note(x));
+      });
+      // 「セレナと踊った」「セレナに手を振った」：いっしょに何かをしている
+      S.C.forEach((c, i) => { if (c.ent !== f.owner) return; const m = RE_WITH.exec(c.t + (c.brk ? '、' : '') + S.str.slice(c.e)); if (!m || /(?:な(?:い|かった|く)|ず|ぬ|ません(?:でした)?|たかった|たい|たら|れば)。?$/.test(S.str)) return; const x = list.find((q) => q.head || q.e <= c.s && (!verb(q.e, c.s) || q.s <= 3 && /^(?:の[^、。はがをに]{1,6}|に|は|には)?、/.test(S.str.slice(q.e)))); if (!x) return; S.o = { id: f.owner, how: 'subj', sure: 1 }; out('maybe', c.s, c.ce, note(x)); });
+    },
+  });
+
+  /** その人が、いくつで・なにで亡くなったか。生きている間の年齢が、それより上になっていないか */
+  const diedFact = (d) => rule({
+    kind: d.kind, key: 'died', ev: d.ev ? d.ev.i : undefined, gate: null,
+    judge(S, f, K, out) {
+      if (S.unreal) return; const says = !RE_DIENOT.test(S.str) && whoIn(S, DIES, K).includes(f.owner); const lv = S.dlg ? 'maybe' : 'bad'; const me = { id: f.owner, how: 'subj', sure: 1 }; const n0 = re(`享年(${NUM})`, '').exec(S.str);
+      if (says || n0 && mine(S, n0.index, f)) {
+        S.o = me; const c2 = causeOf(S.str); if (says && d.cause.length && c2.length) { const r = CAUSES.find(([x]) => x === c2[0])[1].exec(S.str); out(c2.some((x) => d.cause.includes(x)) ? 'same' : lv, r.index, r.index + r[0].length); }
+        if (d.age) { const a = n0 ? { lo: toNum(n0[1]), hi: toNum(n0[1]), s: n0.index, e: n0.index + n0[0].length } : ages(S).find((x) => /^(?:で|という|の若さ|にして)/.test(S.str.slice(x.e)) && !x.rel); if (a) out(a.lo <= d.age[1] + 1 && a.hi >= d.age[0] - 1 ? 'same' : lv, a.s, a.e, d.note); } return;
+      }
+      if (!d.age || S.dlg && S.asked === 'age' || RE_DEADOK.test(S.str)) return;
+      ages(S).forEach((a) => { if (a.rel || a.cond || a.neg || a.like || a.next || a.low || a.lo <= d.age[1] + 1) return; const o = mine(S, a.s, f); if (!o || o.how === 'near' || o.sure < 0.8) return; out('bad', a.s, a.e, d.note || '亡くなった年齢より、上です'); });
+    },
+  });
   // ───── 場所・用語・組織（〜である） ─────
   const PKIND = [['国', '国|王国|帝国|公国|共和国|連邦|大国|小国|島国|皇国|神国'], ['街', '都市|大都市|王都|帝都|首都|都|街|城下町|都会|市|商業都市|要塞都市|学園都市'], ['町', '町|港町|宿場町|温泉町|門前町|田舎町|漁師町|鉱山町'], ['村', '村|集落|里|寒村|農村|漁村|山村|開拓村|隠れ里'],
     ['山', '山|霊峰|峰|火山|山脈|高山|岩山|雪山'], ['森', '森|樹海|密林|林|森林|ジャングル'], ['川', '川|河|大河|運河|渓流'], ['湖', '湖|池|沼|泉|湿地'], ['海', '海|湾|海峡|海域|入り江'], ['砂漠', '砂漠|荒野|荒れ地'], ['島', '島|孤島|離島|無人島|諸島'], ['谷', '谷|峡谷|渓谷'], ['平原', '平原|草原|高原|平野|丘|丘陵'],
@@ -1618,6 +1672,8 @@
     const entries = (p.entries || []).filter((e) => e && e.id && str(e.name)).map((e) => (e.fields ? e : Object.assign({}, e, { fields: {} })));
     const byId = Object.create(null); entries.forEach((e) => { byId[e.id] = e; });
     const K = { p, rules, st, entries, byId, index: Con.buildNameIndex(entries), selfWords: Object.create(null), age: Object.create(null), gender: Object.create(null), dirs: Object.create(null), birth: Object.create(null), evNoun: Object.create(null), evOnly: Object.create(null), evAct: Object.create(null) };
+    /** 死んでも出てくるはずの人（幽霊・不死・生まれ変わり・よみがえり…と設定に書いてある） */
+    K.undead = (id) => { const e = byId[id]; if (!e) return false; const F = e.fields || {}; return F.origin === 'reborn' || /不死|幽霊|亡霊|霊体|死霊|怨霊|守護霊|ゾンビ|アンデッド|転生|生まれ変わ|よみがえ|蘇|甦|生き返|復活|死んだ(?:ふり|こと|と)|死を偽|吸血鬼|人工知能|機械の体/.test([...Object.values(F), e.notes, ...(e.custom || []).map((c) => c && `${c.k}${c.v}`)].map(str).join('。')); };
     K.name = (id) => (byId[id] ? str(byId[id].name) : '');
     K.names = (id) => (byId[id] ? [str(byId[id].name)].concat((byId[id].aliases || []).map(str)).filter(Boolean) : []);
     K.type = (id) => (id && byId[id] ? byId[id].type : '');
@@ -1675,6 +1731,14 @@
     const read = (text, e) => { let M = Con.findMentions(text, K.index); if (e) M = K.addWeak(text, 0, M, e.id) || M; const S = sentence(text, 0, M, { carry: e ? { id: e.id, sure: 1 } : null, xfeat }); S.setting = true; sideWord(S).forEach((w) => xfeat.add(w)); return S; };
     const each = (e, field, label, text, fn) => cut(text).forEach((t) => { const it = item(e, field, label, t); const S = read(t, e); fn(S, it); });
 
+    const RE_LIFEKEY = /^(?:没年|死没|死亡|命日|亡くなった|享年|生年|生没|誕生年)/;
+    /** 設定の文に書いてある、本人の亡くなった年・年齢・わけと、生まれた年 */
+    const lifeOf = (S, it, id) => {
+      if (K.undead(id) || RE_DIENOT.test(S.str) || kins(S, K).length || S.C.some((c) => /^(?:が|は|も)/.test(c.p) && c.kind === 'n' && c.ent !== id)) return; const t = (x) => ({ t: x.y * K.yearDays + (x.m ? (x.m - 1) * K.monthDays : 0) + (x.d ? x.d - 1 : 0), w: x.d ? 1 : x.m ? K.monthDays : K.yearDays, y: x.y, era: x.era || '' });
+      const y = dates(S, K).filter((x) => x.y != null); const die = re(DIES, '').test(S.str) || /^(?:没年|死没|死亡|命日|亡くなった|享年)/.test(S.str); const born = re(BORN, '').test(S.str) || /^(?:生年|誕生年)/.test(S.str); const both = y.length === 2 && (die && born && S.str.search(re(BORN, '')) < S.str.search(re(DIES, '')) || /^生没/.test(S.str)); if (both) { const [b, z] = y.slice().sort((p1, p2) => p1.s - p2.s).map(t); if (!(b.t < z.t)) return; put(it, lifeFactOf({ kind: '生まれた時期', end: false, time: b })); put(it, lifeFactOf({ kind: '亡くなった時期', end: true, time: z })); const g = gapDays(z, b); put(it, diedFact({ kind: '亡くなったこと', age: [Math.max(0, Math.floor(g.lo / K.yearDays)), Math.ceil(g.hi / K.yearDays)], cause: causeOf(S.str) })); return; } if (die === born || y.length > 1) return; if (y.length) put(it, lifeFactOf({ kind: die ? '亡くなった時期' : '生まれた時期', end: die, time: t(y[0]) })); if (!die) return;
+      const a = ages(S).find((x) => /^(?:で|という|の若さ|にして)/.test(S.str.slice(x.e)) && !x.rel); const n = re(`享年(${NUM})`, '').exec(S.str); const cause = causeOf(S.str); if (a || n || cause.length) put(it, diedFact({ kind: '亡くなったこと', age: a ? [a.lo, a.hi] : n ? [toNum(n[1]) - 1, toNum(n[1])] : null, cause }));
+    };
+
     // ───── 人物 ─────
     const POSTS = (it, S, m) => { const former = /元(?:[一-龠ァ-ヴー]{0,12})?$/.test(S.str.slice(0, m.index)) || /かつて|以前/.test(S.str.slice(0, m.index)); if (former) put(it, formerFact((m[1] || '') + m[2])); else put(it, labelFact('役職', 'post:' + m[2], RE_POST, m[0], (x, val) => (x[2] !== m[2] ? '' : x[0] === val ? 'same' : 'bad'))); };
     function person(e) {
@@ -1719,6 +1783,7 @@
           if (births(S, K).some((b) => b.what === 'home' && k.s >= b.s - 1 && k.s <= b.e)) return;
           const n = counts(S).find((x) => x.ctr === '人' && (x.beforeAt === k.i || x.s >= k.e && x.s - k.e <= 5 || k.s >= x.e && k.s - x.e <= 2)); family(cls, it).has[k.kin] = { n: n ? n.n : 0 };
         });
+        if (it.field !== 'custom' || !RE_LIFEKEY.test(it.label)) lifeOf(S, it, id);
         lives(S).forEach((h) => { if (!past) put(it, liveFact(h)); });
         births(S, K).forEach((h) => { if (h.o && h.o.id && h.o.id !== id) return; put(it, bornFact({ what: h.what === 'home' ? 'born' : h.what, place: h.place, word: h.word, trade: h.trade })); });
         const cl = classOf(S.str); if (cl) put(it, classFact(cl));
@@ -1774,13 +1839,13 @@
         if (/通学|通勤|交通/.test(k)) { const it = item(e, 'custom', k, v); const b = ridesIn(v)[0]; if (b) put(it, commuteFact(b)); return; }
         if (/誕生日|生年月日/.test(k) && !str(F.birthday)) { const it = item(e, 'custom', k, v); const d = dates(read(v, e), K)[0]; if (d && d.m) put(it, birthFact({ m: d.m, d: d.d })); return; }
         const pol = /アレルギー|苦手|嫌い|きらい|弱いもの|天敵/.test(k) ? -1 : /好物|好き|特技|得意|趣味/.test(k) ? 1 : 0;
-        each(e, 'custom', k, v, (S, it) => { if (pol) S.str.split(/[、・,，と]/).map(str).filter((x) => x && x.length <= 10).forEach((w) => put(it, likeFact(w, pol))); gist(S, it); });
+        each(e, 'custom', k, v, (S, it) => { if (RE_LIFEKEY.test(k)) lifeOf(read(/^享年/.test(k) ? `享年${S.str.replace(/^享年/, '')}` : `${k} ${S.str}`, e), it, id); if (pol) S.str.split(/[、・,，と]/).map(str).filter((x) => x && x.length <= 10).forEach((w) => put(it, likeFact(w, pol))); gist(S, it); });
       });
       each(e, 'notes', 'メモ', e.notes, gist);
       if (e.appear && e.appear.until > 0) put(item(e, 'appear', '登場範囲', `第${e.appear.from || 1}話〜第${e.appear.until}話${str(e.appear.reason) ? '（' + str(e.appear.reason) + '）' : ''}`), exitFact(+e.appear.until, str(e.appear.reason))); else if (e.appear && e.appear.from > 1) item(e, 'appear', '登場範囲', `第${e.appear.from}話から`, 'old');
       // 人物どうしの関係
       (e.relations || []).forEach((r) => {
-        if (!r || !K.byId[r.targetId]) return; const other = K.name(r.targetId); const it = item(e, 'relation', '関係', `${other}：${str(r.note) || '（関係の言葉なし）'}${str(r.calls) ? `（呼び方：${str(r.calls)}）` : ''}`, str(r.calls) ? 'old' : 'ai'); if (!K.isPerson(r.targetId)) return;
+        if (!r || !K.byId[r.targetId]) return; const other = K.name(r.targetId); const it = item(e, 'relation', '関係', `${other}${str(r.note) ? '：' + str(r.note) : ''}${str(r.calls) ? `（呼び方：${str(r.calls)}）` : ''}`, str(r.calls) ? 'old' : 'ai'); it.to = r.targetId; if (!K.isPerson(r.targetId)) return;
         const ws = relWords(r.note); if (ws.length) put(it, relFact(r.targetId, ws)); if (!/まだ|これから|知らな|面識(?:は|が)な/.test(str(r.note))) put(it, metFact(r.targetId), { soft: false });
         ws.forEach((w) => { const cls = KCLASS[w]; if (cls && cls !== 'par') { const k = family(cls, it); k.has[w] = k.has[w] || { n: 0 }; } });
       });
@@ -1924,7 +1989,7 @@
       K.events = events(p, K); const nowEv = K.events.find((x) => x.now) || null; K.now = nowEv; const rows = p.timelineRows || []; const rowsLike = (i) => rows[i] || {}; const TL = NS.Timeline;
       K.events.forEach((ev) => {
         new Set(ev.nouns).forEach((n) => { K.evNoun[n] = (K.evNoun[n] || 0) + 1; if (ev.nouns.length === 1) K.evOnly[n] = n in K.evOnly ? -1 : ev.i; }); if (ev.act) K.evAct[ev.act] = (K.evAct[ev.act] || 0) + 1;
-        if (ev.act === '生') { const who = ev.ents.filter(K.isPerson); if (who.length === 1) K.birth[who[0]] = ev; }
+        if (ev.act === '生') { const who = whoIn(read(ev.title, null), BORN, K); if (who.length === 1) K.birth[who[0]] = ev; }
       });
       // 「今」を、ほかの段の時間に置きかえる
       const sync = {}; (p.timeline || []).forEach((it, i) => { if (it && it.sync) (sync[it.sync] = sync[it.sync] || []).push(i); }); const speed = (i) => { const r = rowsLike(i); try { return r.pace && TL && TL.speedOf ? TL.speedOf(r) : 1; } catch (_) { return 1; } }; const evAt = (i) => K.events.find((x) => x.i === i); const memoNow = {};
@@ -1936,10 +2001,16 @@
       };
       const spans2 = []; K.events.forEach((a) => { if (a.act !== '始' || !a.time) return; const b = K.events.find((x) => x.act === '終' && x.time && x.lane === a.lane && x.time.t > a.time.t && x.nouns.some((n) => a.nouns.includes(n) && K.evNoun[n] >= 2)); if (b) spans2.push({ noun: a.nouns.find((n) => b.nouns.includes(n)), a, b }); }); K.spans = spans2; K.spanOf = (ev) => spans2.find((x) => x.a === ev || x.b === ev) || null;
       (p.timeline || []).forEach((t, i) => {
-        if (!t || !str(t.title)) return; const ev = evAt(i); const it = item(null, 'timeline', '年表', `${str(t.when) ? str(t.when) + ' ' : ''}${str(t.title)}${str(t.desc) ? '（' + str(t.desc) + '）' : ''}`); if (!ev) return;
+        if (!t || !str(t.title)) return; const ev = evAt(i); const it = item(null, 'timeline', '年表', `${str(t.when) ? str(t.when) + ' ' : ''}${str(t.title)}${str(t.desc) ? '（' + str(t.desc) + '）' : ''}`); it.at = i; if (!ev) return;
         const ws = ev.nouns.map(esc).concat(ev.act ? [ACT[ev.act]] : ev.verb ? [ev.verb] : [], ev.act && OPPO[ev.act] ? [ACT[OPPO[ev.act]]] : [], !ev.nouns.length && !ev.act ? ev.ents.reduce((q, x) => q.concat(K.names(x).map(esc)), []) : []); if (!ws.length) return; ev.gate = new RegExp(ws.join('|')); put(it, eventFact(ev));
         // 説明の「リオの両親が死ぬ」
         cut(t.desc).forEach((d) => { const S = read(d, null); kins(S, K).forEach((k) => { if (!RE_DEATH.test(d) || !k.id || !/^(?:父|母|両親)$/.test(k.kin) || facts.some((f) => f.owner === k.id && f.key === 'dead:' + k.kin)) return; let n = K.nowOf(ev); if (n && n.soft) n = null; const b = K.birth[k.id]; const ago = n && ev.time ? Math.round((n.t - ev.time.t) / K.yearDays) : null; const a = K.age[k.id]; const age = b && b.time && ev.time ? Math.floor((ev.time.t - b.time.t) / K.yearDays) : a && ago != null ? a.min - ago : null; put(it, deadFact({ kin: k.kin, age, ago, cause: causeOf(str(t.title) + d) }), { owner: k.id, name: K.name(k.id), types: K.isPerson }); }); });
+      });
+      // 亡くなったあと・生まれる前。同じ暦の年が、いくつもの段にあるときは、どの段の年か分からないので比べない
+      const oneLane = (ev) => !K.events.some((x) => x.time && x.time.era === ev.time.era && x.lane !== ev.lane); const living = (ev, id) => K.events.some((x) => x !== ev && x.time && x.lane === ev.lane && x.time.t >= ev.time.t + ev.time.w && x.ents.includes(id) && !/葬|墓|命日|追悼|供養|仇|遺|形見|死|亡|弔|偲|霊|の(?:名|像|教え|願い|思い|手紙|日記)/.test(x.title));
+      (p.timeline || []).forEach((t, i) => {
+        const ev = evAt(i); if (!ev || !ev.time || !oneLane(ev)) return; const it = items.find((q) => q.field === 'timeline' && q.at === i); if (!it) return; const add = (id, end) => { const own = { owner: id, name: K.name(id), types: K.isPerson }; if (facts.some((f) => f.owner === id && f.key === (end ? 'deadat' : 'bornat') && f.ev === i)) return; put(it, lifeFactOf({ kind: '年表', end, time: ev.time, ev }), own); if (!end) return; const b = K.birth[id]; let age = null; if (b && b.time && b.lane === ev.lane) { const g = gapDays(ev.time, b.time); age = [Math.max(0, Math.floor(g.lo / K.yearDays)), Math.ceil(g.hi / K.yearDays)]; } const cause = causeOf(`${ev.title}。${ev.desc}`); if (age || cause.length) put(it, diedFact({ kind: '年表', ev, age, cause, note: age ? `年表から数えると、${K.name(id)}は${age[0] === age[1] ? age[0] : `${age[0]}〜${age[1]}`}歳ごろに亡くなっています` : '' }), own); };
+        [str(t.title)].concat(cut(t.desc)).forEach((w) => { const S = read(w, null); if (!RE_DIENOT.test(w)) whoIn(S, DIES, K).forEach((id) => { if (!K.undead(id) && !living(ev, id)) add(id, true); }); }); const b = Object.keys(K.birth).find((id) => K.birth[id] === ev); if (b && !K.undead(b)) add(b, false);
       });
       spans2.forEach((x) => { const it = items.find((q) => q.field === 'timeline' && q.text.includes(x.a.title)); if (it) put(it, warFact(x)); });
       rows.forEach((r, i) => { if (!r || !r.pace) return; const it = item(null, 'pace', '時間の進み方', paceText(r, rows)); const U = { mi: 1 / 1440, h: 1 / 24, d: 1, w: 7, m: K.monthDays, y: K.yearDays }; const q = (r.pace.base * (U[r.pace.baseUnit] || 1)) / (r.pace.own * (U[r.pace.ownUnit] || 1)); if (q > 0) put(it, Object.assign(paceFact(r, rows.map((x) => str(x && x.name)).filter((x) => x.length > 1), it.text), { ratio: q })); });
@@ -2060,7 +2131,7 @@
 
     /** 文ひとつを、関わりのある事がらぜんぶと比べる。「〜のは、…だ」の文は、ふつうの並びに直したものとも比べる */
     const run = (S) => {
-      const open = opt.visit ? new Set() : null; const judge1 = (Q) => judgeAll(Q, open); const found = judge1(S); const ids = S.ids; const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
+      const open = opt.visit ? new Set() : null; const judge1 = (Q) => judgeAll(Q, open); const found = judge1(S); const ids = S.ids; const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s && !found.some((g) => g.fact === h.fact && g.level === h.level && g.start === S.base + s && g.end === S.base + e)) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
       // 名前でなく「塔」「旅団」とだけ書いてあるとき（そのものだと言い切れないので、ひかえめに）
       const M2 = K.addWeak(S.str, S.base, S.M, null);
       if (M2) { const more = Object.assign({}, S); ['str', 'base', 'M', 'C', '$', 'ids'].forEach((k) => delete more[k]); const W2 = sentence(S.str, S.base, M2, more); const add = (h) => { if (h.level === 'bad') h.level = 'maybe'; h.weak = true; if (!found.some((g) => g.fact === h.fact && g.start < h.end && g.end > h.start)) found.push(h); }; judge1(W2).forEach(add); const U2 = ACTS && ACTS.uncleft(W2); if (U2) { U2.near = S.near; U2.hard = S.hard; judge1(U2).forEach((h) => { const [s, e] = U2.map(h.start, h.end); if (e > s) add(Object.assign(h, { start: S.base + s, end: S.base + e })); }); } }
@@ -2146,7 +2217,7 @@
   /** 添削の画面での、項目の分け方（髪・瞳・年齢・生物の大きさ・登場範囲は、前からある項目に入れる） */
   function ruleOf(f, K) {
     if (/^(?:color:[髪目]|hairlen)$/.test(f.key) && K.isPerson(f.owner)) return 'appearance'; if (/^(?:age|relage)$/.test(f.key)) return 'age'; if (f.key === 'exit') return 'timeline'; if (/^meas:/.test(f.key) && K.type(f.owner) === 'creature') return 'size';
-    if (/^(?:ev:|span:|pace:|weekday)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
+    if (/^(?:ev:|span:|pace:|weekday|deadat|bornat)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
   }
 
   /** 「この指摘を無視」の印。どの設定の、どんなことについて、本文のどの言葉か（同じ言葉でも、別の設定の指摘は消えない） */

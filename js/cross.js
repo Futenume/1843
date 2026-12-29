@@ -124,7 +124,7 @@
     const words = { id: 'world:words', owner: null, type: '', name: '', field: 'world', label: '世界の言葉', text: '世界観ルールに合わない言葉を使わない', how: 'old' };
     const first = (id, f) => { const it = (own[id] || []).find(f); return it ? it.id : 'name:' + id; };
     return (b.list = {
-      items, words, world, person: (id) => first(id, (it) => it.field === 'firstPerson'), exit: (id) => first(id, (it) => it.field === 'appear'), rel: (id, to) => first(id, (it) => it.field === 'relation' && it.text.startsWith(K.name(to) + '：')),
+      items, words, world, person: (id) => first(id, (it) => it.field === 'firstPerson'), exit: (id) => first(id, (it) => it.field === 'appear'), rel: (id, to) => first(id, (it) => it.field === 'relation' && it.to === to),
       ng: (w) => ((world['使わない言葉'] || []).find((it) => it.text === w) || words).id,
       kind: (k) => { const l = { unit: ['単位'], money: ['お金'], coin: ['お金'], calendar: ['年号', '月の名前', '曜日'], clock: ['時刻の言い方'], tech: ['文明の水準'], loan: ['文明の水準'] }[k] || []; const x = l.find((n) => world[n]); return x ? world[x][0].id : words.id; },
     });
@@ -132,7 +132,7 @@
 
   /** 1話分の結果を、「どの設定の・どこが・どうか」にする（オン・オフと「無視」は、あとで見る） */
   function partOf(p, b, r) {
-    const K = b.K; const X = NS.CrossCheck; const L = listOf(b); const text = r.text; const out = []; const put = (id, how, s, e, more) => out.push(Object.assign({ id, how, s, e }, more)); const line = (i) => text.lastIndexOf('\n', i - 1);
+    const K = b.K; const X = NS.CrossCheck; const L = listOf(b); const text = r.text; const out = []; const put = (id, how, s, e, more) => { if (more && out.some((x) => x.id === id && x.s === s && x.e === e && x.say === more.say)) return; out.push(Object.assign({ id, how, s, e }, more)); }; const line = (i) => text.lastIndexOf('\n', i - 1);
     // 1. 照合で見つけたもの
     r.hits.forEach((h) => { if (h.level === 'same') put(h.fact.item, 'same', h.start, h.end); else put(h.fact.item, h.level, h.start, h.end, { rule: X.ruleOf(h.fact, K), key: X.keyOf(h, K, text.slice(h.start, h.end)), say: X.say(h, K) }); });
     // 2. 前からある調べ方（名前の表記ゆれ・一人称・呼び方・登場範囲・使わない言葉・世界の言葉）
