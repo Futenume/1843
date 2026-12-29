@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '81be0a1abe86';
+const VERSION = '2efe1dce9672';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "0daf42901d45b02e",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "4e37cec255e9593a",
-  "js/version.js": "6b3cb1f58414b6fd",
+  "js/version.js": "800c53ecfea42b76",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -40,7 +40,7 @@ const FILES = {
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
-  "js/proofread.js": "9c8a4cdb33cca612",
+  "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "743a61d31aa1651e",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",

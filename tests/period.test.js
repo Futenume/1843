@@ -30,7 +30,7 @@ test('句点の付け忘れ：印は文の終わりだけに付き、直すと�
   const t = '空は黒かった。\n「まさか」\nリオは実は魔王だった';
   const [x] = of(t); assert.equal(of(t).length, 1);
   assert.equal(x.severity, 'warning'); assert.equal(x.category, '記号'); assert.equal(x.end, t.length); assert.ok(x.fixable);
-  assert.equal(x.text, '魔王だった'); assert.equal(x.suggestion, '魔王だった。'); assert.match(x.message, /句点/);
+  assert.equal(x.text, '魔王だった'); assert.equal(x.suggestion, '魔王だった。'); assert.match(x.message, /「。」がありません/);
   assert.equal(NS.Proofread.applyFixes(t, of(t)), t + '。');
   for (const [a, b] of [
     ['　わたしは｜魔女《まじょ》です　\n　夜が来た。', '　わたしは｜魔女《まじょ》です。　\n　夜が来た。'],

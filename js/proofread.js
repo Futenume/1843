@@ -714,7 +714,7 @@
       const stop = (n) => n >= 14 || (n >= 4 && head() && (n >= 8 || /[はがをにのへともでや]/.test(m[x - 1])));
       for (let n = 0; x > s.start && m[x - 1] !== FILLER && !/[、\s　」』]/.test(m[x - 1]) && !stop(n); n++) x--;
       if (ruby && m[x - 1] === FILLER) x--;
-      add('period', x, end, '文の終わりに、句点（。）がありません', text.slice(x, end) + '。', { tail: '。', ctx: line.slice(-40) }); // 「無視」は、この文だけ
+      add('period', x, end, '文の終わりに「。」がありません', text.slice(x, end) + '。', { tail: '。', ctx: line.slice(-40) }); // 「無視」は、この文だけ
     });
   }
 
