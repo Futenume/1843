@@ -1538,7 +1538,14 @@ html.kbd-up .rm { min-height: 0; }
 .rm-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .rm-bar > i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width .2s; }
 .rm-busy .rm-form > .stack, .rm-busy .rm-back { opacity: .5; pointer-events: none; }
-@media (max-width: 899px), (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) { .rm-form .gen-preview-wrap { order: -1; } }
+.rm-form .grid-2 { align-items: start; }
+@media (max-width: 899px) { .rm-form .gen-preview-wrap { order: -1; } }
+/* スマホの横向き：縦が短いので、見本は右に置いて、選ぶ所を隠さない */
+@media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) {
+  .gen-dialog.rm-form { grid-template-columns: minmax(0, 1fr) minmax(190px, 36%); }
+  .rm-form .gen-preview-wrap { order: 0; position: sticky; top: 0; }
+  .rm-sketch.gen-preview { max-height: calc(100vh - 170px); }
+}
 @media (max-width: 759px) { .rm-sketch.gen-preview { max-height: 42vh; } }
 @media (any-pointer: coarse) { .rm-place, .rm-check, .gen-kind-btn { min-height: 44px; } .rm-results .chips { gap: 8px; } }
 .popover {

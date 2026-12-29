@@ -1661,7 +1661,17 @@
       if (under && M.sel.length === 1 && M.sel[0].k === 'stamp' && M.sel[0].id === under.id) hit = under;
       else if (under && M.sel.length === 1 && M.sel[0].k === 'label' && M.sel[0].id === hit.id) cycle = under;
     }
-    if (hit && e.pointerType === 'touch' && !e.shiftKey && !M.sel.some((s) => s.k === hit.k && s.id === hit.id)) {
+    if (hit && hit.inside && !e.shiftKey) {
+      // 領域（国など）の中は、押すと選ぶだけ。なぞっても、領域は動かさない（指なら地図が動き、マウスなら囲んで選ぶ）。
+      // 国は陸いっぱいに広がるので、見る所を変えたいだけのときに、国の範囲をずらしてしまわないように。動かすのは、縁をつかんだとき
+      const pick = { k: hit.k, id: hit.id, vertex: null };
+      if (e.pointerType === 'touch') M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, start: w, tapSel: pick, sheet: NS.Shape.drawers() };
+      else {
+        M.sel = [{ k: hit.k, id: hit.id }];
+        M.vertex = null;
+        M.drag = { kind: 'box', start: w, end: w, pick, sheet: NS.Shape.drawers() };
+      }
+    } else if (hit && e.pointerType === 'touch' && !e.shiftKey && !M.sel.some((s) => s.k === hit.k && s.id === hit.id)) {
       // 指では、まだ選んでいない物（道・山・町など）の上から なぞっても、物は動かさずに地図を動かす（見る所を変えたいだけのときに、
       // 物を動かしてしまわないように）。動かさずに離したら（タップ）、それを選ぶ。選んだ物は、なぞると動かせる
       // （地図アプリで、指でなぞると地図が動き、印を動かすのは決まった操作をしたときだけなのと同じ）
@@ -1815,6 +1825,7 @@
       draw();
     } else if (d.kind === 'box') {
       d.end = w;
+      if (d.pick && Math.hypot(w.x - d.start.x, w.y - d.start.y) * M.zoom > 4) { d.pick = null; M.sel = []; renderInspector(); } // 領域の中から囲み始めた
       d.moved = true;
       draw(true);
     } else if (d.kind === 'region') {
@@ -1921,6 +1932,7 @@
       }
       renderInspector();
       draw(true);
+      if (d.pick && d.sheet) { setSheet(true); keepAboveSheet(d.start.y, d.start.x); } // 領域の中を押して選んだとき
     }
   }
 
@@ -2489,7 +2501,7 @@
       for (let i = m.areas.length - 1; i >= 0; i--) {
         const ar = m.areas[i];
         if (ar.land && !onLand) continue; // 陸だけを塗る領域は、海をクリックしても選ばない
-        if (inPoly(x, y, ar.points)) return { k: 'area', id: ar.id };
+        if (inPoly(x, y, ar.points)) return { k: 'area', id: ar.id, inside: true };
       }
     }
     return null;
@@ -7898,14 +7910,6 @@
     });
     return out;
   }
-  function inPoly(pts, x, y) {
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, yi] = pts[i]; const [xj, yj] = pts[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi || 1e-9) + xi) inside = !inside;
-    }
-    return inside;
-  }
   async function registerPlaceNames(todo) {
     const p = P();
     const m = M.map;
@@ -7918,7 +7922,7 @@
     const linked = [];
     // 国を先に作り、ほかの地名の所在地にする
     const countryOf = (x, y) => {
-      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(a.points, x, y));
+      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(x, y, a.points));
       if (!ar) return '';
       const e = p.entries.find((q) => q.type === 'place' && q.name === ar.name);
       return e ? e.id : '';

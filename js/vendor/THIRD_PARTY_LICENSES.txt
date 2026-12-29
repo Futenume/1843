@@ -1,4 +1,4 @@
-夢筆が同梱しているほかのソフトウェア・データのライセンス（js/vendor/ のファイルに含まれるもの）
+夢筆が同梱しているほかのソフトウェア・データのライセンス（js/vendor/ と data/ のファイルに含まれるもの）
 
 ================================================================
 @anthropic-ai/sdk 1.7.0
@@ -618,3 +618,22 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================
+現実の地図のデータ（data/realmap.bin。1ファイル版では、その中に入っている）
+国・都道府県・島・国境・町・川・湖・海や山脈の名前、陸の高さ、地面のようすを、物語の地図用に簡単にして、まとめたもの。
+作り方は tools/realmap/README.md。正式な地図ではない。
+================================================================
+Made with Natural Earth.
+https://github.com/nvkelso/natural-earth-vector
+国・都道府県・島・国境・町・川・湖・地名と、地面のようす（Natural Earth II）。パブリックドメイン：
+"All versions of Natural Earth raster + vector map data found on this website are in the public domain.
+You may use the maps in any manner, including modifying the content and design, electronic dissemination,
+and offset printing. ... No permission is needed to use Natural Earth."
+
+Terrain Tiles（陸の高さ）
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+使ったタイルの出どころ：
+* Mapzen
+* Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+* Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
