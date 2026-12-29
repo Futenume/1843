@@ -17,7 +17,7 @@ map-zoom/map-edit｜詳しい地図のほうで直したことは残りますか
 map-zoom｜「くわしい地図を作っています」って何
 map-zoom/map-zoom-no｜くわしい地図を作れませんでしたと出た
 map-zoom/map-data｜道路や駅は拡大したら出ますか
-map-zoom/map-data｜東京の区や通りまで見られる？
+map-city/map-zoom/map-data｜東京の区や通りまで見られる？
 map-zoom/map-data｜どこまで拡大できますか
 map-zoom/map-zoom-no｜空想の地図も拡大したら細かくなりますか
 map-zoom/map-zoom-no｜拡大しても絵が大きくなるだけ
@@ -26,3 +26,12 @@ map-zoom/map-export｜拡大したところだけ画像にしたい
 map-detail｜この範囲だけを別の地図にしたい
 map-zoom｜地図の左上に出ている20kmって何
 map-zoom｜細かい地名をもっと表示したい
+# 日本の市区町村を足したとき（2026-12-30）の試験問題（答えを直す前に書いたもの）
+map-city/map-zoom/map-data｜市町村も出る？
+map-city/map-zoom｜東京の区は出てくる？
+map-city｜高崎市はありますか
+map-city｜日本の市が全部入ってる？
+map-city｜地図に村も載ってますか
+map-city｜自分の住んでいる町は地図にありますか
+map-city｜日本地図に市町村の名前を全部出したい
+map-city/map-text｜地図に区の名前を出すには

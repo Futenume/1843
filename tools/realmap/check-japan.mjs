@@ -3,11 +3,12 @@
  *   node tools/realmap/check-japan.mjs peaks <材料のフォルダ>           … 山：高さのタイル（t9）と、山の高さ・位置をくらべる
  *   node tools/realmap/check-japan.mjs towns <latest.csv>              … 町：住所の位置（Geolonia 住所データ・CC BY 4.0）とくらべる
  *   node tools/realmap/check-japan.mjs isles <latest.csv> [材料のフォルダ] … 小さな島：できあがった data/realmap.bin の島の都道府県と名前を、島の中の住所とくらべる
+ *   node tools/realmap/check-japan.mjs more <localgovjp-utf8.csv> <latest.csv> … 市区町村の一覧の、役所の位置：まわりの住所が、その市区町村のものか（直しは pick-towns.mjs の FIX へ）
  * 住所のデータは、くらべるためだけに使う（夢筆には入れていない）。▲ の付いた行を、目で見て直す。
  */
 import fs from 'node:fs'; import path from 'node:path'; import * as J from './japan.mjs'; import { readPng } from './png.mjs'; import { createRequire } from 'node:module'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
 
-const [what, SRC] = process.argv.slice(2); if (!SRC) { console.error('peaks か towns か isles と、くらべる相手を書いてください'); process.exit(1); }
+const [what, SRC] = process.argv.slice(2); if (!SRC) { console.error('peaks か towns か isles か more と、くらべる相手を書いてください'); process.exit(1); }
 const N = 256 * 512; const X = (lon) => (lon + 180) / 360 * N; const Y = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N; };
 let bad = 0; let n = 0;
 if (what === 'peaks') {
@@ -16,6 +17,18 @@ if (what === 'peaks') {
     const cx = Math.floor(X(lon)); const cy = Math.floor(Y(lat)); const km = 40075 / N * Math.cos(lat * Math.PI / 180); const R = Math.ceil(0.7 / km); let near = -1e9; n++;
     for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (Math.hypot(x, y) * km <= 0.7) near = Math.max(near, at(cx + x, cy + y) ?? -1e9);
     if (near < m - Math.max(220, m * 0.12)) { bad++; console.log('▲', name, '表', m + 'm', 'まわり 0.7km のいちばん高い所', Math.round(near) + 'm'); }
+  }
+} else if (what === 'more') {
+  const cells = (l) => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).map((s) => s.replace(/,$/, '').replace(/^"|"$/g, '')); const km = (a, lo, la) => Math.hypot((a[0] - lo) * Math.cos(la * Math.PI / 180), a[1] - la) * 111.2;
+  const grid = new Map(); const own = new Map(); const put = (m, k, a) => { if (!m.has(k)) m.set(k, []); m.get(k).push(a); }; const G = (v) => Math.floor(v * 10);
+  for (const r of fs.readFileSync(process.argv[4], 'utf8').split('\n').slice(1)) { const c = cells(r); if (c.length < 14 || !+c[13]) continue; const a = [+c[13], +c[12], c[1], c[5].replace(/^.*郡/, '')]; put(grid, G(a[0]) + ',' + G(a[1]), a); put(own, a[2] + a[3], a); }
+  const rows = fs.readFileSync(SRC, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean); const head = cells(rows.shift()); const at = (k) => head.indexOf(k);
+  for (const c of rows.map(cells)) {
+    const pref = c[at('pref')]; const city = c[at('city')].replace(/ /g, ''); const la = +c[at('lat')]; const lo = +c[at('lng')]; n++;
+    const mine = own.get(pref + city) || [...own].filter(([k]) => k.startsWith(pref + city)).flatMap(([, v]) => v); if (!mine.length) { console.log('？', pref + city, '：住所の一覧に、同じ書き方の名前が無い'); continue; }
+    const near = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (grid.get((G(lo) + i) + ',' + (G(la) + j)) || []).forEach((a) => near.push([km(a, lo, la), a])); near.sort((p, q) => p[0] - q[0]);
+    const inn = near.slice(0, 5).some(([, a]) => a[2] === pref && a[3].startsWith(city)); const d = mine.reduce((m, a) => Math.min(m, km(a, lo, la)), 1e9); if (inn && d <= 2.5) continue;
+    bad++; console.log('▲', pref + city, la.toFixed(3), lo.toFixed(3), 'いちばん近い、その町の住所まで ' + d.toFixed(1) + 'km', '近くにあるのは ' + (near[0] ? near[0][1][3] : 'なし'));
   }
 } else if (what === 'isles') {
   const HERE = path.dirname(fileURLToPath(import.meta.url)); const req = createRequire(import.meta.url); globalThis.window = globalThis; req(path.join(HERE, '../../js/mapengine.js')); req(path.join(HERE, '../../js/realmap.js')); const R = globalThis.Tsuzuri.RealMap; R.open(new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(HERE, '../../data/realmap.bin'))))); const D = R._t.data();

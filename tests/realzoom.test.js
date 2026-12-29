@@ -53,6 +53,12 @@ test('日本の市区町村：都道府県の地図も、拡大すると市や�
   const names = (s) => s.stamps.filter((q) => q.gen === 'town').map((q) => q.name); const n = base('p:20'); const have = names(n.map); const a = names(sheet(n, 137.95, 36.2, 1)); const add = a.filter((q) => !have.includes(q)); assert.ok(add.length >= 3, '長野県を拡大：' + add.join(' ')); ['松本', '塩尻', '安曇野'].forEach((q) => assert.ok(a.includes(q), q + '：' + a.join(' ')));
   const t = sheet(base('c:JPN'), 139.72, 35.69, 6); const w = names(t); ['東京', '新宿区', '渋谷区', '港区', '文京区'].forEach((q) => assert.ok(w.includes(q), q + '：' + w.join(' '))); assert.ok(!w.includes('千代田区'), '「東京」と同じ所の区は、重ねない');
   let land = 0; let wood = 0; for (let y = 60; y < t.gh - 60; y++) for (let x = 60; x < t.gw - 60; x++) { const k = y * t.gw + x; if (t.H[k] > 0) { land++; if (t.B[k] === 1) wood++; } } assert.ok(land > 2000 && wood < land * 0.2, `東京の真ん中の森 ${wood}/${land}`);
+  // いちばん細かい段では、その県の市区町村が、もれなく出る（大阪府・埼玉県）
+  const D = R._t.data(); ['27', '11'].forEach((code) => {
+    const b = base('p:' + code); const m = b.map; const lv = Z.deepest(m, m.real.lon0, m.real.lat0); const f = 2 ** lv; const g = Z.ground(m); const p = [0, 0]; const all = D.more.filter((o) => o[7] === code); const seen = new Set(); assert.ok(all.length > 25, code + '：' + all.length);
+    all.forEach(([n, lon, lat]) => { if (seen.has(n)) return; g.to(lon, lat, p); const at = (c, w, lim) => Math.max(0, Math.min(lim * f - w, Math.round((c * f - w / 2) / 8) * 8)); names(Z.make(m, b.H, b.B, { k: lv, X0: at(p[0], 168, m.gw), Y0: at(p[1], 240, m.gh), gw: 168, gh: 240 })).forEach((q) => seen.add(q)); });
+    assert.deepStrictEqual(all.map((o) => o[0]).filter((n) => !seen.has(n)), [], '出ない町：' + m.name);
+  });
   assert.ok(names(sheet(base('world'), 139.1, 36.35, 8)).some((q) => ['高崎', '伊勢崎', '藤岡', '玉村'].includes(q)), '世界の地図からでも');
 });
 

@@ -42,7 +42,7 @@ node --test tests/realmap.test.js                     # 確かめる
 | `names.mjs`・`japan.mjs` | 名前と読みがなの表・日本だけの表 |
 | `pick-towns.mjs` → `japan-towns.txt` | 市区町村の一覧から、名前と位置の表を作る。もとの表（`japan.mjs`）にある町は、くわしい位置だけを足す。役場がよその市にある村（三島村・十島村・竹富町）と、避難していたころの位置のままの双葉町は、`FIX` で直してある |
 | `png.mjs` | PNG を読む小さな部品 |
-| `check-japan.mjs` | 日本の表の書きまちがいを確かめる（`peaks` 山の高さ・`towns` 町の位置・`isles` 島の都道府県と名前） |
+| `check-japan.mjs` | 日本の表の書きまちがいを確かめる（`peaks` 山の高さ・`towns` 町の位置・`isles` 島の都道府県と名前・`more` 市区町村の役所の位置） |
 
 ## 小さな島
 

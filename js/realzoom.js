@@ -386,7 +386,7 @@
   }
 
   // ───────────────── 紙を作る ─────────────────
-  const CROWD = 5;
+  const CROWD = 5; const CROWD_END = 12; // まわりに置いてよい町の数。これより拡大できない、いちばん細かい段では、残りも出す
   const scaleOf = (km) => Math.round(clamp(0.98 - 0.27 * Math.log10(Math.max(1, km)), 0.5, 1) * 100) / 100;
   /** 印 → 紙の上での id（いつも同じ。選んだまま倍率が変わっても、同じ物と分かるように） */
   function idOf(key, no) { let h = 5381; for (const c of key) h = Math.imul(h, 33) ^ c.codePointAt(0); return 'z' + key[0] + (h >>> 0).toString(36) + (no ? '_' + no : ''); }
@@ -444,9 +444,12 @@
     own.stamps.forEach(block); own.labels.forEach((l) => b.addText(E.labelGlyphs(l), l.size || 16));
     const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts, it).filter((q) => !gone.has(q.key)) : []; const put = [];
     /** まわり（半径 26 マス）に、もう CROWD 個あるか。紙の大きさや形によらず、同じ所には、いつも同じくらいの数の町が出るように */
-    const full = (q) => { let n = 0; for (const s of put) if (Math.hypot(s.x - q.x, s.y - q.y) < 26 * CELL && ++n >= CROWD) return true; return false; };
+    const mid = [0, 0]; M.from(gw / 2, gh / 2, mid); const crowd = k >= deepest(map, mid[0], mid[1]) ? CROWD_END : CROWD;
+    const full = (q) => { let n = 0; for (const s of put) if (Math.hypot(s.x - q.x, s.y - q.y) < 26 * CELL && ++n >= crowd) return true; return false; };
+    /** いちばん細かい段では、すぐとなりの、まだ置いていない町の上に、名前をかぶせない（その町が出せなくなるので） */
+    const over = crowd === CROWD_END ? (r, me) => towns.some((o) => o !== me && !o.done && o.key !== me.key && o.x > r[0] - 10 && o.x < r[2] + 10 && o.y > r[1] - 10 && o.y < r[3] + 10) : null;
     const place = (q, sc) => {
-      const from = (keep.get(q.key) || [])[0] || look.get(q.key); const q2 = from && from.name !== q.name ? Object.assign({}, q, { name: from.name || '' }) : q; const s = K.putTown(q2, b, unit, sc || tsc); if (!s) return null;
+      const from = (keep.get(q.key) || [])[0] || look.get(q.key); const q2 = from && from.name !== q.name ? Object.assign({}, q, { name: from.name || '' }) : q; const s = K.putTown(q2, b, unit, sc || tsc, over); if (!s) return null;
       const lp = s.lp; const s0 = s.s; sign(s, q.key, ['id', 'x', 'y', 's', 'lp', 'z']); s.lp = lp; if (from) { const b0 = q.key[0] === 'p' ? 0.8 : base.world && keep.has(q.key) ? 0.6 : 0.85; s.s = Math.round(s0 * (from.s || b0) / b0 * 100) / 100; } q.done = true; return s;
     };
     const go = (list, all) => { for (const q of list) { if (put.length >= 160) break; if (!q.done && (all || !full(q))) { const s = place(q); if (s) put.push(s); } } };
@@ -466,6 +469,7 @@
     }
     const peaks = []; const rk = []; const peak = (from, to) => K.peaksOf(v, M, t, b, unit, from, to, rk, (q) => { if (gone.has(q.key)) return null; const s = place(q, 0.8); if (s) { s.gen = 'peak'; const b0 = keep.get(q.key); if (!b0) s.a = 'sym-peak'; peaks.push(s); } return s; });
     if (opts.names) peak(0, 2);
+    if (crowd === CROWD_END) go(towns); // いちばん細かい段では、平野や山地の名前より先に、町を置く（名前が真上に乗って、町が消えないように）
 
     yield '海や山の名前';
     if (opts.names) {

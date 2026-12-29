@@ -985,6 +985,7 @@
   function townsOf(v, M, t, rs, target, opts, it) {
     const { gw, gh } = v; const p = [0, 0]; const out = []; const far = v.reach ? limOf(v) : Math.cos(Math.min(3, Math.hypot(gw, gh) / 2 * v.km * 1.05 / EARTH)); const wt = v.world ? new Map(D.world.towns.map((n, i) => [n, i])) : null;
     const pref = it.kind === 'pref' ? it.id.slice(2) : ''; const more = v.sheet || pref || it.g === 'ji';
+    const w = v.sheet ? clamp(Math.ceil(1.6 / v.km), 3, 14) : 3; // 海の上に出てしまう港町を、いちばん近い陸へ寄せる幅（海岸線は、1km ほどずれていることがある）
     (more ? D.places.concat(D.more) : D.places).forEach(([name, lon, lat, rank, flag, lonF, latF, code]) => {
       if (wt && (!wt.has(name) || out.some((q) => q.name === name))) return; // 世界地図は、よく知られた町だけ
       if (!v.world && v.near(lon, lat) < far) return;
@@ -993,8 +994,8 @@
       if (!(x > 5 && y > 5 && x < gw - 5 && y < gh - 5)) return;
       let k = Math.floor(y) * gw + Math.floor(x);
       if (!t.land[k]) {
-        let bd = 3.2; let bk = -1;
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = Math.floor(x) + dx; const yy = Math.floor(y) + dy; if (xx < 1 || yy < 1 || xx > gw - 2 || yy > gh - 2) continue; const j = yy * gw + xx; const d = Math.hypot(xx + 0.5 - x, yy + 0.5 - y); if (t.land[j] && d < bd) { bd = d; bk = j; } }
+        let bd = w + 0.2; let bk = -1;
+        for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) { const xx = Math.floor(x) + dx; const yy = Math.floor(y) + dy; if (xx < 1 || yy < 1 || xx > gw - 2 || yy > gh - 2) continue; const j = yy * gw + xx; const d = Math.hypot(xx + 0.5 - x, yy + 0.5 - y); if (t.land[j] && d < bd) { bd = d; bk = j; } }
         if (bk < 0) return;
         k = bk; x = k % gw + 0.5; y = Math.floor(k / gw) + 0.5;
       }
@@ -1005,13 +1006,13 @@
     return out.sort((a, b) => a.pr - b.pr);
   }
   const TOWN = (o) => (o.flag === 2 ? 'sym-capital' : o.flag === 1 || o.rank <= 4 ? 'sym-city' : 'sym-town');
-  /** 町を1つ置いてみる。名前は 右・左・下・上 のうち、空いている所に出る（地図の描き方と同じ） */
-  function putTown(o, b, unit, sc) {
+  /** 町を1つ置いてみる。名前は 右・左・下・上 のうち、空いている所に出る（地図の描き方と同じ）。over(四角, 町) … できれば名前をかぶせたくない所か（まだ置いていない、ほかの町） */
+  function putTown(o, b, unit, sc, over) {
     const n = Array.from(o.name).length; const a = TOWN(o); const fs = unit * (a === 'sym-capital' ? 1.25 : 0.95);
     const w = n * fs; const r = 7 * sc; const icon = [o.x - r, o.y - r, o.x + r, o.y + r];
     const gap = sc < 0.7 ? 2 : 3; if (!b.free(icon, gap, gap)) return null;
     const spots = [['right', o.x + r + 2, o.y - fs * 0.6, o.x + r + 2 + w, o.y + fs * 0.6], ['left', o.x - r - 2 - w, o.y - fs * 0.6, o.x - r - 2, o.y + fs * 0.6], ['below', o.x - w / 2, o.y + r, o.x + w / 2, o.y + r + fs * 1.2], ['above', o.x - w / 2, o.y - r - fs * 1.2, o.x + w / 2, o.y - r]].map((q) => [q.slice(1), q[0]]);
-    const [s, lp] = spots.find((q) => b.free(q[0], 5, 2)) || [];
+    const open = over ? spots.filter((q) => b.free(q[0], 5, 2)) : null; const [s, lp] = (over ? open.find((q) => !over(q[0], o)) || open[0] : spots.find((q) => b.free(q[0], 5, 2))) || [];
     if (!s) return null;
     b.add(icon); b.add(s);
     return { id: NS.MapEngine.sid(), a, x: r1(o.x), y: r1(o.y), s: sc, r: 0, f: false, v: 0, name: o.name, lp, gen: 'town', _k: o.key };
