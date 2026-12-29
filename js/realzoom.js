@@ -659,6 +659,16 @@
     if (any) map.real.mod = K.pack(bits); return any;
   }
 
+  /**
+   * 「山・森を置き直す」のあと：新しく植えた物 fresh（もう map.stamps に入っている）に、データから植えた物の印を付け、木や山のあった所の控えも新しくする。
+   * was … 置き直す前に、木や山のあった所（K.wildBlocks の bits）　all … 山も森も、ぜんぶ置き直した
+   */
+  function replanted(map, fresh, was, all) {
+    fresh.forEach((s) => { s.id = K.wildId(s); }); const now = K.wildBlocks(map).bits; const old = K.unpack(map.real.wild, now.length);
+    if (all) delete map.real.bare; else for (let i = 0; i < now.length; i++) if (old[i] && !was[i]) now[i] = 1; // 前に、本人が消した所は、消したまま
+    map.real.wild = K.pack(now);
+  }
+
   // ───────────────── この仕組みより前に作った地図 ─────────────────
   /**
    * 控えのない地図に、控えを付ける。同じ作り方でもう一度作って、同じ場所の同じ物を見つける。
@@ -683,5 +693,5 @@
 
   const make = (map, H0, B0, plan, o) => { const g = derive(map, H0, B0, plan, o); for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
-  NS.RealZoom = { baseOf, ground, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, isDeep, depth, touched, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
+  NS.RealZoom = { baseOf, ground, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, isDeep, depth, touched, replanted, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

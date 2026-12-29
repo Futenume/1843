@@ -2561,24 +2561,26 @@
 
   function copySel() {
     const items = selObjs().filter((o) => !(o.k === 'area' && A.fixed(o.obj))); // 国は写せない（同じ所に2つの国は置けない）
-    if (items.length) M.clipboard = items.map((o) => ({ k: o.k, data: JSON.parse(JSON.stringify(o.obj)) }));
+    if (items.length) { M.clipboard = items.map((o) => ({ k: o.k, data: JSON.parse(JSON.stringify(o.obj)) })); M.clipFrom = ZOOM.place(); }
   }
   function pasteSel() {
     if (!M.clipboard || !M.clipboard.length) return;
     pushUndo();
     const off = 12;
     M.sel = [];
+    // くわしい地図の上で写した物を、もとの地図（や、ほかの倍率）に貼るときも、同じ場所に
+    const to = ZOOM.mover(M.clipFrom); const move = (pt) => { const q = to(pt[0], pt[1]); return [q[0] + off, q[1] + off]; };
+    M.clipboard = M.clipboard.map(({ k, data }) => ({ k, data: Object.assign({}, data, k === 'stamp' || k === 'label' ? (([x, y]) => ({ x, y }))(move([data.x, data.y])) : { points: data.points.map(move) }, data.holes ? { holes: data.holes.map((r) => r.map(move)) } : null) }));
+    M.clipFrom = ZOOM.place();
     M.clipboard.forEach(({ k, data }) => {
       const o = JSON.parse(JSON.stringify(data));
       o.id = k === 'stamp' ? E.sid() : UI.uid(k === 'label' ? 'lb' : k === 'path' ? 'ln' : 'ar');
-      if (k === 'stamp' || k === 'label') { o.x += off; o.y += off; } else o.points = o.points.map((pt) => [pt[0] + off, pt[1] + off]);
       if (k === 'stamp') delete o.entryId;
       // 複製は別の物として扱う（自動で作った国の一部でなくなる）
       ['gen', 'group', 'nameLabel', 'key', 'lv', 'only'].forEach((q) => { delete o[q]; });
       M.map[listOf(k)].push(o);
       M.sel.push({ k, id: o.id });
     });
-    M.clipboard = M.clipboard.map((c) => ({ k: c.k, data: Object.assign({}, c.data, c.k === 'stamp' || c.k === 'label' ? { x: c.data.x + off, y: c.data.y + off } : { points: c.data.points.map((pt) => [pt[0] + off, pt[1] + off]) }) }));
     sortStamps();
     commit();
     renderInspector();
@@ -7736,8 +7738,9 @@
       if (obj.kind === 'route') { info.seaKm = info.km; info.landKm = 0; }
       parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '長さ'), h('strong', null, '約' + fmtKm(info.km))),
         ['border', 'wall', 'river', 'stream'].includes(obj.kind) ? null : tripTable(info, obj.kind === 'route' ? ['ship'] : ['walk', 'horse', 'cart']));
-      parts.push(h('p', { class: 'muted small' }, ZOOM.fixed(items[0]) ? 'もとのデータから描いた線です。形は、縮小して、もとの地図で直せます。' : `頂点 ${obj.points.length}個。頂点をドラッグで動かし、選んで Delete で削除できます。`));
-      if (!ZOOM.fixed(items[0])) parts.push(btn('向きを反転（川の上流・下流）', { small: true, onClick: () => { beginEdit(); obj.points.reverse(); changed(); } }));
+      const still = ZOOM.fixed(items[0]) || ZOOM.inside();
+      parts.push(h('p', { class: 'muted small' }, still ? 'もとのデータから描いた線です。形は、縮小して、もとの地図で直せます。' : `頂点 ${obj.points.length}個。頂点をドラッグで動かし、選んで Delete で削除できます。`));
+      if (!still) parts.push(btn('向きを反転（川の上流・下流）', { small: true, onClick: () => { beginEdit(); obj.points.reverse(); changed(); } }));
     } else if (k === 'area') {
       parts.push(...nationParts(A.keyOf(obj), null, beginEdit, changed));
     }
@@ -8294,7 +8297,9 @@
           const planted = E.autoStamps(m, M.H, M.B, (m.seed || 1) + Date.now() % 997);
           const fresh = m.real ? E.thinTrees(planted, m.gw, m.cell, M.B, m.seed || 1, E.symbolScale(m)) : planted; // 現実の地図は森が広いので、木の数をおさえる
           const want = (a) => (MOUNTAINS.has(a) ? chM.checked : NATURE.has(a) ? chT.checked : false);
-          m.stamps = m.stamps.filter((x) => !want(x.a)).concat(fresh.filter((x) => want(x.a)));
+          const added = fresh.filter((x) => want(x.a)); const Z = m.real && m.real.own && NS.RealZoom; const was = Z ? NS.RealMap.KIT.wildBlocks(m).bits : null;
+          m.stamps = m.stamps.filter((x) => !want(x.a)).concat(added);
+          if (Z) Z.replanted(m, added, was, chM.checked && chT.checked); // 拡大したとき、「本人が植えた木」と取りちがえないように
           sortStamps();
           M.sel = [];
           commit();
