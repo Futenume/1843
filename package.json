@@ -28,6 +28,7 @@
     "e2e:map": "node tests/e2e-map.js",
     "e2e:realmap": "node tests/e2e-realmap.js",
     "e2e:nations": "node tests/e2e-nations.js",
+    "e2e:zoom": "node tests/e2e-zoom.js",
     "e2e:prize": "node tests/e2e-prize.js",
     "e2e:notes": "node tests/e2e-notes.js",
     "e2e:maintenance": "node tests/e2e-maintenance.js"

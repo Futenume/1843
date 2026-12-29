@@ -445,7 +445,7 @@
       const hear = (on, name, fn) => { on.addEventListener(name, fn, true); q.ears.push(() => on.removeEventListener(name, fn, true)); }; const up1 = (e) => { q.press.delete(e.pointerId); q.touch = performance.now(); };
       ['click', 'input', 'change'].forEach((name) => hear(m.view, name, guard));
       hear(m.view, 'pointerdown', (e) => { if (e.isPrimary) q.press.clear(); q.press.add(e.pointerId); q.touch = performance.now(); q.picked = null; q.wish = null; }); hear(m.view, 'keydown', () => { q.picked = null; }); hear(window, 'pointerup', up1); hear(window, 'pointercancel', up1);
-      hear(window, 'online', () => { q.bad = 0; q.off = false; q.wait = 0; again(0); });
+      hear(window, 'online', () => { q.bad = 0; q.off = false; q.wait = 0; clearTimeout(q.timer); q.timer = 0; again(0); }); // 待っている間でも、すぐに試す
       setTimeout(() => {
         if (Q === q) load().then(() => { if (Q !== q) return; q.ground = NS.RealZoom.ground(q.map); q.ready = true; if (q.before) { earth(...q.before); q.before = null; } again(0); }, (e) => { console.warn('くわしい地図の部品を読み込めません', e); });
       }, 300);

@@ -189,6 +189,7 @@
       }
       return Object.assign({ data: d }, g);
     }).sort((a, b) => a.s - b.s); // こまかい格子を先に
+    head.more = head.more.flatMap((l, i) => l.split('|').map((t) => { const [name, lon, lat, rank] = t.split(' '); return [name, lon / 1000, lat / 1000, +rank, 0, 0, 0, String(i + 1).padStart(2, '0')]; })); // 日本の市区町村（都道府県の地図と、拡大したときに使う）
     D = Object.assign(head, { arcs, rings, reliefs: relief, coverData: sec('cover')[0], riverPts: lines('river', 0.004), lakePts: lines('lake', 0.002), areaPts: lines('area', 0.02) });
     catalogue();
     return D;
@@ -252,15 +253,15 @@
     }
     return -1;
   }
-  let townKeys = null;
+  let townKeys = null; let townsAll = null;
   /** 町の名前からさがす：[{ item（その町がある国・都道府県）, town（町の名前） }]。exact なら、同じ名前の町だけ */
   function byTown(q, max, exact) {
-    const k = norm(q); if (Array.from(k).length < 2) return [];
-    if (!townKeys) townKeys = D.places.map((p) => norm(p[0]));
-    const hit = []; townKeys.forEach((n, i) => { if (exact ? n === k : n.startsWith(k)) hit.push(i); });
-    const pr = (i) => townKeys[i].length * 10 + D.places[i][3] - D.places[i][4] * 3; const out = [];
+    const k = norm(q); if (Array.from(k).length < 2) return []; const k2 = k.replace(/[市町村]$/, ''); // 「高崎市」でも「高崎」でも
+    if (!townKeys) { townsAll = D.places.concat(D.more); townKeys = townsAll.map((p) => norm(p[0])); }
+    const hit = []; townKeys.forEach((n, i) => { if (n === k || n === k2 || (!exact && n.startsWith(k))) hit.push(i); });
+    const pr = (i) => townKeys[i].length * 10 + townsAll[i][3] - townsAll[i][4] * 3; const out = [];
     for (const i of hit.sort((a, b) => pr(a) - pr(b)).slice(0, 24)) {
-      const [name, lon, lat] = D.places[i]; const j = shapeAt(lon, lat); const s = D.shapes[j]; if (!s) continue;
+      const [name, lon, lat] = townsAll[i]; const j = shapeAt(lon, lat); const s = D.shapes[j]; if (!s) continue;
       const it = item(s.t === 'jp' ? 'p:' + s.c.slice(1) : 'c:' + s.c); if (!it || out.some((o) => o.item === it)) continue;
       out.push({ item: it, town: name }); if (out.length >= (max || 6)) break;
     }
@@ -585,6 +586,17 @@
   }
 
   // ───────────────── 高さと地面 ─────────────────
+  /** 街なか（0〜1）：日本の市区町村の役所のまわり。大きな町ほど広く。平らな所なら、ここには森を生やさない（地面の種類の格子は 27km ごとなので、街は分からない） */
+  function builtUp(v, M) {
+    const { gw, gh } = v; const out = new Float32Array(gw * gh); const lim = limOf(v); const p = [0, 0];
+    D.places.concat(D.more).forEach(([name, lon, lat, rank, , lonF, latF, code]) => {
+      if ((!code && !lonF) || v.near(lon, lat) < lim) return;
+      const R = (/区$/.test(name) ? 3.4 : rank <= 2 ? 5.5 : rank <= 4 ? 4 : rank <= 10 ? 2.4 : rank === 11 ? 1 : 0.5) / v.km; if (R < 0.8) return;
+      M.to(lonF || lon, latF || lat, p); const [cx, cy] = p; const w = R * 1.3;
+      for (let y = Math.max(0, Math.floor(cy - w)); y < Math.min(gh, cy + w); y++) for (let x = Math.max(0, Math.floor(cx - w)); x < Math.min(gw, cx + w); x++) { const u = 1 - smooth(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / R, 0.5, 1.3); const k = y * gw + x; if (u > out[k]) out[k] = u; }
+    });
+    return out;
+  }
   /** 高さの格子の値（0〜1）。こまかい格子がある所はそれを使い、格子の縁では、あらい格子となめらかにつなぐ */
   let reliefs = []; // いま作っている地図にかかる格子だけ（小さな島のこまかい格子が、たくさんあるため）
   function useReliefs(v, M) {
@@ -731,7 +743,7 @@
     }
 
     // 地面
-    const B = new Uint8Array(N); const world = !!v.world; const ns = 40 / (gw + gh) + 0.05;
+    const B = new Uint8Array(N); const world = !!v.world; const ns = 40 / (gw + gh) + 0.05; const town = v.fine || z ? builtUp(v, M) : null;
     const bare = new Uint8Array(N); // 木の生えない所（氷・ツンドラ・高い荒れ地）
     // 地面の種類の格子は粗いので、境目が四角く見えないように、ゆがめて読む（地図が細かいほど、大きく）
     const wa = clamp(D.cover.s * 111 / v.km * 0.95, 1.5, 18); const wf = Math.min(0.21, 1.1 / wa);
@@ -745,7 +757,8 @@
       if (cv === 9 && (world || Math.abs(p[1]) > 58)) H[k] = ridge && ridge[k] && cd[k] > 1 ? 0.42 + 0.24 * ridged((x + X0) * 0.09 + seed % 97, (y + Y0) * 0.09) : Math.min(H[k], world ? 0.43 : 0.41); // 高い雪原は岩の色になるので、氷は低めに。氷の上に出ている山脈だけ、山に
       const lat = Math.abs(p[1]); const r = rel[k];
       const n = z ? z.woods(x + X0, y + Y0) : clamp(((E.vnoise(x * ns * 1.6 + seed % 71, y * ns * 1.6) * 0.62 + E.vnoise(x * ns * 4 + 31, y * ns * 4 + 7) * 0.38) - 0.5) * 2.1 + 0.5, 0, 1);
-      const trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * Math.max(smooth(r, 0.08, 0.24), hilly[k]) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
+      let trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * Math.max(smooth(r, 0.08, 0.24), hilly[k]) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
+      if (town && town[k]) trees *= 1 - town[k] * (1 - Math.max(smooth(r, 0.08, 0.24), hilly[k]));
       let b;
       if (n < trees) b = g[1];
       else {
@@ -968,13 +981,14 @@
   }
 
   const placeKey = (lon, lat) => 't' + Math.round(lon * 100) + ',' + Math.round(lat * 100);
-  /** 町。大事な町から順に、名前が重ならない所だけ */
-  function townsOf(v, M, t, rs, target, opts) {
+  /** 町。大事な町から順に、名前が重ならない所だけ。拡大した紙（v.sheet）と、都道府県・日本の島の地図では、日本の市区町村も使い、町の位置も、くわしいほうの値にする（it … 地図にした場所） */
+  function townsOf(v, M, t, rs, target, opts, it) {
     const { gw, gh } = v; const p = [0, 0]; const out = []; const far = v.reach ? limOf(v) : Math.cos(Math.min(3, Math.hypot(gw, gh) / 2 * v.km * 1.05 / EARTH)); const wt = v.world ? new Map(D.world.towns.map((n, i) => [n, i])) : null;
-    D.places.forEach(([name, lon, lat, rank, flag]) => {
+    const pref = it.kind === 'pref' ? it.id.slice(2) : ''; const more = v.sheet || pref || it.g === 'ji';
+    (more ? D.places.concat(D.more) : D.places).forEach(([name, lon, lat, rank, flag, lonF, latF, code]) => {
       if (wt && (!wt.has(name) || out.some((q) => q.name === name))) return; // 世界地図は、よく知られた町だけ
       if (!v.world && v.near(lon, lat) < far) return;
-      M.to(lon, lat, p);
+      if (more && lonF) M.to(lonF, latF, p); else M.to(lon, lat, p);
       let x = p[0]; let y = p[1];
       if (!(x > 5 && y > 5 && x < gw - 5 && y < gh - 5)) return;
       let k = Math.floor(y) * gw + Math.floor(x);
@@ -984,7 +998,7 @@
         if (bk < 0) return;
         k = bk; x = k % gw + 0.5; y = Math.floor(k / gw) + 0.5;
       }
-      const inn = rs.ring[k] >= 0 && rs.R[rs.ring[k]].t;
+      const inn = pref && code ? pref === code : rs.ring[k] >= 0 && rs.R[rs.ring[k]].t; // 県境の線は、すこしずれていることがあるので、分かっていれば、県の番号で
       if (!inn && (!opts.around || (!v.sheet && rank > 4 && flag < 2))) return;
       out.push({ name, x: x * CELL, y: y * CELL, rank, flag, inn, key: placeKey(lon, lat), pr: wt ? wt.get(name) : rank - flag * 2.2 - (inn ? 3 : 0) });
     });
@@ -1155,6 +1169,7 @@
     const seed = (opts.seed || Array.from(it.id).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)) % 1e9;
     const target = it.rings();
     const v = windowOf(it, target, opts); const M = mapper(v); const world = !!v.world; const home = it.g === 'jp' || it.g === 'ji'; // 日本の地方・都道府県・島
+    v.fine = it.kind === 'pref' || it.g === 'ji'; // 日本の市区町村を使う地図
     yield '海岸線';
     const rs = raster(v, M, target, world || opts.around, seed);
     yield '高さと地面';
@@ -1183,10 +1198,10 @@
     b.add([W * 0.32, 0, W * 0.68, 58]); // 題名の帯
     b.add([0, Hp - 56, 230, Hp]); // 縮尺
     const unit = clamp(W / 92, 9, 18) * (style.labelScale || 1); const tsc = world ? 0.6 : 0.85;
-    const towns = opts.towns ? townsOf(v, M, t, rs, target, opts) : []; const put = [];
+    const towns = opts.towns ? townsOf(v, M, t, rs, target, opts, it) : []; const put = [];
     const most = world ? 60 : clamp(Math.round(v.gw * v.gh / 1500), 14, 62);
     const chief = towns.some((q) => q.inn && q.flag === 2) ? null : towns.find((q) => q.inn && q.flag); // 首都の印の無い地域では、いちばん大事な町を、島の名前より先に
-    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q === chief || q.flag === 2 || q.rank <= (it.kind === 'pref' ? 4 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
+    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q === chief || q.flag === 2 || q.rank <= (it.kind === 'pref' ? 6 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
     major.forEach((q) => { const s = putTown(q, b, unit, tsc); if (s) { put.push(s); q.done = true; } });
 
     // 国・都道府県
@@ -1366,5 +1381,5 @@
 
   // 拡大した紙を作る部品（js/realzoom.js）が使う
   const KIT = { laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, inRing2, defaults, sig, labelSig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
-  NS.RealMap = { KIT, load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
+  NS.RealMap = { KIT, load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, shapeAt, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -46,7 +46,14 @@ test('拡大すると、町と川がふえる。もとの地図の町は、名�
 });
 
 test('倍率：日本はこまかく、外国はそれより粗く。せまい地図では、少しだけ', () => {
-  assert.strictEqual(Z.deepest(base('c:JPN').map, 139.7, 35.7), 4); assert.strictEqual(Z.deepest(base('world').map, 139.7, 35.7), 7); assert.strictEqual(Z.deepest(base('world').map, 2.3, 48.8), 6); assert.strictEqual(Z.deepest(base('c:FRA').map, 2.3, 48.8), 1);
+  assert.strictEqual(Z.deepest(base('c:JPN').map, 139.7, 35.7), 6); assert.strictEqual(Z.deepest(base('world').map, 139.7, 35.7), 9); assert.strictEqual(Z.deepest(base('p:20').map, 138, 36.2), 2); assert.strictEqual(Z.deepest(base('p:13').map, 139.7, 35.7), 1); assert.strictEqual(Z.deepest(base('i:佐渡島').map, 138.4, 38), 0); assert.strictEqual(Z.deepest(base('world').map, 2.3, 48.8), 6); assert.strictEqual(Z.deepest(base('c:FRA').map, 2.3, 48.8), 1);
+});
+
+test('日本の市区町村：都道府県の地図も、拡大すると市や町が増える。街なかの平らな所は、森にならない', () => {
+  const names = (s) => s.stamps.filter((q) => q.gen === 'town').map((q) => q.name); const n = base('p:20'); const have = names(n.map); const a = names(sheet(n, 137.95, 36.2, 1)); const add = a.filter((q) => !have.includes(q)); assert.ok(add.length >= 3, '長野県を拡大：' + add.join(' ')); ['松本', '塩尻', '安曇野'].forEach((q) => assert.ok(a.includes(q), q + '：' + a.join(' ')));
+  const t = sheet(base('c:JPN'), 139.72, 35.69, 6); const w = names(t); ['東京', '新宿区', '渋谷区', '港区', '文京区'].forEach((q) => assert.ok(w.includes(q), q + '：' + w.join(' '))); assert.ok(!w.includes('千代田区'), '「東京」と同じ所の区は、重ねない');
+  let land = 0; let wood = 0; for (let y = 60; y < t.gh - 60; y++) for (let x = 60; x < t.gw - 60; x++) { const k = y * t.gw + x; if (t.H[k] > 0) { land++; if (t.B[k] === 1) wood++; } } assert.ok(land > 2000 && wood < land * 0.2, `東京の真ん中の森 ${wood}/${land}`);
+  assert.ok(names(sheet(base('world'), 139.1, 36.35, 8)).some((q) => ['高崎', '伊勢崎', '藤岡', '玉村'].includes(q)), '世界の地図からでも');
 });
 
 test('同じ所は、いつも同じに見える：もう一度作っても、となりの紙でも', () => {

@@ -55,7 +55,7 @@
   const inJapan = (lon, lat) => lon > 122.5 && lon < 149.5 && lat > 23.5 && lat < 46.2 && !(lon < 129.5 && lat > 34.9) && !(lon < 139 && lat > 40.5) && !(lon < 134 && lat > 37);
   /** ある所での、いちばん大きな倍率（2 の何乗か）。もとのデータより、ずっとこまかくはしない */
   function deepest(map, lon, lat) {
-    const km = map.real.km; const fine = inJapan(lon, lat) ? 0.5 : 1.4;
+    const km = map.real.km; const fine = inJapan(lon, lat) ? 0.12 : 1.4;
     return clamp(Math.floor(Math.log2(km / fine) + 0.35), 0, 9);
   }
 
@@ -442,7 +442,7 @@
     const b = K.board(W, Hp, 3); const unit = TEXT * tr; const tsc = 0.85;
     const block = (s) => { const r = 11 * (s.s || 1); const fs = +s.ls || unit; const n = s.name ? Array.from(s.name).length * fs / 2 + 2 : 0; b.add([s.x - r, s.y - r * 1.6, s.x + r, s.y + r * 0.6]); if (n) b.add([s.x - n, s.y + r * 0.4, s.x + n, s.y + r * 0.4 + fs * 1.3]); };
     own.stamps.forEach(block); own.labels.forEach((l) => b.addText(E.labelGlyphs(l), l.size || 16));
-    const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts).filter((q) => !gone.has(q.key)) : []; const put = [];
+    const towns = opts.towns ? K.townsOf(v, M, t, rs, base.target, opts, it).filter((q) => !gone.has(q.key)) : []; const put = [];
     /** まわり（半径 26 マス）に、もう CROWD 個あるか。紙の大きさや形によらず、同じ所には、いつも同じくらいの数の町が出るように */
     const full = (q) => { let n = 0; for (const s of put) if (Math.hypot(s.x - q.x, s.y - q.y) < 26 * CELL && ++n >= CROWD) return true; return false; };
     const place = (q, sc) => {

@@ -1,0 +1,28 @@
+# 「現実の世界」の地図を拡大すると、くわしい地図になる機能を足したときの試験問題（2026-12-30。答えと見本を書く前に作った。
+# はじめて測ったとき：いちばん上 53.8%・3つの中 92.3%。くわしい地図にならないわけは、あとで分けた答え map-zoom-no も正解に足した）
+map-zoom｜地図を拡大したら細かい町まで出る？
+map-zoom｜世界地図でパリの周りをもっと詳しく見たい
+map-zoom｜日本地図を拡大すると小さい町も見えますか
+map-zoom｜本物の地図、ズームしたら川とか増えるの
+map-zoom/map-tools｜地図をズームする方法
+map-zoom/map-tools｜地図を大きくして見たい
+map-zoom｜拡大したら地図の絵が変わったんだけど
+map-zoom｜拡大すると違う地図になるのはなぜ
+map-zoom｜拡大したあと、もとの地図に戻すには
+map-zoom｜縮小したら町が消えた
+map-zoom｜拡大したときだけ出る町を、いつも出したい
+map-zoom｜置いた木が、縮小すると見えなくなる
+map-zoom/map-edit｜拡大した地図の町の名前を変えてもいい？
+map-zoom/map-edit｜詳しい地図のほうで直したことは残りますか
+map-zoom｜「くわしい地図を作っています」って何
+map-zoom/map-zoom-no｜くわしい地図を作れませんでしたと出た
+map-zoom/map-data｜道路や駅は拡大したら出ますか
+map-zoom/map-data｜東京の区や通りまで見られる？
+map-zoom/map-data｜どこまで拡大できますか
+map-zoom/map-zoom-no｜空想の地図も拡大したら細かくなりますか
+map-zoom/map-zoom-no｜拡大しても絵が大きくなるだけ
+map-zoom/map-zoom-no/map-land/map-tools｜拡大したまま陸を描けない
+map-zoom/map-export｜拡大したところだけ画像にしたい
+map-detail｜この範囲だけを別の地図にしたい
+map-zoom｜地図の左上に出ている20kmって何
+map-zoom｜細かい地名をもっと表示したい
