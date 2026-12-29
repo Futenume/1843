@@ -360,6 +360,8 @@
     const syncGo = () => { go.hidden = kind === 'real' && !(real && real.chosen()); };
     const addMap = (m) => {
       P().maps.push(m);
+      // 新しい地図は、いつも「選択」から始める（前の地図で「陸」などを使っていたとき、町や国を押そうとして、陸を描いてしまわないように）
+      if (PREF.tool !== 'select') { PREF.tool = 'select'; savePref(); }
       NS.App.touch();
       NS.App.navigate('map', { id: m.id });
     };
