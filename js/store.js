@@ -743,6 +743,7 @@
     if (!(await isGone(id))) return false;
     await del('project:' + id);
     await care.amend('projects', (list) => list.filter((x) => x.id !== id));
+    await dropProofs(id);
     return true;
   }
 

@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a3582871412b';
+const VERSION = 'f6d7c7438962';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "388e72e60248f238",
+  "index.html": "4a8c9692365c3c58",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "d702f08113e8fda8",
-  "js/version.js": "cdf4959e2dd5eea7",
+  "css/app.css": "49041229dbab8776",
+  "js/version.js": "7062dce01827eb26",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -53,22 +53,23 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "980a7a5e2a56bbd5",
+  "js/store.js": "7205a63baff0dc54",
   "js/notes.js": "1d8447b0e7af1807",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "09fc3cdde2c1ea0f",
+  "js/places.js": "f7c534bd8adf1245",
   "js/rights.js": "bc73264fea467f56",
+  "js/dateproof.js": "34fbbc28fc44b053",
   "js/news.js": "192faf20215c43fd",
   "js/askdata.js": "9b68ae85c1e25862",
   "js/askwords.js": "960280facb331b3e",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "4c17575b16901c93",
+  "js/app.js": "7a09b71ad596d5ed",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
-  "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "2377c95161214a2d",
+  "js/autobackup.js": "4f8705487add2648",
+  "js/views/editor.js": "0d81aa7b5bd5f86f",
   "js/views/lore.js": "22e4312813017d13",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
@@ -79,6 +80,7 @@ const FILES = {
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "cd045d3ee2bde95c",
+  "js/views/dateproof-dialog.js": "68ca289656735554",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "a6e4a88e79ee3124",
   "js/views/prize-dialog.js": "27a05a2c4dbb3ad6",
@@ -98,7 +100,7 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "privacy.html": "4c5fc5e772f674a6",
+  "privacy.html": "6e4d32c093ccd037",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "f29091722311300e",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",

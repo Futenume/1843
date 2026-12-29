@@ -303,7 +303,8 @@
 
   // ───── 保存（ほかのタブと重なっても、消し合わない） ─────
   const listeners = new Set();
-  const emit = (pid) => listeners.forEach((fn) => { try { fn(pid); } catch (e) { console.error(e); } });
+  let packed = null; // フォルダへの自動バックアップ（1分半ごと）のたびに、全部を読み直さないように、1作品分を覚えておく
+  const emit = (pid) => { packed = null; listeners.forEach((fn) => { try { fn(pid); } catch (e) { console.error(e); } }); };
   const usable = () => !!(Store() && Store().mode === 'idb' && globalThis.crypto && globalThis.crypto.subtle && typeof fetch === 'function');
 
   async function load(pid) { const v = await Store().get(docKey(pid)); return v === undefined || v === null ? null : tidy(v); }
@@ -388,15 +389,18 @@
   }
 
   // ───── 続きを聞く・確かめる ─────
-  /** 記録所に続きを聞いて、ブロックに入っていたら、台帳と合うかを確かめる。確定したら true */
+  /**
+   * 記録所に続きを聞いて、ブロックに入っていたら、台帳と合うかを確かめる。
+   * 戻り値：'done' 確定した　'wait' まだ　'net' つながらなくて、分からなかった
+   */
   async function ask(pid, id) {
     const it = ((await load(pid)) || blank()).items.find((x) => x.id === id);
-    if (!it || !it.ots) return false;
+    if (!it || !it.ots) return 'wait';
     const digest = unhex(it.digest);
     const { tree } = readFile(unb64(it.ots));
     await fill(tree, digest);
     const now = { asked: Date.now() };
-    const looked = new Set(); let unread = 0;
+    const looked = new Set(); let unread = 0, lost = 0;
     /** 台帳と合うブロックがあれば true。読めなかっただけのブロックは unread に覚える */
     const check = async () => {
       for (const b of look(tree).blocks) {
@@ -411,16 +415,17 @@
       return false;
     };
     if (!(await check()) && !unread) {
-      let news = false;
-      await Promise.all(look(tree).waits.map(async ({ node, uri }) => {
-        try { const t = await more(uri, node.msg); if (t) { add(node, t); news = true; } } catch (e) { console.info('記録所に聞けませんでした', uri, String((e && e.message) || e)); }
+      const waits = look(tree).waits; let news = false;
+      await Promise.all(waits.map(async ({ node, uri }) => {
+        try { const t = await more(uri, node.msg); if (t) { add(node, t); news = true; } } catch (e) { lost++; console.info('記録所に聞けませんでした', uri, String((e && e.message) || e)); }
       }));
       if (news) { now.ots = b64(writeFile(digest, tree)); await check(); }
+      lost = lost > 0 && lost === waits.length ? 1 : 0;
     }
     // 台帳を読めなかっただけのときは、記録所の言う番号を入れておく（時刻は、あとで確かめる）。読めて、合わなかったときは、確定にしない
     if (!now.seen && unread) now.block = unread;
     await patch(pid, id, () => now);
-    return !!now.block;
+    return now.seen ? 'done' : unread || lost ? 'net' : 'wait';
   }
   /** もう聞いてよいころか（記録所の負担にならないように、間をあける） */
   function due(it, now) {
@@ -431,30 +436,44 @@
     return now - Math.max(it.asked, it.sent) >= (age < 3 * DAY ? 3600000 : age < 30 * DAY ? DAY / 2 : 7 * DAY);
   }
   const open = (it) => !!it.sent && !(it.block && it.seen);
+  /** まだ送れていないか、受け取った記録所が足りないもの（足りない分を送り直すのは、送った日のうちだけ） */
+  const short = (it, now) => !it.sent || (!it.block && it.from.length < ENOUGH && now - it.sent < DAY);
   /**
-   * 1つの作品の、待っている分の続きを聞く。戻り値は、確定した数。
-   * バックアップから読み込んだだけの記録（この端末で始めていない）は、ボタンを押したとき（all）だけ聞く。選んでいないのに通信しないように
+   * 1つの作品の、送れていない分を送り直し、待っている分の続きを聞く。all なら、間をあけずに全部（ボタンを押したとき）。
+   * 戻り値：{ done 確定した数, wait まだの数, net つながらなかった数 }
+   * バックアップから読み込んだだけの記録（この端末で始めていない）は、ボタンを押したときだけ。選んでいないのに通信しないように
    */
   async function follow(pid, all) {
+    const out = { done: 0, wait: 0, net: 0 };
     const doc = await load(pid);
-    const st = me.state(pid);
-    st.on = !!doc && doc.on; st.wait = !!doc && (all || doc.since > 0) && doc.items.some(open);
-    if (!st.wait) return 0;
-    const now = Date.now(); let done = 0;
-    const list = doc.items.filter((it) => (all ? open(it) : due(it, now))).slice(0, all ? 40 : 6);
-    for (const it of list) if (await ask(pid, it.id)) done++;
-    if (done) await sweep(pid);
+    const st = me.state(pid); let now = Date.now();
+    st.on = !!doc && doc.on;
+    st.wait = !!doc && (all || doc.since > 0) && doc.items.some((x) => open(x) || short(x, now));
+    if (!st.wait) return out;
+    // 送り直し。だめなときは、5分・30分・2時間と、間をのばす
+    if (all || now - st.tried >= Math.min(2 * 3600000, 5 * 60000 * Math.pow(6, st.fails))) {
+      const list = doc.items.filter((x) => short(x, now)).slice(0, all ? 40 : 3); let ok = 0;
+      for (const it of list) { if ((await send(pid, it.id)).why === '') ok++; else { out.net++; if (!all) break; } }
+      if (list.length) { st.tried = now; st.fails = ok ? 0 : st.fails + 1; }
+    }
+    now = Date.now();
+    const list = ((await load(pid)) || blank()).items.filter((it) => (all ? open(it) : due(it, now))).slice(0, all ? 40 : 6);
+    for (const it of list) out[await ask(pid, it.id)]++;
+    if (out.done) await sweep(pid);
     st.next = Date.now() + 5 * 60000;
-    return done;
+    return out;
   }
 
   // ───── 自動で残す ─────
   // 残すのは、書く手が10分止まったとき・画面を閉じるとき（ほかのアプリに移ったときも）・作品を開いたとき（前に書いた分がまだなら）。
   // 前の自動の記録から30分たっていないときは、待つ。どれも、裏で静かに行い、書く画面には何も出さない
   const CALM = 10 * 60000, STILL = 20000, GAP = 30 * 60000;
-  // works … 使っている作品（作品の id → いまの様子。毎分、一覧を読まなくてすむように覚えておく）
-  const me = { works: null, open: '', fresh: false, looked: '', tried: 0, fails: 0, full: false, timer: 0,
-    state(pid) { if (!me.works) me.works = new Map(); if (!me.works.has(pid)) me.works.set(pid, { on: null, short: false, wait: true, next: 0 }); return me.works.get(pid); } };
+  // works … 使っている作品（作品の id → いまの様子）。毎分、一覧を読まなくてすむように覚えておく：
+  //   on 自動で残すか（null は、まだ見ていない）　wait 待っている分があるか　next 次に見るころ　tried・fails 送り直した時と、続けて送れなかった回数
+  const me = { works: null, open: '', fresh: false, looked: '', full: false, timer: 0,
+    state(pid) { if (!me.works) me.works = new Map(); if (!me.works.has(pid)) me.works.set(pid, { on: null, wait: true, next: 0, tried: 0, fails: 0 }); return me.works.get(pid); },
+    /** 1つ残したあと：送れなかったら、あとで送り直す */
+    did(pid, why) { const st = me.state(pid); if (why !== 'net' && why !== '') return; st.wait = true; st.tried = Date.now(); st.next = st.tried + 5 * 60000; st.fails = why ? st.fails + 1 : 0; } };
   async function record(why) {
     const p = NS.App && NS.App.project;
     if (!p || !me.works.has(p.id) || me.full || NS.App.conflict) return;
@@ -462,29 +481,16 @@
     if (me.open !== p.id) { me.open = p.id; me.fresh = true; }
     if (st.on === false) return;
     const now = Date.now(), mark = p.id + '|' + p.updatedAt;
-    const calm = me.looked !== mark && (why === 'leave' || now - (p.updatedAt || 0) >= (me.fresh ? STILL : CALM));
-    if (!calm && !st.short) return;
+    if (me.looked === mark || (why !== 'leave' && now - (p.updatedAt || 0) < (me.fresh ? STILL : CALM))) return;
     const doc = await load(p.id);
     st.on = !!doc && doc.on;
     if (!st.on) return;
-    const waiting = doc.items.find((x) => !x.sent) || doc.items.find((x) => x.sent && !x.block && x.from.length < ENOUGH && now - x.sent < DAY);
-    st.short = !!waiting;
-    if (calm) {
-      const last = doc.items.find((x) => x.auto && x.sent);
-      if (!last || now - last.at >= GAP) {
-        me.looked = mark; me.fresh = false; me.tried = now;
-        const r = await take(p, true);
-        if (r.why === 'net') { me.fails++; st.short = true; } else { me.fails = 0; await sweep(p.id); }
-        if (r.why === '') { st.wait = true; st.short = r.item.from.length < ENOUGH; }
-        return;
-      }
-    }
-    // 送れなかった分を送り直す（5分・30分・2時間…と、間をのばす）
-    if (waiting && now - Math.max(me.tried, waiting.asked) >= Math.min(2 * 3600000, 5 * 60000 * Math.pow(6, me.fails))) {
-      me.tried = now;
-      const r = await send(p.id, waiting.id);
-      me.fails = r.why === 'net' ? me.fails + 1 : 0;
-    }
+    const last = doc.items.find((x) => x.auto && x.sent);
+    if (last && now - last.at < GAP) return;
+    me.looked = mark; me.fresh = false;
+    const r = await take(p, true);
+    me.did(p.id, r.why);
+    if (r.why === '') await sweep(p.id);
   }
   async function tick(why) {
     if (!usable() || !me.works || !me.works.size || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
@@ -509,7 +515,8 @@
       if (app && app.project && app.saveState === 'dirty') await app.saveNow();
       tick('leave');
     });
-    window.addEventListener('online', () => tick());
+    // つながったら、すぐに送り直す
+    window.addEventListener('online', () => { me.works.forEach((st) => { st.next = st.tried = st.fails = 0; }); tick(); });
   }
   /** アプリを開いたあとに1度だけ呼ぶ。使っている作品がなければ、何もしない（通信もしない） */
   async function start() {
@@ -534,17 +541,23 @@
     /** いまの本文の証拠を残す（自分で押したとき） */
     async now(p) {
       const r = await alone(() => take(p, false));
-      Object.assign(me.state(p.id), { wait: true, short: true, next: 0 }); run();
+      me.did(p.id, r.why); run();
       return r;
     },
-    /** 送れていない分を送り、待っている分の続きを聞く（自分で押したとき） */
-    follow: (pid) => alone(async () => {
-      const doc = await load(pid);
-      for (const it of doc ? doc.items.filter((x) => !x.sent) : []) await send(pid, it.id);
-      return follow(pid, true);
-    }),
+    /** 送れていない分を送り、待っている分の続きを聞く（自分で押したとき）。戻り値：{ done, wait, net } */
+    follow: (pid) => alone(() => follow(pid, true)),
     remove: (pid, id) => alone(() => sweep(pid, (x) => x.id === id)),
     removeAll: (pid) => alone(async () => { await amend(pid, (d) => { d.on = false; return d; }); await sweep(pid, () => true); }),
+    /** その作品の証拠の数（分からないときは 0） */
+    async count(pid) { try { const d = usable() ? await load(pid) : null; return d ? d.items.length : 0; } catch (e) { console.warn(e); return 0; } },
+    /** いちばん新しい証拠の本文 { at, text }。なければ null（作品のデータがなくなったときに、取り出すため） */
+    async lastText(pid) {
+      try {
+        const d = usable() ? await load(pid) : null;
+        for (const it of d ? d.items : []) { const got = await app.pair(pid, it); if (got) return { at: it.at, text: got.text }; }
+      } catch (e) { console.warn(e); }
+      return null;
+    },
     /** その時の本文：[[話の題, 本文], …]。見つからない話は、本文が null */
     async bodies(pid, it) {
       const got = new Map();
@@ -559,13 +572,14 @@
       if (hex(await sha256(data)) !== it.digest) return null;
       return { text: data, ots: it.ots ? unb64(it.ots) : null };
     },
-    /** その文が入っている、いちばん古い記録 */
+    /** その文が入っている、いちばん古い記録（ルビの記号と、空白・改行の違いは、気にしない） */
     async find(pid, words) {
-      const doc = await load(pid); const has = new Map();
-      if (!doc) return null;
+      const plain = (s) => NS.Text.stripRuby(text(s)).replace(/\s+/g, '');
+      const doc = await load(pid); const has = new Map(); const want = plain(words);
+      if (!doc || !want) return null;
       for (const it of doc.items.slice().reverse()) {
         for (const [, k] of it.parts) {
-          if (!has.has(k)) has.set(k, text(await Store().get(textKey(pid, k))).includes(words));
+          if (!has.has(k)) has.set(k, plain(await Store().get(textKey(pid, k))).includes(want));
           if (has.get(k)) return it;
         }
       }
@@ -578,12 +592,14 @@
       if (!usable()) return undefined;
       const out = {}; let n = 0;
       for (const pid of ids) {
+        if (packed && packed.pid === pid && Date.now() - packed.at < 10 * 60000) { out[pid] = packed.data; n++; continue; }
         try {
           const doc = await load(pid);
           if (!doc || !doc.items.length) continue;
           const texts = {};
           for (const k of Object.keys(doc.texts)) { const b = await Store().get(textKey(pid, k)); if (typeof b === 'string') texts[k] = b; }
           out[pid] = Object.assign({}, doc, { texts }); n++;
+          if (ids.length === 1) packed = { pid, at: Date.now(), data: out[pid] };
         } catch (e) { if (e && e.code === 'LOCKED') throw e; console.warn(e); }
       }
       return n ? out : undefined;

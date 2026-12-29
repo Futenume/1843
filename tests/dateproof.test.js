@@ -40,7 +40,7 @@ const realNow = Date.now;
 let clock = 0;
 const at = (y, m, d, h, mi) => { clock = new Date(y, m - 1, d, h || 0, mi || 0).getTime(); Date.now = () => clock; };
 const pass = (min) => { clock += min * 60000; };
-const fresh = () => { kv.clear(); R = make(); quota = false; Object.assign(T.me, { works: null, open: '', fresh: false, looked: '', tried: 0, fails: 0, full: false, timer: 1 }); NS.App = {}; at(2027, 1, 12, 10, 0); };
+const fresh = () => { kv.clear(); R = make(); quota = false; Object.assign(T.me, { works: null, open: '', fresh: false, looked: '', full: false, timer: 1 }); NS.App = {}; at(2027, 1, 12, 10, 0); };
 const work = (o) => Object.assign({ id: 'w1', title: '星の図書館', author: '', updatedAt: clock, chapters: [{ title: '第一話　夜の扉', body: '|図書館《としょかん》の灯が、ひとつずつ消えていった。\n「まだ、いたんですか」' }, { title: '第二話', body: '朝になった。' }] }, o);
 const doc = () => P.load('w1');
 
@@ -122,12 +122,12 @@ test('証拠：送る → 待つ → 確定。書き出す2つのファイルは
   await P.turn('w1', true);
   const { item } = await P.now(p);
   assert.equal(item.sent, clock); assert.deepEqual(item.from, [0, 1, 2]); assert.equal(item.block, 0); assert.equal(item.auto, false);
-  assert.equal(await P.follow('w1'), 0, 'まだブロックに入っていない');
+  assert.deepEqual(await P.follow('w1'), { done: 0, wait: 1, net: 0 }, 'まだブロックに入っていない');
   pass(300);
   const sec = Math.floor(clock / 1000) - 600;
   const height = R.confirm(sec);
   p.chapters[0].body = '書き直した。'; // 残したあとで本文を変えても、証拠は、その時の本文のまま
-  assert.equal(await P.follow('w1'), 1);
+  assert.deepEqual(await P.follow('w1'), { done: 1, wait: 0, net: 0 });
   const it = (await doc()).items[0];
   assert.equal(it.block, height); assert.equal(it.blockAt, sec * 1000); assert.equal(it.seen, true);
   const got = await P.pair('w1', it);
@@ -146,12 +146,12 @@ test('証拠：台帳と合わない・台帳を読めない・知らない所�
   fresh(); R.lie = true;
   await P.now(work()); pass(300); R.confirm(Math.floor(clock / 1000));
   const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
-  assert.equal(await P.follow('w1'), 0); console.warn = warn;
+  assert.deepEqual(await P.follow('w1'), { done: 0, wait: 1, net: 0 }); console.warn = warn;
   assert.ok(warned > 0); let it = (await doc()).items[0]; assert.equal(it.block, 0); assert.equal(it.seen, false);
   // 台帳が2つとも読めないとき：番号だけ入れて、あとで確かめる。1つ目だけ読めないときは、2つ目で確かめる
   fresh(); await P.now(work()); pass(300); const h = R.confirm(1800000000);
   R.BOOKS.forEach((x) => R.down.add(x));
-  await P.follow('w1'); it = (await doc()).items[0]; assert.equal(it.block, h); assert.equal(it.seen, false); assert.equal(it.blockAt, 0);
+  assert.deepEqual(await P.follow('w1'), { done: 0, wait: 0, net: 1 }); it = (await doc()).items[0]; assert.equal(it.block, h); assert.equal(it.seen, false); assert.equal(it.blockAt, 0);
   assert.equal(T.due(it, clock), false); assert.equal(T.due(it, clock + 11 * 60000), true);
   R.down.delete(R.BOOKS[1]); await P.follow('w1'); it = (await doc()).items[0]; assert.equal(it.seen, true); assert.equal(it.blockAt, 1800000000000);
   // 返事に書いてあるアドレスが、決めてある記録所でなければ、受け取らない（そこへ聞きに行くこともない）
@@ -175,6 +175,11 @@ test('証拠：送れないときは、本文を取っておいて、あとで�
   pass(6); await P.tick(); assert.equal(n(), before + 2); before = n(); pass(6); await P.tick(); assert.equal(n(), before, '次は、30分あける');
   R.down.clear(); pass(30); await P.tick(); it = (await doc()).items[0]; assert.deepEqual(it.from, [0, 1, 2]); assert.equal(it.sent, first, '日時は、はじめに受け取ったとき');
   before = n(); pass(60); await P.tick(); assert.equal(n(), before, 'そろったら、もう送らない');
+  // 自動で残すのをやめていても、自分で残した分は、あとで送り直す
+  fresh(); R.POOLS.forEach((x) => R.down.add(x)); NS.App = { project: work() }; await P.now(work()); assert.equal((await doc()).on, false);
+  R.down.clear(); pass(4); await P.tick(); assert.equal((await doc()).items[0].sent, 0); pass(30); await P.tick(); assert.equal((await doc()).items[0].sent, clock);
+  // 記録所につながらないときは、つながらなかったと分かる
+  R.HOMES.forEach((x) => R.down.add(x)); assert.deepEqual(await P.follow('w1'), { done: 0, wait: 0, net: 1 });
 });
 
 test('証拠：自動で残す。オフのとき・使っていない作品では、何もしない（通信もしない）', async () => {
@@ -247,7 +252,8 @@ test('証拠：直した話の分だけ、本文が増える。消すと、使�
   assert.equal(texts(), 2); p.chapters[1].body = '朝になった。鳥が鳴いた。'; pass(40); await P.now(p); assert.equal(texts(), 3);
   p.chapters[1].title = '第二話　朝'; pass(40); await P.now(p); assert.equal(texts(), 3, '題だけを変えたときは、本文は増えない');
   const d = await doc(); assert.equal(d.items.length, 3); assert.equal(d.items[2].chars, 36, '字数は、ルビの読みと空白を数えない（画面の字数と同じ数え方）');
-  const hit = await P.find('w1', '鳥が鳴いた'); assert.equal(hit.id, d.items[1].id, 'その文が入っている、いちばん古い記録'); assert.equal(await P.find('w1', 'どこにもない文'), null);
+  const hit = await P.find('w1', '鳥が\n 鳴いた'); assert.equal(hit.id, d.items[1].id, 'その文が入っている、いちばん古い記録'); assert.equal(await P.find('w1', 'どこにもない文'), null); assert.equal(await P.find('w1', ' '), null);
+  assert.equal((await P.find('w1', '図書館の灯が')).id, d.items[2].id, 'ルビの記号があっても見つかる');
   await P.remove('w1', d.items[0].id); assert.equal(texts(), 3); await P.remove('w1', d.items[1].id); assert.equal(texts(), 2);
   await P.removeAll('w1'); assert.equal(texts(), 0); assert.equal((await doc()).items.length, 0); assert.equal((await doc()).on, false);
 });
