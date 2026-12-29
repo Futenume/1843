@@ -18,7 +18,7 @@
     const has = (S, id) => S.M.some((m) => m.entryId === id) || (S.prons || []).includes(id);
 
     // ───── 1. 「〜のは、…だ」 ─────
-    const RE_WHEN = /(?:日|夜|朝|昼|晩|夕方|夕暮れ|明け方|年|月|時|頃|ころ|ごろ|春|夏|秋|冬|前|後|あと|のち|とき|週|満月|新月|昨日|今日|明日|去年|先月|先週|昔|最近|つい先ごろ|目)$/;
+    const RE_WHEN = /(?:日|夜|朝|昼|晩|夕方|夕暮れ|明け方|年|月|時|頃|ころ|ごろ|春|夏|秋|冬|前|後|あと|のち|とき|週|満月|新月|昨日|今日|明日|去年|先月|先週|昔|最近|つい先ごろ|目|(?:[月年春夏秋冬週]|休み)の(?:終わり|初め|はじめ|半ば|なかば|末)|上旬|中旬|下旬|年末|月末|年始|休み|さなか|最中|直前|直後|翌日|翌年|翌月|翌週|前日)$/;
     const RE_WHERE = /(?:上|下|中|外|隣|奥|底|裏|表|そば|近く|向こう|縁|際|ほとり|畔|場|所|場所|橋|寺|村|町|街|都|城|山|川|湖|海|森|谷|島|塔|家|店|門|駅|港|館|部屋|校|園|宿|里|国|地|岸|辺|道|通り|北|南|東|西|向かい|裏手|外れ|真ん中|中央)$/;
     /** 倒置を直した文（なければ null）。map で、もとの文の位置にもどせる */
     function uncleft(S) {
@@ -32,7 +32,7 @@
         if (!B || !/[一-龠ァ-ヴ〇0-9０-９]/.test(B) || B.length > 40) return null; const be = bs + B.length; if (/(?:[うくぐすつぬぶむる]|た|て|い)$/.test(B) && !/(?:一人|だけ|ころ|くらい|から|まで|より|つい|ひとり)$/.test(B)) return null;
         const A = S.str.slice(0, ce); const last = C.filter((c) => c.s >= bs && c.s < be).pop(); const inA = C.slice(0, cut + 1); const only = /(?:だけ|のみ)$/.test(B); const core = only ? B.replace(/(?:だけ|のみ)$/, '') : B;
         const lastEnt = last && last.ent; const sub = inA.some((c) => isSubj(c) && /^(?:は|が|も)/.test(c.p)); let pt;
-        if (/(?:から|まで|より|ころ|ほど)$/.test(core)) pt = ''; else if (lastEnt && X.type(lastEnt) !== 'place' || !lastEnt && last && isPerson(last)) pt = sub ? 'を' : 'が'; else if (RE_WHEN.test(core)) pt = 'に'; else if (lastEnt || RE_WHERE.test(core)) pt = /(?:あ|い|住|棲|生|立|着|向|行)[るうたつっくんいえき]?[^、。]{0,3}$/.test(A) ? 'に' : 'で'; else if (inA.some((c) => /^を/.test(c.p))) pt = sub ? 'に' : 'が'; else pt = sub ? 'を' : 'が';
+        if (/(?:から|まで|より|ころ|ほど)$/.test(core)) pt = ''; else if (lastEnt && X.type(lastEnt) !== 'place' || !lastEnt && last && isPerson(last)) pt = sub ? 'を' : 'が'; else if (RE_WHEN.test(core)) pt = 'に'; else if (!inA.some((c) => /^(?:に|へ)/.test(c.p)) && !(!lastEnt && last && isPerson(last)) && /(?:通|行|来|向か|着|入|勤め|属|泊ま|住ん|住む|出かけ|訪れ|帰|戻|集ま)[^、。一-龠]{0,6}$/.test(A)) pt = 'に'; else if (lastEnt || RE_WHERE.test(core)) pt = /(?:あ|い|住|棲|生|立|着|向|行)[るうたつっくんいえき]?[^、。]{0,3}$/.test(A) ? 'に' : 'で'; else if (inA.some((c) => /^を/.test(c.p))) pt = sub ? 'に' : 'が'; else pt = sub ? 'を' : 'が';
         const str2 = B + pt + '、' + A + '。'; const n1 = B.length; const n2 = n1 + pt.length + 1;
         const M = S.M.map((m) => { const s = m.start - S.base; const e = m.end - S.base; if (s >= bs && e <= be) return Object.assign({}, m, { start: s - bs, end: e - bs }); if (e <= ce) return Object.assign({}, m, { start: s + n2, end: e + n2 }); return null; }).filter(Boolean).sort((a, b) => a.start - b.start);
         const U = sentence(str2, 0, M, { carry: S.carry, carries: S.carries || [], head: S.head, dlg: S.dlg, speaker: S.speaker, asked: false, near: S.near || new Set(), ch: S.ch, pron: S.pron, setting: S.setting, flash: S.flash, xfeat: S.xfeat, cleft: true });
@@ -174,7 +174,7 @@
     }).filter(Boolean));
     const sideStFact = (d) => ({
       kind: '左右', key: `sidest:${d.part}:${d.st}`, gate: /左|右/,
-      judge(S, f, K, out) { if (S.unreal || S.past || /怪我|けが|ひねっ|くじい|撃たれ|斬られ|今日|さっき/.test(S.str)) return; sideStates(S).forEach((x) => { if (x.st !== d.st || x.neg !== d.neg || !X.partFit(x.part, d.part)) return; if (!mineAt(S, f, x.s, true)) return; out(x.side === d.side ? 'same' : 'bad', x.s, x.e); }); },
+      judge(S, f, K, out) { if (S.unreal || S.past || /怪我|(?<!だ)けが|ひねっ|くじい|撃たれ|斬られ|今日|さっき/.test(S.str)) return; sideStates(S).forEach((x) => { if (x.st !== d.st || x.neg !== d.neg || !X.partFit(x.part, d.part)) return; if (!mineAt(S, f, x.s, true)) return; out(x.side === d.side ? 'same' : 'bad', x.s, x.e); }); },
     });
     /** 右は青、左は金 */
     const oddEyes = (d) => ({
@@ -338,7 +338,7 @@
       },
     });
     /** 「木星の近く」↔「土星の輪のそば」 */
-    const NEARW = '近く|そば|傍ら|隣|となり|ほとり|畔|向かい|真向かい|裏手|手前|すぐ横|近郊|ふもと|麓'; const RE_NEARP = re(`(?:の[^、。はがをに]{1,5})?の(?:すぐ)?(?:${NEARW})(?=にある|に(?:あり|あっ|建|立|浮か|位置|広が|ひっそり)|だ|で(?:あ|す)|。|$|の)`);
+    const NEARW = '近く|そば|傍ら|隣|となり|ほとり|畔|向かい|真向かい|裏手|手前|すぐ横|近郊|ふもと|麓'; const RE_NEARP = re(`(?:の[^、。はがをに]{1,5})?の(?:すぐ)?(?:${NEARW})(?=にある|に(?:あり|あっ|建|立|浮か|位置|広が|ひっそり)|だ|で(?:あ|す)|。|$|の)`, '');
     const nears = (S) => memo(S, 'nears', () => S.C.filter((c) => c.kind === 'n' && (c.ent || c.c && !thinObj.test(c.c))).map((c) => { const m = RE_NEARP.exec(S.str.slice(c.ce)); return m && m.index === 0 ? { c, ent: c.ent, w: c.ent ? '' : c.c, s: c.s, e: c.ce + m[0].length } : null; }).filter(Boolean));
     const nearFact = (d) => ({
       kind: '所在地', key: 'near', gate: re(NEARW, ''),
@@ -373,7 +373,7 @@
     const RE_ORPHAN = /捨て子|捨てられ(?:て|た)|孤児|みなしご|身寄りのない|親(?:の顔)?を知らな|親(?:は|が)(?:いな|わから|分から)|拾われ(?:た|て)|拾い子|生まれ(?:は|が)(?:わから|分から|不明)/;
     const orphanFact = () => ({
       kind: '生い立ち', key: 'orphan', gate: /生まれ|両親|実家|実の(?:父|母|親)|跡取り/,
-      judge(S, f, K, out) { if (S.unreal || /育ての|養|義理|拾|捨て/.test(S.str)) return; const m = /(?:家|屋|店|商家|武家|農家|名門|貴族|王族|夫婦)(?:の[一-龠ァ-ヴー]{1,4})?(?:に|として|のもとに)(?:、)?生まれ|両親(?:は|が|と|に)|実家(?:は|が|に|へ|で)|実の(?:父|母|親)/.exec(S.str); if (!m || !mineAt(S, f, m.index)) return; out(/生まれ/.test(m[0]) ? 'bad' : 'maybe', m.index, m.index + m[0].length); },
+      judge(S, f, K, out) { if (S.unreal || /育ての|養|義理|拾|捨て/.test(S.str)) return; const m = /(?:家|屋|店|商家|武家|農家|名門|貴族|王族|夫婦)(?:の[一-龠ァ-ヴー]{1,4})?(?:に|として|のもとに)(?:、)?生まれ|両親(?:は|が|と|に)|実家(?:は|が|に|へ|で)|実の(?:父|母|親)/.exec(S.str); if (!m || !(mineAt(S, f, m.index) || /生まれ/.test(m[0]) && mineAt(S, f, m.index + m[0].length - 1))) return; out(/生まれ/.test(m[0]) ? 'bad' : 'maybe', m.index, m.index + m[0].length); },
     });
     /** 重力のない所で、物が落ちる */
     const fallFact = () => ({

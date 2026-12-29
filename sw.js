@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'b73e0cfd31b9';
+const VERSION = 'e7e5a5741a88';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "38185d3084f78d07",
-  "js/version.js": "60b2b1eea177ad84",
+  "js/version.js": "33767c667ba4b405",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -95,16 +95,16 @@ const FILES = {
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
   "js/vendor/ja-words.js": "3d08f341900a73fa",
-  "js/jaread.js": "a89efcc1da1b7d10",
+  "js/jaread.js": "1073e150e20b2564",
   "js/gather-words.js": "1894dea76fd8fa7a",
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
   "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
   "js/crosswords.js": "711dda96ae880966",
-  "js/crossgen.js": "000c9906bc2ce3c9",
-  "js/crossact.js": "713e8b43eddb6267",
-  "js/crosscheck.js": "61582bde5b68d357",
+  "js/crossgen.js": "75eddf974b7b5d82",
+  "js/crossact.js": "57e2c792dc1f26af",
+  "js/crosscheck.js": "7758c7a02548cf00",
   "js/crossfind.js": "22f28cd7629f3faa",
   "privacy.html": "c35c552a2e05a028",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",

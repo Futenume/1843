@@ -31,7 +31,7 @@
       return memo(S, 'gcells', () => {
         const out = []; const C = S.C;
         C.forEach((c, i) => {
-          if (c.ent || !c.c || c.kind === 'h') return;
+          if (c.ent && !(S.setting && S.M.some((m) => m.weak && m.start - S.base === c.s)) || !c.c || c.kind === 'h') return;
           if (c.kind === 'v' && !/^(?:い|く|き|かった)$/.test(c.t) && !/^(?:な|に|の)/.test(c.t)) { if (c.c.length < 2) return; }
           W.locate(c.c, c.s).forEach((x) => {
             const h = { w: x.w, s: x.s, e: x.e, i, ks: x.ks, strong: [], near: [], at: [], self: '', p: c.p, pred: false, verb: null, only: /^(?:しか|だけ|のみ)/.test(c.p) || /^(?:しか|だけ|のみ)/.test(c.t) };
@@ -72,7 +72,7 @@
     const KNAME = { 木: '木の種類', 花: '花の種類', 仕事: '仕事', 店: '店の種類', 県: '土地', 国: '国', 身内: 'だれか', 体: '体の場所', 時: '時', 季節: '季節', 学問: '学ぶもの', 材料: '材料', 地形: 'ある場所', 水辺: 'ある場所', 続柄: 'きょうだいの順' };
     const relK = (a, b, k) => { let r = ''; a.forEach((x) => b.forEach((y) => { if (x.k !== y.k || (k && x.k !== k)) return; const q = W.relOf(x, y); if (q === 'same') r = 'same'; else if (q && r !== 'same') r = q; })); return r; };
     const EVER = /いつも|必ず|常に|つねに|決まって|きまって|毎日|ふだん|普段|しか|だけ|のみ/;
-    const OWNK = /^(?:楽器|武器|乗り物)$/; const USE = /^(?:吹|弾|叩|構|抱|鳴|奏|膝|抜|振|引|放|背負|握|突|撃|投|乗|運転|走|飛び乗|担|手|取り出|肩|片手|研|磨|操縦|漕|またが|跨)/;
+    const OWNK = /^(?:楽器|武器|乗り物)$/; const USE = /^(?:吹|弾|叩|構|抱|鳴|奏|膝|抜|振|引|放|背負|握|突|撃|投|乗|運転|走|飛び乗|担|手|取り出|肩|片手|研|磨|操縦|漕|またが|跨|置|拭|しま[いっ]|片付|手入れ|調律|組み立|練習)/;
     const RARE = /めずらしく|珍しく|今日(?:だけ|ばかり)|その日だけ|この日だけ|今回だけ|たまたま|代わりに|かわりに|仕方な|しかたな|借り|故障|壊れ|パンク|(?:いつも|ふだん|普段)(?:の[^、。]{1,8}(?:では|じゃ)な|と(?:は)?(?:違|ちが))|はじめて|初めて|(?:雨|雪|嵐|台風|風)(?:の日|が|で|だ)|見(?:た|て|か|え|つ|送)|眺め/;
     /** 「大工の兼公」「軍人の家族」のように、別の人や物につく言葉なら、持ち主のことではない種類 */
     const SELFK = /^(?:仕事|店|建物|学問|身内)$/; const FOLKW = /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|教師|教授|先生|師|士|者|員|人)$/;
@@ -142,8 +142,10 @@
     // ───── 3. ある・ない ─────
     const RE_NONE = /^(?:が|は|も|の|を|って|すら|さえ|など|なんて|なんか|らしい.{1,3}(?:も|は))?(?:、)?(?:ひとつ|一つ|一本|一人|ひとり|一枚|一滴|ひとかけら|一匹|一羽|一軒|どこにも|まったく|全く|もう|ほとんど|まだ|一切|いっさい|誰も|どこを探しても)*(?:も|さえ|すら)?(?:、)?(?:な(?:い|く(?!な)|か(?!ら)|し(?![とた])|き|ん)|無(?:い|く|か)|(?:(?:棲|住)(?:んで|みついて)|生息して|泳いで|暮らして|生えて|咲いて)?い(?:な(?:い|く|か)|ませ)|存在し(?:な|ま)|見当たら|見(?:え|つから)な|ありませ|(?:持|も)た(?:な|ず)|おら(?:ず|ぬ|な)|おりませ|置いて(?:い)?な|付いて(?:い)?な|ついて(?:い)?な|描かれて(?:い)?な|書かれて(?:い)?な)/;
     const SKIPN = /^(?:事|訳|為|風|色|点|件|様|気持ち|気分|気持|考え|考|噂|評判|答え|答|当人|相手|例|数人|多く|大勢|余地|見当|挨拶|具合|模様|事件|出来事|用意|支度|関心|間違い|違い|仕方|遠慮|容赦|心配|迷い|ためらい|悪気|悪意|用|用事|時間|暇|金|お金|元気|勇気|理由|証拠|記憶|覚え|罪|例外|身寄り|身内|友達|友人|仲間|意識|感情|表情|愛想|欲|望み|夢|希望|未練|後悔|家|血|命|返事|言葉|音|気配|人気|人影|動き|変化|隙|際限|限り|終わり|果て|味|匂い|勝ち目|逃げ場|行き場|道|術|手段|他|次|今|昔|一人|誰|何)$/;
-    const EXCL = /探|捜|欲し|ほし(?:い|が)|作(?:ろ|り|る|っ)|造|つくる|建て(?:よ|る)|描|想像|思い(?:描|浮)|話|噂|昔|かつて|なくな|なくし|失|壊|奪|盗|願|求|憧|代わり|もしも|あれば|いれば/;
-    const exists = (S) => memo(S, 'gex', () => S.C.map((c, i) => { if (c.ent || c.kind === 'v' && !/^(?:が|は|も)/.test(c.t) || !c.c || !thick(c.c)) return null; const none = RE_NONE.test(S.str.slice(c.ce)); return { c, i, w: c.c, none, p: c.p || c.t, s: c.s, e: c.ce }; }).filter(Boolean));
+    /** 名前のところを□にした文（「探偵事務所」の「探」を、さがすと読まないように） */
+    const bareStr = (S) => memo(S, 'gbare', () => { let t = S.str; S.M.forEach((m) => { const s = m.start - S.base; const e = m.end - S.base; if (s >= 0 && e <= t.length) t = t.slice(0, s) + '□'.repeat(e - s) + t.slice(e); }); return t; });
+    const EXCL = /探(?![偵検索知])|捜(?!査)|欲し|ほし(?:い|が)|作(?:ろ|り|る|っ)|造|つくる|建て(?:よ|る)|描|想像|思い(?:描|浮)|話|噂|昔|かつて|なくな|なくし|失|壊|奪|盗|願|求|憧|代わり|もしも|あれば|いれば/;
+    const exists = (S) => memo(S, 'gex', () => S.C.map((c, i) => { if (c.ent || c.kind === 'v' && !/^(?:が|は|も)/.test(c.t) || !c.c || !thick(c.c)) return null; const none = RE_NONE.test(S.str.slice(c.ce)) || /^も(?:、)?[一-龠ァ-ヴーぁ-ん]{1,8}も(?:、)?(?:な(?:い|か|く)|ありませ|見当たら)/.test(S.str.slice(c.ce)); return { c, i, w: c.c, none, p: c.p || c.t, s: c.s, e: c.ce }; }).filter(Boolean));
     const existFact = (w, has) => ({
       kind: w, key: 'has:' + w, gate: null, exist: has,
       judge(S, f, K, out) {
@@ -152,7 +154,7 @@
           if (!(sameHead(w, x.w) || W.isa(x.w, w))) return;
           if (has) { if (!x.none || !sameHead(w, x.w)) return; const o = about(S, f, x.s, true); if (!o || /もう|今は|いまは|なくな|だけ|ばかり|ここ|そこ/.test(S.str)) return; S.o = o; out(o.how === 'carry' ? 'maybe' : 'bad', x.s, Math.min(S.str.length, x.e + 4)); return; }
           if (x.none) { const o = about(S, f, x.s, true); if (o) { S.o = o; out('same', x.s, x.e); } return; }
-          if (!/^(?:が|は|も|を|に|で|から|へ|の|と|たち)/.test(x.p) || EXCL.test(S.str)) return; const v = verbOf(S, x.i); if (v && X.NEG.test((v.x || v.t) + (v.brk ? '、' : ''))) return;
+          if (!/^(?:が|は|も|を|に|で|から|へ|の|と|たち)/.test(x.p) || EXCL.test(bareStr(S))) return; const v = verbOf(S, x.i); if (v && X.NEG.test((v.x || v.t) + (v.brk ? '、' : ''))) return;
           if (/^の/.test(x.p) && x.c.next && !/^(?:音|声|匂い|上|中|前|水|奥|そば|灯り|扉|底)$/.test(x.c.next.c)) return;
           const o = about(S, f, x.s, true); if (!o) return; S.o = o; out(o.how === 'carry' && o.sure < 0.7 ? 'maybe' : 'bad', x.s, x.e);
         });
