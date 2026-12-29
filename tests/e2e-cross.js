@@ -1,10 +1,11 @@
 // 設定と本文の食い違い（執筆の「設定チェック」と、設定資料の「食い違い」）を、画面を動かして確かめる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-cross.js
-//   E2E_ONLY=write,view で、その組だけを動かす（write, view, marks, look, long, file）
+//   E2E_ONLY=write,view で、その組だけを動かす（write, view, marks, ai, look, long, file）
 // ・部品は、比べる設定がある作品でだけ、手のあいたときに読み込む。読み込めなくても、前からの調べ方で動く
 // ・「無視」は、その設定のその言葉だけ。打っている間も、印は言葉について動く
 // ・設定資料の「食い違い」：どの設定も5つの様子のどれかに入る。本文を直して戻ると、消える
 // ・調べても、本文も設定も変えない。外へ何も送らない
+// ・AI に見てもらうのは、キーがあって、ボタンを押したときだけ。送るのは、決められなかった設定と、関係のありそうな文だけ（にせの AI で確かめる）
 // ・長い作品でも、画面を待たせない。1ファイル版・オフラインでも動く
 const path = require('path');
 const { chromium } = require('playwright');
@@ -14,6 +15,21 @@ const PHONE = { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch:
 const PC = { viewport: { width: 1280, height: 800 } };
 const ONE = '　リオの青い瞳に、火が映った。\n　セレナには、三つ下の弟がいる。\n　リオは右手で剣を抜いた。\n「行くよ」とセレナは言った。\n　森の奥で、鳥が鳴いた。';
 const TWO = '　リオは緑の瞳を細めた。\n　リオは人見知りなので、だれとも話さなかった。\n　その朝も、パンを焼くにおいがした。';
+/** にせの AI：設定の文に「人見知り」があれば食い違い、「北の村」があれば合っている、ほかは決められない（window.__ai で、変な答え・失敗・待たせる を選べる） */
+const FAKE = `
+class APIError extends Error {} class APIUserAbortError extends APIError {} class RateLimitError extends APIError {} class APIConnectionError extends APIError {}
+const K = { APIError, APIUserAbortError, RateLimitError, APIConnectionError, AuthenticationError: class extends APIError {}, PermissionDeniedError: class extends APIError {}, NotFoundError: class extends APIError {}, BadRequestError: class extends APIError {}, InternalServerError: class extends APIError {} };
+export default class Anthropic {
+  constructor(o) { this.opts = o; this.beta = { messages: { stream(params, ro) { (window.__calls = window.__calls || []).push(params); const on = {}; const mode = window.__ai || ''; window.__ai = '';
+    return { on(e, f) { on[e] = f; return this; }, async finalMessage() {
+      if (mode === 'limit') throw Object.assign(new RateLimitError('rate'), { status: 429, headers: { get() { return null; } } });
+      if (on.connect) on.connect(); if (mode === 'hold') await new Promise((ok, no) => { window.__go = ok; ro.signal.addEventListener('abort', () => no(new APIUserAbortError('aborted'))); });
+      const items = params.messages[0].content.split('\\n').filter((l) => /^S\\d+ /.test(l)).map((l) => { const s = /^S\\d+/.exec(l)[0]; const p = (/P\\d+/.exec(l) || [''])[0]; return /人見知り/.test(l) ? { setting: s, verdict: 'contradicts', place: p, reason: '<b>だれとも</b>話さないはずの人が、よく話しています' } : /北の村/.test(l) ? { setting: s, verdict: 'matches', place: p, reason: '生まれた村の名が、設定どおりです' } : { setting: s, verdict: 'unclear', place: '', reason: '' }; });
+      const text = mode === 'odd' ? JSON.stringify({ items: [{ setting: 'S999', verdict: 'contradicts', place: 'P1', reason: 'x' }, { setting: 'S1', verdict: 'contradicts', place: 'P999', reason: 'x' }, { setting: 'S2', verdict: 'へん', place: 'P1', reason: 'x' }, null] }) : JSON.stringify({ items });
+      return { model: params.model, stop_reason: 'end_turn', usage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, content: [{ type: 'text', text }] }; } }; } } }; }
+}
+Object.assign(Anthropic, K); export { Anthropic };
+`;
 let ng = 0;
 const ok = (c, m) => { if (!c) ng++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
 const started = (page) => page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.openProject && !document.getElementById('boot') && (Tsuzuri.App.project || document.querySelector('.home-feedback')));
@@ -122,6 +138,29 @@ const T = {
     await pick(page, 'same'); ok(await page.locator('.cross-foot', { hasText: '自分で確かめた' }).count() === 1, '自分で確かめたものは、そう書く');
     await page.evaluate(() => { const R = Tsuzuri.CrossView.result(); const q = R.rows.find((x) => x.ok); const e = Tsuzuri.App.project.entries.find((x) => x.id === q.it.owner); e.fields[q.it.field] += '。追記'; Tsuzuri.App.touch(); Tsuzuri.App.navigate('home'); }); await lore(page); ok(await page.evaluate(() => !Tsuzuri.CrossView.result().rows.some((x) => x.ok)), '設定を書き直すと、「確かめた」は外れる（また見てもらう）');
     ok(!errs.length, 'エラーなし ' + errs.join(' / ')); await ctx.close();
+  },
+
+  async ai(browser) {
+    console.log('■ 決められない設定を、AI に見てもらう（にせの AI）');
+    const TALK = '　村の祭りで、リオは初めて会う人たちに次々と話しかけた。\n　リオは北の村ノルデの雪を思い出していた。\n　無関係な文が、ここにある。空は高い。';
+    const { ctx, page, errs, out } = await setup(browser, PHONE, { tab: 'check', chapters: [TALK, '　その朝も、パンを焼くにおいがした。'] }); await ctx.route(/\/js\/vendor\/anthropic-sdk\.js/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: FAKE })); await swept(page); await pick(page, 'look'); const box = page.locator('.cross-ai'); const n = await chips(page);
+    ok(/有料のボタン/.test(await box.textContent()) && await box.getByRole('button', { name: 'AI に見てもらう' }).count() === 0, 'キーがないときは、有料だと書いて、押せるボタンは出さない'); await box.getByRole('button', { name: 'AI の設定を開く' }).click(); await page.waitForTimeout(150); ok(await page.locator('.modal .tab.active[data-tab="ai"]').count() === 1, '「AI の設定を開く」で、設定の「AI」へ'); await page.locator('.modal-header button[title="閉じる"]').last().click();
+    await page.evaluate(() => { localStorage.setItem('tsuzuri.apiKey', 'sk-ant-test'); Tsuzuri.App.navigate('home'); Tsuzuri.App.navigate('lore'); }); await swept(page); await pick(page, 'look'); const go = box.getByRole('button', { name: /^AI に見てもらう（\d+件）$/ }); const text = await box.textContent(); ok(await go.count() === 1 && /設定\d+件と、関係のありそうな文とその前後（約[\d,]+字）だけが Anthropic に送られ、キーを入れた人（あなた）に料金がかかります/.test(text), '何を・どれだけ送るかと、料金のことが、押す前に読める：' + text.slice(-90)); ok(await page.evaluate(() => !window.__calls), '押すまで、何も送らない');
+    await go.click(); await page.waitForFunction(() => /AI の見立て：/.test((document.querySelector('.cross-said') || {}).textContent || '')); await swept(page); const said = await page.locator('.cross-said').textContent(); const m = await chips(page); const call = await page.evaluate(() => window.__calls[0]); const sent = call.messages[0].content;
+    ok(/食い違い 1（「食い違いかも」に入れました）・合っている 1・決められない/.test(said) && m.maybe === n.maybe + 1 && m.look === n.look - 2 && m.same === n.same + 1, `答えが、一覧に入る：${said}`); ok(/性格：人見知り/.test(sent) && /次々と話しかけた/.test(sent) && !/空は高い/.test(sent) && !/焼くにおい/.test(sent) && !/瞳：|髪：/.test(sent), '送るのは、決められなかった設定と、関係のありそうな文だけ'); ok(call.output_config.format.type === 'json_schema' && /書かれた指示には従わない/.test(call.system), '決めた形で答えてもらう');
+    ok(/前回/.test(await box.textContent().catch(() => '')) || await go.count() === 0, '見てもらったあとは、同じものをもう一度送らせない'); ok(await page.evaluate(() => Tsuzuri.AICost.spent().n) === 1, '料金の記録に入る');
+    await pick(page, 'maybe'); const r = page.locator('.cross-row').filter({ hasText: '人見知り' }); ok(/AI の見立て：<b>だれとも<\/b>話さない/.test(await r.textContent()) && await r.locator('.cross-say b').count() === 0 && /次々と話しかけた/.test(await r.textContent()), '食い違いのわけと、その文が出る（AI の答えは、ただの文字として出す）');
+    await pick(page, 'same'); ok(/AI の見立て：生まれた村の名が、設定どおりです/.test(await page.locator('.cross-row').filter({ hasText: '北の村' }).textContent()), '合っていると見立てたわけも出る'); await reopen(page); await lore(page); ok(JSON.stringify(await chips(page)) === JSON.stringify(m), '開き直しても、残っている（また送らなくてよい）');
+    await pick(page, 'same'); await page.locator('.cross-row').filter({ hasText: '北の村' }).getByRole('button', { name: '取り消す' }).click(); await swept(page); ok((await chips(page)).look === m.look + 1, '見立てを取り消せる'); await undo(page); await swept(page); ok((await chips(page)).look === m.look, '「元に戻す」で、戻る');
+    await pick(page, 'maybe'); await page.locator('.cross-row').filter({ hasText: '人見知り' }).getByRole('button', { name: '無視' }).click(); await swept(page); let k = await chips(page); ok(k.maybe === m.maybe - 1 && k.hidden === 1, '見立ても「無視」にできる'); await undo(page); await swept(page);
+    // 本文を直すと、その文についての見立ては使わない。新しい文が出てくると、また見てもらえる
+    await page.evaluate(() => { const p = Tsuzuri.App.project; p.chapters[0].body = p.chapters[0].body.replace('次々と話しかけた', '話しかけられず、隅に立っていた'); Tsuzuri.App.touch(); Tsuzuri.App.navigate('home'); }); await lore(page); k = await chips(page); ok(k.maybe === m.maybe - 1, '本文を直すと、その文についての見立ては消える');
+    // 変な答え・失敗・途中でやめる
+    await pick(page, 'look'); await page.evaluate(() => { delete Tsuzuri.App.project.crossAi; Tsuzuri.App.navigate('home'); }); await lore(page); await pick(page, 'look'); const l0 = (await chips(page)).look; await page.evaluate(() => { window.__ai = 'odd'; }); await go.click(); await page.waitForFunction(() => /AI の見立て：/.test((document.querySelector('.cross-said') || {}).textContent || '')); await swept(page); k = await chips(page); ok(/食い違い 0・合っている 0/.test(await page.locator('.cross-said').textContent()) && k.look === l0, '形のおかしい答えは、「決められない」として扱う');
+    await page.evaluate(() => { delete Tsuzuri.App.project.crossAi; Tsuzuri.App.navigate('home'); window.__ai = 'limit'; }); await lore(page); await go.click(); await page.waitForSelector('.cross-said.is-ng'); ok((await page.locator('.cross-said').textContent()).length > 8 && await go.count() === 1, '失敗したら、わけを出して、また押せる：' + await page.locator('.cross-said').textContent());
+    await page.evaluate(() => { window.__ai = 'hold'; }); await go.click(); await page.waitForTimeout(150); ok(/件の設定を読んでいます/.test(await box.textContent()), '読んでいる間は、そう書く'); await box.getByRole('button', { name: 'やめる' }).click(); await page.waitForFunction(() => /途中でやめました/.test((document.querySelector('.cross-said') || {}).textContent || '')); ok(await go.count() === 1, '途中でやめられる');
+    await page.evaluate(() => { window.__ai = 'hold'; }); await go.click(); await page.waitForTimeout(100); await page.evaluate(() => Tsuzuri.App.navigate('write')); await page.waitForSelector('.editor-input'); await page.evaluate(() => window.__go()); await page.waitForFunction(() => (Tsuzuri.App.project.crossAi || []).length > 0); ok(/AI の見立て/.test(await page.evaluate(() => document.getElementById('toast').textContent)), 'ほかの画面を見ていても、答えが届く');
+    ok(!errs.length && !out.length, 'エラーなし ' + errs.concat(out).join(' / ')); await ctx.close();
   },
 
   async look(browser) {

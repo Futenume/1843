@@ -166,25 +166,75 @@
         if (skip.has(x.key) || skip.has(old)) { if (!skip.has(x.key)) a.key = old; q.hid.push(a); } else q[x.how].push(a);
       });
       // 機械では決められない、関係のありそうな所（もう答えの出た文は除く）
-      Object.keys(r.touches).forEach((id) => { const q = row[id]; if (q) r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score) q.looks.push(at(t.start, t.end, { score: n })); }); });
+      Object.keys(r.touches).forEach((id) => {
+        const q = row[id]; if (!q) return; const l = []; r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score) l.push(at(t.start, t.end, { score: n })); });
+        // 台詞と、その台詞をふくむ文のように重なる所は、関係のはっきりしている方だけにする（長い作品でも、ならべて1回見るだけで済むように）
+        l.sort((x, y) => x.s - y.s || y.e - x.e); let z = null; l.forEach((x) => { if (z && x.s < z.e) { if (x.score > z.score) z = x; return; } if (z) q.looks.push(z); z = x; }); if (z) q.looks.push(z);
+      });
     });
-    const ok = new Set(p.crossOk || []); const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 };
+    const ok = new Map((p.crossOk || []).map((x) => { const [k, h] = x.split(' '); return [k, h || '']; })); const ai = new Map((p.crossAi || []).map((x) => [x.k, x])); const text = new Map(got.map(({ c, r }) => [c.id, [r, new Set(c.ignored || [])]]));
+    const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 };
     rows.forEach((q) => {
-      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s); q.more = Math.max(0, q.looks.length - LOOK.most); q.looks.length = Math.min(q.looks.length, LOOK.most); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
-      q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : q.ok || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
+      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s); q.saw = q.looks.slice(0, SAW).map((x) => hash(x.raw)).join('.'); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
+      // AI の見立て。もとにした文が、もう本文に無ければ、使わない
+      const a = ai.get(q.key); const [r, skip] = (a && text.get(a.c)) || []; const i = r && a.t ? r.text.indexOf(a.t) : -1; q.ai = a && (a.v === 'q' || i >= 0) ? { v: a.v, why: a.w } : null;
+      if (q.ai && a.v === 'x' && q.ok) q.ai = null; else if (q.ai && a.v === 'x') { const x = { c: a.c, no: r.no, s: i, e: i + a.t.length, raw: a.t, rule: 'ai', ai: true, key: `ai|${q.key}|${hash(a.t)}`, say: `AI の見立て：${a.w}`, fix: '' }; if (skip.has(x.key)) { q.hid.push(x); q.ai.v = 'q'; } else q.maybe.push(x); } // 「無視」にした見立ては、無かったことにする
+      // 「確かめた」や AI の見立てのあとで、本文に新しく出てきた所だけを、もう一度見てもらう
+      const seen1 = q.ok ? ok.get(q.key) : q.ai ? a.h : null; q.fresh = q.looks.length > 0; q.again = false;
+      if (seen1 != null) { const s = new Set(seen1.split('.')); const l = q.looks.slice(0, SAW).filter((x) => !s.has(hash(x.raw))); q.fresh = l.length > 0; if (q.ok || q.ai.v !== 'q') { q.looks = l; q.again = q.fresh; } }
+      q.more = Math.max(0, q.looks.length - LOOK.most); q.looks = q.looks.slice(0, LOOK.most); const sure = (q.ok || (q.ai && q.ai.v === 'o')) && !q.looks.length;
+      q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : sure || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
     });
     return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
   }
   const offOf = (enabled) => RULES.filter((id) => enabled && enabled[id] === false);
   /** 「無視」「確かめた」の印と、オフにしている項目（ほかの画面で変えたとき、一覧も作り直すため） */
-  const marksOf = (p, enabled) => [offOf(enabled).join(' '), (p.crossOk || []).join(' ')].concat(p.chapters.map((c) => (c.ignored || []).join('\t'))).join('\n');
+  const marksOf = (p, enabled) => [offOf(enabled).join(' '), (p.crossOk || []).join('\t'), (p.crossAi || []).map((x) => x.k + x.v + x.h).join('\t')].concat(p.chapters.map((c) => (c.ignored || []).join('\t'))).join('\n');
   /** 前に調べた結果 res が、いまの作品（本文・設定・印）のものか */
   const fresh = (p, res, enabled) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p) && res.marks === marksOf(p, enabled);
-  /** 「確かめた」の印。設定の中身を書き直したら、変わる（また見てもらうため） */
-  const okKey = (it) => { let h = 5381; const s = [it.owner || '', it.field, it.label, it.text].join('\n'); for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return `${it.owner || 'world'}|${h.toString(36)}`; };
+  /** 短い印（同じ文か・同じ設定かを見分けるため） */
+  const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+  /** 設定ひとつの印。設定の中身を書き直したら、変わる（また見てもらうため） */
+  const okKey = (it) => `${it.owner || 'world'}|${hash([it.owner || '', it.field, it.label, it.text].join('\n'))}`;
+  const SAW = 40; // 「確かめた」とき・AI に見てもらったときに、覚えておく文の数（設定ひとつにつき）
+
+  /** 「確かめた」の印を、付ける・取る（project.crossOk：設定の印と、そのとき見た文の印） */
+  function confirm(p, q, on) { const l = (Array.isArray(p.crossOk) ? p.crossOk : []).filter((x) => x.split(' ')[0] !== q.key); if (on) { const had = (p.crossOk || []).find((x) => x.split(' ')[0] === q.key); l.push(`${q.key} ${[...new Set([...(had ? had.split(' ')[1] || '' : '').split('.'), ...q.saw.split('.')].filter(Boolean))].slice(-SAW * 2).join('.')}`); } p.crossOk = l; }
+
+  // ───── AI に見てもらう（本人のキーで、ボタンを押したときだけ。送るのは js/ai.js の judgeSettings） ─────
+  /** 1回に送る量の上限：設定の数・設定ひとつにつき見せる文の数・文の字数の合計 */
+  const ASK = { rows: 40, places: 8, chars: 16000 };
+  const TYPE = { character: '人物', place: '場所', term: '用語', org: '組織', creature: '生物' };
+  /** まだ AI に見てもらっていない（または、見てもらったあとに新しい文が出てきた）「見てほしい」の設定 */
+  const askable = (rows) => rows.filter((q) => q.state === 'look' && (!q.ai || q.fresh));
+  /** その文と、前後の1文ずつ（だれの・何の話かが分かるように） */
+  function around(t, s, e) {
+    const end = /[。！？」』\n]/; let a = s; while (a > 0 && s - a < 80 && !(end.test(t[a - 1]) && t.slice(a, s).trim())) a--; let b = e; while (b < t.length && b - e < 80 && !(end.test(t[b]) && t.slice(e, b).trim())) b++; if (b < t.length && t[b] !== '\n') b++;
+    const cut = (x) => NS.Text.stripRuby(x).replace(/\s*\n\s*/g, '／').replace(/^[／\s　]+|[／\s　]+$/g, ''); return `${cut(t.slice(a, s))}【${cut(t.slice(s, e))}】${cut(t.slice(e, b))}`;
+  }
+  /** AI に渡す文を作る。多すぎるときは、入る所まで（rows に入った分だけが、今回の分） */
+  function askFor(p, list) {
+    const rows = []; const places = []; const at = new Map(); const body = new Map(p.chapters.map((c) => [c.id, c.body || ''])); const lines = []; const marks = []; let chars = 0; const K = book && book.id === p.id ? book.K : null;
+    for (const q of list) {
+      if (rows.length >= ASK.rows || (rows.length && chars >= ASK.chars)) break; const nos = [];
+      q.looks.slice(0, ASK.places).forEach((x) => { const k = `${x.c}\t${x.s}`; if (!at.has(k)) { const w = around(body.get(x.c) || '', x.s, x.e); places.push(x); at.set(k, places.length); marks.push(`P${places.length}［第${x.no}話］${w}`); chars += w.length; } nos.push('P' + at.get(k)); });
+      rows.push(q); const it = q.it; const aka = it.owner && K ? K.names(it.owner).filter((n) => n !== it.name) : [];
+      const who = it.owner ? `${it.name}（${TYPE[it.type] || ''}${aka.length ? `。別の呼び方：${aka.join('・')}` : ''}）` : it.field === 'timeline' ? '年表' : '世界観ルール'; const line = `S${rows.length} ${who}／${it.label}：${it.text.replace(/\s*\n\s*/g, '　')}　→ 見る文：${nos.join('・')}`; lines.push(line); chars += line.length;
+    }
+    return { rows, places, chars, text: `## 設定\n${lines.join('\n')}\n\n## 原稿から抜き出した文（【 】の中が、見てほしい文。前後は、話のつながり）\n${marks.join('\n')}` };
+  }
+  /** AI の答えを、作品に書きとめる（project.crossAi）。返すもの：{ x（食い違い）, o（合っている）, q（決められない） } の数 */
+  function askTake(p, ask, items) {
+    const V = { contradicts: 'x', matches: 'o', unclear: 'q' }; const n = { x: 0, o: 0, q: 0 }; const by = new Map(); (Array.isArray(items) ? items : []).forEach((x) => { const m = /^S?(\d+)$/.exec(String((x && x.setting) || '').trim()); if (m && !by.has(+m[1])) by.set(+m[1], x); });
+    const add = ask.rows.map((q, i) => {
+      const x = by.get(i + 1) || {}; const m = /(\d+)/.exec(String(x.place || '')); const at = m ? ask.places[+m[1] - 1] : null; let v = V[x.verdict] || 'q'; const why = String(x.reason || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (v !== 'q' && (!at || !why)) v = 'q'; // もとにした文か、わけが無い答えは、使わない
+      n[v]++; return { k: q.key, v, c: v === 'q' ? '' : at.c, t: v === 'q' ? '' : at.raw, w: v === 'q' ? '' : why, h: q.saw };
+    });
+    const now = new Set(add.map((x) => x.k)); p.crossAi = (Array.isArray(p.crossAi) ? p.crossAi : []).filter((x) => !now.has(x.k)).concat(add).slice(-3000); return n;
+  }
 
   /** 覚えているものを忘れる（作品を閉じたとき） */
   function forget() { book = null; kept.clear(); }
 
-  NS.Cross = { ENGINE, SLICE, load, ready, unable, has, read, quick, sweep, fresh, STATES, LOOK, okKey, forget, sigOf, book: () => book };
+  NS.Cross = { ENGINE, SLICE, load, ready, unable, has, read, quick, sweep, fresh, STATES, LOOK, ASK, okKey, confirm, askable, askFor, askTake, forget, sigOf, book: () => book };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

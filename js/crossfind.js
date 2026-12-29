@@ -65,6 +65,13 @@
     治り: '治 癒 ふさが 塞 傷 薬 手当 包帯 回復 直 血',
     信仰: '神 祈 信じ 信心 教会 神父 礼拝 拝 十字架 お守り 天罰 仏 神様',
     気持ち: '笑 微笑 泣 涙 怒 照れ 無愛想 愛想 無表情 表情 冷静 取り乱 慌て 落ち着 緊張 人見知り 社交的 おしゃべり 明る 陽気 陰気 短気 気長 冷た 温か 優し 厳し 嘘 正直 頑固 素直 怠け 真面目 不真面目 機嫌 気位 理屈 お人好し 疑 騙',
+    社交: '人見知り 社交的 内気 引っ込み思案 恥ずかしがり屋 恥ずかしがり 人懐っこ 人なつっこ 話しかけ 話し掛け 声をかけ 声を掛け 打ち解け 初対面 初めて会 知らない人 知らない大人 見知らぬ 人前 大勢 演説 堂々 輪の中 あいさつ 挨拶 自己紹介 仲良く 友達 友だち 恥ずかし 口ごも もじもじ 目をそら 目を逸ら うつむ 俯 人付き合い 孤独 一人で＊ ひとりで＊ 話さな 黙り込',
+    度胸: '臆病 小心 勇敢 勇気 度胸 大胆 無鉄砲 向こう見ず 慎重 用心深 気が弱 気弱 怯え おびえ 逃げ 立ち向か 先頭 尻込み 足がすく 立ちすく ためら 躊躇 飛び込 飛び出 突っ込 突っ走 考えるより 計画 段取り かばっ かばう 庇 身を挺 後ずさ ひる 腰を抜か 平然',
+    几帳面: '几帳面 だらしな ずぼら 大雑把 片付 片づ 散らか 整頓 整理 きちんと 掃除 遅刻 時間どおり 時間通り 忘れ物 忘れっぽ 寝坊 埃 ほこり 脱ぎっぱな 放り出 いい加減 雑 丁寧 きれい好き 潔癖 清潔 汚れ＊ 遅れ＊',
+    金づかい: '倹約 節約 けち ケチ 無駄遣い 無駄づかい 浪費 値切 気前 おご 奢 小銭 財布 借金 貯金 貯め 贅沢 ぜいたく 金遣い 金づかい 守銭奴',
+    頭のよさ: '頭がいい 頭のいい 頭が良 賢 利口 聡明 天才 秀才 勉強 成績 首席 落第 赤点 物覚え 記憶力 忘れっぽ 馬鹿 愚か 間抜け 策 作戦 鈍 鋭 勘がいい 勘が鋭 博識 物知り 世間知らず 試験',
+    誠実: '嘘 うそ 正直 正直者 騙 だまし だます ごまか 誤魔化 偽 隠し＊ 打ち明け 白状 裏切 約束 義理堅 律儀 誠実 ずる',
+    仲: '仲 仲良し 仲が悪 喧嘩 けんか 仲直り 敵 敵同士 味方 憎 恨 信頼 信用 疑 裏切 助け合 協力 親友 友 友人 仲間 ライバル 好敵手 犬猿 無視 口をきか 笑い合 抱き合 絶交 和解 幼なじみ 幼馴染 初対面',
     方角: '東 西 南 北 東側 西側 南側 北側 北東 北西 南東 南西 東端 西端 南端 北端 端 中央 真ん中 中心 奥 手前 はずれ 外れ',
     階: '階 地下 屋上 階段 エレベーター 最上階 上の階 下の階 階上 階下 一階 二階 三階 四階 五階 平屋 何階 昇降機 建て',
     門: '門 入口 入り口 出口 扉 正門 裏門 城門 門番 玄関 戸口 くぐ',
@@ -131,6 +138,9 @@
   };
   const NUMC = /([0-9０-９〇零一二三四五六七八九十百千万]+)(センチ|メートル|キロ|か月|ヶ月|時間|曜日|歳|才|人|名|年生|年|月|日|時|分|秒|階|本|枚|匹|頭|羽|個|冊|発|室|軒|段|つ|度|回|組|尺|寸|里|丈|文|両|銭|円|週|代|番|点|票|杯|膳|隻|艘|台|輪|歩|m|cm|kg)/g;
   const WEIGHT = { w: 1, p: 0.75, v: 0.9, e: 1, n: 0.7, g: 0.55, k: 0.5, q: 0.25, f: 1 };
+  /** ことがらが狭く、1つ出てくれば、その設定のことだと見てよいなかま（人見知り・臆病・煙草・泳ぎ など） */
+  const NARROW = new Set('g:社交 g:度胸 g:几帳面 g:金づかい g:誠実 g:煙草 g:酒 g:泳ぎ g:馬 g:楽器 g:歌 g:計算 g:運転 g:信仰 g:眼鏡 g:ほくろ g:ひげ g:血液型 g:利き手 g:素顔 g:きょうだい g:夫婦'.split(' '));
+  const TWICE = 0.3; // 同じなかまの言葉が、その文に2つ以上（「初めて会う人に話しかけた」）
   const LABELED = 0.75; // 欄の手がかり（持ち主のことを書いた文に、その欄の言葉があれば、関係があると見る。世界の決まりは、見出しの言葉だけで見る）
 
   /** 文の中の言葉：[{ w, kind 'n'|'v', s }]（名前の言葉・動きの言葉の漢字の部分） */
@@ -163,7 +173,7 @@
     };
     wordsOf(S).forEach((x) => word(x.w, x.kind)); if (it.field === 'custom' && it.label) { const L = X.sentence(it.label, 0, [], {}); wordsOf(L).forEach((x) => word(x.w, x.kind)); }
     // 文の中にある、なかまの表の言葉（ひらがなの言葉も）
-    scan(text, BASE, (keys) => keys.forEach((k) => add(k, WEIGHT[k[0]]))); if (it.field === 'custom') scan(it.label, BASE, (keys) => keys.forEach((k) => add(k, k[0] === 'g' ? LABELED : WEIGHT[k[0]])));
+    scan(text, BASE, (keys) => keys.forEach((k) => add(k, NARROW.has(k) ? 0.8 : WEIGHT[k[0]]))); if (it.field === 'custom') scan(it.label, BASE, (keys) => keys.forEach((k) => add(k, k[0] === 'g' ? LABELED : WEIGHT[k[0]])));
     ((it.field === 'world' ? WORLD[it.label] : FIELD[it.field]) || []).forEach((g) => add(g[1] === ':' ? g : 'g:' + g, LABELED));
     NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(text))) add('n:' + unit(m[2]), WEIGHT.n);
     return out;
@@ -211,19 +221,19 @@
       visit: (S, ids, open) => {
         sentences++; const found = new Map(); // 手がかりの名前 → だれのものか（「セレナの金色の髪」の髪はセレナのもの。'' … 決まらない）
         const whose = S.M.filter((m) => m.entryId && S.str[m.end - S.base] === 'の'); const of = (at) => { for (let i = whose.length - 1; i >= 0; i--) { const e = whose[i].end - S.base; if (e <= at) return at - e <= 10 && RE_OWN.test(S.str.slice(e, at)) ? whose[i].entryId : ''; } return ''; };
-        const put1 = (k, at) => { const w = of(at); const x = found.get(k); if (!x) found.set(k, new Set([w])); else x.add(w); };
+        const put1 = (k, at) => { const w = of(at); const x = found.get(k); if (!x) found.set(k, new Set([w])); else x.add(w); }; const last = Object.create(null); // なかまの言葉が、重ならずにいくつあるか
         const names = S.M.map((m) => [m.start - S.base, m.end - S.base]); // 名前の中の字（「黒霧の森」の森）は、手がかりにしない
-        scan(S.str, F.dict, (keys, i, j) => { if (!names.some(([a, b]) => a <= i && j <= b)) keys.forEach((k) => put1(k, i)); });
+        scan(S.str, F.dict, (keys, i, j) => { if (!names.some(([a, b]) => a <= i && j <= b)) keys.forEach((k) => { put1(k, i); if (k[0] === 'g') { const l = last[k]; if (!l) last[k] = [1, j]; else if (i >= l[1]) { l[0]++; l[1] = j; } } }); });
         S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, new Set([''])); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) put1('n:' + unit(m[2]), m.index);
         found.forEach((_, k) => { seen[k] = (seen[k] || 0) + 1; });
         const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); });
         const alien = (own, it) => it.owner && [...own].every((w) => w && w !== it.owner && K.byId[w].type === it.type); // その言葉は、ぜんぶ、ほかの人（同じ種類の設定）のもの
-        const sum = new Map(); found.forEach((own, k) => (F.by[k] || []).forEach((it) => { if (alien(own, it)) return; let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; }));
+        const sum = new Map(); found.forEach((own, k) => (F.by[k] || []).forEach((it) => { if (alien(own, it)) return; let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; if (last[k] && last[k][0] > 1) { x.keys.push('2' + k); x.n += TWICE; } }));
         const someone = S.C.some((c) => !c.ent && c.kind !== 'v' && /^(?:は|が|も)/.test(c.p) && RE_ONE.test(str(c.c)) && !RE_NOTONE.test(str(c.c)));
         const live = new Set(); open.forEach((f) => live.add(f.item)); live.forEach((id) => { const it = K.itemById[id]; if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); }); // その事がらの言葉はあるのに、機械が決められなかった設定
         sum.forEach((x, it) => {
           const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) && !(someone && /^(?:character|creature)$/.test(it.type)) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
-          if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k))) return;
+          if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k) || (it.field === 'personality' && NARROW.has(k)))) return;
           const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);
         });
       },
@@ -234,7 +244,7 @@
   /** ひとつの所の確からしさ（本文によく出る手がかりは軽くする）。seen … 作品ぜんぶで数えたもの、N … 文の数 */
   function score(it, t, K, seen, N) {
     const c = K.find.clues[it.id]; const near = it.owner ? [0.55, 0.7, 0.9, 1][t.near] : 1; let n = 0;
-    t.keys.forEach((k) => { if (k === 'f:') { n += 0.6; return; } const w = c[k] || 0; const f = (seen[k] || 1) / Math.max(20, N); n += w * (f > 0.2 ? 0.25 : f > 0.08 ? 0.5 : f > 0.03 ? 0.8 : 1); });
+    t.keys.forEach((k) => { if (k === 'f:') { n += 0.6; return; } if (k[0] === '2') { n += TWICE; return; } const w = c[k] || 0; const f = (seen[k] || 1) / Math.max(60, N); n += w * (f > 0.2 ? 0.25 : f > 0.08 ? 0.5 : f > 0.03 ? 0.8 : 1); });
     return n * near;
   }
 

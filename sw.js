@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'd11b9758e9a5';
-const DATE = '2026-12-29';
+const VERSION = 'e58f7f379ae9';
+const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "4d50c2e16ef8e639",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "0a9a88ae10233991",
-  "js/version.js": "249654464e5bdd35",
+  "css/app.css": "4758bdf2278ec5e5",
+  "js/version.js": "0e233324e353b731",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -53,9 +53,9 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "47ffa5383805a4cd",
+  "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "e95cf1c17f3f7625",
+  "js/cross.js": "a23c8d823d3796cf",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "3add796b5a77166f",
@@ -75,7 +75,7 @@ const FILES = {
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c9eac2eaf759abf8",
   "js/views/notes.js": "4a1307b37cb00633",
-  "js/views/cross.js": "8d448303b4eea069",
+  "js/views/cross.js": "46ac6db9f9f7fac5",
   "js/views/map.js": "8633ea453a243190",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
@@ -86,7 +86,7 @@ const FILES = {
   "js/views/score.js": "4a23d360ca42f8a6",
   "js/views/ask.js": "fc1a1e5fe7ada0b3",
   "js/aicost.js": "e173200317f69184",
-  "js/ai.js": "86eb126b66e4ec38",
+  "js/ai.js": "cb4fa6977cc018dd",
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "3d896040e7d015fe",
@@ -104,7 +104,7 @@ const FILES = {
   "js/crossgen.js": "000c9906bc2ce3c9",
   "js/crossact.js": "713e8b43eddb6267",
   "js/crosscheck.js": "b3883bc76f39ed73",
-  "js/crossfind.js": "c42e65a325a8fb30",
+  "js/crossfind.js": "22f28cd7629f3faa",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
