@@ -459,6 +459,9 @@
     return c;
   }
 
+  /** 経度・緯度の点の列（閉じた面）の中に点があるか */
+  function inRing2(a, x, y) { let c = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) c = !c; return c; }
+
   /**
    * 地図に入る陸の輪と、その線を集める。
    * 返り値：{ R（輪の一覧。{ s 形の番号, k, l 線, t 選んだ所か, nb 線が近くにあるか, hole 湖などの穴か, area }）, order（大きい順）, uses（線 → 使う輪）, arcCells, ringCells, coasts（岸の線） }
@@ -1081,6 +1084,7 @@
     if (cells.length < 12) return null;
     // その場所の、ほんの端だけがうつる地図では、名前を書かない
     if (!sea && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.02) return null;
+    if (sea && opt.open && rank < 1 && cells.length < gw * gh * opt.open) return null;
     if (cells.length < gw * gh * (sea ? 0.045 : 0.06) && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.2) return null;
     const n = Array.from(name).length;
     let mx = 0; let my = 0; cells.forEach((k) => { mx += k % gw; my += Math.floor(k / gw); }); mx = mx / cells.length + 0.5; my = my / cells.length + 0.5;
@@ -1269,6 +1273,7 @@
 
   /** 点の列の印（形が変わったかどうかを見分けるため） */
   function sig(points) { let h = 2166136261; for (const p of points) for (const n of p) h = Math.imul(h ^ Math.round(n * 10), 16777619); return (h >>> 0).toString(36); }
+  const labelSig = (l) => [l.x, l.y, l.size, l.rotation || 0, l.curve || 0, l.vertical ? 1 : 0].join();
   /** 木や山など、数の多い物の id。場所と見た目から作るので、動かしたり変えたりすると、合わなくなる */
   const wildId = (s) => { let h = 7; for (const c of [s.a, s.s, s.r, s.f ? 1 : 0, s.v, s.name || '', s.tint || ''].join()) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; const n = (x) => Math.round(x * 10).toString(36); return 'n' + n(s.x) + '.' + n(s.y) + '.' + (h >>> 0).toString(36).slice(-3); };
   const isWild = (s) => s.id.charCodeAt(0) === 110 && s.id.includes('.') && wildId(s) === s.id;
@@ -1292,7 +1297,7 @@
     map.stamps.forEach((s) => { if (s._k) { own[s.id] = [s._k, s.x + ',' + s.y]; delete s._k; } else s.id = wildId(s); });
     map.lines.forEach((l) => { if (l._k) own[l.id] = [l._k, sig(l.points) + ',' + l.w]; delete l._k; });
     map.areas.forEach((a) => { if (a._k) own[a.id] = [a._k, sig(a.points)]; delete a._k; });
-    map.labels.forEach((l) => { own[l.id] = ['l' + l.text]; });
+    map.labels.forEach((l) => { own[l.id] = ['l' + l.text, labelSig(l)]; });
     map.real.opts = {}; for (const k of ['around', 'borders', 'prefs', 'towns', 'rivers', 'names']) map.real.opts[k] = !!opts[k];
     map.real.own = own; map.real.wild = pack(wildBlocks(map).bits);
   }
@@ -1344,13 +1349,14 @@
   }
 
   /** 名のある山（地図記号の「山頂」） */
-  function peaksOf(v, M, t, b, unit, from, to, out) {
+  function peaksOf(v, M, t, b, unit, from, to, out, put) {
     const p = [0, 0]; const max = v.world ? 8 : clamp(Math.round(v.gw * v.gh / 8000), 4, 12); const top = v.km > 12 ? 3 : v.km > 4 ? 4 : v.km > 1.6 ? 6 : 9;
     D.peaks.filter((q) => q[4] >= from && q[4] <= Math.min(to, v.world ? 1 : top)).sort((a, c) => a[4] - c[4] || c[3] - a[3]).forEach(([name, lon, lat]) => {
       if (out.length >= max || (!v.world && v.near(lon, lat) < 0.2)) return;
       M.to(lon, lat, p); const x = p[0] * CELL; const y = p[1] * CELL;
       if (!(x > 14 && y > 14 && x < v.gw * CELL - 14 && y < v.gh * CELL - 14)) return;
       const k = Math.floor(p[1]) * v.gw + Math.floor(p[0]); if (!t.land[k]) return;
+      if (put) { const s = put({ name, x, y, flag: 0, rank: 9, key: 'p' + placeKey(lon, lat).slice(1) }); if (s) out.push(s); return; }
       const s = putTown({ name, x, y, flag: 0, rank: 9, key: 'p' + placeKey(lon, lat).slice(1) }, b, unit, 0.8);
       if (s) { s.a = 'sym-peak'; s.gen = 'peak'; out.push(s); }
     });
@@ -1358,6 +1364,6 @@
   }
 
   // 拡大した紙を作る部品（js/realzoom.js）が使う
-  const KIT = { laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, defaults, sig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
+  const KIT = { laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, inRing2, defaults, sig, labelSig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
   NS.RealMap = { KIT, load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
