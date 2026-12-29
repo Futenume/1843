@@ -26,13 +26,19 @@ function islePlan() {
 
 /** もとの線の場所がずれていて、広めに探さないと見つからない島のある国 */
 const FAR = new Set('ASM ECU FRO IDN PYF SGP VGB VIR'.split(' '));
-/** もとの線の広さが、ほんとうと大きくちがう島の、ほんとうの広さ（km²。ウィキペディアの、パラオの島の一覧・ペリリュー島・Salt Cay, Turks Islands の項で確かめた） */
-const REAL = { 'PLW:134.258,7.029': 13, 'PLW:134.157,6.91': 8.06, 'TCA:-71.206,21.326': 6.74 };
+/** もとの線の広さが、ほんとうと大きくちがう島の、ほんとうの広さ（km²。ウィキペディアの、パラオの島の一覧・ペリリュー島・Salt Cay, Turks Islands・North Caicos・マレの項で確かめた。マレは、高さのデータ（2000年）より後に埋め立てた島をのぞいた、およその広さ） */
+const REAL = { 'PLW:134.258,7.029': 13, 'PLW:134.157,6.91': 8.06, 'TCA:-71.206,21.326': 6.74, 'TCA:-71.947,21.894': 116.4, 'MDV:73.492,4.203': 6 };
+/**
+ * Natural Earth に、まるごと無いか、とても小さく入っている島：[国, 経度, 緯度, 広さ（km²）, いちばん細かい地図の1マス（km）, おおよその輪（本土のすぐそばで、切り分けがいる島だけ）]。
+ * トーシンエ島・マウピティ島・マイアオ島・フリゲート島・ノース島
+ */
+const MORE = [['DNK', 10.6, 55, 70, 0.4, [[10.51, 55.005], [10.53, 55.02], [10.565, 55.03], [10.6, 55.045], [10.63, 55.052], [10.66, 55.047], [10.7, 55.045], [10.7, 55.02], [10.66, 55.01], [10.67, 54.975], [10.645, 54.95], [10.6, 54.955], [10.57, 54.98], [10.51, 55.005]]], ['PYF', -152.26, -16.445, 11, 0.4], ['PYF', -150.63, -17.655, 8.8, 0.4], ['SYC', 55.94, -4.585, 2, 0.4], ['SYC', 55.247, -4.395, 2, 0.4]];
 /** 読み直す島の一覧（外国）：pick-isles.mjs が選んだ島（world-isles.txt）を、Natural Earth の輪と結びつける */
 function worldPlan() {
   const load = (n) => JSON.parse(fs.readFileSync(at('ne', n + '.geojson'), 'utf8')).features.filter((f) => f.geometry).flatMap((f) => T.polysOf(f.geometry).map((p) => ({ r: p[0], c: N.MERGE[f.properties.ADM0_A3] || f.properties.ADM0_A3 }))); const own = load('ne_10m_admin_0_countries_jpn'); const minor = load('ne_10m_minor_islands');
   const box = (r) => r.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [999, 999, -999, -999]); const all = [...own.map((q) => ({ ...q, b: box(q.r) })), ...minor.map((q) => ({ r: q.r, b: box(q.r), minor: true }))]; const idx = new Map(all.map((q) => [[((q.b[0] + q.b[2]) / 2).toFixed(3), ((q.b[1] + q.b[3]) / 2).toFixed(3), T.ringArea(q.r).toFixed(1)].join(' '), q]));
   const list = fs.readFileSync(path.join(import.meta.dirname, 'world-isles.txt'), 'utf8').trim().split('\n').map((l) => { const [c, lon, lat, a, km] = l.split(' '); const q = idx.get([lon, lat, a].join(' ')); if (!q) throw new Error('Natural Earth に無い島: ' + l); return { c, at: [+lon, +lat], near: q.r, minor: !!q.minor, area: +a, real: REAL[c + ':' + +lon + ',' + +lat], km: +km, win: I.windowOf(q.r, +a, I.zoomFor(c, +a)), wide: +a < 60 || FAR.has(c), rest: true }; });
+  for (const [c, lon, lat, a, km, ring] of MORE) { const r = (Math.sqrt(a / Math.PI) * 2 + 2) / 111.2; const rx = r / Math.cos(lat * Math.PI / 180); list.push({ c, at: [lon, lat], near: ring || null, minor: !!ring, area: a, real: a, km, win: { z: 12, box: [lon - rx, lat - r, lon + rx, lat + r] }, wide: true, rest: true }); }
   return { all, list };
 }
 
@@ -72,12 +78,12 @@ if (what === 'lists') {
     if (only && !only.includes(q.c)) continue;
     const W = I.wider(I.wider(q.win)).box; const by = all.filter((v) => v.r !== q.near && v.b[0] < W[2] && v.b[2] > W[0] && v.b[1] < W[3] && v.b[3] > W[1]); const r = I.trace(DIR, q, by.map((v) => v.r)); const say = (k, more) => (why[k] ||= []).push(q.c + ':' + q.at.join(',') + '(' + q.area + (more || '') + ')'); if (!r.lands.length) { say(r.why); continue; }
     // 低い島は、岸の見分けがむずかしい（干潟や、木のしげる浅瀬）。もとの線と広さが大きくちがうときは、もとの線のままにする
-    const goal = q.real || q.area; const low = Math.max(...r.lands.map((l) => l.hi)) < 30; const k = low ? r.lands[0].area / goal : sum(r.lands) / goal; if (low ? k < 0.7 || k > 1.5 : k < 0.3 || k > 3.2) { say(low ? '低い島で、広さが合わない' : '広さが合わない', '→' + sum(r.lands).toFixed(1)); continue; } say(r.why || 'よい');
+    const goal = q.real || q.area; const low = Math.max(...r.lands.map((l) => l.hi)) < 30; const k = low && !q.real ? r.lands[0].area / goal : sum(r.lands) / goal; if (low ? k < 0.7 || k > 1.5 : k < 0.3 || k > 3.2) { say(low ? '低い島で、広さが合わない' : '広さが合わない', '→' + sum(r.lands).toFixed(1)); continue; } say(r.why || 'よい');
     // もとの線に無い、まわりの小さな島（もとの線のまま残す島と重なるものは、あとではずす）
-    done.add(q.near); for (const l of r.rest || []) if (l.area >= Math.max(0.3, (q.km * 2.5) ** 2) && l.hi >= 12) rest.push({ l, km: q.km, by: [...by, { r: q.near, c: q.c }], W, relief: l.area > 1.5 && l.hi > 60 ? pack(I.isleRelief(r.restS || r.S, boxOf(l.ring), cells(boxOf(l.ring), q.km), curve, r.how)) : null });
+    done.add(q.near); for (const l of r.rest || []) if (l.area >= Math.max(0.3, (q.km * 2.5) ** 2) && l.hi >= 12) rest.push({ l, km: q.km, by: [...by, { r: q.near || r.lands[0].ring, c: q.c }], W, relief: l.area > 1.5 && l.hi > 60 ? pack(I.isleRelief(r.restS || r.S, boxOf(l.ring), cells(boxOf(l.ring), q.km), curve, r.how)) : null });
     if (q.minor && out.some((o) => o.lands.some((l) => r.lands.some((m) => I.share(m.ring, l, 14) > 0.2)))) continue; // もう取り出した島
     const box = boxOf(r.lands.flatMap((l) => l.ring)); const a = sum(r.lands); const rel = a > 1.5 ? I.isleRelief(r.S, box, cells(box, q.km), curve, r.how) : null; const top = Math.round(Math.max(...r.lands.map((l) => l.top)));
-    out.push({ c: q.c, at: q.at, near: q.minor ? null : q.near[0], ne: q.area, area: +a.toFixed(2), top, hi: Math.round(Math.max(...r.lands.map((l) => l.hi))), how: r.how, lands: r.lands.map((l) => I.thin(l.ring, Math.max(0.025, Math.min(0.2, q.km * 0.3)))), relief: pack(rel) });
+    out.push({ c: q.c, at: q.at, near: q.near && !q.minor ? q.near[0] : null, ne: q.near ? q.area : 0, area: +a.toFixed(2), top, hi: Math.round(Math.max(...r.lands.map((l) => l.hi))), how: r.how, lands: r.lands.map((l) => I.thin(l.ring, Math.max(0.025, Math.min(0.2, q.km * 0.3)))), relief: pack(rel) });
   }
   const mid = (r) => [r.reduce((s, v) => s + v[0], 0) / r.length, r.reduce((s, v) => s + v[1], 0) / r.length]; const n0 = out.length; for (const { l, km, by, W, relief } of rest) {
     // もとの線があっても、ごく小さいもの（build.mjs が落とす 6km² より小さいもの）なら、読み直した形に差しかえる

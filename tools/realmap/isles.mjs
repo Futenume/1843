@@ -19,8 +19,8 @@ export const zoomOf = (km2) => (km2 < 260 ? 12 : km2 < 1300 ? 11 : 10);
 const tx = (lon, n) => (lon + 180) / 360 * n; const ty = (lat, n) => { const s = Math.sin(lat * RAD); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n; };
 const boxOf = (r) => r.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [999, 999, -999, -999]);
 
-/** 外国の島を読む、タイルの細かさ。フェロー諸島は、細かい段の海にむらがあるので、10段（GMTED）で読む */
-export const zoomFor = (code, km2) => (code === 'FRO' ? 10 : km2 < 700 ? 12 : km2 < 3000 ? 11 : 10);
+/** 外国の島を読む、タイルの細かさ。フェロー諸島とマン島は、細かい段の海にむらや継ぎ目があるので、10段で読む */
+export const zoomFor = (code, km2) => (code === 'FRO' || code === 'IMN' ? 10 : km2 < 700 ? 12 : km2 < 3000 ? 11 : 10);
 
 /** 島の輪（または、名前の点）のまわりの窓：{ z, box } */
 export function windowOf(ring, km2, z) {
@@ -118,7 +118,7 @@ export function lands(S, split, min = 0.15, how = 'cut') {
   const [vx, vy, vX, vY] = S.view; const w = vX - vx + 1; const h = vY - vy + 1; const m = new Uint8Array(w * h); const M = maskOf(S, how);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = M[(y + vy) * S.w + x + vx];
   if (split) mineOnly(S, m, w, h, vx, vy, split.own, split.rivals);
-  const o = open(m, w, h, S.px < 0.05 ? 2.3 : S.px < 0.1 ? 1.5 : 1); const core = open(o, w, h, Math.max(1.5, 0.125 / S.px));
+  const o = open(m, w, h, how === 'rough' ? 3.2 : S.px < 0.05 ? 2.3 : S.px < 0.1 ? 1.5 : 1); /* rough は、もとのデータの継ぎ目が、幅5マスの細い棒に見えるので、太めに消す */ const core = open(o, w, h, Math.max(1.5, 0.125 / S.px));
   const id = new Int32Array(w * h).fill(-1); const out = []; const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const flood = (src) => { for (let s = 0; s < w * h; s++) { if (!src[s] || id[s] >= 0) continue; const n = out.length; const q = [s]; id[s] = n; for (let k = 0; k < q.length; k++) { const c = q[k]; const x = c % w; const y = (c - x) / w; for (const [a, e] of D4) { const X = x + a, Y = y + e; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (src[j] && id[j] < 0) { id[j] = n; q.push(j); } } } out.push({ n, cells: 0, top: -1e9, edge: false, b: [w, h, 0, 0], v: [] }); } };
   flood(core);
@@ -127,7 +127,8 @@ export function lands(S, split, min = 0.15, how = 'cut') {
     const cut = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (id[i] < 0) continue; if ((x + 1 < w && id[i + 1] >= 0 && id[i + 1] !== id[i]) || (y + 1 < h && id[i + w] >= 0 && id[i + w] !== id[i])) cut.push(i); } for (const i of cut) { id[i] = -2; o[i] = 0; } }
   flood(o); // 細い所だけの、小さなかたまり
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = out[id[y * w + x]]; if (!c) continue; c.cells++; const v = S.D[(y + vy) * S.w + x + vx]; c.top = Math.max(c.top, v); c.v.push(v); if (!x || !y || x === w - 1 || y === h - 1) c.edge = true; c.b = [Math.min(c.b[0], x), Math.min(c.b[1], y), Math.max(c.b[2], x), Math.max(c.b[3], y)]; }
-  return out.filter((c) => c.cells * S.px * S.px >= min).map((c) => { const ring = outline(id, w, h, c).map(([x, y]) => [S.lon(x + vx), S.lat(y + vy)]); c.v.sort((a, b) => a - b); return { ring, area: T.ringArea(ring), top: c.top, hi: c.v[Math.floor(c.v.length * 0.985)], edge: c.edge }; }).sort((a, b) => b.area - a.area);
+  return out.filter((c) => c.cells * S.px * S.px >= min).map((c) => { const ring = outline(id, w, h, c).map(([x, y]) => [S.lon(x + vx), S.lat(y + vy)]); c.v.sort((a, b) => a - b); return { ring, area: T.ringArea(ring), top: c.top, hi: c.v[Math.floor(c.v.length * 0.985)], edge: c.edge }; }).sort((a, b) => b.area - a.area)
+    .filter((c, i, l) => !l.slice(0, i).some((d) => inside(d.ring, ...c.ring[0]) && inside(d.ring, ...c.ring[c.ring.length >> 1]))); // 大きなかたまりの輪の中（池の中の島のように見えた所）は、もう陸なので、いらない
 }
 
 /** かたまりの外側のふち。角ばらないように、まわり3×3の割合が半分になる所を通る（閉じた輪） */
@@ -182,8 +183,8 @@ export function trace(dir, q, rivals) {
     quadT = go('quad'); if (t.lands.length && sum(t.lands) > 0.45 * sum(quadT.lands)) return around(t);
   }
   // 山のある島は、四すみの窓がいちばん正しい（広さの分かっている島で、ほんとうの 1.00〜1.06 倍）。平らな島では、岸のそばのなめらかな畑を落とすので、もとの広さにいちばん近いものにする
-  if (q.near) { quadT ||= go('quad'); const k = sum(quadT.lands) / goal; if (k > 0.85 && k < 1.25 && Math.max(...quadT.lands.map((l) => l.hi)) >= 100) return around(quadT); }
-  let best = null; for (const how of ['cut', 'rough', 'low', 'quad']) { const t = how === 'quad' && quadT ? quadT : go(how); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / goal)); if (!best || !best.lands.length || (q.near && far < best.far)) best = Object.assign(t, { far }); }
+  if (q.near || q.real) { quadT ||= go('quad'); const k = sum(quadT.lands) / goal; if (k > 0.85 && k < 1.25 && Math.max(...quadT.lands.map((l) => l.hi)) >= 100) return around(quadT); }
+  let best = null; for (const how of ['cut', 'rough', 'low', 'quad']) { const t = how === 'quad' && quadT ? quadT : go(how); if (!t.lands.length) { best ||= t; continue; } const far = Math.abs(Math.log(sum(t.lands) / goal)); if (!best || !best.lands.length || ((q.near || q.real) && far < best.far)) best = Object.assign(t, { far }); }
   return around(best);
 }
 let memo = null; const readAt = (dir, win) => { const k = win.z + ' ' + win.box; if (!memo || memo.k !== k) memo = { k, S: heights(dir, win) }; return memo.S; };
