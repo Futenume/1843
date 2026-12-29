@@ -14,6 +14,8 @@ export function ringArea(r) {
   for (let i = 0; i + 1 < r.length; i++) s += (r[i + 1][0] - r[i][0]) * (Math.sin(r[i][1] * RAD) + Math.sin(r[i + 1][1] * RAD)) / 2;
   return Math.abs(s) * RAD * R * R;
 }
+/** 2点の間の道のり（km。球面の上で） */
+export function distKm(a, b) { const p = a[1] * RAD; const q = b[1] * RAD; const d = Math.sin((q - p) / 2) ** 2 + Math.cos(p) * Math.cos(q) * Math.sin((b[0] - a[0]) * RAD / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(d))); }
 export const polysOf = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []);
 
 /** 目盛りに合わせる（続けて同じ点は1つに）。輪は [x, y, x, y, …]（最初の点は最後にくり返さない） */
