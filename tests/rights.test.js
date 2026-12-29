@@ -25,7 +25,7 @@ test('権利：© の文が、どこでも同じ（アプリ・README・プラ�
 });
 
 test('権利：使うときの決まりは、作品は書いた人のもの・自分で使う写しはかまわない・部品にはそれぞれの決まり', () => {
-  const [work, copy, part] = Rights.RULES.map((r) => r.join('：'));
+  const [work, , copy, part] = Rights.RULES.map((r) => r.join('：'));
   assert.match(work, /あなたのものです。.*連絡や支払いは要りません/);
   assert.match(copy, /自分の端末に取っておくのは、かまいません。.*別のサイトに置くことは、ご遠慮ください/);
   assert.match(part, /それぞれの決まり/);
@@ -38,6 +38,18 @@ test('権利：使うときの決まりは、作品は書いた人のもの・�
   assert.match(ans('rights-work'), /あなたのものです/);
   assert.match(ans('rights-app'), /ご遠慮ください（© 2026 不貞腐ヌメラ）[\s\S]*1ファイル版などを自分の端末に取っておくのは、かまいません/);
   assert.match(ans('site-official'), /いいえ。/);
+});
+
+test('権利：責任についての文が、決めたとおり（1字も違わない）。アプリ・README・「質問する」で同じことを言う', () => {
+  const DUTY = '夢筆は、個人が無料で公開しているアプリです。気をつけて作っていますが、いつでも正しく動くことや、作品が消えないことは、お約束できません。作品はあなたの端末の中だけにあり、作者は写しを持っていません。大切な作品は、ときどきバックアップを書き出してください。わざとや大きな不注意があった場合を除き、作者は損害の責任を負いかねます。';
+  assert.equal(Rights.DUTY, DUTY);
+  assert.deepEqual(Rights.RULES[1], ['責任について', DUTY]);
+  const sec = readme.split('\n## 権利\n')[1].split('\n## ')[0];
+  assert.ok(sec.includes(`\n- **責任について**：${DUTY}\n`), 'README の「権利」');
+  assert.ok(dist.includes(DUTY), '1ファイル版');
+  // 「質問する」の答えには、同じ文が、同じ順に、全部ある
+  const a = AskData.LIST.find((x) => x.id === 'duty').a.replace(/\n/g, '');
+  assert.ok(a.startsWith(DUTY), a);
 });
 
 test('権利：ほかの人が作った部品の決まりを、いっしょに配る（オフラインの保存と、1ファイル版の中）', () => {
