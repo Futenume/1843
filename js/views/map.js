@@ -8714,8 +8714,16 @@
   };
   /** 使い方の案内用：開いている地図と、選んでいるもの（読むだけ） */
   V.current = () => (M && ZOOM.base()) || null;
+  /** いま画面に出している地図（拡大している間は、くわしい地図） */
+  V.shown = () => (M && M.map) || null;
   /** 拡大して、くわしい地図を見せているか（テストや案内用） */
   V.zoomed = () => (M ? ZOOM.state() : null);
+  /** もとの地図の座標 → 画面（ブラウザの窓）の座標（テストや案内用） */
+  V.toScreen = (x, y) => {
+    if (!M || !M.map || !M.canvas) return null;
+    const [a, b] = ZOOM.toSheet(x, y); const r = M.canvas.getBoundingClientRect();
+    return [r.left + M.ox + a * M.zoom, r.top + M.oy + b * M.zoom];
+  };
   V.selection = () => (M && M.sel ? M.sel.slice() : []);
   /** 地図の座標 (x, y) を押すと、何が選ばれるか（{ k, id }。何もなければ null） */
   V.hitAt = (x, y, finger) => { if (!M) return null; M.finger = !!finger; return hitTest(x, y); };
