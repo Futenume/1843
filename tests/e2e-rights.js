@@ -10,6 +10,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
 const DIST = 'file://' + join(__dirname, '..', 'dist', 'tsuzuri.html');
 const LICENCE = readFileSync(join(__dirname, '..', 'js', 'vendor', 'THIRD_PARTY_LICENSES.txt'), 'utf8');
 const LINE = '© 2026 不貞腐ヌメラ 無断での複製・再配布はご遠慮ください';
+const DUTY = '夢筆は、個人が無料で公開しているアプリです。気をつけて作っていますが、いつでも正しく動くことや、作品が消えないことは、お約束できません。作品はあなたの端末に保存していて、作者は写しを持っていません。大切な作品は、ときどきバックアップを書き出してください。わざとや大きな不注意があった場合を除き、作者は損害の責任を負いかねます。';
 let ng = 0;
 const ok = (c, m) => { if (!c) ng++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
 
@@ -46,7 +47,9 @@ async function read(browser, name, dev) {
   await press(foot.getByRole('button', { name: '権利と、使うときの決まり' }));
   await page.waitForSelector('.modal .rights-list');
   const heads = await page.locator('.modal .rights-list dt').allTextContents(); const text = await page.locator('.modal .rights-list').innerText();
-  ok(await title(page) === '権利と、使うときの決まり' && heads.join('・') === 'あなたの作品・夢筆の写し・ほかの人が作った部品・投稿サイト', '「権利と、使うときの決まり」を押すと、4つの決まりが読める');
+  ok(await title(page) === '権利と、使うときの決まり' && heads.join('・') === 'あなたの作品・責任について・夢筆の写し・ほかの人が作った部品・投稿サイト', '「権利と、使うときの決まり」を押すと、5つの決まりが読める');
+  const duty = page.locator('.modal .rights-list > div').nth(1).locator('dd');
+  ok(await duty.textContent() === DUTY && await duty.locator('.rights-say').count() === 5, '「責任について」の文が、決めたとおりに、1文ずつ行を分けて出る');
   ok(/あなたのものです。投稿や販売に使うとき、夢筆への連絡や支払いは要りません/.test(text) && /自分の端末に取っておくのは、かまいません/.test(text) && /公式アプリではありません/.test(text) && /登録商標です/.test(text), '作品は書いた人のもの・自分で使う写しはかまわない・投稿サイトの公式アプリではない、と書いてある');
   // 部品の決まり
   const link = page.locator('.modal .rights-more a');
@@ -60,7 +63,12 @@ async function read(browser, name, dev) {
   // 設定の「データ」
   await page.evaluate(() => Tsuzuri.App.openSettings('data'));
   await page.waitForSelector('.settings .rights-list');
-  ok((await page.locator('.settings .rights .rights-line').innerText()).replace(/\s+/g, ' ') === LINE && await page.locator('.settings .rights h3').innerText() === '権利' && await page.locator('.settings .rights-list dt').count() === 4, '設定の「データ」にも、同じ決まりがある');
+  ok((await page.locator('.settings .rights .rights-line').innerText()).replace(/\s+/g, ' ') === LINE && await page.locator('.settings .rights h3').innerText() === '権利' && await page.locator('.settings .rights-list dt').count() === 5 && (await page.locator('.settings .rights-list').textContent()).includes(DUTY), '設定の「データ」にも、同じ決まりがある');
+  await shut(page);
+  await page.evaluate(() => Tsuzuri.AskView.open({ q: '作品が消えたら責任を取ってくれますか？' }));
+  await page.waitForSelector('.ask-main .ask-card');
+  const first = await page.locator('.ask-main .ask-card').first().innerText();
+  ok(/作品が消えたときなどの責任は、どうなりますか？/.test(first) && DUTY.match(/[^。]+。/g).every((t) => first.includes(t)), '「質問する」でも、責任についての同じ文を答える');
   await shut(page);
   // 質問する
   await page.evaluate(() => Tsuzuri.AskView.open({ q: '書いた小説の著作権はだれのもの？' }));
