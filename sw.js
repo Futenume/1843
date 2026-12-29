@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '1383b33011eb';
-const DATE = '2026-12-29';
+const VERSION = 'bf0dd69b5321';
+const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "8cee9e051e4bad4b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "18c8dc881ad3024e",
-  "js/version.js": "ecc953c67d524ee5",
+  "js/version.js": "6c5fe06a6304f767",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -45,10 +45,10 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "f3be1d6f6339e211",
+  "js/mapengine.js": "71839b8e042a7286",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "e3495f56786d86e1",
+  "js/util.js": "d4f327aab58098ae",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
@@ -100,7 +100,9 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "js/realmap.js": "3bf25b66809d312c",
+  "js/realmap.js": "208c31bd05d2a88a",
+  "js/realzoom.js": "b3785b0bff3b58bc",
+  "js/realwork.js": "ecd1070ce3e565c4",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",

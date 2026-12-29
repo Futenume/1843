@@ -40,7 +40,7 @@
           bytes = new Uint8Array(s.length);
           for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
         } else {
-          const res = await fetch(new URL('data/realmap.bin', location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : ''));
+          const res = await fetch(new URL('data/realmap.bin', NS.BASE || location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : '')); // NS.BASE … 画面とは別の作業場（js/realwork.js）で動くとき
           if (!res.ok) throw new Error('地図のデータを読み込めません（' + res.status + '）');
           bytes = new Uint8Array(await res.arrayBuffer());
         }

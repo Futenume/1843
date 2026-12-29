@@ -134,8 +134,33 @@ test('拡大したまま直す：文字・川・木', () => {
 
 test('拡大したときだけ出すか、いつも出すかを変えられる', () => {
   const b = base('c:JPN'); const s = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); const u = s.stamps.find((q) => q.gen === 'town' && !s.sheet.src[q.id][1].length); const name = u.name; change(b, s, () => { u.name = '霧の里'; }); assert.ok(!named(b.map.stamps, '霧の里'));
-  assert.ok(Z.depth(b.map, 'stamps', u.id, 0)); const r = named(b.map.stamps, '霧の里'); assert.ok(r && !r.lv && !r.key); let q = sheet(b, 139.6, 35.7, 1); assert.ok(named(q.stamps, '霧の里') && !named(q.stamps, name)); q = sheet(b, 139.6, 35.7, 3); assert.strictEqual(q.stamps.filter((t) => t.name === '霧の里').length, 1); assert.ok(!named(q.stamps, name));
-  assert.ok(Z.depth(b.map, 'stamps', r.id, 2)); assert.ok(!named(b.map.stamps, '霧の里')); assert.ok(!named(sheet(b, 139.6, 35.7, 1).stamps, '霧の里')); assert.ok(named(sheet(b, 139.6, 35.7, 2).stamps, '霧の里'));
+  assert.ok(Z.isDeep(s, u)); assert.ok(Z.depth(b.map, s, u, 0)); assert.ok(!Z.isDeep(s, u) && !u.lv); const r = named(b.map.stamps, '霧の里'); assert.ok(r && !r.lv && !r.key); let q = sheet(b, 139.6, 35.7, 1); assert.ok(named(q.stamps, '霧の里') && !named(q.stamps, name)); q = sheet(b, 139.6, 35.7, 3); assert.strictEqual(q.stamps.filter((t) => t.name === '霧の里').length, 1); assert.ok(!named(q.stamps, name));
+  assert.ok(Z.depth(b.map, s, u, 2)); assert.ok(Z.isDeep(s, u)); assert.ok(!named(b.map.stamps, '霧の里')); assert.ok(!named(sheet(b, 139.6, 35.7, 1).stamps, '霧の里')); assert.ok(named(sheet(b, 139.6, 35.7, 2).stamps, '霧の里'));
+});
+
+test('まだ直していない、拡大すると出てくる町も、いつも出すようにできる', () => {
+  const b = base('c:JPN'); const s = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); const u = s.stamps.find((q) => q.gen === 'town' && !s.sheet.src[q.id][1].length); const key = s.sheet.src[u.id][0]; const n = b.map.stamps.length;
+  assert.ok(Z.isDeep(s, u)); assert.ok(Z.depth(b.map, s, u, 0)); assert.strictEqual(b.map.stamps.length, n + 1); const r = named(b.map.stamps, u.name); assert.ok(near([r.x, r.y], down(s, u.x, u.y), 0.05)); assert.strictEqual(b.map.real.own[r.id][0], key);
+  for (const k of [1, 3]) assert.strictEqual(sheet(b, 139.6, 35.7, k).stamps.filter((t) => t.name === u.name).length, 1, '倍率 ' + k);
+  // もとの地図にある町を、拡大したときだけに
+  const m = s.stamps.find((q) => q.gen === 'town' && s.sheet.src[q.id] && s.sheet.src[q.id][1].length && q.name !== u.name); assert.ok(!Z.isDeep(s, m)); assert.ok(Z.depth(b.map, s, m, 3)); assert.ok(!named(b.map.stamps, m.name));
+  assert.ok(!named(sheet(b, 139.6, 35.7, 2).stamps, m.name)); assert.strictEqual(sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }).stamps.filter((t) => t.name === m.name).length, 1);
+});
+
+test('拡大して置いた木は、拡大したときだけ。町や、設定資料とつないだ物は、いつも出る。続けて直しても、二重にならない', () => {
+  const b = base('c:JPN'); const s = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); const was = Z.photo(s); const n = b.map.stamps.length;
+  s.stamps.push({ id: 'k1', a: 'tree', x: 300, y: 260, s: 1, r: 0, f: false, v: 0 }, { id: 'k2', a: 'mountain', x: 340, y: 260, s: 1, r: 0, f: false, v: 0, name: '竜の山' }); assert.ok(Z.back(b.map, s, was));
+  assert.strictEqual(b.map.stamps.length, n + 1); assert.ok(named(b.map.stamps, '竜の山')); assert.strictEqual(b.map.real.deep.stamps.length, 1); assert.strictEqual(b.map.real.deep.stamps[0].lv, 3);
+  assert.strictEqual(Z.back(b.map, s, was), null, 'もう書き戻してあれば、何もしない'); s.stamps.find((q) => q.id === 'k1').x += 30; assert.ok(Z.back(b.map, s, was)); assert.strictEqual(b.map.real.deep.stamps.length, 1); assert.ok(near([b.map.real.deep.stamps[0].x, b.map.real.deep.stamps[0].y], down(s, 330, 260), 0.02));
+  const near2 = (q, t) => near([q.x, q.y], [t.x, t.y], 0.3); let q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.strictEqual(q.stamps.filter((t) => t.a === 'tree' && near2(t, { x: 330, y: 260 })).length, 1); assert.ok(!sheet(b, 139.6, 35.7, 2).stamps.some((t) => t.id === 'k1'));
+  // 拡大すると出てくる町を、設定資料とつなぐ → もとの地図にも出る
+  const u = s.stamps.find((t) => t.gen === 'town' && !s.sheet.src[t.id][1].length); u.entryId = 'e1'; assert.ok(Z.back(b.map, s, was)); const r = b.map.stamps.find((t) => t.entryId === 'e1'); assert.ok(r && r.name === u.name && !r.lv); q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.strictEqual(q.stamps.filter((t) => t.entryId === 'e1').length, 1); assert.strictEqual(q.stamps.filter((t) => t.name === u.name).length, 1);
+  // 消したら、もどらない
+  s.stamps = s.stamps.filter((t) => t !== u && t.id !== 'k1' && t.id !== 'k2'); assert.ok(Z.back(b.map, s, was)); assert.ok(!b.map.stamps.some((t) => t.entryId === 'e1' || t.name === '竜の山')); q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.ok(!q.stamps.some((t) => t.name === u.name || t.name === '竜の山' || t.id === 'k1'));
+});
+
+test('経度・緯度は、データを読み込む前でも、ほぼ同じ値になる（ちがいは1マスの1/20より小さい）', () => {
+  for (const id of ['world', 'c:JPN', 'c:FRA']) { const b = base(id); const v = Z.baseOf(b.map); const g = Z.ground(b.map); for (const [x, y] of [[20, 30], [b.map.gw * 0.6, b.map.gh * 0.45]]) { const p = [0, 0]; const q = [0, 0]; v.M.from(x, y, p); g.to(p[0], p[1], q); assert.ok(near([x, y], q, 0.05), id); } }
 });
 
 test('前に作った地図（控えなし）にも、控えを付けられる', () => {

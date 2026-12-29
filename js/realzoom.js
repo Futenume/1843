@@ -11,7 +11,8 @@
  *   own  … 物の id → [もとのデータの印, 作ったときの場所や形の印]。合わなくなった物は、本人が動かした・形を変えた物
  *   edit … 印 → 0（消した。どの倍率でも出さない）か、変えた所だけ（拡大したときだけ出る川の名前・文字の場所など）
  *   mod  … 地形（高さ・地面）を本人が変えたマス　bare … 拡大して木や山を消した所 [x, y, 半径]　wild … 木や山のあった所
- * もとの地図の物に lv（倍率の番号）があれば、その倍率まで拡大したときだけ出る物（拡大すると出てくる町を直した、など）
+ *   deep … { stamps, labels }：lv（倍率の番号）まで拡大したときだけ出る物（拡大すると出てくる町の名前を直した、拡大して木を植えた、など）。
+ *          only があれば、本人が「拡大したときだけ」と決めた町（それより小さい倍率では、もとのデータの町も出さない）
  * 画面（js/views/map.js）にも通信にも触れない、計算だけの部品。画面を止めないように、js/realwork.js（別の作業場）でも動く
  */
 (function (NS) {
@@ -45,6 +46,9 @@
     bases.set(key, v); if (bases.size > 6) bases.delete(bases.keys().next().value);
     return v;
   }
+
+  /** もとの地図のマス ⇔ 経度・緯度。データ（data/realmap.bin）を読み込んでいなくても使える */
+  function ground(map) { const q = map.real; return K.mapper(q.world ? { world: true, gw: map.gw, gh: map.gh } : { P: K.laea(q.lon0, q.lat0), km: q.km, left: q.left, top: q.top }); }
 
   // ───────────────── 倍率 ─────────────────
   /** その場所が日本の近くか（日本のデータは、ほかよりこまかい） */
@@ -148,7 +152,7 @@
       if (q[0] === 'l') { const l = e.list.filter(here); if (l.length) { gone.add(q); mine.labels.push(...l); } else look.set(q, e.list[0]); return; }
       gone.add(q); mine[e.kind].push(...e.list);
     });
-    (deep.stamps || []).forEach((s) => { if (s.lv > z.k) { if (s.key) look.set(s.key, s); return; } if (s.key) gone.add(s.key); mine.stamps.push(s); });
+    (deep.stamps || []).forEach((s) => { if (s.lv > z.k) { if (s.key) { if (s.only) gone.add(s.key); else look.set(s.key, s); } return; } if (s.key) gone.add(s.key); mine.stamps.push(s); });
     (deep.labels || []).forEach((s) => { if (s.lv > z.k || (s.key && !here(s))) { if (s.key && !keep.has(s.key)) look.set(s.key, s); return; } if (s.key) gone.add(s.key); mine.labels.push(s); });
     return { keep, mine, gone, look, edit, redo, lands, edges };
   }
@@ -399,7 +403,6 @@
     const landAt = (X, Y) => { const x = Math.floor(X / f); const y = Math.floor(Y / f); return x >= 0 && y >= 0 && x < map.gw && y < map.gh && H0[y * map.gw + x] > 0; };
     const v = windowAt(base, f, X0, Y0, gw, gh, seed, landAt); const M = K.mapper(v);
     const z = { k, f, X0, Y0, gw, gh }; const who = sortOut(map, z); const { keep, mine, gone, look } = who; const src = {}; const hide = o.hide && o.hide.length ? new Set(o.hide) : null; const see = hide ? (a) => !hide.has(a.id) : null;
-    const toX = (x) => x * f - X0 * CELL; const toY = (y) => y * f - Y0 * CELL;
     yield '海岸線';
     const rs = K.raster(v, M, base.target, base.world || opts.around, seed);
     const lakes = opts.rivers === false ? [] : K.lakesOf(v, M);
@@ -547,7 +550,8 @@
     regs.areas.forEach((a) => { const g = groups.get(a.group); if (g.gone) return; const a0 = base(g.code); q.sign(a, a._k, ['id', 'points', 'holes', 'group', 'nameLabel', 'gen']); a.color = color.get(g.code); if (a0) { if (g.made) for (const p in a0) if (!['id', 'points', 'holes', 'group', 'nameLabel'].includes(p)) a[p] = a0[p]; a.color = a0.color; } a.group = g.g2; sheet.areas.push(a); });
     // 国境。もとの地図で、本人がぜんぶ消していれば出さない。本人が作った国との境は、ほかの国境と同じ見た目に
     const noEdge = Object.keys(map.real.own || {}).some((id) => map.real.own[id][0][0] === 'b') && !map.lines.some(isEdge); const like = who.edges[0];
-    regs.borders.forEach((l) => { const key = l._k; if (noEdge || gone.has(key)) return; const w = l.w; q.sign(l, key, ['id', 'points', 'tr', 'kind']); if (!keep.has(key)) { l.w = w; if (like && regs.regs.some((g) => g.made && key.slice(1).split(',').includes(g.code))) ['w', 'color', 'wobble', 'over'].forEach((p) => { if (like[p] !== undefined) l[p] = like[p]; }); } sheet.lines.push(l); });
+    const long = (p) => { let d = 0; for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return d; };
+    regs.borders.forEach((l) => { const key = l._k; if (noEdge || gone.has(key) || long(l.points) < 24) return; const w = l.w; q.sign(l, key, ['id', 'points', 'tr', 'kind']); if (!keep.has(key)) { l.w = w; if (like && regs.regs.some((g) => g.made && key.slice(1).split(',').includes(g.code))) ['w', 'color', 'wobble', 'over'].forEach((p) => { if (like[p] !== undefined) l[p] = like[p]; }); } sheet.lines.push(l); });
     // 名前。本人が作った国は、本人の置いた名前が紙の中にあれば、それだけ
     const hasOwn = (g) => own.labels.some((l) => l.group === g.g2 && l.x > 0 && l.y > 0 && l.x < sheet.gw * CELL && l.y < sheet.gh * CELL);
     const names = regs.regs.map((g) => plain(g.name)); const size = regs.size.map((n, i) => { const g = regs.regs[i]; return g.gone || !names[i] || names[i] === q.title || (q.home && names[i] === '日本') || (g.made && (g.made.nameLabel === 'none' || hasOwn(g))) ? 0 : n; });
@@ -575,7 +579,9 @@
    * 紙で直したことを、もとの地図 root へ書き戻す。was … 直す前の写し（photo）。
    *  ・もとの地図にもある物 → その物の名前や色・場所を直す（文字の場所や大きさは、拡大したときだけのものとして、別に覚える）
    *  ・拡大したときだけ出る物 → root.real.deep へ（lv … この倍率から先で出す）。消したら、どの倍率でも出さない
-   *  ・本人の物・新しく足した物 → そのまま、もとの地図の場所へ
+   *  ・本人の物・新しく足した物 → そのまま、もとの地図の場所へ。ただし、名前のない木や山は、拡大したときだけの物に
+   *    （もとの地図では、せまい所に重なってしまうので）。設定資料とつないだ物は、いつも出す（設定資料から、いつでも見つかるように）
+   * was は、今の姿に直しておく（続けて直したとき、その分だけを写せるように）
    * 返り値：id が変わった物の Map（前の id → 新しい id）。何も変わっていなければ null
    */
   function back(root, sheet, was) {
@@ -589,13 +595,12 @@
     const drop = (kind, fn) => { root[kind] = root[kind].filter((s) => !fn(s)); if (real.deep && real.deep[kind]) real.deep[kind] = real.deep[kind].filter((s) => !fn(s)); };
     const clear = (o) => { const r = Math.max(5, 9 * (o.s || 1)) / f; (real.bare || (real.bare = [])).push([bx(o.x), by(o.y), Math.round(r * P) / P]); };
     /** 変わった所だけを写す。only … 写す名前（なければぜんぶ） */
-    const copy = (to, s, o, only) => { for (const p of new Set(Object.keys(s).concat(Object.keys(o)))) { if (p === 'id' || p === 'key' || p === 'lv' || (only && !only(p)) || JSON.stringify(s[p]) === JSON.stringify(o[p])) continue; if (s[p] === undefined) delete to[p]; else to[p] = val(s, p); } };
+    const copy = (to, s, o, only) => { for (const p of new Set(Object.keys(s).concat(Object.keys(o)))) { if (p === 'id' || p === 'key' || p === 'lv' || p === 'only' || (only && !only(p)) || JSON.stringify(s[p]) === JSON.stringify(o[p])) continue; if (s[p] === undefined) delete to[p]; else to[p] = val(s, p); } };
     const inDeep = (kind, s, key) => { const q = rootOf(s); q.lv = k; if (key) q.key = key; deep(kind).push(q); s.lv = k; if (key) s.key = key; delete src[s.id]; };
     for (const kind of KINDS) {
       const old = was[kind]; const seen = new Set(); const spot = SPOT[kind];
-      sheet[kind].forEach((s) => {
-        seen.add(s.id); const o0 = old.get(s.id); if (o0 !== undefined && o0 === JSON.stringify(s)) return; any = true; if (kind === 'stamps') sort = true;
-        if (o0 === undefined) { root[kind].push(rootOf(s)); return; }
+      const put = (s, o0) => {
+        if (o0 === undefined) { if (kind === 'stamps' && K.LANDY.test(s.a) && !s.name && !s.entryId) inDeep(kind, s, null); else root[kind].push(rootOf(s)); return; }
         const o = JSON.parse(o0); const from = src[s.id];
         if (kind === 'stamps' && natural(s.id)) { clear(o); const id = E.sid(); ids.set(s.id, id); s.id = id; inDeep(kind, s, null); return; }
         if (!from) { const l = every(kind, (q) => q.id === s.id); if (l.length) l.forEach((q) => copy(q, s, o)); else root[kind].push(rootOf(s)); return; }
@@ -607,10 +612,15 @@
         const plainOnly = (p) => !spot.includes(p) && !(kind === 'areas' && (p === 'group' || (p === 'nameLabel' && s[p] !== 'none' && s[p]))); const said = Object.keys(Object.assign({}, s, o)).some((p) => p !== 'id' && plainOnly(p) && JSON.stringify(s[p]) !== JSON.stringify(o[p])); const moved = spot.some((p) => JSON.stringify(s[p]) !== JSON.stringify(o[p]));
         if (said) { if (real0.length) real0.forEach((q) => copy(q, s, o, plainOnly)); else { const e = edit(); if (!e[key]) e[key] = {}; copy(e[key], s, o, plainOnly); } if (kind === 'labels') ((real.deep || {}).labels || []).forEach((q) => { if (q.key === key) copy(q, s, o, plainOnly); }); }
         if (moved && kind === 'labels') { real.deep = Object.assign({}, real.deep, { labels: deep('labels').filter((q) => q.key !== key || q.lv !== k || Math.hypot(q.x - bx(o.x), q.y - by(o.y)) > 1) }); const id = E.sid(); ids.set(s.id, id); delete src[s.id]; s.id = id; inDeep(kind, s, key); }
+      };
+      sheet[kind].forEach((s) => {
+        const id0 = s.id; seen.add(id0); const o0 = old.get(id0); if (o0 !== undefined && o0 === JSON.stringify(s)) return; any = true; if (kind === 'stamps') sort = true;
+        put(s, o0); if (kind === 'stamps' && s.entryId) depth(root, sheet, s, 0);
+        if (s.id !== id0) { old.delete(id0); seen.add(s.id); } old.set(s.id, JSON.stringify(s));
       });
       const lost = []; old.forEach((o0, id) => { if (!seen.has(id)) lost.push(JSON.parse(o0)); }); if (!lost.length) continue; any = true;
       lost.forEach((o) => {
-        if (kind === 'stamps' && natural(o.id)) { clear(o); return; }
+        old.delete(o.id); if (kind === 'stamps' && natural(o.id)) { clear(o); return; }
         const from = src[o.id]; const key = from ? from[0] : o.key;
         if (!key) { drop(kind, (q) => q.id === o.id); return; }
         const l = root[kind].filter((q) => own[q.id] && own[q.id][0] === key); if (!l.length) edit()[key] = 0;
@@ -622,12 +632,24 @@
     if (sort) root.stamps.sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y));
     return ids;
   }
-  /** 物を、いつも出すか（lv = 0）、ある倍率まで拡大したときだけ出すか（lv ≧ 1）を変える */
-  function depth(root, kind, id, lv) {
-    const real = root.real; const d = (real.deep || {})[kind] || []; let s = d.find((q) => q.id === id);
-    if (s) { if (lv) { s.lv = lv; return true; } real.deep[kind] = d.filter((q) => q !== s); if (s.key) (real.own || (real.own = {}))[s.id] = [s.key, '']; delete s.lv; delete s.key; root[kind].push(s); if (kind === 'stamps') root.stamps.sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y)); return true; }
-    s = root[kind].find((q) => q.id === id); if (!s || !lv) return !!s;
-    root[kind] = root[kind].filter((q) => q !== s); if (!real.deep) real.deep = {}; if (!real.deep[kind]) real.deep[kind] = []; const o = (real.own || {})[id]; if (o) s.key = o[0]; s.lv = lv; real.deep[kind].push(s); return true;
+  /** 紙の上の物 s は、拡大したときだけ出る物か（本人がそう決めた物・拡大すると出てくる町など） */
+  const isDeep = (sheet, s) => { const from = sheet.sheet.src[s.id]; return !!s.lv || !!(from && !from[1].length); };
+  /** 紙の上の素材 s を、いつも出すか（lv = 0）、その倍率まで拡大したときだけ出すか（lv ≧ 1）を変える。もとの地図 root も直す。変えたら true */
+  function depth(root, sheet, s, lv) {
+    const real = root.real; const own = real.own || (real.own = {}); const { f, X0, Y0, src } = sheet.sheet; const P = 10 ** Math.max(1, Math.ceil(Math.log10(f * 10)));
+    const d = (real.deep || {}).stamps || []; const from = src[s.id]; const at = d.find((q) => q.id === s.id);
+    const order = () => root.stamps.sort((p, q) => ((p.z || 0) - (q.z || 0)) || (p.y - q.y));
+    if (!lv) {
+      if (at) { real.deep.stamps = d.filter((q) => q !== at); if (at.key) { own[at.id] = [at.key, '']; src[s.id] = [at.key, [s.id]]; } [at, s].forEach((q) => { delete q.lv; delete q.key; delete q.only; }); root.stamps.push(at); order(); return true; }
+      if (!from || from[1].length) return false;
+      // データの町など：もとの地図での、ふつうの大きさで置く
+      const q = JSON.parse(JSON.stringify(s)); q.x = Math.round((s.x + X0 * CELL) / f * P) / P; q.y = Math.round((s.y + Y0 * CELL) / f * P) / P; q.s = from[0][0] === 'p' ? 0.8 : real.world ? 0.6 : 0.85;
+      own[q.id] = [from[0], '']; src[s.id] = [from[0], [s.id]]; root.stamps.push(q); order(); return true;
+    }
+    if (at) { at.lv = lv; s.lv = lv; if (at.key) at.only = 1; return true; }
+    const ids = from ? from[1] : [s.id]; const l = root.stamps.filter((q) => ids.includes(q.id)); if (!l.length) return false;
+    root.stamps = root.stamps.filter((q) => !l.includes(q)); if (!real.deep) real.deep = {}; if (!real.deep.stamps) real.deep.stamps = [];
+    const q = l[0]; q.id = s.id; q.lv = lv; s.lv = lv; if (from) { q.key = from[0]; q.only = 1; s.key = from[0]; delete src[s.id]; ids.forEach((id) => { delete own[id]; }); } real.deep.stamps.push(q); return true;
   }
   /** 地形を変えたマスを、控えに足す（was … 変える前の高さと地面、now … 今。小さなちがいは、保存のときに丸められるので、見ない） */
   function touched(map, was, H, B) {
@@ -646,7 +668,7 @@
     const opts = { seed: map.seed, borders: gen('lines', 'country') || gen('areas', 'country'), towns: gen('stamps', 'town'), rivers: gen('lines', 'river'), names: gen('labels', 'feature') };
     opts.prefs = base.home && opts.borders && map.areas.filter((a) => a.gen === 'country' && /[都道府県]$/.test(a.name || '')).length > 1;
     if (!base.world) { const rs = K.raster(base, base.M, base.target, true, map.seed); let sea = 0; let all = 0; for (let k = 0; k < n; k++) { const r = rs.ring[k]; if (r >= 0 && !rs.R[r].t) { all++; if (H[k] <= 0) sea++; } } opts.around = all < 4 || sea < all * 0.5; }
-    let m; try { m = R.make(q.id, opts); } catch (e) { return null; } if (m.gw !== map.gw || m.gh !== map.gh) return null;
+    let m; try { m = R.make(q.id, opts); } catch (_e) { return null; } if (m.gw !== map.gw || m.gh !== map.gh) return null;
     const E = NS.MapEngine; const own = {}; const left = {}; const at = { stamps: (s) => s.gen + '|' + s.x + ',' + s.y, lines: (l) => K.sig(l.points), areas: (a) => K.sig(a.points), labels: K.labelSig };
     KINDS.forEach((kind) => { const by = new Map(); map[kind].forEach((s) => { if (kind === 'stamps' && s.gen !== 'town' && s.gen !== 'peak') return; const p = at[kind](s); if (!by.has(p)) by.set(p, []); by.get(p).push(s); }); m[kind].forEach((s) => { const e = m.real.own[s.id]; if (!e) return; const l = by.get(at[kind](s)); const hit = l && l.shift(); own[hit ? hit.id : s.id] = e; left[kind] = (left[kind] || 0) + (hit ? 0 : 1); }); });
     const total = Object.keys(own).length; const miss = Object.values(left).reduce((a, c) => a + c, 0); if (total > 6 && miss > total * 0.6) return null;
@@ -660,5 +682,5 @@
 
   const make = (map, H0, B0, plan, o) => { const g = derive(map, H0, B0, plan, o); for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
-  NS.RealZoom = { baseOf, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, depth, touched, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
+  NS.RealZoom = { baseOf, ground, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, isDeep, depth, touched, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

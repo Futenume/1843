@@ -18,6 +18,8 @@ if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの
 // 現実の地図：部品（js/views/map-real.js が、使うときに読み込む）は、ほかのファイルと一緒に保存しておく。
 // データは大きいので、入れるときには取り寄せず、はじめて使ったときに保存する（sw.js の LATER）
 const REAL = 'js/realmap.js';
+const REAL_ZOOM = 'js/realzoom.js'; // 拡大したときの、くわしい地図（js/views/map-zoom.js が、使うときに読み込む）
+const REAL_WORK = 'js/realwork.js'; // その計算を、画面とは別の所で行う（Web Worker）。1ファイル版では使えないので、画面の中で計算する
 const REAL_DATA = 'data/realmap.bin';
 const LATER = [REAL_DATA];
 {
@@ -26,7 +28,7 @@ const LATER = [REAL_DATA];
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, REAL, 'privacy.html', ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, REAL, REAL_ZOOM, REAL_WORK, 'privacy.html', ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
@@ -91,8 +93,8 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
 {
   const tag = '<script src="js/views/map-real.js"></script>';
   if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
-  const js = readFileSync(join(root, REAL), 'utf8').replace(/<\/script/gi, '<\\/script');
-  html = html.replace(tag, () => `<script>\n// ${REAL}（1ファイル版に埋め込み。js/views/map-real.js の load() が、使うときに動かす）\nglobalThis.__tsuzuriRealMap = function () {\n${js}\n};\n</script>\n${tag}`);
+  const code = (f) => readFileSync(join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script');
+  html = html.replace(tag, () => `<script>\n// ${REAL} と ${REAL_ZOOM}（1ファイル版に埋め込み。js/views/map-real.js と js/views/map-zoom.js が、使うときに動かす）\nglobalThis.__tsuzuriRealMap = function () {\n${code(REAL)}\n};\nglobalThis.__tsuzuriRealZoom = function () {\n${code(REAL_ZOOM)}\n};\n</script>\n${tag}`);
   if (html.split('</body>').length !== 2) throw new Error('</body> が1つではありません');
   html = html.replace('</body>', () => `<script type="application/octet-stream" id="realmap-data">${readFileSync(join(root, REAL_DATA)).toString('base64')}</script>\n</body>`);
 }
