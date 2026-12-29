@@ -9,18 +9,18 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '6a3430b953ca';
-const DATE = '2026-12-27';
+const VERSION = '56da23b1b190';
+const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "14e51edd7864828e",
+  "index.html": "c643bb6ba63eb413",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "213b0437232fa4a2",
-  "js/version.js": "f49bc452be943bea",
+  "js/version.js": "987af48b436ca027",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,14 +34,14 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "f16502a24a52a0c1",
+  "js/worldrules.js": "f83c1a24260ac0e9",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "05a9133c4b1f4284",
-  "js/consistency.js": "d744ec4279419b94",
+  "js/consistency.js": "f544a699493be905",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
@@ -55,6 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "980a7a5e2a56bbd5",
   "js/notes.js": "1d8447b0e7af1807",
+  "js/cross.js": "ca6110ed81111f09",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "671e79b1e3b981d9",
@@ -67,7 +68,7 @@ const FILES = {
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "2377c95161214a2d",
+  "js/views/editor.js": "e88d1b836d63717e",
   "js/views/lore.js": "22e4312813017d13",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
@@ -97,6 +98,12 @@ const FILES = {
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
+  "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
+  "js/crosswords.js": "711dda96ae880966",
+  "js/crossgen.js": "000c9906bc2ce3c9",
+  "js/crossact.js": "713e8b43eddb6267",
+  "js/crosscheck.js": "cd90d76214067267",
+  "js/crossfind.js": "6e8d89bc50075a86",
   "privacy.html": "fddac5c32d50c743",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",

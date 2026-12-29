@@ -114,7 +114,7 @@
   };
 
   /** 言葉 → 手がかりの名前の一覧（なかまの表） */
-  const BASE = new Map(); let LONGEST = 0;
+  const BASE = new Map();
   const put = (map, w, k) => { const l = map.get(w); if (l) { if (!l.includes(k)) l.push(k); } else map.set(w, [k]); };
   Object.keys(GROUPS).forEach((g) => GROUPS[g].split(' ').forEach((w0) => { const thin = w0.endsWith('＊'); const w = thin ? w0.slice(0, -1) : w0; put(BASE, w, (thin ? 'q:' : 'g:') + g); }));
 
@@ -172,7 +172,7 @@
 
   /** 表 map にある言葉を、文 s の中からぜんぶ拾う（1字の言葉は、漢字の続きの終わりにあるときだけ。「目的」の目は拾わない） */
   function scan(s, map, fn) {
-    const n = s.length; const max = Math.min(LONGEST || (LONGEST = [...BASE.keys()].reduce((a, w) => Math.max(a, w.length), 0)), 10);
+    const n = s.length; const max = Math.min(map.longest || (map.longest = [...map.keys()].reduce((a, w) => Math.max(a, w.length), 1)), 12);
     for (let i = 0; i < n; i++) {
       for (let l = Math.min(max, n - i); l >= 1; l--) {
         const w = l === 1 ? s[i] : s.slice(i, i + l); const keys = map.get(w); if (!keys) continue;
@@ -189,7 +189,7 @@
     K.items.forEach((it) => { const c = cluesOf(it, K, dict); clues[it.id] = c; Object.keys(c).forEach((k) => { (by[k] = by[k] || []).push(it); if (k[0] === 'k') kinds.add(k.slice(2)); }); });
     // 種類の表の言葉は、設定に出てくる種類の分だけ
     W.WORDS.forEach((l, w) => { if (w.length > 1 || KANJI.test(w)) l.forEach((x) => { if (kinds.has(x.k)) put(dict, w, 'k:' + x.k); }); });
-    LONGEST = Math.max(LONGEST, 0); return (K.find = { dict, clues, by });
+    dict.longest = 0; return (K.find = { dict, clues, by });
   }
 
   /** これだけ手がかりがそろえば、関係のありそうな所に入れる（3 … 持ち主の名前がその文にある、2 … 前の文から続いて持ち主のこと、1 … 近くに名前がある、0 … 名前がない） */
@@ -199,19 +199,18 @@
    *  返すもの：{ step, hits, touches: { 設定の番号: [{ start, end, keys, near }] }, seen: { 手がかりの名前: 出てきた文の数 }, sentences }
    */
   function begin(text, K, opt) {
-    const F = index(K); const raw = Object.create(null); const seen = Object.create(null); let sentences = 0; const hot = new Map(); // hot … いま読んでいる文で、機械が決められなかった設定
+    const F = index(K); const raw = Object.create(null); const seen = Object.create(null); let sentences = 0;
     const add = (id, S, keys, near) => { const l = raw[id] = raw[id] || []; const z = l[l.length - 1]; if (z && z.start === S.base) { keys.forEach((k) => { if (!z.keys.includes(k)) z.keys.push(k); }); z.near = Math.max(z.near, near); return; } l.push({ start: S.base, end: S.base + S.str.length, keys, near }); };
     const run = X.begin(text, K, Object.assign({}, opt, {
-      touch: (f, S) => { if (hot.get('S') !== S.base) { hot.clear(); hot.set('S', S.base); } hot.set(f.item, true); },
-      visit: (S, ids) => {
+      visit: (S, ids, open) => {
         sentences++; const found = new Map(); scan(S.str, F.dict, (keys) => keys.forEach((k) => found.set(k, true)));
         S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, true); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) found.set('n:' + unit(m[2]), true);
         found.forEach((_, k) => { seen[k] = (seen[k] || 0) + 1; });
-        const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id);
+        const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); });
         const sum = new Map(); found.forEach((_, k) => (F.by[k] || []).forEach((it) => { let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; }));
-        const live = hot.get('S') === S.base ? hot : null; if (live) live.forEach((_, id) => { if (id === 'S') return; const it = K.itemById ? K.itemById[id] : K.items.find((q) => q.id === id); if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); });
+        const live = new Set(); open.forEach((f) => live.add(f.item)); live.forEach((id) => { const it = K.itemById[id]; if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); }); // その事がらの言葉はあるのに、機械が決められなかった設定
         sum.forEach((x, it) => {
-          const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = !!(live && live.has(it.id)); const n = x.n + (gate ? 1 : 0);
+          const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
           const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);
         });
       },

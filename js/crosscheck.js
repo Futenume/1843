@@ -1655,7 +1655,9 @@
   }
 
   /** 設定ぜんぶを、比べられる形にする */
-  function compile(p) {
+  function compile(p) { const r = prepare(p); r.step(0); return r.K; }
+  /** 少しずつ比べられる形にする（人物や場所をひとつずつ。設定の多い作品でも、画面を待たせないように）。step(ミリ秒) を、true が返るまで呼ぶ */
+  function prepare(p) {
     const K = context(p); const facts = []; const items = []; KNOW = K;
     const item = (e, field, label, text, how) => { const it = { id: 's' + (items.length + 1), owner: e ? e.id : '', type: e ? e.type : 'world', name: e ? K.name(e.id) : '', field, label, text: str(text), facts: [], how: how || 'ai' }; items.push(it); return it; };
     const put = (it, f, more) => {
@@ -1949,14 +1951,21 @@
       if (pos.length || Object.keys(K.dirs).length > 1) put(item(null, 'map', '地図の位置関係', pos.map((x) => x.name).join('・') || '場所の説明'), dirMapFact());
     }
 
-    K.entries.forEach((e) => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); });
+    const jobs = []; K.entries.forEach((e) => jobs.push(() => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); }));
     // 片方の人物にだけ書いてある関係を、相手からも見る
-    K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); });
-    K.events = []; world(); story(); if (ACTS) ACTS.whole(K, item, put);
-    if (GEN) { K.entries.forEach((e) => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))); const n = items.length; for (let i = 0; i < n; i++) { const it = items[i]; if (it.text && !/^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) { const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } } } } }
-    atlas();
-    K.facts = facts; K.items = items; K.factsBy = Object.create(null); facts.forEach((f) => { const k = f.owner || ''; (K.factsBy[k] = K.factsBy[k] || []).push(f); }); K.factById = Object.create(null); facts.forEach((f) => { K.factById[f.id] = f; });
-    return K;
+    jobs.push(() => K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); }));
+    K.events = []; jobs.push(world, story, () => { if (ACTS) ACTS.whole(K, item, put); });
+    if (GEN) {
+      K.entries.forEach((e) => jobs.push(() => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))));
+      const wide = (it) => { if (!it.text || /^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) return; const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } } };
+      jobs.push(() => { items.slice().forEach((it) => jobs.push(() => wide(it))); jobs.push(finish); }); // ここまでに読んだ設定ぜんぶを、広くきく読み方でも読む
+    } else jobs.push(finish);
+    function finish() {
+      atlas(); K.facts = facts; K.items = items; K.itemById = Object.create(null); items.forEach((it) => { K.itemById[it.id] = it; });
+      K.factsBy = Object.create(null); facts.forEach((f) => { const k = f.owner || ''; (K.factsBy[k] = K.factsBy[k] || []).push(f); }); K.factById = Object.create(null); facts.forEach((f) => { K.factById[f.id] = f; });
+    }
+    let ji = 0;
+    return { K, step(ms) { KNOW = K; const t0 = ms > 0 ? Date.now() : 0; while (ji < jobs.length) { jobs[ji++](); if (ms > 0 && Date.now() - t0 >= ms) break; } return ji >= jobs.length; } };
   }
 
   // ═════ 本文を読んで、設定と比べる ═════
@@ -1998,8 +2007,8 @@
   function check(text, K, opt) { const r = begin(text, K, opt); r.step(0); return { hits: r.hits }; }
   /**
    * 少しずつ比べる（長い話でも、書く画面を待たせないように）。step(ミリ秒) を、true が返るまで呼ぶ。0 なら最後まで続ける
-   *  opt.visit(S, ids) … 文ひとつを読むたびに呼ぶ（js/crossfind.js が、関係のありそうな所を集める）
-   *  opt.touch(f, S) … 事がら f の言葉が文にあるのに、合っているとも違うとも決められなかったときに呼ぶ
+   *  opt.visit(S, ids, open) … 文ひとつを読むたびに呼ぶ（js/crossfind.js が、関係のありそうな所を集める）
+   *    ids … その文に関わりのある設定の id　open … その文に言葉はあるのに、合っているとも違うとも決められなかった事がら
    */
   function begin(text, K, opt) {
     opt = opt || {}; const bare = noRuby(text || '', opt.analysis);
@@ -2044,22 +2053,23 @@
 
     /** 文ひとつを、関わりのある事がらぜんぶと比べる。「〜のは、…だ」の文は、ふつうの並びに直したものとも比べる */
     const run = (S) => {
-      const found = judge1(S); const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
+      const open = opt.visit ? new Set() : null; const judge1 = (Q) => judgeAll(Q, open); const found = judge1(S); const ids = S.ids; const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
       // 名前でなく「塔」「旅団」とだけ書いてあるとき（そのものだと言い切れないので、ひかえめに）
       const M2 = K.addWeak(S.str, S.base, S.M, null);
-      if (M2) { const more = Object.assign({}, S); ['str', 'base', 'M', 'C', '$'].forEach((k) => delete more[k]); const W2 = sentence(S.str, S.base, M2, more); const add = (h) => { if (h.level === 'bad') h.level = 'maybe'; h.weak = true; if (!found.some((g) => g.fact === h.fact && g.start < h.end && g.end > h.start)) found.push(h); }; judge1(W2).forEach(add); const U2 = ACTS && ACTS.uncleft(W2); if (U2) { U2.near = S.near; U2.hard = S.hard; judge1(U2).forEach((h) => { const [s, e] = U2.map(h.start, h.end); if (e > s) add(Object.assign(h, { start: S.base + s, end: S.base + e })); }); } }
+      if (M2) { const more = Object.assign({}, S); ['str', 'base', 'M', 'C', '$', 'ids'].forEach((k) => delete more[k]); const W2 = sentence(S.str, S.base, M2, more); const add = (h) => { if (h.level === 'bad') h.level = 'maybe'; h.weak = true; if (!found.some((g) => g.fact === h.fact && g.start < h.end && g.end > h.start)) found.push(h); }; judge1(W2).forEach(add); const U2 = ACTS && ACTS.uncleft(W2); if (U2) { U2.near = S.near; U2.hard = S.hard; judge1(U2).forEach((h) => { const [s, e] = U2.map(h.start, h.end); if (e > s) add(Object.assign(h, { start: S.base + s, end: S.base + e })); }); } }
       // 同じ人の同じ事がらで「合っている」と分かった所は、食い違いにしない
       const good = found.filter((h) => h.level === 'same'); found.forEach((h) => { if (h.level !== 'same' && good.some((g) => g.fact.key === h.fact.key && g.fact.owner === h.fact.owner && g.start < h.end && g.end > h.start)) return; hits.push(h); });
+      if (open) { found.forEach((h) => open.delete(h.fact)); S.weakM = M2; opt.visit(S, ids, open); }
     };
-    const judge1 = (S) => {
+    const judgeAll = (S, open) => {
       const ids = new Set(['']); S.M.forEach((x) => { if (x.entryId) ids.add(x.entryId); }); if (S.carry) ids.add(S.carry.id); (S.carries || []).forEach((x) => ids.add(x.id)); if (S.speaker) ids.add(S.speaker); S.prons = []; S.C.forEach((c) => { if (!c.ent && c.kind === 'n' && (J.ME.test(c.c) || /^(?:彼|彼女|奴)$/.test(c.c))) { const p = S.pron(c.c); if (p) { S.prons.push(p); ids.add(p); } } }); S.near.forEach((x) => ids.add(x)); if (S.goal) ids.add(S.goal.id);
       const weak = S.C.some((c) => !c.ent && (c.c === '彼' && lastM && lastM.weak || c.c === '彼女' && lastF && lastF.weak)); const found = [];
       ids.forEach((id) => (K.factsBy[id] || []).forEach((f) => {
         if (opt.only && !opt.only.includes(f.id)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
         const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
-        const n0 = found.length; f.judge(S, f, K, out); if (opt.touch && found.length === n0) opt.touch(f, S);
-      })); if (opt.visit) opt.visit(S, ids); return found;
+        const n0 = found.length; f.judge(S, f, K, out); if (open && found.length === n0) open.add(f);
+      })); S.ids = ids; return found;
     };
 
     const base = (start, end, str0, more) => {
@@ -2129,5 +2139,8 @@
     if (/^(?:ev:|span:|pace:|weekday)/.test(f.key)) return 'cross-time'; if (!f.owner) return f.key === 'dirmap' ? 'cross-thing' : 'cross-world'; return K.isPerson(f.owner) ? 'cross-person' : 'cross-thing';
   }
 
-  NS.CrossCheck = { compile, check, begin, say, ruleOf, flashAt, sentence, context, verbs, evHits };
+  /** 「この指摘を無視」の印。どの設定の、どんなことについて、本文のどの言葉か（同じ言葉でも、別の設定の指摘は消えない） */
+  const keyOf = (h, K, words) => `${ruleOf(h.fact, K)}|${words}|${h.fact.owner || ''}|${h.fact.key}`;
+
+  NS.CrossCheck = { compile, prepare, check, begin, say, ruleOf, keyOf, flashAt, sentence, context, verbs, evHits };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

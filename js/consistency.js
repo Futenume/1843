@@ -463,21 +463,14 @@
    */
   function check(text, ctx) {
     ctx = ctx || {};
-    const enabled = (id) => (ctx.enabled && Object.prototype.hasOwnProperty.call(ctx.enabled, id) ? !!ctx.enabled[id] : RULE_MAP[id].default);
+    const enabled = isOn(ctx);
     const a = T.analyze(text || '');
     const m = a.masked;
     const entries = (ctx.entries || []).concat(coinEntries(ctx.rules, ctx.entries));
     const index = ctx.index || buildNameIndex(entries);
     const mentions = findMentions(m, index);
     const issues = [];
-    const add = (ruleId, start, end, message, suggestion, extra) => {
-      const r = RULE_MAP[ruleId];
-      issues.push(Object.assign({
-        ruleId, rule: r.name, category: '設定', severity: r.severity, start, end,
-        text: text.slice(start, end), message, suggestion: suggestion == null ? null : suggestion,
-        fixable: suggestion != null && !!r.fix, source: 'consistency',
-      }, extra || {}));
-    };
+    const add = adder(text, issues);
     const nameOf = (id) => (index.byId[id] ? index.byId[id].name : '？');
 
     // 語り手
@@ -659,12 +652,9 @@
     });
 
     if (ctx.cross && NS.CrossCheck) {
-      // 設定ぜんぶとの照合（髪・瞳・年齢・大きさも、こちらで調べる）
-      const X = NS.CrossCheck; const cr = X.check(text, ctx.cross, { analysis: a, speakers, chapterNo: ctx.chapterNo, narrator: narrator.effective, pronoun: detected && detected.pronoun });
-      cr.hits.forEach((h) => {
-        if (h.level === 'same') return; const id = X.ruleOf(h.fact, ctx.cross); if (!enabled(id)) return;
-        add(id, h.start, h.end, X.say(h, ctx.cross), null, { severity: h.level === 'bad' ? 'warning' : 'info', entryId: h.fact.owner || undefined, crossKey: h.fact.key, factId: h.fact.id });
-      });
+      // 設定ぜんぶとの照合（髪・瞳・年齢・大きさも、こちらで調べる）。結果は js/cross.js が先に作っておく（ここでは待たせない）
+      const K = ctx.cross.K;
+      addCross(text, { K, hits: ctx.cross.hits || NS.CrossCheck.check(text, K, { analysis: a, speakers, chapterNo: ctx.chapterNo, narrator: narrator.effective, pronoun: detected && detected.pronoun }).hits }, enabled, add);
     } else {
       // 外見（髪・瞳）
       if (enabled('appearance')) checkAppearance(a, mentions, index, add);
@@ -674,24 +664,51 @@
       if (enabled('size')) checkSize(a, mentions, index, add, ctx.rules);
     }
 
+    return {
+      issues: settle(issues, ctx),
+      speakers: speakers.map((s) => Object.assign({ name: nameOf(s.entryId) }, s)),
+      mentions,
+      candidates: findCandidates(m, index),
+      narrator,
+    };
+  }
+
+  /** 項目のオン・オフ */
+  const isOn = (ctx) => (id) => (ctx.enabled && Object.prototype.hasOwnProperty.call(ctx.enabled, id) ? !!ctx.enabled[id] : RULE_MAP[id].default);
+  const adder = (text, issues) => (ruleId, start, end, message, suggestion, extra) => {
+    const r = RULE_MAP[ruleId];
+    issues.push(Object.assign({
+      ruleId, rule: r.name, category: '設定', severity: r.severity, start, end,
+      text: text.slice(start, end), message, suggestion: suggestion == null ? null : suggestion,
+      fixable: suggestion != null && !!r.fix, source: 'consistency',
+    }, extra || {}));
+  };
+  /** 照合の結果 cross … { K, hits } を、指摘にする */
+  function addCross(text, cross, enabled, add) {
+    const X = NS.CrossCheck; const K = cross.K;
+    cross.hits.forEach((h) => {
+      if (h.level === 'same') return; const id = X.ruleOf(h.fact, K); if (!enabled(id)) return;
+      add(id, h.start, h.end, X.say(h, K), null, { severity: h.level === 'bad' ? 'warning' : 'info', entryId: h.fact.owner || undefined, crossed: true, key: X.keyOf(h, K, text.slice(h.start, h.end)) });
+    });
+  }
+  /** 照合だけが新しくなったとき：同じ本文の結果 res の、照合の分だけを入れかえる（ほかは調べ直さない） */
+  function recross(text, res, ctx) {
+    const issues = res.issues.filter((x) => !x.crossed && !/^(?:appearance|age|size)$/.test(x.ruleId)).map((x) => Object.assign({}, x));
+    addCross(text, ctx.cross, isOn(ctx), adder(text, issues)); return Object.assign({}, res, { issues: settle(issues, ctx) });
+  }
+  /** 並べて、同じものを1つにし、「無視」にしたものを除く */
+  function settle(issues, ctx) {
     const out = [];
     const seen = new Set();
     issues.sort((x, y) => x.start - y.start || y.end - x.end).forEach((it) => {
       const k = it.ruleId + ':' + it.start + ':' + it.end;
       if (seen.has(k)) return;
       seen.add(k);
-      it.key = it.ruleId + '|' + it.text;
-      if (ctx.ignore && ctx.ignore.has && ctx.ignore.has(it.key)) return;
+      const old = it.ruleId + '|' + it.text; if (!it.key) it.key = old; // 照合の指摘は、設定ごとの印（X.keyOf）。前からの印で消してあるものも、消したまま
+      if (ctx.ignore && ctx.ignore.has && (ctx.ignore.has(it.key) || ctx.ignore.has(old))) return;
       out.push(it);
     });
-
-    return {
-      issues: out,
-      speakers: speakers.map((s) => Object.assign({ name: nameOf(s.entryId) }, s)),
-      mentions,
-      candidates: findCandidates(m, index),
-      narrator,
-    };
+    return out;
   }
 
   function nearestCharacter(mentions, index, from, to, pos) {
@@ -932,7 +949,7 @@
   }
 
   NS.Consistency = {
-    RULES, RULE_MAP, check, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
+    RULES, RULE_MAP, check, recross, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
     normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES, parseAgeSetting, RE_COLOR, COLOR_WORDS, colorsFit: compatible, afterName,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -872,26 +872,49 @@
     try { return NS.Proofread.dropNames(text, proof, NS.Notes.skim(p, text)); } catch (e) { console.error(e); return proof; }
   }
   /** 手のあいたときに、読み取りの部品を読み込んで、いま出ている指摘を見直す（1回だけ。書くのを待たせない） */
+  const whenIdle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
   function askNames() {
     if (S.namesAsked) return; S.namesAsked = true; const s0 = S;
-    const idle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
     const go = () => {
       if (S !== s0 || S.bdText !== S.textarea.value) return; // 打っている途中なら、手が止まったあとの確かめ（runAnalysisInSteps）にまかせる
       const text = S.textarea.value; const left = withoutNames(S.issues, text); if (left.length === S.issues.length) return;
       applyAnalysis(text, left.filter((x) => x.source === 'proofread'), S.cons); refreshIssuePanel();
     };
-    idle(() => { if (S === s0) NS.Notes.load().then(() => idle(go)).catch(() => { /* 読み込めなくても、前に見つけた名前だけで動く */ }); });
+    whenIdle(() => { if (S === s0) NS.Notes.load().then(() => whenIdle(go)).catch(() => { /* 読み込めなくても、前に見つけた名前だけで動く */ }); });
   }
   /** 本文 text の設定チェック */
   function consOf(text) {
+    try { return NS.Consistency.check(text, consWith(text)); } catch (e) { console.error(e); return { issues: [], speakers: [], candidates: [] }; }
+  }
+  function consWith(text) {
     const p = P();
-    const st = App().settings;
-    try {
-      return NS.Consistency.check(text, {
-        entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
-        enabled: st.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
-      });
-    } catch (e) { console.error(e); return { issues: [], speakers: [], candidates: [] }; }
+    return {
+      entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
+      enabled: App().settings.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
+      cross: NS.Cross.quick(p, S.ch, text), // 設定ぜんぶとの照合の、前に調べた分（まだなら null。前からの調べ方だけで調べる）
+    };
+  }
+
+  /**
+   * 設定ぜんぶとの照合（js/cross.js）を、少しずつ進める。終わったら、指摘に入れる。本文が変わったら、そこでやめる
+   * （打つ手がまた止まったら、調べ直す）。それまでは、前に調べた分を、いまの位置に直して出しておく
+   */
+  function crossLater(text) {
+    const p = P(); const ch = S.ch; const s0 = S;
+    if (!NS.Cross.has(p, App().settings.consistency)) return;
+    if (!NS.Cross.ready()) { askCross(); return; }
+    const old = NS.Cross.quick(p, ch, text); if (old && old.exact) return;
+    const run = S.crossRun = (S.crossRun || 0) + 1; const live = () => S === s0 && S.crossRun === run && S.textarea.value === text;
+    NS.Cross.read(p, ch, text, { live }).then((got) => {
+      if (!got || !live()) return; const cons = NS.Consistency.recross(text, S.cons, consWith(text));
+      const mark = (l) => l.map((x) => `${x.start} ${x.end} ${x.key} ${x.severity}`).join('\n'); if (mark(cons.issues) === mark(S.cons.issues)) { S.cons = cons; return; } // 出ているものと同じなら、描き直さない
+      applyAnalysis(text, S.issues.filter((x) => x.source === 'proofread'), cons); refreshIssuePanel();
+    }).catch((e) => console.error(e));
+  }
+  /** 照合の部品を、手のあいたときに読み込む（1回だけ。書くのを待たせない） */
+  function askCross() {
+    if (S.crossAsked || NS.Cross.unable()) return; S.crossAsked = true; const s0 = S;
+    whenIdle(() => { if (S === s0) NS.Cross.load().then(() => whenIdle(() => { if (S === s0) crossLater(S.textarea.value); })).catch(() => { /* 読み込めなくても、前からの調べ方だけで動く */ }); });
   }
 
   function runAnalysis(refreshPanel) {
@@ -901,6 +924,7 @@
     // 開いた最初だけは、名前の見直しを待たせない（すぐあとの askNames が、手のあいたときにする）
     applyAnalysis(text, S.anaRun > 1 ? withoutNames(proof, text) : proof, consOf(text));
     refreshIssuePanel(refreshPanel);
+    crossLater(text);
   }
 
   /**
@@ -920,7 +944,7 @@
       const cons = consOf(text);
       next(() => {
         applyAnalysis(text, withoutNames(proof, text), cons);
-        next(() => refreshIssuePanel());
+        next(() => { refreshIssuePanel(); crossLater(text); });
       });
     });
   }
