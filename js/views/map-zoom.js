@@ -17,8 +17,8 @@
   const h = UI.h;
   const CELL = 4;
   /** 倍率 k（もとの地図の 2^k 倍）の紙は、画面での大きさが START〜その2倍のあいだ使う。境目で行ったり来たりしないよう、STAY の間は替えない */
-  const START = 0.92;
-  const STAY = [0.7, 2.2];
+  const START = 0.82;
+  const STAY = [0.62, 1.95];
   /** くわしい地図の上で使える道具。ほかの道具は、もとの地図に描く */
   const TOOLS = new Set(['select', 'pan', 'stamp', 'label', 'path']);
   const LIST = { stamp: 'stamps', label: 'labels', path: 'lines', area: 'areas' };
@@ -169,7 +169,13 @@
     /** 地図の上でホイールを回した：打っていた欄は、打ち終わったことにする（地図を押したときと同じ） */
     function wheel() { const m = M(); if (Q && m && m.canvas && typing(m)) m.canvas.focus({ preventScroll: true }); }
     /** 紙を替えてよいときか（指で動かしている間・描きかけの間・つまみを動かしている間・欄に打っている間・窓が開いている間は、替えない） */
-    const idle = (m) => !Q.press.size && performance.now() - Q.touch > 240 && !m.drag && !m.pinch && !m.pointers.size && !m.draft && !m.freehand && !m.regionPick && !m.navigating && !typing(m) && !document.querySelector('.modal-overlay, .popover, .popmenu');
+    const idle = (m) => !busy(m);
+    function busy(m) {
+      if (Q.press.size || performance.now() - Q.touch < 240) return 'press';
+      if (m.drag || m.pinch || m.pointers.size || m.navigating) return 'move';
+      if (m.draft || m.freehand || m.regionPick) return 'draw';
+      return typing(m) ? 'type' : document.querySelector('.modal-overlay, .popover, .popmenu') ? 'dialog' : '';
+    }
     const again = (ms) => { if (!Q.timer) Q.timer = setTimeout(look, ms); };
 
     /** 絵を描くたびに呼ばれる：目盛りを合わせ、少しおいて、紙がいるかを確かめる */
@@ -194,6 +200,7 @@
       if (!Q) return; if (Q.asked && Q.worker) Q.worker.postMessage({ t: 'stop' });
       if (Q.job) { cancelAnimationFrame(Q.job.raf); free(Q.job.doc); Q.job.canvas.width = 0; Q.job = null; kit.freeLayer('sheet'); }
       if (Q.done) { free(Q.done); Q.done = null; }
+      if (Q.asked && M() && !M().low) { Q.asked = null; kit.draw(true); } // もとの地図のまま：待たせていた、細かい絵を描く
       Q.asked = null; note('');
     }
     /** 描き終えた紙 Q.done を、よいときに画面に出す */
@@ -257,7 +264,7 @@
         // データが取り寄せられなかった（通信のない所で、はじめて拡大した）など。少しおいて、もう一度やってみる
         console.warn('くわしい地図：' + d.message);
         if (d.of === 'detail' || (d.of === 'sheet' && (!Q.asked || Q.asked.no !== d.no))) return;
-        Q.adopting = false; Q.asked = null; Q.bad = (Q.bad || 0) + 1; note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
+        Q.adopting = false; Q.asked = null; Q.bad = (Q.bad || 0) + 1; if (!m.low) kit.draw(true); note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
         if (Q.bad >= 4) { Q.off = true; return; } // 何度やっても作れない：もとの地図を大きくした絵のまま（通信が戻ったら、また試す）
         Q.wait = performance.now() + 5000 * Q.bad; again(5000 * Q.bad + 100); return;
       }
@@ -457,7 +464,7 @@
     /** もとの地図の座標 → いま見せている紙の座標 */
     function toSheet(x, y) { const m = M(); if (!m.low) return [x, y]; const s = m.sheet; return [x * s.f - s.X0 * CELL, y * s.f - s.Y0 * CELL]; }
 
-    return { open, close, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, drawing, tool, away, limits, toSheet, fixed, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming(), sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
+    return { open, close, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, drawing, coming, tool, away, limits, toSheet, fixed, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming(), busy: M() ? busy(M()) : '', sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
   }
 
   NS.MapZoom = { make, load, TOOLS };

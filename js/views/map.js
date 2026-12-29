@@ -2889,6 +2889,7 @@
     }
     if (J.rev !== M.contentRev || J.maskRev !== M.maskRev) { cancelSceneJob(); draw(true); return; }
     const busy = !J.urgent && performance.now() - (M.lastInput || 0) < 300;
+    if (sceneCanWait()) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // 画面の絵を作り直している間は休む（見えている絵が先。場面の画像は地図を動かすときの下絵）
     if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || busy || (M.viewJob && !J.urgent)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
@@ -2970,6 +2971,9 @@
   /** 予備に取っておく画像：大きすぎるもの（拡大して作った場面の画像など）は手放す（スマホのメモリを使いすぎない） */
   function spareOk(c) { return c && c.width * c.height <= 4e6 ? c : null; }
 
+  /** くわしい地図（紙）を待っている間は、倍率だけがちがう場面の画像の作り直しを待つ（紙が出れば、この倍率の絵は要らない） */
+  function sceneCanWait() { return ZOOM.coming() && !!M.scene && !M.sceneDirty && !M.tpart; }
+
   function scheduleSceneBuild() {
     if (M.sceneTimer || M.sceneJob) return;
     // 拡大して見ているとき（場面の画像は地図を動かすときの下絵だけに使う）は、作り直しを長めに待つ（続けて描く間に重ならないように）
@@ -2977,7 +2981,7 @@
     M.sceneTimer = setTimeout(() => {
       if (!M) return;
       M.sceneTimer = 0;
-      if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job) { scheduleSceneBuild(); return; }
+      if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || sceneCanWait()) { scheduleSceneBuild(); return; }
       const cs = Math.min(M.dpr * M.zoom, sceneCap());
       // 場面の画像の細かさを越えて拡大しているとき（場面の画像は地図を動かす間の下絵だけ）：中身が同じで、
       // 細かさが足りていれば作り直さない（拡大のたびに、地図全体の大きな画像を描き直さない）
@@ -4037,6 +4041,7 @@
   /** 見えている範囲（少し広め）の地形を細かい解像度で描く。重いので少しずつ */
   function scheduleDetail(x0, y0, x1, y1, res) {
     if (M.low && ZOOM.detail(x0, y0, x1, y1, res)) return; // くわしい地図は、画面の裏で計算する
+    if (!M.low && ZOOM.coming()) return; // もうすぐ、くわしい地図に替わる（替わらなかったときは、もう一度描くので、そのとき呼ばれる）
     // カーソルが動くたびに呼ばれても、同じ範囲を描いている途中・待っている途中なら、やり直さない
     // （やり直すと、マウスを動かし続ける間いつまでも細かい地形ができない）
     const j = M.detailJob;
@@ -4073,8 +4078,8 @@
       let rows = Math.max(1, Math.min(12, Math.round(6000 / pw)));
       const step = () => {
         if (!M || job.cancel || gen !== M.terrainGen) return;
-        // 地図を動かしている間・筆や素材を動かしている間は休む（その こまを先に描く）
-        if (M.navigating || M.drag) { requestAnimationFrame(step); return; }
+        // 地図を動かしている間・筆や素材を動かしている間は休む（その こまを先に描く）。くわしい地図を待っている間も
+        if (M.navigating || M.drag || (!M.low && ZOOM.coming())) { requestAnimationFrame(step); return; }
         // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
         const budget = sliceBudget(8);
         if (budget <= 0) { requestAnimationFrame(step); return; }
@@ -4500,7 +4505,7 @@
       for (const s of m.stamps) {
         if (isNatural(s) === (pass === 1)) continue;
         if (s.x < vis.x0 || s.x > vis.x1 || s.y < vis.y0 || s.y > vis.y1 + 40) continue;
-        if (++drawn % 200 === 0) yield ctx.canvas;
+        if (++drawn % 100 === 0) yield ctx.canvas;
         const sp = AS.sprite(s.a, s.v, pk, AS.lineScaleFor(s.s), s.tint);
         const k = S * s.s;
         const fx = s.f ? -1 : 1;
@@ -4548,9 +4553,12 @@
         else drawText(ctx, title, c[0], c[1], { size: 16, weight: 700, color: hexA(ar.color, 0.95), spacing: 0.4, halo: pl.halo, font: 'shippori' });
       });
       if (!layerHidden('stamps')) {
-        // 地名どうし・文字・町の絵と重ならない向きを選んでから描く
+        // 地名どうし・文字・町の絵と重ならない向きを選んでから描く。字の幅を測る・縁取りをして描くのは重いので、少しずつ
+        const named = m.stamps.filter((s) => AS.BY_ID[s.a] && stampName(s)); let n = 0;
+        if (st.declutter !== false) for (const s of named) { const f = stampLabelFont(s, AS.BY_ID[s.a]); measureLabel(ctx, stampName(s), f.size, f.weight, 'serif', 0); if (++n % 10 === 0) yield null; }
         const plan = st.declutter === false ? null : planStampLabels(ctx, layerHidden('areas'), m);
-        m.stamps.forEach((s) => { const n = stampName(s); if (n) { const r = drawStampLabel(ctx, s, n, pl, plan && plan.get(s.id)); if (r) textRects.push(r); } });
+        yield null;
+        for (const s of named) { const r = drawStampLabel(ctx, s, stampName(s), pl, plan && plan.get(s.id)); if (r) textRects.push(r); if (++n % 20 === 0) yield ctx.canvas; }
       }
       m.labels.forEach((lb) => {
         const sty = LABEL_STYLES[lb.style] || LABEL_STYLES.region;
