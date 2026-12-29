@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '64e0484d3f7b';
-const DATE = '2026-12-27';
+const VERSION = '34dd68967d7e';
+const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "14e51edd7864828e",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "213b0437232fa4a2",
-  "js/version.js": "140540013dc2f056",
+  "js/version.js": "d1edb04cdc591ca2",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -40,7 +40,7 @@ const FILES = {
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
-  "js/proofread.js": "05a9133c4b1f4284",
+  "js/proofread.js": "9c8a4cdb33cca612",
   "js/consistency.js": "743a61d31aa1651e",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
@@ -59,15 +59,15 @@ const FILES = {
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "671e79b1e3b981d9",
   "js/news.js": "32cac7eec4fa1744",
-  "js/askdata.js": "d87dfeada9d2aed4",
-  "js/askwords.js": "575a42f8cc43f273",
+  "js/askdata.js": "1c66d4c2934d2b8a",
+  "js/askwords.js": "b7ff7d71a8435b0c",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "212f8591c7d6514a",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "2377c95161214a2d",
+  "js/views/editor.js": "6d239add7d416882",
   "js/views/lore.js": "22e4312813017d13",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
