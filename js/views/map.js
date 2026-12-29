@@ -2703,7 +2703,7 @@
           }
         }
         const n = it.points.length;
-        if (home && THIN_KINDS[it.kind] && (it.w || 1) * M.zoom < 0.9 && !mine(k, it.id)) continue;
+        if (home && THIN_KINDS[it.kind] && (it.w || 1) * M.zoom < (M.low ? 0.5 : 0.9) && !mine(k, it.id)) continue; // M.low … 拡大した所の、くわしい地図（線は細めに描いてある）
         const reach = home && !mine(k, it.id) ? (it.kind === 'border' ? 0.5 : 1) * slim + (it.w || 1) : tol + 2.5 * (it.w || 1);
         for (let v = 0; v < n - (k === 'path' ? 1 : 0); v++) {
           if (distToSeg(x, y, it.points[v], it.points[(v + 1) % n]) <= reach) return { k, id: it.id };
