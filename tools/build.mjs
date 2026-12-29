@@ -14,6 +14,8 @@ let html = readFileSync(join(root, 'index.html'), 'utf8');
 const VERSION_FILE = 'js/version.js';
 // 創作ノートの読み取りの部品（一覧は js/notes.js の ENGINE）。AI ライブラリと同じく、使うときに読み込む
 const ENGINE = [...((/const ENGINE = \[([^\]]+)\]/.exec(readFileSync(join(root, 'js/notes.js'), 'utf8')) || [])[1] || '').matchAll(/'(js\/[^']+)'/g)].map((m) => m[1]);
+// ほかの人が作った部品の決まり（js/rights.js から開く）。オフラインでも読めるよう一緒に保存し、1ファイル版には埋め込む
+const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
 if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの部品の一覧）を読めません');
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
@@ -21,7 +23,7 @@ if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, 'privacy.html', ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, 'privacy.html', PARTS, ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
@@ -81,6 +83,14 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
   const js = ENGINE.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
   html = html.replace(tag, () => `<script>\n// 創作ノートの読み取りの部品（1ファイル版に埋め込み。js/notes.js の load() が、使うときに動かす）\nglobalThis.__tsuzuriGather = function () {\n${js}\n};\n</script>\n${tag}`);
+}
+
+// ほかの人が作った部品の決まりも、部品といっしょに入れる（スクリプトとしては動かない、ただの文。js/rights.js が見せる）。
+// 埋め込むスクリプトの中にも </body> という文字があるので、スクリプトを埋め込む前に入れる
+{
+  if (html.split('</body>').length !== 2) throw new Error('index.html の </body> が1つではありません');
+  const text = readFileSync(join(root, PARTS), 'utf8').replace(/<\/script/gi, '<\\/script');
+  html = html.replace('</body>', () => `<script type="text/plain" id="third-party">\n${text}\n</script>\n</body>`);
 }
 
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {

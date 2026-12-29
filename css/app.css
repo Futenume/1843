@@ -1633,6 +1633,9 @@ ruby rt { font-size: 0.5em; }
 .publish-guide summary { padding: 6px 0 2px; font-weight: 600; cursor: pointer; }
 .publish-guide ul { margin: 4px 0 6px; padding-left: 1.3em; display: grid; gap: 4px; }
 .publish-guide a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.publish-ai-say { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-strong); }
+.publish-ai-when { margin-top: 6px; color: var(--ink-2); }
+.publish-notice { padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); line-height: 1.75; }
 .publish-go { position: relative; text-decoration: none; }
 .publish-go .icon { opacity: .8; }
 .publish-go-say > span { display: inline-block; }
@@ -2161,9 +2164,25 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .home-feedback h2 { font-size: 15px; }
 .feedback-link { position: relative; text-decoration: none; }
 .feedback-link .icon:last-of-type { opacity: .65; }
+/* © と、使うときの決まり（作品の一覧のいちばん下・設定の「データ」。js/rights.js） */
+.rights-line { color: var(--ink-2); }
+.rights-line > span { display: inline-block; }
+.home-rights { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; margin-top: 20px; font-size: 12.5px; line-height: 1.7; text-align: center; }
+.rights-list { display: grid; gap: 12px; margin: 0; font-size: 13.5px; line-height: 1.8; }
+.rights-list dt { font-weight: 600; }
+.rights-list dd { margin: 0; color: var(--ink-2); }
+.rights-say { display: block; }
+.rights-say + .rights-say { margin-top: 6px; }
+.rights-more { display: block; }
+.rights-more a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.rights:focus { outline: none; }
+.rights-parts { margin: 0; font: 12px/1.6 var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tour-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tour-feedback p { flex: 1 1 240px; }
-@media (max-width: 759px), (pointer: coarse) { .feedback-link { min-height: 44px; } }
+@media (max-width: 759px), (pointer: coarse) {
+  .feedback-link { min-height: 44px; }
+  .home-rights .link-btn, .rights-more .link-btn, .rights-more a { min-height: 44px; }
+}
 
 /* ───── 名前を考える ───── */
 .name-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 12px; }
