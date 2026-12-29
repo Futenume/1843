@@ -95,7 +95,7 @@
     finishDraft: () => finishDraft(), renderInspector: () => renderInspector(), updateHint: () => updateHint(), draw: (v) => draw(v), setTool: (id, u) => setTool(id, u), setSheet: (v) => setSheet(v),
     pushUndo: () => pushUndo(), undo: () => undo(), range: (...a) => range(...a), countriesDialog: () => countriesDialog(),
     look: () => M.map.style.areaStyle || pal().areaStyle || 'fill', setLook: (v) => { pushUndo(); M.map.style.areaStyle = v; commit(); draw(); renderInspector(); },
-    tall: (v) => sheetTall(v), center: () => { const c = viewCenter(); return [(c.cx - M.ox) / M.zoom, (c.cy - M.oy) / M.zoom]; }, changed: natChanged, clearSel: () => { M.sel = []; M.vertex = null; }, select: selectNation, newPane: newAreaPane, newBox: () => newAreaBox(), reveal,
+    tall: (v) => sheetTall(v), center: () => { const c = viewCenter(); return [(c.cx - M.ox) / M.zoom, (c.cy - M.oy) / M.zoom]; }, changed: natChanged, clearSel: () => { M.sel = []; M.vertex = null; }, select: selectNation, newPane: newAreaPane, newBox: () => newAreaBox(), errandBox: () => errandBox(), reveal,
   });
   /** 小マスの上から y 番目の行の、小マス1つの広さ（km²）。世界地図（と切り出した地図）は、緯度で東西が縮む */
   function subRowKm2() {
@@ -7482,16 +7482,16 @@
     if (t.id === 'area' || parts.some((x) => x && x.matches && x.matches('.area-new, .errand'))) sec.classList.add('insp-ask'); // 低い「詳細」では、見出しより先に、いま聞いていることを見せる
     return sec;
   }
+  const byHand = () => (matchMedia('(pointer: coarse)').matches ? '指でなぞって' : 'ドラッグで');
+  /** 人物の「国籍」のために来たとき：だれのために、何をするか（「詳細」のいちばん上に） */
+  function errandBox() { return NS.PeopleView ? NS.PeopleView.errand(M.errand, '', (who) => `国の形を${byHand()}囲み、名前を付けると、「${who}」の国籍にできます。`) : null; }
   /** 道具「領域」の「新しく作る」：囲んで描く。made：描いたばかりの領域の名前の欄が、もう上に出ている（色と濃さは、その領域のもの） */
   function newAreaPane(made) {
-    // スマートフォンの低い「詳細」では上の方しか見えないので、することと、次に押すボタンを先に置く
-    const how = matchMedia('(pointer: coarse)').matches ? '指でなぞって' : 'ドラッグで';
-    const er = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, '', (who) => `国の形を${how}囲み、名前を付けると、「${who}」の国籍にできます。`) : null;
     const ar = made && M.map.areas.find((a) => a.id === M.newArea);
     let undoPushed = false;
     const paint = (k, v) => { PREF.area[k] = v; savePref(); if (ar) { if (!undoPushed) { pushUndo(); undoPushed = true; } NAT.areasOf(A.keyOf(ar)).forEach((a) => { a[k] = v; }); natChanged(); } };
     return [
-      made ? null : er || h('p', { class: 'small' }, `国や領地を${how}囲むと、名前を付けられます。`),
+      made || M.errand ? null : h('p', { class: 'small' }, `国や領地を${byHand()}囲むと、名前を付けられます。`),
       UI.field(ar ? 'この領域の色' : 'これから描く領域の色', h('div', { class: 'swatches' }, AREA_COLORS.map((c) => h('button', {
         type: 'button', class: 'swatch' + ((ar ? ar.color : PREF.area.color) === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
         onclick: () => { paint('color', c); renderInspector(); },

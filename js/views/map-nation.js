@@ -270,15 +270,18 @@
     }
 
     // ───── 道具「領域」 ─────
-    const has = () => M().map.areas.some((a) => a.points && a.points.length > 2);
-    /** いまのやり方。国や領域が1つもない地図・人物の「国籍」のために来たときは「新しく作る」から */
+    const drawn = (a) => a.points && a.points.length > 2;
+    const has = () => M().map.areas.some(drawn);
+    const hasNation = () => M().map.areas.some((a) => drawn(a) && !a.creature); // 国や領地（生き物のすみかは数えない）
+    const word = () => (hasNation() ? '国' : '領域');
+    /** いまのやり方。国や領地が1つもない地図・人物の「国籍」のために来たときは「新しく作る」から */
     function mode() {
       const N = st();
-      if (!N.mode) N.mode = M().errand || !has() ? 'new' : (MODES.some((x) => x.id === PREF.area.mode) ? PREF.area.mode : 'grow');
+      if (!N.mode) N.mode = M().errand || !hasNation() ? 'new' : (MODES.some((x) => x.id === PREF.area.mode) ? PREF.area.mode : 'grow');
       return N.mode;
     }
     /** 道具を選び直したとき（やり方を、初めの決まりで選び直す） */
-    function enter() { const N = st(); if (!N.hold) N.mode = ''; N.hold = false; if (N.key && !find(N.key)) N.key = ''; mode(); }
+    function enter() { const N = st(); if (!N.hold) { N.mode = ''; N.sure = false; } N.hold = false; if (N.key && !find(N.key)) N.key = ''; mode(); }
     function setMode(id) {
       const N = st();
       if (M().draft) kit.finishDraft();
@@ -291,6 +294,7 @@
     function start(md, key) {
       const N = st();
       N.key = key; N.mode = md; N.hold = true;
+      N.sure = true; // したいことを選んで来た（はじめの説明は出さない）
       PREF.area.mode = md; kit.savePref();
       M().newArea = null;
       kit.tall(false);
@@ -575,7 +579,7 @@
         parts.push(UI.field('国・領域の塗り方', h('div', { class: 'nat-look2', role: 'group', 'aria-label': '国・領域の塗り方' }, [['fill', '中まで塗る'], ['edge', 'ふちだけ塗る']].map(([v, l]) => h('button', {
           type: 'button', class: 'nat-pick' + (now === v ? ' active' : ''), dataset: { look: v }, 'aria-pressed': String(now === v), onclick: () => { if (now !== v) kit.setLook(v); },
         }, l)))));
-        parts.push(h('p', { class: 'small nat-lit' }, '国を押すと、その範囲が地図で光ります。'));
+        parts.push(h('p', { class: 'small nat-lit' }, word() + 'を押すと、その範囲が地図で光ります。'));
         parts.push(list((key) => { kit.select(key); kit.setSheet(true); setTimeout(() => { if (M()) show(key); }, 0); }, ''));
       } else parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
       parts.push(h('div', { class: 'nat-acts' },
@@ -586,26 +590,27 @@
     }
     /** はじめて「領域」を開いたときの、短い説明 */
     function intro() {
+      if (M().errand || M().newArea || st().sure) return null; // することが、もう決まっている
       if (UI.lsGet('tsuzuri.map.areaIntro', false) || document.documentElement.classList.contains('touring')) return null;
       const box = h('div', { class: 'nat-intro' },
         h('strong', null, '「領域」は、国や領地の範囲です'),
         h('ol', null,
-          h('li', null, has() ? '国を押すと、範囲が光ります。' : '国にしたい所を、' + (coarse() ? '指' : 'ドラッグ') + 'で囲みます。'),
-          h('li', null, has() ? 'なぞると、そこまで国が広がります。' : '名前を付けると、できあがりです。'),
+          h('li', null, hasNation() ? '国を押すと、範囲が光ります。' : '国にしたい所を、' + (coarse() ? '指' : 'ドラッグ') + 'で囲みます。'),
+          h('li', null, hasNation() ? 'なぞると、そこまで国が広がります。' : '名前を付けると、できあがりです。'),
           h('li', null, '間違えても「元に戻す」で戻せます。')),
         btn('わかった', { small: true, primary: true, onClick: () => { UI.lsSet('tsuzuri.map.areaIntro', true); kit.renderInspector(); M().inspector.scrollTop = 0; } }));
       return box;
     }
-    const HOW = {
-      grow: 'なぞった所まで広がります。ほかの国を押すと替わります。',
+    const how = (md) => ({
+      grow: `なぞった所まで広がります。ほかの${word()}を押すと替わります。`,
       cut: 'なぞった所が、範囲からはずれます。',
       split: '横切る線を引くと、2つに分かれます。',
-    };
-    const FIRST = {
-      grow: '広げたい国を押すか、国の中から外へなぞってください。',
+    })[md];
+    const first = (md) => ({
+      grow: `広げたい${word()}を押すか、その中から外へなぞってください。`,
       cut: 'けずりたい所を、なぞってください。',
-      split: '分けたい国を横切るように、線を引いてください。',
-    };
+      split: `分けたい${word()}を横切るように、線を引いてください。`,
+    })[md];
     /** 道具「領域」の設定 */
     function pane() {
       const m = M(); const N = st(); const md = mode();
@@ -614,6 +619,7 @@
       if (it) parts.push(it);
       const box = m.newArea ? kit.newBox() : null; // 作ったばかりの国の名前（次にすることなので、いちばん上に）
       if (box) parts.push(box);
+      else if (m.errand) parts.push(kit.errandBox()); // だれのために来たか
       parts.push(h('div', { class: 'nat-modes', role: 'group', 'aria-label': '領域の直し方' }, MODES.map((x) => h('button', {
         type: 'button', class: 'nat-mode' + (md === x.id ? ' active' : ''), dataset: { mode: x.id }, 'aria-pressed': md === x.id ? 'true' : 'false', onclick: () => setMode(x.id),
       }, icon(x.icon, 18), h('span', null, x.label)))));
@@ -624,13 +630,13 @@
         return parts;
       }
       const g = find(N.key);
-      if (!box) parts.push(h('p', { class: 'small nat-now' }, g ? [dot(g.color), h('strong', null, nameOf(g)), '：', HOW[md]] : FIRST[md]));
+      if (!box) parts.push(h('p', { class: 'small nat-now' }, g ? [dot(g.color), h('strong', null, nameOf(g)), '：', how(md)] : first(md)));
       if (md !== 'split') parts.push(h('div', { class: 'nat-size-row' }, h('span', { class: 'field-label' }, '筆の大きさ'), kit.range(brush(), 4, 60, 1, (v) => { PREF.area.brush = v; kit.savePref(); showSize(); }, (v) => Math.round(v))));
       parts.push(h('div', { class: 'nat-acts' },
         g ? btn('名前・色など', { icon: 'pen', small: true, onClick: () => { kit.setTool('select'); kit.select(g.key); kit.setSheet(true); } }) : null,
         g && !isOver(g.key) && table().list.filter((x) => x.areas.length).length > 1 ? btn('まとめる', { icon: 'link', small: true, onClick: () => mergeDialog(g.key) }) : null,
         btn('終わる', { icon: 'check', small: true, onClick: () => { kit.setTool('select'); if (NS.Shape.drawers()) kit.setSheet(false); } })));
-      parts.push(h('div', { class: 'stack-sm' }, h('div', { class: 'field-label' }, '直す国を、名前で選ぶ'),
+      parts.push(h('div', { class: 'stack-sm' }, h('div', { class: 'field-label' }, `直す${word()}を、名前で選ぶ`),
         list((key) => { N.key = key; m.newArea = null; show(key); kit.renderInspector(); kit.draw(true); }, N.key)));
       return parts;
     }
@@ -645,13 +651,13 @@
       if (md === 'new' || !has()) return '';
       const by = touch ? '指で' : '';
       const g = find(N.key);
-      if (!g) return FIRST[md];
-      return { grow: `${by}なぞった所まで「${nameOf(g)}」が広がります。ほかの国を押すと替わります`, cut: `${by}なぞった所が「${nameOf(g)}」からはずれます`, split: `「${nameOf(g)}」を横切る線を引くと、2つに分かれます` }[md];
+      if (!g) return first(md);
+      return { grow: `${by}なぞった所まで「${nameOf(g)}」が広がります。ほかの${word()}を押すと替わります`, cut: `${by}なぞった所が「${nameOf(g)}」からはずれます`, split: `「${nameOf(g)}」を横切る線を引くと、2つに分かれます` }[md];
     }
 
     return {
       MODES, table, pickAt, find, nameOf, keyOfLabel, labelOf, areasOf, isOver, sizeOf, compare, litKey, drawUnder, busy, mode, setMode, enter, start, ring, sizeBy,
-      down, move, up, cancel, escape, showName, removeKeys, removeAsk, overlap, carveOut, rename, head, list, tab, pane, show, hint, dot, groups, has, dropPaint, painting: () => !!st().paint,
+      down, move, up, cancel, escape, showName, removeKeys, removeAsk, overlap, carveOut, rename, head, list, tab, pane, show, hint, dot, groups, has, hasNation, dropPaint, painting: () => !!st().paint,
       get key() { return st().key; }, set key(k) { st().key = k; },
     };
   }

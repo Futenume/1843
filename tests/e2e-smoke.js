@@ -424,9 +424,19 @@ function assert(cond, msg) {
   const sh = await page.evaluate(() => Tsuzuri.App.project.maps[0].stamps.find((s) => s.a === 'shield'));
   assert(sh && sh.v === 8 && /^#[0-9a-f]{6}$/i.test(sh.tint || ''), '紋章の図柄と色を選べる（' + JSON.stringify(sh && { v: sh.v, tint: sh.tint }) + '）');
   // 物語の足どり：話ごとに本文に出てくる場所を順につなぐ（サンプルは表示しておく）
+  const mapTab = async (id) => { // 「詳細」のタブ（国・領域／地名／地図の設定）を開く
+    if (await page.locator('.map-tool[data-tool="select"]').getAttribute('aria-pressed') !== 'true') await page.locator('.map-tool[data-tool="select"]').click();
+    if (!(await page.locator('.insp-tabs').count())) await page.keyboard.press('Escape');
+    await page.locator(`.insp-tabs .tab[data-tab="${id}"]`).click();
+    await page.waitForTimeout(150);
+  };
   await page.locator('.map-tool[data-tool="select"]').click();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
+  assert(await page.locator('.insp-tabs .tab').allTextContents().then((t) => t.join('・')) === '国・領域・地名・地図の設定', '何も選んでいないときの「詳細」は、国・領域／地名／地図の設定の3つに分かれている');
+  await page.locator('.map-topbar .map-set').click();
+  await page.waitForTimeout(150);
+  assert(await page.locator('.insp-tabs .tab[data-tab="map"][aria-selected="true"]').count() === 1, '上の「地図の設定」を押すと、地図の設定が開く');
   const jt = await page.locator('.journey-list').innerText().catch(() => '');
   assert(jt.includes('第1話') && jt.includes('王都ルーネ → 黒霧の森') && jt.includes('港町セイラ'), '物語の足どり：話ごとの行き先を一覧にし、地図に道すじを描く');
   assert(/約\d+ km・徒歩 約\d+(\.5)?日/.test(jt) && jt.includes('離れた2か所'), '物語の足どり：区間ごとの道のりと旅の日数、同じ話の中の遠い移動に気づく');
@@ -461,9 +471,13 @@ function assert(cond, msg) {
   await page.locator('.era-pane input[type=text]').fill('王国暦312年');
   await page.locator('.era-pane input[type=text]').press('Enter');
   await page.waitForTimeout(400);
-  assert((await page.locator('.era-pane').textContent()).includes('この時代になかった1個を隠しています') && await page.locator('.marker-row.gone', { hasText: '北の砦' }).count() === 1, '時代の切り替え：選んだ年になかった砦を隠し、地名の一覧でも分かる');
+  const eraTxt = await page.locator('.era-pane').textContent();
+  await mapTab('place');
+  assert(eraTxt.includes('この時代になかった1個を隠しています') && await page.locator('.marker-row.gone', { hasText: '北の砦' }).count() === 1, '時代の切り替え：選んだ年になかった砦を隠し、地名の一覧でも分かる');
+  await mapTab('map');
   await page.locator('.era-pane').getByRole('button', { name: '' }).first().click();
   await page.waitForTimeout(300);
+  await mapTab('place');
   assert(await page.evaluate(() => !Tsuzuri.App.project.maps[0].style.era) && await page.locator('.marker-row.gone').count() === 0, '時代の切り替え：すべての時代の表示に戻せる');
   // 道のり表：地名どうしの日数を表に（到達圏と同じ数え方）
   await page.getByRole('button', { name: '道のり表（何日かかるか）' }).click();
@@ -475,6 +489,7 @@ function assert(cond, msg) {
   assert(fs.readFileSync(await dlCsv.path(), 'utf8').includes('港町セイラ'), '道のり表：CSV で保存できる');
   await page.keyboard.press('Escape');
   // 年表の出来事：年表で選んだ場所、または出来事の文に出てくる地名に、番号の印を立てる
+  await mapTab('map');
   await page.locator('label.check', { hasText: '年表の出来事' }).locator('input').check();
   await page.waitForTimeout(400);
   const histTxt = (await page.locator('.journey-list', { hasText: '年表の出来事を' }).textContent()).replace(/\s+/g, ' ');
@@ -564,6 +579,7 @@ function assert(cond, msg) {
   await page.evaluate((id) => Tsuzuri.App.navigate('map', { id }), genId);
   await page.waitForTimeout(1500);
   const e0 = await page.evaluate(() => Tsuzuri.App.project.entries.length);
+  await mapTab('place');
   await page.getByRole('button', { name: '地名をまとめて設定資料に登録' }).click();
   await page.locator('.modal').getByRole('button', { name: '登録する' }).click();
   await page.waitForTimeout(300);
@@ -595,6 +611,7 @@ function assert(cond, msg) {
   await page.waitForTimeout(1500);
   const wm = await page.evaluate(() => { const m = Tsuzuri.App.project.maps.at(-1); return { w: m.gw * m.style.kmPerCell, edge: m.style.iceEdge }; });
   assert(Math.abs(wm.w - 24018) < 100 && wm.edge < 0.6, `新しい世界地図：横幅が星の一周、海氷が広い（${JSON.stringify(wm)}）`);
+  await mapTab('map');
   assert((await page.locator('.planet-scale').textContent()).includes('赤道一周（約24,018km）と同じ縮尺'), '地図の設定：星の一周と同じ縮尺だと示す');
   await page.locator('.map-inspector .field', { hasText: '縮尺（1マス＝何km）' }).locator('input').fill('20');
   await page.locator('.map-inspector .field', { hasText: '縮尺（1マス＝何km）' }).locator('input').press('Tab');
@@ -623,6 +640,7 @@ function assert(cond, msg) {
   const img = await page.evaluate(() => { const p = Tsuzuri.App.project; const it = p.mapImages[0]; return { n: p.mapImages.length, placed: p.maps[0].stamps.filter((s) => s.a === 'img:' + it.id).length, clear: it.clear, w: it.w, h: it.h }; });
   assert(img.n === 1 && img.placed === 1 && img.w < 90 && img.h < 120, '自分の素材：画像を読み込み（余白と白い背景を抜く）、地図に置ける ' + JSON.stringify(img));
   await page.locator('.map-tool[data-tool="select"]').click();
+  await mapTab('map');
   // 地図の設定：海岸の効果（Inkarnate 風の明るいにじみ／Wonderdraft 風の濃い影）・水彩のしみ・山や森の大きさ
   await page.locator('.map-inspector .field', { hasText: '海岸の効果' }).locator('select').selectOption('shadow');
   await page.locator('.map-inspector .field', { hasText: '海の水彩のしみ' }).locator('select').selectOption('0.5');
@@ -739,6 +757,7 @@ function assert(cond, msg) {
   await page.waitForTimeout(800);
   await page.locator('.nav-item[data-route="map"]').click();
   await page.waitForTimeout(500);
+  await mapTab('place');
   assert((await page.locator('.marker-list').textContent()).includes('テストの町'), '再読み込み後も地図の変更が残る');
   await page.locator('.nav-item[data-route="write"]').click();
   await page.waitForTimeout(300);
