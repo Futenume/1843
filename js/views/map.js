@@ -2629,7 +2629,10 @@
         if (bare) return { k: 'label', id: lb.id };
         const own = mine('label', lb.id);
         let d = Infinity; // いちばん近い字の真ん中まで（字の大きさの何倍か）
-        E.labelGlyphs(lb).forEach(([gx, gy]) => { d = Math.min(d, Math.hypot(x - gx, y - gy) / (lb.size || 16)); });
+        const at = E.labelGlyphs(lb);
+        const half = at.length / 2;
+        if (half > 0 && Number.isInteger(half)) at.push([0, 1].map((c) => (at[half - 1][c] + at[half][c]) / 2)); // 名前の真ん中（字が偶数だと、字と字のすき間になる）を押したときも、その名前
+        at.forEach(([gx, gy]) => { d = Math.min(d, Math.hypot(x - gx, y - gy) / (lb.size || 16)); });
         if (home && !own && d > 0.7 && NAT.keyOfLabel(lb) !== home) continue;
         if (own) d -= 0.5;
         if (!best || d < best.d) best = { d, id: lb.id };

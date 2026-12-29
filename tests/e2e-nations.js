@@ -125,6 +125,8 @@ const T = {
       // 名前を押す
       await page.keyboard.press('Escape'); await page.waitForTimeout(200); o(!(await t.nation()).lit, 'Esc で、光が消える');
       const nm = await page.evaluate((k) => { const a = cur().areas.find((x) => x.group === k && x.nameLabel); const l = cur().labels.find((x) => x.id === a.nameLabel); return [l.x, l.y]; }, b.keyB); await t.shut(); await t.tap(await t.at(...nm)); o((await t.nation()).lit === b.keyB && await t.title() === b.b, `国の名前を押しても、範囲が光る（${b.b}）`);
+      // 海・山脈・川などの名前は、真ん中（字が偶数だと、字と字のすき間）を押しても選べる
+      const names = await page.evaluate(() => { const V = Tsuzuri.Views.map; const l = cur().labels; return { n: l.length, even: l.filter((q) => q.style !== 'region' && Array.from(q.text).length % 2 === 0).length, miss: l.filter((q) => { const h = V.hitAt(q.x, q.y, true); return !h || h.k !== 'label'; }).map((q) => q.text) }; }); o(names.even > 0 && !names.miss.length, `どの名前も、真ん中を押すと選べる（${names.n}・字が偶数 ${names.even}）` + names.miss.join('・'));
       // 一覧
       await press('.nat-back'); const rows = await page.locator('.nat-row .nat-name').allTextContents(); const km = (await page.locator('.nat-row .nat-km').allTextContents()).map((x) => parseFloat(x.replace(/[^\d.万億]/g, '')) * (/億/.test(x) ? 1e8 : /万/.test(x) ? 1e4 : 1)); o(rows.length === m.n && km.every((v, i) => v > 0 && (!i || v <= km[i - 1])), `一覧に、国が大きい順にならぶ（${rows.length}・${Math.round(km[0])}〜${Math.round(km[km.length - 1])} km²）`);
       const third = rows[2]; await press(page.locator('.nat-row').nth(2)); await page.waitForTimeout(400); o(await t.title() === third && !!(await t.nation()).lit, `一覧から選んでも光る（${third}）`);
