@@ -19,6 +19,7 @@ const ONLY = (process.env.E2E_ONLY || '').split(',').filter(Boolean);
 const PHONE = { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true };
 const PC = { viewport: { width: 1280, height: 820 } };
 const LIMIT = 'この日に、この文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
+const MINE = '夢筆のサンプル作品では、使わないでください。自分で書いた作品で使ってください。';
 const HOUR = 3600000;
 let ng = 0;
 const ok = (c, m) => { if (!c) ng++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
@@ -126,6 +127,8 @@ async function off(browser) {
   await page.waitForSelector('.dp-lead');
   const t = await top(page).innerText();
   ok(t.replace(/\s/g, '').includes(LIMIT.replace(/\s/g, '')) && /その記号だけを、外の記録所へ送ります/.test(t.replace(/\s/g, '')) && /本文・題名・作者名は送りません/.test(t.replace(/\s/g, '')), '「書き出し・バックアップ」から開くと、何が送られるか・何を示せないかを、先に読める');
+  const mine = await page.evaluate(() => { const p = document.querySelector('.modal .dp-mine'); const go = [...document.querySelectorAll('.modal button')].find((b) => /この作品で始める/.test(b.textContent)); return { text: p.textContent, before: !!(p.compareDocumentPosition(go) & 4), gap: go.getBoundingClientRect().top - p.getBoundingClientRect().bottom, n: document.querySelectorAll('.modal .dp-mine').length }; });
+  ok(mine.text === MINE && mine.before && mine.gap >= 0 && mine.gap < 40 && mine.n === 1, '始めるボタンのすぐ上に、「夢筆のサンプル作品では、使わないでください」と書いてある');
   ok(/前に書いた文章も、証拠の日付は、残した日になります/.test(t.replace(/\s/g, '')) && /数時間から、長いと1日ほど/.test(t.replace(/\s/g, '')), '日付は残した日になること・かかる時間も、先に読める');
   await page.locator('.dp details summary').tap();
   const d = (await page.locator('.dp details').innerText()).replace(/\s/g, '');
@@ -181,6 +184,7 @@ async function keep(browser, name, dev) {
   const after = await page.evaluate(async (id) => JSON.stringify(Object.assign({}, await Tsuzuri.Store.get('project:' + id), { updatedAt: 0 })), pid);
   ok(before === after, '作品のデータは、1文字も変わらない');
   // 同じ本文
+  ok(await page.evaluate((s) => { const p = document.querySelector('.modal .dp-mine'); const b = [...document.querySelectorAll('.modal button')].find((x) => /いま残す/.test(x.textContent)); return !!p && p.textContent === s && !!(p.compareDocumentPosition(b) & 4) && p.closest('.dp-box') === b.closest('.dp-box'); }, MINE), '始めたあとも、「いま残す」のすぐ上に、同じお願いが出ている');
   await press(page, button(page, 'いま残す')); await page.waitForTimeout(500);
   ok(/変わっていません/.test(await toast(page)) && seen.length === 3 && (await doc(page)).items.length === 1, '本文が変わっていなければ、もう一度は送らない');
   // まだ確定していないとき
