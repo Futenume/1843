@@ -143,9 +143,17 @@
       },
     });
     /** 元○○（軍人・役者…）なのに「軍にいたことはない」 */
+    /** 仕事と、その仕事の畑（指揮者 → 音楽） */
+    const AREA = [[/刑事|警官|警察官|警部|巡査|警視/, '警察|刑事|捜査'], [/指揮者|ピアニスト|歌手|音楽家|作曲家|奏者|楽士|楽師|バイオリニスト|ヴァイオリニスト|歌い手/, '音楽|楽器|演奏|指揮'], [/料理人|板前|シェフ|コック|料理長/, '料理|包丁|厨房'], [/騎士|剣士|剣客|剣豪|侍|武士/, '剣|刀|剣術'], [/漁師|船乗り|船長|水夫|船員|航海士|海賊/, '船|海|漁'], [/医師|医者|薬師|看護師|治療師/, '医術|治療|医学|病院|薬'], [/画家|絵師|絵描き/, '絵|絵筆|筆'], [/狩人|猟師|弓兵|射手/, '弓|狩り|猟'], [/兵士|軍人|兵隊|傭兵|将軍|将校/, '軍|戦場|戦|兵'], [/教師|先生|教授/, '学校|教壇|教職'], [/役者|俳優|女優/, '舞台|芝居'], [/神父|僧侶|神官|尼僧|巫女|司祭/, '教会|寺|神殿']];
+    const areaOf = (w) => { const a = AREA.find((x) => x[0].test(w)); return a ? a[1] : ''; };
+    /** 達人・得意・元プロなのに「握ったこともない」「経験がまるでない」 */
+    const masterFact = (w, area) => { const obj = `(?:${esc(w)}${area ? '|' + area : ''})`; const r = new RegExp(`${obj}の(?:経験|心得|素養|知識|腕)(?:が|は|も|など)(?:、)?(?:まるで|まったく|全く|一切|少しも|何も|ほとんど)?(?:、)?な[いかくけ]|${obj}(?:を|に|も|など|なんて)(?:、)?[^、。]{0,6}(?:握っ|触っ|触れ|習っ|学ん|持っ|やっ|弾い|吹い|立っ|乗っ|扱っ|読ん)[ただ]こと(?:が|も|は|さえ|すら)?(?:、)?(?:一度も|まだ)?な[いかくけ]|${obj}(?:は|が)(?:、)?(?:からきし|さっぱり|まるで|まったく|全く)(?:だめ|ダメ|できな|苦手|下手|使えな)|${obj}(?:に|は)(?:、)?(?:ずぶの)?素人`); return {
+      kind: '腕前', key: 'master:' + w, gate: /な[いかくけ]|だめ|ダメ|苦手|下手|素人/,
+      judge(S, f, K, out) { if (S.unreal || S.past && !/こと/.test(S.str)) return; const m = r.exec(S.str); if (m && mineAt(S, f, m.index, true)) out('bad', m.index, m.index + m[0].length); },
+    }; };
     const formerNever = (w) => ({
       kind: '前の仕事', key: 'formernever', gate: /な[いかくけ]|ありませ/,
-      judge(S, f, K, out) { if (S.unreal) return; const stem = w.replace(/(?:人|士|員|者|師|家|兵|手|屋)$/, ''); const r = new RegExp(`(?:${esc(w)}|${stem ? esc(stem) : esc(w)})[^、。]{0,8}?(?:いた|だった|入った|勤めた|なった|所属した|籍を置いた|働いた)こと(?:など|は|が|も|なんて)?(?:、)?[^。]{0,8}?な[いかく]`); const m = r.exec(S.str); if (m && mineAt(S, f, m.index, true)) out('bad', m.index, m.index + m[0].length); },
+      judge(S, f, K, out) { if (S.unreal) return; const stem = w.replace(/(?:人|士|員|者|師|家|兵|手|屋)$/, ''); const area = areaOf(w); const r = new RegExp(`(?:${esc(w)}|${stem ? esc(stem) : esc(w)}${area ? '|' + area : ''})[^、。]{0,8}?(?:いた|だった|入った|勤めた|なった|所属した|籍を置いた|働いた)こと(?:など|は|が|も|なんて)?(?:、)?[^。]{0,8}?な[いかく]`); const m = r.exec(S.str); if (m && mineAt(S, f, m.index, true)) out('bad', m.index, m.index + m[0].length); },
     });
 
     // ───── 6. 背くらべ・左右の様子・左右の目 ─────
@@ -408,7 +416,8 @@
         const om = re(ORDER, '').exec(S.str); const nm = RE_SIBN.exec ? all(RE_SIBN, S.str)[0] : null; if ((om || nm) && ownPos((om || nm).index) && !/の(?:長男|次男|長女|次女|末っ子|一人息子|一人娘)と(?:結婚|婚約)/.test(S.str)) { const w = om ? om[0].replace(/^ひとりっ子$/, '一人っ子').replace(/^末の.*$/, '末っ子') : ''; if (!(om && /(?:長男|次男|長女|次女|息子|娘)/.test(om[0]) && /(?:が|は)(?:いる|おり|ある)/.test(S.str.slice(om.index + om[0].length, om.index + om[0].length + 4)))) put(it, sibFact({ order: w, n: nm ? toNum(nm[1]) : /^一人/.test(w) ? 1 : 0 })); }
         Object.keys(SPW).forEach((k) => { const m = new RegExp(`(?:${SPW[k]})(?:に先立たれ|を亡くし|は(?:[^、。]{0,6})亡くな|と死別|に死なれ|は他界|が他界|を(?:病|事故|戦)で(?:亡く|失))`).exec(S.str); if (m) put(it, widowFact(k)); });
         // 5. 経験
-        exps(S).forEach((x) => { if (ownPos(x.s)) put(it, expFact(x)); }); { const m = /元([一-龠ァ-ヴー]{2,8})/.exec(S.str); if (m && !/^(?:気|旦|日|々|来|金|素)/.test(m[1])) put(it, formerNever(m[1])); }
+        exps(S).forEach((x) => { if (ownPos(x.s)) put(it, expFact(x)); }); { const m = /元([一-龠ァ-ヴー]{2,8})/.exec(S.str); if (m && !/^(?:気|旦|日|々|来|金|素)/.test(m[1])) put(it, formerNever(m[1].replace(/^プロの?/, ''))); }
+      { const m = /([一-龠ァ-ヴー]{1,6})(?:の|を(?:使う|操る|扱う))?(?:達人|名手|名人|使い手|師範|免許皆伝|天才)/.exec(S.str); if (m && ownPos(m.index)) put(it, masterFact(m[1], '')); const p = /(?:元)?プロの?([一-龠ァ-ヴー]{2,8})/.exec(S.str); if (p && ownPos(p.index)) put(it, masterFact(p[1], areaOf(p[1]))); }
         // 6. 左右
         if (it.field === 'eyes') { const c = {}; all(/(左|右)(?:目|の目|眼|の瞳)?(?:は|が)(?:、)?([^、。・／]{1,8})/g, S.str).forEach((m) => { const g = X.colorGroups(m[2]); if (g && g.size) c[m[1]] = g; }); if (c.左 && c.右) put(it, oddEyes(c)); }
         const st = /(小学|中学|高校|大学)(?:校|生|院)?(?:[一二三四五六1-6１-６]年)?(?:生)?/.exec(S.str); if (st && !S.past && !/卒|中退|出て|時代|元|前/.test(S.str) && (it.field === 'role' || /年生|生(?:。|$|、|の)|通/.test(S.str))) put(it, stageFact(st[1]));
