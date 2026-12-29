@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '950b38077130';
+const VERSION = 'a514b5cf6104';
 const DATE = '2026-12-29';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,16 +17,16 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "8cee9e051e4bad4b",
+  "index.html": "0daf42901d45b02e",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "18c8dc881ad3024e",
-  "js/version.js": "26b1297bd80717b0",
+  "css/app.css": "4e37cec255e9593a",
+  "js/version.js": "7227b4502002a911",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
-  "js/publish.js": "65b08f637d9af207",
+  "js/publish.js": "fa0f30c1c33f4fe1",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
   "js/epub.js": "621754645c9248d7",
@@ -54,21 +54,23 @@ const FILES = {
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "980a7a5e2a56bbd5",
+  "js/store.js": "7205a63baff0dc54",
   "js/notes.js": "1d8447b0e7af1807",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "671e79b1e3b981d9",
-  "js/news.js": "32cac7eec4fa1744",
-  "js/askdata.js": "d518b4e657d1770e",
-  "js/askwords.js": "1e81886dbe8bd069",
+  "js/places.js": "f7c534bd8adf1245",
+  "js/rights.js": "bc73264fea467f56",
+  "js/dateproof.js": "de29d7ee35b7b610",
+  "js/news.js": "192faf20215c43fd",
+  "js/askdata.js": "7fd74f33c6d3dc8e",
+  "js/askwords.js": "251e0774e211548d",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "212f8591c7d6514a",
+  "js/app.js": "14cca0ce37e31adb",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
-  "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "2377c95161214a2d",
+  "js/autobackup.js": "4f8705487add2648",
+  "js/views/editor.js": "0d81aa7b5bd5f86f",
   "js/views/lore.js": "22e4312813017d13",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
@@ -80,7 +82,8 @@ const FILES = {
   "js/views/map.js": "df282ce0c57e6b18",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
-  "js/views/publish-dialog.js": "780868970263cab1",
+  "js/views/publish-dialog.js": "cd045d3ee2bde95c",
+  "js/views/dateproof-dialog.js": "d9592bc86b877b56",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "a6e4a88e79ee3124",
   "js/views/prize-dialog.js": "27a05a2c4dbb3ad6",
@@ -101,7 +104,8 @@ const FILES = {
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
   "js/realmap.js": "1aadc0fe1f3fe27a",
-  "privacy.html": "fddac5c32d50c743",
+  "privacy.html": "2c5bedb74e6bf180",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "d0d61eb53862a5e4",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -122,7 +126,8 @@ const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
 const abs = (p) => new URL(p, BASE).href;
 const SHELL = abs('index.html');
-const PRIVACY = abs('privacy.html');
+// アプリのほかに、この版の保存から返すページ（プライバシーポリシーと、ほかの人が作った部品の決まり）
+const PAGES = ['privacy.html', 'js/vendor/THIRD_PARTY_LICENSES.txt'].map(abs);
 const PARALLEL = 6;
 
 async function hashOf(buf) {
@@ -325,8 +330,7 @@ self.addEventListener('fetch', (e) => {
     // アプリを開くとき（./ と ./index.html）は、この版の index.html を返す
     if (req.mode === 'navigate') {
       if (path === BASE || path === SHELL) e.respondWith(fromCache(SHELL, req));
-      // プライバシーポリシーのページも、この版の保存から返す（オフラインでも開ける）
-      else if (path === PRIVACY) e.respondWith(fromCache(PRIVACY, req));
+      else if (PAGES.includes(path)) e.respondWith(fromCache(path, req)); // オフラインでも開ける
       return; // ほかのページ（1ファイル版など）は、ブラウザに任せる
     }
     if (path.startsWith(BASE)) {
