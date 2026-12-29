@@ -186,12 +186,22 @@ async function withWelcome(browser) {
 }
 
 /** 1ファイル版（dist/tsuzuri.html）も新しい名前とアイコン */
-function single() {
+async function single(browser) {
   console.log('1ファイル版');
-  const html = fs.readFileSync(path.join(__dirname, '..', 'dist', 'tsuzuri.html'), 'utf8');
+  const file = path.join(__dirname, '..', 'dist', 'tsuzuri.html'); const html = fs.readFileSync(file, 'utf8');
   ok(/<title>夢筆（ゆめふで）/.test(html), '1ファイル版の題も新しい名前');
   ok(/<link rel="icon" href="data:image\/png;base64,/.test(html), '1ファイル版はファビコンを中に埋め込む');
   ok(/class="boot-icon"[^>]*src="data:image\/png;base64,/.test(html), '1ファイル版の読み込み画面のアイコンも中に埋め込む');
+  // そのまま開いても、隣に無いファイルを読みに行かない（左上の印の絵が、抜けていないか）
+  for (const [w, h] of [[1280, 820], [390, 780]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } }); const page = await ctx.newPage(); const miss = [];
+    page.on('request', (r) => { if (/^file:/.test(r.url()) && !/\/dist\/tsuzuri\.html(#.*)?$/.test(r.url())) miss.push(r.url().split('/').slice(-2).join('/')); });
+    await page.route(/^https?:/, (r) => r.abort());
+    await page.goto('file://' + file); await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route && !document.getElementById('boot'));
+    const img = await page.evaluate(() => { const i = document.querySelector('.brand img.brand-mark'); return { data: i.src.slice(0, 22), w: i.naturalWidth }; });
+    ok(miss.length === 0 && img.w === 96 && img.data === 'data:image/png;base64,', `1ファイル版（幅${w}）：左上の印の絵も中に入っていて、隣に無いファイルを読みに行かない ${miss.join(' ')}`);
+    await ctx.close();
+  }
 }
 
 (async () => {
@@ -201,7 +211,7 @@ function single() {
     await existing(browser, false);
     await existing(browser, true);
     await withWelcome(browser);
-    single();
+    await single(browser);
   } catch (e) {
     console.log('  ✗ 途中で止まりました：' + (e && e.message));
     process.exitCode = 1;
