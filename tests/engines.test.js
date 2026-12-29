@@ -248,7 +248,7 @@ test('表記統一ルールと一括修正', () => {
   const r = rules(text, { styleRules: [{ from: 'サーバ', to: 'サーバー' }] });
   assert.ok(has(r, 'style-rule', 'サーバ'));
   const fixed = Proofread.applyFixes(text, r.filter((i) => i.fixable));
-  assert.equal(fixed, '「わかった」とサーバーは言った');
+  assert.equal(fixed, '「わかった」とサーバーは言った。');
 });
 
 test('ルビを含む箇所は壊さない', () => {
