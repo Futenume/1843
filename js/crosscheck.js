@@ -510,6 +510,7 @@
   const HV = /またが(?=[っりる])|かじ(?=[っりる])|すす(?=[っりる])|ほおば(?=[っりる])|むさぼ(?=[っりる])|しゃぶ(?=[っりる])|しゃべ(?=[っりるれ])|ささや(?=[いきく])|つぶや(?=[いきく])|あお(?=っ|いだ|いで|ぐ)/;
   /** 「疑う事を知らない」「泳ぐことができない」 */
   const RE_KNOWNOT = /^[うくぐすつぬぶむる](?:事|こと)(?:を|は|が|も|さえ|すら)*(?:、)?(?:知ら(?:な|ず|ぬ)|でき(?:な|ず|ぬ|ま)|出来(?:な|ず|ぬ|ま)|な(?:い|か|く)|あり?ませ|許され(?:な|ま))/;
+  const RE_V2 = /^(?:込|出|付|上|下|終|始|続|合|切|取|落|直|尽|干|過|損|返|寄|歩|回|抜|残|替|換|慣|掛|入|着|越|通|散|立|殺|払|倒|飛|潰|止|放|分|比|溜|破|逃|戻|当|殴|裂|違|渡|交|重|写|崩|継|加)/;
   function verbs(S) {
     return memo(S, 'verb', () => {
       const C = S.C; const out = [];
@@ -518,12 +519,12 @@
         if (c.kind === 'h') { const m = HV.exec(c.t); if (!m) continue; const o2 = []; for (let k = i - 1; k >= 0 && k > i - 7; k--) { const q = C[k]; if (q.brk === '。' || q.kind === 'v' && !link(q)) break; if (q.kind === 'n') o2.push({ c: q.c, p: q.p, i: k, ent: q.ent, w: S.str.slice(q.s, q.ce) }); } const s = c.s + m.index; const t2 = c.t.slice(m.index + m[0].length) + (c.brk ? '、' : ''); out.push({ v: m[0], v2: '', i, j: i, s, e: c.e, vs: s, neg: NEG.test(t2), pot: false, past: /た(?:$|。|、|の|と|が)/.test(t2), cond: COND.test(t2), objs: o2, t: t2, whole: c.t.slice(m.index) }); continue; }
         if (c.kind !== 'v') { // 「冗談を言わない」ではなく「料理ができない」「嘘をつかない」のように、ひらがなの動きの言葉
           if (!(c.kind === 'n' && c.x)) continue; const x = c.x;
-          const m = /^(?:ひと口も|一切|めったに|けっして|決して|ほとんど|まったく|全く|よく|いつも|ときどき)?(つ[かきくけこい]|でき|かじ|かぶり|すす|あお|しゃべ|ほおば|食|は(?:いた|く)|し(?:な|た|て)|する|さ(?:れ|せ))/.exec(x); if (!m) continue;
+          const m = /^(?:ひと口も|一切|めったに|けっして|決して|ほとんど|まったく|全く|よく|いつも|ときどき)?(つ[かきくけこい]|でき|かじ|かぶり|すす|あお|しゃべ|ほおば|またが(?=[っりる])|むさぼ(?=[っりる])|しゃぶ(?=[っりる])|くわえ(?=[たてる、])|ふかし(?=[たて、])|食|は(?:いた|く)|し(?:な|た|て)|する|さ(?:れ|せ))/.exec(x); if (!m) continue;
           v = /^つ/.test(m[1]) ? 'つ' : /^でき/.test(m[1]) ? 'でき' : /^(?:し|する|さ)/.test(m[1]) ? 'する' : m[1]; t = x; const o = { c: c.c, p: c.p, i, ent: c.ent };
           const more = []; for (let k = i - 1; k >= 0 && k > i - 5; k--) { const q = C[k]; if (q.kind === 'v' && !link(q)) break; if (q.brk === '。') break; if (q.kind === 'n') more.push({ c: q.c, p: q.p, i: k, ent: q.ent }); }
           out.push({ v, i, s: c.s, e: c.e, vs: c.ce, neg: NEG.test(t), pot: v === 'でき', past: /た(?:。|、|$|の|と)/.test(t), cond: COND.test(t), objs: [o].concat(more), t }); continue;
         }
-        if (/^(?:い|く|き|しい|かった|ければ)$/.test(t) || !v || v === '必') continue; if (v === '見' && /^つ[かけ]/.test(t)) v = '見付'; if (v.length > 1) v = v.replace(/^(?:代々|毎[日朝晩夜]|[一二三四五六七八九十]+[本枚人匹頭羽個度])/, '') || v;
+        if (/^(?:い|く|き|しい|かった|ければ)$/.test(t) && !(/^[いき]$/.test(t) && !c.brk && C[i + 1] && C[i + 1].kind === 'v' && RE_V2.test(C[i + 1].c)) || !v || v === '必') continue; if (v === '見' && /^つ[かけ]/.test(t)) v = '見付'; if (v.length > 1) v = v.replace(/^(?:代々|毎[日朝晩夜]|[一二三四五六七八九十]+[本枚人匹頭羽個度])/, '') || v;
         // 「飲み干した」「飛び込み」のような続きは、最後の形で、した・しないを決める
         let j = i; while (C[j + 1] && !C[j].brk && C[j + 1].kind === 'v' && /(?:[いきぎしちにびみりえけげせてねべめれ])$/.test(C[j].t) && C[j].t.length <= 2) j++;
         const last = C[j].t + (C[j].brk ? '、' : ''); const objs = [];
@@ -570,8 +571,9 @@
       if (how) { let z = i; if (c.kind === 'n' && z > 0 && C[z - 1].kind === 'v' && /し$|き$|り$|み$|い$|ぎ$|べ$/.test(C[z - 1].t)) z--; while (z > 0 && link(C[z - 1]) === 'の' && !C[z - 1].ent) z--; if (z >= i || C[z].ent) return null; return { pol, obj: C[z].c, s, e, os: C[z].s, w: m[0] }; }
       let obj = ''; let os = s; const head = S.str.slice(c.s, s).replace(/(?:が|は|も|の|を|に|、|大の?)+$/, '');
       if (c.s < s && head && !c.ent) { obj = head; os = c.s; }
-      if (!obj) for (let k = i - 1; k >= 0 && k >= i - 6; k--) { const x = C[k]; if (x.brk === '。') break; if ((x.kind === 'n' && !x.ent && (/^(?:が|は|も|の|を|に|には|、|$)/.test(x.p) || /^へ/.test(x.p) && /^ためら/.test(m[0]))) || (x.kind === 'v' && /(?:の|こと|ところ|もの)(?:が|は|も|を|に|には)$/.test(x.t))) { let z = k; while (z > 0 && link(C[z - 1]) && !C[z - 1].ent) z--; if (C[z].ent) z++; obj = S.str.slice(C[z].s, C[k].ce) || x.c; if (x.kind === 'v') obj = S.str.slice(C[Math.max(0, z)].s, C[k].e).replace(/(?:の|こと)(?:が|は|も)$/, ''); os = C[z].s; break; } if (x.ent && /^(?:は|が|も)/.test(x.p)) break; }
+      if (!obj) for (let k = i - 1; k >= 0 && k >= i - 6; k--) { const x = C[k]; if (x.brk === '。') break; if ((x.kind === 'n' && !x.ent && (/^(?:が|は|も|の|を|に|には|、|$)/.test(x.p) || /^へ/.test(x.p) && /^ためら/.test(m[0]))) || (x.kind === 'v' && /(?:の|こと|ところ|もの)(?:が|は|も|を|に|には)$/.test(x.t))) { let z = k; while (z > 0 && link(C[z - 1]) && !C[z - 1].ent) z--; if (C[z].ent) z++; obj = S.str.slice(C[z].s, C[k].ce) || x.c; if (x.kind === 'v') obj = S.str.slice(C[Math.max(0, z)].s, C[k].e).replace(/(?:(?<!も)の|こと)?(?:が|は|も|を|に)$/, ''); os = C[z].s; break; } if (x.ent && /^(?:は|が|も)/.test(x.p)) break; }
       const aft = S.str.slice(e); const neg = /^(?:な)?(?:では|じゃ|くは)な|^(?:に|では)な[いか]|^ではあり/.test(aft) || (/嫌/.test(m[0]) && /^(?:いで|)はな/.test(aft)) || /^(?:怖く|恐く|怖が|恐れ|憎|慕|愛)/.test(m[0]) && /^(?:は|ら|て(?:は)?い|って(?:は)?い|んで(?:は)?い|しては?い)?(?:な[いかくけ]|ず|ぬ|ません)/.test(aft);
+      if (os > 0 && /[おご]/.test(S.str[os - 1]) && /^[一-龠]/.test(obj) && !/[ぁ-ん一-龠ァ-ヴ]/.test(S.str[os - 2] || '') && !/^(?:前|宅|主|互|陰)/.test(obj)) { os--; obj = S.str[os] + obj; }
       return { pol: neg ? -pol : pol, obj, s, e, os, w: m[0] };
     })).concat(all(RE_EATS, S.str).map((m) => { const s = m.index; const obj = m[1].replace(/^.*(?:は|が|と|で)(?=[一-龠ァ-ヴー])/, ''); const no = /られな|めな|えな|できな|つけな/.test(m[0]); return { pol: no ? -1 : 1, obj, s, e: s + m[0].length, os: s + m[1].length - obj.length, w: m[0] }; })).filter((x) => x && x.obj));
   }
