@@ -1672,6 +1672,7 @@
 
   let KNOW = null; // いま比べている作品（部品が、名前の種類を知るため）
   const ACTS = NS.CrossAct && GEN && CWD ? NS.CrossAct({ memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, objFit, NEG, sides, lengths, dates, sentence, GEN, PART, RE_DEATH, colors, colorFit, partFit, afterName: Con.afterName, colorGroups: (t) => { const g = Con.colorGroupsIn(str(t)); return g instanceof Set ? g : new Set(g); }, type: (id) => (KNOW ? KNOW.type(id) : ''), clsHit: (w, s) => clsOf(w).some((k) => new RegExp(CLASS[k]).test(s)) }) : null;
+  const MORE = NS.CrossMore && ACTS ? NS.CrossMore({ memo, ownerOf, all, re, esc, str, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, NEG, GEN, ACTS, kins, KINOF, KCLASS, RE_DEATH, member, ages, sentence, afterName: Con.afterName, type: (id) => (KNOW ? KNOW.type(id) : ''), know: () => KNOW }) : null;
 
   function context(p) {
     const rules = p.rules || {}; const st = rules.setting ? WR.normSetting(rules.setting) : null;
@@ -2039,10 +2040,10 @@
     const jobs = []; K.entries.forEach((e) => jobs.push(() => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); }));
     // 片方の人物にだけ書いてある関係を、相手からも見る
     jobs.push(() => K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); }));
-    K.events = []; jobs.push(world, story, () => { if (ACTS) ACTS.whole(K, item, put); });
+    K.events = []; jobs.push(world, story, () => { if (ACTS) ACTS.whole(K, item, put); if (MORE) MORE.whole(K, item, put); });
     if (GEN) {
       K.entries.forEach((e) => jobs.push(() => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))));
-      const wide = (it) => { if (!it.text || /^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) return; const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } } };
+      const wide = (it) => { if (!it.text || /^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) return; const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } if (MORE) { MORE.read(S, it, e, put, K); if (U) MORE.read(U, it, e, put, K); } } };
       jobs.push(() => { items.slice().forEach((it) => jobs.push(() => wide(it))); jobs.push(finish); }); // ここまでに読んだ設定ぜんぶを、広くきく読み方でも読む
     } else jobs.push(finish);
     function finish() {
