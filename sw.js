@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '91ae6b13a8c7';
+const VERSION = 'b7ce81672e26';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "388e72e60248f238",
+  "index.html": "58bb88e238d20681",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "d702f08113e8fda8",
-  "js/version.js": "7afd0503efc451b7",
+  "css/app.css": "c85c57c80b63b0aa",
+  "js/version.js": "4e99fb10a214a828",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,48 +34,54 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "f16502a24a52a0c1",
+  "js/worldrules.js": "1f8f97c7714fd4f8",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "05a9133c4b1f4284",
-  "js/consistency.js": "743a61d31aa1651e",
+  "js/consistency.js": "ca3e206158bff0e9",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "55c2da2c3ded4678",
+  "js/mapengine.js": "71839b8e042a7286",
+  "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
-  "js/util.js": "e3495f56786d86e1",
+  "js/util.js": "d4f327aab58098ae",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
   "js/secure.js": "ce23590c3c30d8ad",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "980a7a5e2a56bbd5",
+  "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
+  "js/cross.js": "6cde847d37a23327",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "09fc3cdde2c1ea0f",
+  "js/places.js": "2036082c60b31311",
   "js/rights.js": "8b4eeda450c32f0e",
   "js/news.js": "249a0651f29513c4",
-  "js/askdata.js": "2026726d4321e44e",
-  "js/askwords.js": "c6643da9f64f427f",
+  "js/askdata.js": "3e0c9e376d2cd2ea",
+  "js/askwords.js": "2ef8adbb74a11d8d",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "c78490a3e4dd0451",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "ebdcc166311406a2",
-  "js/views/editor.js": "2377c95161214a2d",
-  "js/views/lore.js": "22e4312813017d13",
+  "js/views/editor.js": "fade7408d26ad494",
+  "js/views/lore.js": "9ff0f1e53c1568de",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
   "js/views/ideas.js": "c9eac2eaf759abf8",
   "js/views/notes.js": "4a1307b37cb00633",
-  "js/views/map.js": "8633ea453a243190",
+  "js/views/cross.js": "450820b14fd4e659",
+  "js/views/map-real.js": "98e30bf0bdd4007c",
+  "js/views/map-nation.js": "f2523166e24b2613",
+  "js/views/map-zoom.js": "59791321bd1d0e7c",
+  "js/views/map.js": "0a46a9e0ac6b12c7",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "cd045d3ee2bde95c",
@@ -83,23 +89,34 @@ const FILES = {
   "js/views/manuscript.js": "a6e4a88e79ee3124",
   "js/views/prize-dialog.js": "27a05a2c4dbb3ad6",
   "js/views/score.js": "4a23d360ca42f8a6",
-  "js/views/ask.js": "fc1a1e5fe7ada0b3",
+  "js/views/ask.js": "cd55d0c28de12c3e",
   "js/aicost.js": "e173200317f69184",
-  "js/ai.js": "86eb126b66e4ec38",
+  "js/ai.js": "cb4fa6977cc018dd",
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "3d896040e7d015fe",
-  "js/tips.js": "ccc45487df9e6927",
+  "js/tour.js": "a8726b367aae22ff",
+  "js/tips.js": "4c5e7834806b3aa6",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
   "js/vendor/ja-words.js": "3d08f341900a73fa",
-  "js/jaread.js": "ef9c432f7929af54",
+  "js/jaread.js": "5034e0e1d9cf69af",
   "js/gather-words.js": "1894dea76fd8fa7a",
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
-  "privacy.html": "dc03c513d9886333",
-  "js/vendor/THIRD_PARTY_LICENSES.txt": "f29091722311300e",
+  "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
+  "js/crosswords.js": "13af145a16c3ab22",
+  "js/crossgen.js": "116079e5faffce10",
+  "js/crossact.js": "a958a92642822282",
+  "js/crossmore.js": "8ddef4c7ebe00d0d",
+  "js/crosslife.js": "9a25d46b8a2435e7",
+  "js/crosscheck.js": "a45f95386cad562b",
+  "js/crossfind.js": "26ce87f5d898edae",
+  "js/realmap.js": "08d340d9c222232c",
+  "js/realzoom.js": "65c98acb978de4e8",
+  "js/realwork.js": "d6917b612e1a8927",
+  "privacy.html": "c35c552a2e05a028",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "65e0ab6f04721cd2",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -107,6 +124,14 @@ const FILES = {
   "icons/apple-touch-icon.png": "7463a4513248698d",
   "icons/icon-small.png": "532d676e70c8f6ab"
 };
+/**
+ * 大きいので、入れるときには取り寄せないもの（現実の地図のデータ）。はじめて使ったときに取り寄せて保存し、次からは保存から返す
+ * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
+ */
+const LATER = {
+  "data/realmap.bin": "2e9f5f3734c8ccaf"
+};
+const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
 const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
@@ -192,7 +217,41 @@ async function verify() {
       fixed++;
     } catch (e) { failed++; }
   }
+  // あとから取り寄せたデータは、こわれていたら消すだけ（次に使うときに、取り寄せ直す）
+  if (await caches.has(DATA_CACHE)) {
+    const data = await caches.open(DATA_CACHE);
+    for (const p of Object.keys(LATER)) {
+      const r = await data.match(laterKey(p));
+      if (!r) continue;
+      let fine = false;
+      try { fine = await hashOf(await r.arrayBuffer()) === LATER[p]; } catch (e) { /* 読めない */ }
+      if (!fine) { await data.delete(laterKey(p)); fixed++; }
+    }
+  }
   return { total: paths.length, fixed, failed };
+}
+
+const laterKey = (p) => abs(p) + '?v=' + LATER[p];
+/** あとから取り寄せるもの：保存にあればそれを、なければ取り寄せて、中身を確かめてから保存する */
+async function later(p, req) {
+  const key = laterKey(p);
+  const hit = await caches.match(key, { cacheName: DATA_CACHE });
+  if (hit) return hit;
+  try {
+    const f = await obtain(p, LATER[p], []);
+    const res = new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} });
+    try { await (await caches.open(DATA_CACHE)).put(key, res.clone()); } catch (e) { /* 保存できなくても、使うことはできる */ }
+    return res;
+  } catch (e) {
+    try { return await fetch(req); } catch (err) { return Response.error(); }
+  }
+}
+/** もう使わないデータ（前の版の中身）を消す */
+async function tidyLater() {
+  if (!(await caches.has(DATA_CACHE))) return;
+  const c = await caches.open(DATA_CACHE);
+  const want = new Set(Object.keys(LATER).map(laterKey));
+  await Promise.all((await c.keys()).filter((r) => !want.has(r.url)).map((r) => c.delete(r)));
 }
 
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
@@ -252,7 +311,7 @@ self.addEventListener('activate', (e) => {
   // （web.dev「The service worker lifecycle」）。古い版の保存を消すのに時間がかかっても、3秒で先へ進む（消すのは続く）
   e.waitUntil((async () => {
     const cleanup = caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))));
+      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
     await within(cleanup, 3000);
     await within(self.clients.claim(), 3000);
   })());
@@ -288,6 +347,7 @@ self.addEventListener('fetch', (e) => {
     if (path.startsWith(BASE)) {
       const rel = path.slice(BASE.length);
       if (Object.prototype.hasOwnProperty.call(FILES, rel)) e.respondWith(fromCache(abs(rel), req));
+      else if (Object.prototype.hasOwnProperty.call(LATER, rel)) e.respondWith(later(rel, req));
     }
     return;
   }
