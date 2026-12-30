@@ -20,10 +20,21 @@ const TALK = '　村の祭りで、リオは初めて会う人たちに次々と
 
 test('試験の文：見つける数は減らず、合っている文には知らせない（tests/crosscheck/）', () => {
   // どの組も、作ったあとの直しに使っている。はじめて見た文での数は、docs/requests.md と README に書いた
-  [['dev', 275, 263], ['held', 215, 178], ['held2', 192, 170], ['more', 111, 85], ['more2', 119, 102], ['held3', 232, 211], ['held4', 60, 48], ['held5', 131, 86], ['more3', 63, 48], ['held6', 41, 31]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.equal(r.soft, 0, r.softs.join('\n')); });
+  [['dev', 275, 263], ['held', 215, 181], ['held2', 192, 170], ['more', 111, 85], ['more2', 119, 102], ['held3', 232, 211], ['held4', 60, 48], ['held5', 131, 86], ['more3', 63, 48], ['held6', 41, 31], ['held7', 64, 51]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.equal(r.soft, 0, r.softs.join('\n')); });
 });
 test('世界の決まり：あてはまる人・時・場所・場合の外の文には、知らせない（tests/crosscheck/rules.txt）', () => {
   const r = require('./crosscheck/rules.js').measureRules(); assert.ok(r.ok >= 322 && r.bad >= 85, `${r.ok}・${r.bad}`); assert.deepEqual(r.wrong, [], '「平民は魔法を使えない」を、貴族にあてはめない'); assert.ok(r.miss.length <= 7, r.miss.join('\n')); assert.deepEqual(r.twice, [], '1つの決まりから、同じ所に2つ出さない');
+});
+test('だれの話か：設定に登録していない人（名前・役目・家族）のことを、近くにいる登録した人の食い違いにしない（tests/crosscheck/swap.js）', () => {
+  // 食い違う文の人を、カイル・看護婦・老人などに置きかえて、もとの人をすぐ近くに出しておく（ぜんぶで約9,800文。ここでは3つに1つ）
+  const r = require('./crosscheck/swap.js').swap({ step: 3 }); assert.ok(r.n >= 3000, String(r.n)); assert.ok(r.wrong.length <= 1, r.wrong.slice(0, 12).join('\n'));
+  const p = M.worlds.BB; const K = NS.CrossCheck.compile(p); const hits = (t) => NS.Consistency.check(t, { entries: p.entries, rules: p.rules, chapterNo: 1, narrator: 'auto', cross: { K } }).issues.map((i) => i.text);
+  ['黒い髪の給仕が、ヴィオレットに皿を渡した。', 'ヴィオレットを見た料理人の黒い瞳が、大きく開いた。', 'ヴィオレットは、黒い髪の商人に会った。', '商人の娘は、ヴィオレットより背が高く、黒い髪をしていた。'].forEach((t) => assert.deepEqual(hits(t), [], t)); assert.ok(hits('ヴィオレットの黒い髪が、風に揺れた。').length, '本人のことなら、知らせる');
+});
+test('人らしい言葉の見分け：登録していない名前と役目は人、ふつうの言葉は人ではない（js/crossfolk.js）', () => {
+  const F = NS.CrossFolk; const who = (t) => NS.JaRead.chunk(t, 0, [], { nouns: true }).filter((c) => F.other(c)).map((c) => c.c);
+  for (const w of ['カイル', 'アンナ', '健太', '莉子', '佐藤', '田中', '山本先生', 'お七', '王明', 'さくら', '看護婦', '店長', '将校', '取り上げ婆', '木こり', '新入り', '坊っちゃん', '運転手', '老人', '少年', '隊長', '魔女', 'エルフ']) assert.ok(who(`${w}が来た。`).length, w);
+  for (const w of ['朝', '雨', '部屋', '自由', '勇気', '一緒', '様子', '帽子', '大丈夫', '声', '春', '希望', '未来', '光', '旅', '音楽', '電車', 'パン', 'コーヒー', 'テーブル', 'ドア', '桜', '海', '心', '時間', '馬鹿', '隣', '一行', '月', '空']) assert.deepEqual(who(`${w}が来た。`), [], w);
 });
 test('どの設定も、かならずどれか1つの様子に入る（黙って落とさない）', async () => {
   for (const w of Object.keys(M.worlds)) {
