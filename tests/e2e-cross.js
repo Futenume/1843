@@ -1,11 +1,12 @@
 // 設定と本文の食い違い（執筆の「設定チェック」と、設定資料の「食い違い」）を、画面を動かして確かめる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-cross.js
-//   E2E_ONLY=write,view で、その組だけを動かす（write, view, marks, ai, look, long, file）
+//   E2E_ONLY=write,view で、その組だけを動かす（write, view, near, marks, ai, look, long, file）
 // ・部品は、比べる設定がある作品でだけ、手のあいたときに読み込む。読み込めなくても、前からの調べ方で動く
 // ・「無視」は、その設定のその言葉だけ。打っている間も、印は言葉について動く
 // ・設定資料の「食い違い」：どの設定も5つの様子のどれかに入る。本文を直して戻ると、消える
 // ・調べても、本文も設定も変えない。外へ何も送らない
 // ・AI に見てもらうのは、キーがあって、ボタンを押したときだけ。送るのは、決められなかった設定と、関係のありそうな文だけ（にせの AI で確かめる）
+// ・言葉の意味のデータは、はじめて「食い違い」を開いたときに1度だけ読み込む。読み込めなくても、ほかは動く
 // ・長い作品でも、画面を待たせない。1ファイル版・オフラインでも動く
 const path = require('path');
 const { chromium } = require('playwright');
@@ -46,7 +47,7 @@ async function setup(browser, dev, o) {
   }, o.theme);
   const got = []; const out = []; await ctx.route((u) => /^https?:$/.test(u.protocol) && !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => { if (!/fonts\.(googleapis|gstatic)\.com/.test(r.request().url())) out.push(r.request().url()); return r.abort(); });
   if (o.cut) await ctx.route(o.cut, (r) => r.abort());
-  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('request', (r) => { const m = /js\/((?:vendor\/)?(?:cross(?:words|gen|act|check|find)|ja-okuri|jaread)\.js)/.exec(r.url()); if (m && !got.includes(m[1])) got.push(m[1]); });
+  const page = await ctx.newPage(); const errs = []; const bin = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('request', (r) => { if (/data\/words\.bin/.test(r.url())) bin.push(r.url()); const m = /js\/((?:vendor\/)?(?:cross(?:words|gen|act|check|find)|ja-okuri|jaread)\.js)/.exec(r.url()); if (m && !got.includes(m[1])) got.push(m[1]); });
   await page.goto(o.url || BASE); await started(page);
   await page.evaluate(async ({ chs, bare, tab }) => {
     const S = Tsuzuri.Store; const L = Tsuzuri.Lore; const p = S.newProject('照合のためし'); p.chapters = chs.map((b, i) => ({ id: 'c' + (i + 1), title: '第' + (i + 1) + '話の題', body: b, memo: '', synopsis: '' }));
@@ -57,7 +58,7 @@ async function setup(browser, dev, o) {
     }
     S.normalize(p); await S.saveProject(p); await Tsuzuri.App.openProject(p.id, tab ? 'lore' : 'write'); if (tab) Tsuzuri.App.navigate('lore', { tab });
   }, { chs: o.chapters || [ONE, TWO], bare: !!o.bare, tab: o.tab || '' });
-  return { ctx, page, errs, got, out };
+  return { ctx, page, errs, got, out, bin };
 }
 const cons = (page) => page.evaluate(() => Tsuzuri.Views.write.state().issues.filter((x) => x.source === 'consistency').map((x) => ({ rule: x.ruleId, text: x.text, at: x.start, same: Tsuzuri.Views.write.state().textarea.value.slice(x.start, x.end) === x.text, msg: x.message })));
 /** 照合が、いまの本文まで終わるのを待つ */
@@ -121,6 +122,28 @@ const T = {
     { const x = await setup(browser, PHONE, { bare: true, tab: 'check' }); ok(/まだ、比べる設定がありません/.test(await x.page.locator('.cross-pane').textContent()) && !x.got.length && !x.errs.length, '設定のない作品では、そう書いて、調べない'); await x.page.getByRole('button', { name: '人物を登録する' }).click(); await x.page.waitForTimeout(100); ok(await x.page.locator('.lore-tab.active', { hasText: '人物' }).count() === 1, '「人物を登録する」で、人物のタブへ'); await x.ctx.close(); }
     { const x = await setup(browser, PHONE, { chapters: [''], tab: 'check' }); await swept(x.page); ok(/まだ本文がありません/.test(await x.page.locator('.cross-lead').textContent()), '本文がないときは、そう書く'); await x.ctx.close(); }
     { const x = await setup(browser, PHONE, { cut: /js\/crossfind\.js/, tab: 'check' }); await x.page.waitForFunction(() => /読み込めませんでした/.test((document.querySelector('.cross-bar') || {}).textContent || '')); ok(true, '部品を読み込めないときは、そう書く'); await x.ctx.unroute(/js\/crossfind\.js/); await x.page.getByRole('button', { name: 'もう一度' }).click(); await swept(x.page); ok((await chips(x.page)).bad >= 2, 'つながったあとに「もう一度」で、調べられる'); await x.ctx.close(); }
+  },
+
+  async near(browser) {
+    console.log('■ 言葉の意味の近い文（data/words.bin）');
+    const THREE = '　黒霧の森では、日ざしが地面まで届いている。\n　|空《そら》は高い。\n　リオは湖で泳いだ。'; const caps = (page) => page.evaluate(() => [...document.querySelectorAll('.cross-at')].map((x) => [x.querySelector('.note-sub') ? x.querySelector('.note-sub').textContent : '', x.querySelector('.cross-word') ? x.querySelector('.cross-word').textContent : '', x.textContent]).filter((x) => /に近い言葉/.test(x[0])));
+    const showAll = async (page) => { await pick(page, 'look'); const n = await page.locator('button.cross-q').count(); for (let i = 0; i < n; i++) { const b = page.locator('button.cross-q').nth(i); if (await b.getAttribute('aria-expanded') === 'false') await b.click(); } await page.waitForTimeout(80); };
+    // 1. はじめて開いたときに、1度だけ読み込む
+    let r = await setup(browser, PHONE, { chapters: [ONE, TWO, THREE] }); await r.page.waitForSelector('.editor-input'); await crossed(r.page); ok(r.bin.length === 0, '書いている間は、言葉のデータを読み込まない'); await lore(r.page); ok(r.bin.length === 1, `「食い違い」を開くと、読み込む（${r.bin.length}回）`); await showAll(r.page); let l = await caps(r.page);
+    ok(l.some((x) => x[0] === '「晴れる」に近い言葉：「日ざし」' && x[1] === '日ざし'), '同じ言葉がなくても、近い言葉の文が並ぶ。どの言葉かも分かる：' + l.map((x) => x[0]).join('／')); ok(!(await r.page.locator('.cross-nodata').count()), '読み込めたときは、断り書きを出さない');
+    await r.page.locator('.cross-at', { hasText: '日ざしが地面' }).first().getByRole('button', { name: '本文で見る' }).click(); await r.page.waitForSelector('.editor-input'); await r.page.waitForTimeout(500); const sel = await r.page.evaluate(() => { const t = Tsuzuri.Views.write.state().textarea; return [Tsuzuri.Views.write.state().ch.id, t.value.slice(t.selectionStart, t.selectionEnd)]; }); ok(sel[0] === 'c3' && /日ざし/.test(sel[1]), '「本文で見る」で、その文へ行く：' + sel.join(' '));
+    await lore(r.page); await r.page.reload(); await started(r.page); await lore(r.page); ok(!r.errs.length && !r.out.length, '外へ何も送らない・エラーなし ' + r.errs.concat(r.out).join(' / ')); await r.ctx.close();
+    // 2. 読み込めないとき：断って、同じ言葉の所だけを並べる。「もう一度」で、読み込んで調べ直す
+    r = await setup(browser, PHONE, { chapters: [ONE, TWO, THREE], cut: /data\/words\.bin/, tab: 'check' }); await swept(r.page); ok(/言葉の意味のデータを読み込めなかった/.test(await r.page.locator('.cross-nodata').textContent()), '読み込めないときは、はっきり書く'); const c0 = await chips(r.page); ok(c0.bad >= 2 && c0.look >= 3, `ほかは、いつもどおり調べられる（食い違い ${c0.bad}・見てほしい ${c0.look}）`); await showAll(r.page); ok((await caps(r.page)).length === 0, '近い言葉の文は、並ばない');
+    const again = r.page.locator('.cross-nodata').getByRole('button', { name: 'もう一度' }); await again.click(); await r.page.waitForSelector('#toast.show'); ok(/読み込めませんでした/.test(await r.page.locator('#toast').textContent()) && await again.isEnabled(), 'まだつながらなければ、そう知らせて、また押せる'); await r.ctx.unroute(/data\/words\.bin/); await again.click(); await r.page.waitForFunction(() => !document.querySelector('.cross-nodata') && Tsuzuri.CrossView.result() && Tsuzuri.CrossView.result().near, null, { timeout: 20000 }); await swept(r.page); await showAll(r.page); ok((await caps(r.page)).length >= 1, 'つながってから押すと、近い言葉の文も並ぶ'); ok(!r.errs.length, 'エラーなし ' + r.errs.join(' / ')); await r.ctx.close();
+    // 3. 届くのがおそいとき：待っていることを書く。途中で離れてもよい
+    r = await setup(browser, PC, { chapters: [ONE, TWO, THREE] }); await r.page.waitForSelector('.editor-input'); let go = null; const held = new Promise((f) => { go = f; }); await r.ctx.route(/data\/words\.bin/, async (q) => { await held; await q.continue().catch(() => {}); }); await r.page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'check' })); await r.page.waitForFunction(() => /言葉の意味のデータを読み込んでいます/.test((document.querySelector('.cross-bar') || {}).textContent || ''), null, { timeout: 20000 }); ok(true, '待っている間は「言葉の意味のデータを読み込んでいます」と出る'); await r.page.evaluate(() => Tsuzuri.App.navigate('home')); await r.page.waitForTimeout(300); go(); await r.page.waitForTimeout(700); await lore(r.page); ok(await r.page.evaluate(() => Tsuzuri.CrossView.result().near === true), '離れて戻っても、届いたデータで調べる'); ok(!r.errs.length, 'エラーなし ' + r.errs.join(' / ')); await r.ctx.close();
+    // 4. 一度読み込めば、つながらなくても使える（data だけの置き場所に残る。版が変わっても、中身が同じなら読み直さない）
+    const c = await browser.newContext({ locale: 'ja-JP' }); await c.route(/fonts\.(googleapis|gstatic)/, (q) => q.abort()); const p = await c.newPage(); const er = []; p.on('pageerror', (e) => er.push(e.message)); await p.addInitScript(() => { if (!/^http/.test(location.protocol)) return; ['tourAutoStarted', 'tourOffered', 'renameNoticed', 'tipsOff'].forEach((k) => localStorage.setItem('tsuzuri.' + k, 'true')); localStorage.setItem('tsuzuri.tutorialVer', '4'); localStorage.setItem('tsuzuri.newsSeen', '"2999-01-01"'); });
+    await p.goto(BASE); await started(p); await p.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await p.waitForTimeout(1500); await p.reload(); await started(p); await p.waitForFunction(() => navigator.serviceWorker.controller); const stock = () => p.evaluate(() => caches.open('tsuzuri-data').then((x) => x.keys()).then((k) => k.map((q) => q.url.replace(/^.*\/data\//, '')))); ok((await stock()).length === 0, 'アプリを開いただけでは、データを取っておかない');
+    await p.evaluate(async () => { const q = Tsuzuri.Sample.create(); await Tsuzuri.Store.saveProject(q); await Tsuzuri.App.openProject(q.id, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'check' }); }); await swept(p); await p.waitForTimeout(400); const s1 = await stock(); ok(s1.length === 1 && /^words\.bin/.test(s1[0]), '「食い違い」を開くと、端末に取っておく：' + s1.join(' ')); await c.setOffline(true); await p.reload(); await started(p); await lore(p); ok(await p.evaluate(() => Tsuzuri.CrossView.result().near === true) && !(await p.locator('.cross-nodata').count()), 'つながっていなくても、近い言葉の文が並ぶ'); ok(!er.length, 'エラーなし ' + er.join(' / ')); await c.close();
+    // 5. 1ファイル版は、データを中に持っている
+    r = await setup(browser, PHONE, { url: 'file://' + path.join(__dirname, '..', 'dist', 'tsuzuri.html'), chapters: [ONE, TWO, THREE] }); await r.page.waitForSelector('.editor-input'); await lore(r.page); await showAll(r.page); ok((await caps(r.page)).some((x) => x[1] === '日ざし'), '1ファイル版でも、近い言葉の文が並ぶ'); ok(!r.errs.length && !r.out.length && !r.bin.length, 'エラーなし・取りに行かない ' + r.errs.concat(r.out, r.bin).join(' / ')); await r.ctx.close();
   },
 
   async marks(browser) {

@@ -7,7 +7,7 @@
  */
 (function (NS) {
   'use strict';
-  /** 比べる部品（合わせて約900KB。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
+  /** 比べる部品（合わせて約1MB。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
   const ENGINE = ['js/vendor/ja-okuri.js', 'js/jaread.js', 'js/crosswords.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js', 'js/wordnear.js'];
   /** 続けて動かす長さ（ミリ秒）。これを過ぎたら、画面に順番をゆずる */
   const SLICE = 24;
@@ -139,7 +139,7 @@
     const W = NS.WordNear; const F = NS.CrossFind; let t0 = now(); const go = async () => { if (now() - t0 < SLICE) return true; await rest(); t0 = now(); return book === b && (!live || live()); };
     const all = []; const from = []; const post = new Map(); // 文、その話の順、言葉 → 出てくる文の番号
     for (let g = 0; g < rs.length; g++) for (const l of rs[g].lines) { if (!l.w) { l.w = F.plain(l.str, l.names); if (!(all.length & 31) && !(await go())) return null; } for (let i = 0; i < l.w.length; i += 3) { const x = post.get(l.w[i]); if (x) x.push(all.length); else post.set(l.w[i], [all.length]); } all.push(l); from.push(g); }
-    const used = [...post.keys()]; const at = new Int32Array(W.size()).fill(-1); used.forEach((v, i) => { at[v] = i; }); const max = Math.log(Math.max(2, all.length / 3)); const weight = Float32Array.from(used, (v) => 0.4 + 0.6 * Math.min(1, Math.log(all.length / post.get(v).length) / max)); // 本文によく出る言葉は、軽くする
+    const used = [...post.keys()]; const at = new Int32Array(W.size()).fill(-1); used.forEach((v, i) => { at[v] = i; }); const max = Math.log(Math.max(2, all.length / 3)); const weight = Float32Array.from(used, (v) => 0.4 + 0.6 * Math.min(1, Math.log((all.length + 1) / post.get(v).length) / max)); // 本文によく出る言葉は、軽くする
     const memo = new Map(); const rowOf = (a) => { let x = memo.get(a); if (!x) { const r = W.row(a, used); const hot = []; for (let i = 0; i < r.length; i++) { r[i] *= weight[i]; if (r[i] >= LOOK.near) hot.push(i); } x = { a, r, hot }; if (memo.size > 120) memo.clear(); memo.set(a, x); } return x; };
     const map = Object.create(null); const stamp = new Int32Array(all.length); let turn = 0; const before = (x, y) => y.n - x.n || x.i - y.i; const items = listOf(b).items; let no = 0;
     for (const it of items) {
