@@ -27,7 +27,8 @@ const REAL = 'js/realmap.js';
 const REAL_ZOOM = 'js/realzoom.js'; // 拡大したときの、くわしい地図（js/views/map-zoom.js が、使うときに読み込む）
 const REAL_WORK = 'js/realwork.js'; // その計算を、画面とは別の所で行う（Web Worker）。1ファイル版では使えないので、画面の中で計算する
 const REAL_DATA = 'data/realmap.bin';
-const LATER = [REAL_DATA];
+const WORDS_DATA = 'data/words.bin'; // 言葉の意味の近さ（js/wordnear.js）。これも、はじめて使ったときに保存する
+const LATER = [REAL_DATA, WORDS_DATA];
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
@@ -106,6 +107,8 @@ if (html.indexOf('<script src="js/notes.js"></script>') > html.indexOf('<script 
   if (html.split('</body>').length !== 2) throw new Error('index.html の </body> が1つではありません');
   const text = readFileSync(join(root, PARTS), 'utf8').replace(/<\/script/gi, '<\\/script');
   html = html.replace('</body>', () => `<script type="text/plain" id="third-party">\n${text}\n</script>\n</body>`);
+  // 言葉の意味のデータも、文字（base64）にして、実行されない <script> に入れておく
+  html = html.replace('</body>', () => `<script type="application/octet-stream" id="words-data">${readFileSync(join(root, WORDS_DATA)).toString('base64')}</script>\n</body>`);
 }
 
 // 現実の地図の部品とデータも埋め込む。部品は関数に包み、データは文字（base64）にして、実行されない <script> に入れておく
