@@ -20,7 +20,10 @@ const TALK = '　村の祭りで、リオは初めて会う人たちに次々と
 
 test('試験の文：見つける数は減らず、合っている文には知らせない（tests/crosscheck/）', () => {
   // どの組も、作ったあとの直しに使っている。はじめて見た文での数は、docs/requests.md と README に書いた
-  [['dev', 275, 263], ['held', 215, 178], ['held2', 192, 170], ['more', 111, 85], ['more2', 119, 102], ['held3', 232, 211]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.equal(r.soft, 0, r.softs.join('\n')); });
+  [['dev', 275, 263], ['held', 215, 178], ['held2', 192, 170], ['more', 111, 85], ['more2', 119, 102], ['held3', 232, 211], ['held4', 60, 48], ['held5', 131, 86], ['more3', 63, 48], ['held6', 41, 31]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.equal(r.soft, 0, r.softs.join('\n')); });
+});
+test('世界の決まり：あてはまる人・時・場所・場合の外の文には、知らせない（tests/crosscheck/rules.txt）', () => {
+  const r = require('./crosscheck/rules.js').measureRules(); assert.ok(r.ok >= 322 && r.bad >= 85, `${r.ok}・${r.bad}`); assert.deepEqual(r.wrong, [], '「平民は魔法を使えない」を、貴族にあてはめない'); assert.ok(r.miss.length <= 7, r.miss.join('\n')); assert.deepEqual(r.twice, [], '1つの決まりから、同じ所に2つ出さない');
 });
 test('どの設定も、かならずどれか1つの様子に入る（黙って落とさない）', async () => {
   for (const w of Object.keys(M.worlds)) {

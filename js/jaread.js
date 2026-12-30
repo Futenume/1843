@@ -217,7 +217,7 @@
     if (C[j].brk === '、' && !C[j].t && C[j + 1] && C[j + 1].ent && ok(C[j + 1].ent)) return { id: C[j + 1].ent, how: 'adn', at: j + 1, sure: 1 };
     const head = C[j]; const headAt = j;
     // 2. この言葉を受ける動きの言葉が、すぐあとの名前を飾っているか（「三百年を生きてきたアイラ」「傷のある男」）
-    if (head.kind === 'n' && !COPULA.test(head.t) && !isSubjWa(head)) {
+    if (head.kind === 'n' && !isCop(head) && !isSubjWa(head)) { // 「素手で切符をつかんだ湊を」の「で」は、言い切りではない
       let k = j; let hop = 0;
       while (k < C.length && hop++ < 5) {
         const c = C[k];
