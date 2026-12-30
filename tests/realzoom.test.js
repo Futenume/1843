@@ -73,6 +73,12 @@ test('同じ所は、いつも同じに見える：もう一度作っても、�
   assert.ok(A1.size > 60, '山と木 ' + A1.size); const hit = D1.filter((q) => A1.has(q)).length; assert.ok(hit > D1.length * 0.85, `となりの紙と同じ山や木 ${hit}/${D1.length}`);
 });
 
+test('緯度・経度の線は、同じ段なら、紙の広さがちがっても同じ間隔（となりの紙や、まわりの下絵と、線がずれない）', () => {
+  const b = base('world'); const seen = [];
+  for (const k of [1, 2, 3, 4]) { const st = [[80, 104], [152, 200], [400, 472]].map(([gw, gh]) => E.geoStep(E.mapGeo(sheet(b, -9, 12, k, { gw, gh })))); assert.strictEqual(new Set(st).size, 1, `${k}段目：${st.join('・')}`); seen.push(st[0]); }
+  assert.ok(seen.every((v, i) => !i || v <= seen[i - 1]) && seen[3] < seen[0], `くわしい段ほど、線はこまかく：${seen.join('・')}`);
+});
+
 test('本人が直した町と名前：拡大しても、直したまま。消した町は、拡大しても出てこない', () => {
   const b = base('c:JPN'); const tokyo = named(b.map.stamps, '東京'); tokyo.name = '竜の都'; tokyo.color = '#aa0000'; const chiba = named(b.map.stamps, '水戸'); const cname = chiba.name; chiba.x += 30; chiba.y += 8; const gone = named(b.map.stamps, '宇都宮'); b.map.stamps = b.map.stamps.filter((s) => s !== gone);
   for (const k of [1, 3]) { const s = sheet(b, 139.6, 35.9, k, { gw: 260, gh: 260 }); assert.ok(!named(s.stamps, '東京'), '東京に戻らない'); const t = s.stamps.find((q) => q.id === tokyo.id); assert.ok(t && t.name === '竜の都' && t.color === '#aa0000'); const c = s.stamps.filter((q) => q.name === cname); assert.strictEqual(c.length, 1, cname + ' は1つだけ'); assert.ok(near(down(s, c[0].x, c[0].y), [chiba.x, chiba.y], 0.2), cname + ' は、動かした所に'); assert.ok(!named(s.stamps, gone.name), gone.name + ' は、消したまま'); }
@@ -170,6 +176,17 @@ test('拡大して置いた木は、拡大したときだけ。町や、設定�
   const u = s.stamps.find((t) => t.gen === 'town' && !s.sheet.src[t.id][1].length); u.entryId = 'e1'; assert.ok(Z.back(b.map, s, was)); const r = b.map.stamps.find((t) => t.entryId === 'e1'); assert.ok(r && r.name === u.name && !r.lv); q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.strictEqual(q.stamps.filter((t) => t.entryId === 'e1').length, 1); assert.strictEqual(q.stamps.filter((t) => t.name === u.name).length, 1);
   // 消したら、もどらない
   s.stamps = s.stamps.filter((t) => t !== u && t.id !== 'k1' && t.id !== 'k2'); assert.ok(Z.back(b.map, s, was)); assert.ok(!b.map.stamps.some((t) => t.entryId === 'e1' || t.name === '竜の山')); q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.ok(!q.stamps.some((t) => t.name === u.name || t.name === '竜の山' || t.id === 'k1'));
+});
+
+test('拡大した所でも、緯度と経度の線は、もとの地図と同じ所を通る（となりの紙とも、つながる）', () => {
+  const b = base('c:JPN'); b.map.style = Object.assign({}, b.map.style, { grid: 'geo' }); const q0 = E.azimuthal(b.map);
+  for (const k of [1, 3]) {
+    const a = sheet(b, 139.6, 35.7, k, { gw: 200, gh: 200 }); const c = sheet(b, 139.9, 35.7, k, { gw: 220, gh: 180 }); assert.strictEqual(a.style.grid, 'geo');
+    for (const s of [a, c]) { const q = E.azimuthal(s); const { X0, Y0, f } = s.sheet; for (const [lo, la] of [[139.5, 35.5], [140, 35.75]]) { const o = q0.to(lo, la); const r = q.to(lo, la); assert.ok(Math.hypot(r[0] - (o[0] * f - X0 * 4), r[1] - (o[1] * f - Y0 * 4)) < 0.6 * f, `倍率 ${k}：${lo}・${la}`); } }
+    const steps = (s) => { const v = E.graticule(s, null).lines.filter((l) => l.axis === 'lat').map((l) => l.v); return v.length > 1 ? Math.round((v[1] - v[0]) * 60) : 0; }; assert.ok(!steps(a) || !steps(c) || steps(a) === steps(c), '線の間隔は、紙の大きさで変わらない');
+  }
+  const w = base('world'); w.map.style = Object.assign({}, w.map.style, { grid: 'latlon' }); const s = sheet(w, 10, 45, 2); assert.strictEqual(s.style.grid, 'geo'); assert.ok(E.graticule(s, E.mapGeo(s)).lines.length > 2);
+  assert.strictEqual(sheet(base('world'), 10, 45, 2).style.grid, 'none');
 });
 
 test('経度・緯度は、データを読み込む前でも、ほぼ同じ値になる（ちがいは1マスの1/20より小さい）', () => {
