@@ -34,6 +34,7 @@
     "e2e:maintenance": "node tests/e2e-maintenance.js",
     "e2e:cross": "node tests/e2e-cross.js",
     "e2e:dateproof": "node tests/e2e-dateproof.js",
-    "e2e:penname": "node tests/e2e-penname.js"
+    "e2e:penname": "node tests/e2e-penname.js",
+    "e2e:planet": "node tests/e2e-planet.js"
   }
 }
