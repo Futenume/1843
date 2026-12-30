@@ -33,7 +33,7 @@ async function setup(browser, dev, o) {
     } catch (e) { /* なし */ }
   }, [o.theme, o.keep]);
   await ctx.route((u) => /^https?:$/.test(u.protocol) && !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => r.abort());
-  const gate = { block: o.block || null }; if (!o.sw) await ctx.route(/real(map|zoom|work)\.(js|bin)/, (r) => (gate.block && gate.block.test(r.request().url()) ? r.abort() : r.continue()));
+  const gate = { block: o.block || null }; if (!o.sw) await ctx.route(/real(map|zoom|work)\.(js|bin)/, async (r) => { const u = r.request().url(); if (gate.hold && /\.bin/.test(u)) await gate.hold; return gate.block && gate.block.test(u) ? r.abort() : r.continue(); });
   const page = await ctx.newPage(); const errs = []; const got = [];
   page.on('pageerror', (e) => errs.push(e.message)); ctx.on('request', (r) => { const m = /(real(?:map|zoom|work)\.(?:js|bin))/.exec(r.url()); if (m) got.push(m[1]); });
   await page.goto(o.url || BASE); await started(page); const phone = !!(dev || PC).hasTouch;
@@ -205,7 +205,7 @@ const G = {
     console.log('■ 空想の地図は、今までどおり・いるときだけ読み込む');
     const t = await setup(browser, PC); const { page, got } = t; await page.evaluate(async () => { const p = Tsuzuri.Store.newProject('空想'); p.maps = [Tsuzuri.MapEngine.newMap('空想の国', { size: 'm', preset: 'continent', seed: 7 })]; await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map'); }); await drawn(page); await page.mouse.move(600, 420); for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(60); } await page.waitForTimeout(900); ok(!got.some((f) => f !== 'realwork.js') && await page.evaluate(() => !Tsuzuri.Views.map.zoomed() && !Tsuzuri.RealMap) && await page.locator('.map-zoombar').isHidden(), '空想の地図では、現実の地図の部品もデータも読み込まない（細かい地形を描く作業場だけ）');
     // 前に作って保存してある、現実の地図を開く
-    await t.make('p:13'); await page.evaluate(() => Tsuzuri.App.saveNow()); got.length = 0; await page.reload(); await started(page); await drawn(page); await ready(page); await page.waitForTimeout(600); ok(!got.includes('realmap.bin') && !got.includes('realwork.js'), `開いただけでは、大きなデータを読まない（${[...new Set(got)].join('・')}）`); const s = await t.zoom(139.4, 35.7, 8); ok(!!s.sheet && got.includes('realmap.bin'), '拡大したときに、はじめて読む'); await t.end();
+    await t.make('p:13'); await page.evaluate(() => Tsuzuri.App.saveNow()); got.length = 0; const times = () => got.filter((f) => f === 'realmap.bin').length; let free; t.gate.hold = new Promise((k) => { free = k; }); await page.reload(); await started(page); ok(await drawn(page).then(() => true, () => false), '開くのに、大きなデータを待たない（届かなくても、地図が出る）'); await page.waitForTimeout(300); free(); t.gate.hold = null; for (let i = 0; i < 100 && !times(); i++) await page.waitForTimeout(100); await page.waitForTimeout(600); ok(times() === 1 && await page.evaluate(() => !Tsuzuri.Views.map.zoomed().sheet), '地図が出て、手が止まっている間に、画面の裏で先に読んでおく（広げるまで、地図は替わらない）'); const s = await t.zoom(139.4, 35.7, 8); ok(!!s.sheet && times() === 1, `拡大したときは、もう読み終わっている（読んだのは ${times()}回）`); await t.end();
   },
 
   async light(browser) {
