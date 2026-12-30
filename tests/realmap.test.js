@@ -7,10 +7,12 @@ const zlib = require('node:zlib');
 
 globalThis.window = globalThis;
 require('../js/mapengine.js');
+require('../js/areas.js');
 require('../js/realmap.js');
 const NS = globalThis.Tsuzuri;
 const R = NS.RealMap;
 const E = NS.MapEngine;
+const A = NS.Areas;
 const packed = fs.readFileSync(path.join(__dirname, '../data/realmap.bin'));
 R.open(new Uint8Array(zlib.gunzipSync(packed)));
 
@@ -224,4 +226,43 @@ test('木を間引く部品は、少ない地図をそのまま返し、多い�
   const B = new Uint8Array(100 * 100).fill(1); const mk = (n) => Array.from({ length: n }, (_, i) => ({ a: 'tree-pine', x: (i * 7.3) % 399, y: (i * 3.1) % 399 })).concat([{ a: 'mountain-1', x: 5, y: 5 }, { a: 'sym-town', x: 9, y: 9, name: '町' }]);
   const few = mk(500); assert.strictEqual(E.thinTrees(few, 100, 4, B, 1, 1), few);
   const many = E.thinTrees(mk(12000), 100, 4, B, 1, 1); assert.strictEqual(many.filter((s) => s.a === 'tree-pine').length, 7000); assert.ok(many.some((s) => s.a === 'mountain-1') && many.some((s) => s.name === '町'));
+});
+
+test('国の色の帯は、国境の線とぴったり重なる（はみ出し・すき間・ぎざぎざが無い）', () => {
+  /** 点から、輪の線までの、いちばん近い長さ（地図の点＝画面の点） */
+  const segD = (p, a, b) => { const vx = b[0] - a[0]; const vy = b[1] - a[1]; const L = vx * vx + vy * vy; const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  const nearOf = (rings, cell) => { const K = cell * 4; const G = new Map();
+    rings.forEach((r) => { for (let i = 0; i < r.length; i++) { const a = r[i]; const b = r[(i + 1) % r.length];
+      const x0 = Math.floor(Math.min(a[0], b[0]) / K); const x1 = Math.floor(Math.max(a[0], b[0]) / K); const y0 = Math.floor(Math.min(a[1], b[1]) / K); const y1 = Math.floor(Math.max(a[1], b[1]) / K);
+      if ((x1 - x0) + (y1 - y0) > 40) continue;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = x + ',' + y; if (!G.has(k)) G.set(k, []); G.get(k).push([a, b]); } } });
+    return (p) => { let best = Infinity; const cx = Math.floor(p[0] / K); const cy = Math.floor(p[1] / K);
+      for (let r = 0; r < 5 && !(best < r * K); r++) for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+        if (r && Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== r) continue;
+        const l = G.get(x + ',' + y); if (l) for (const [a, b] of l) { const d = segD(p, a, b); if (d < best) best = d; } }
+      return best; }; };
+  ['world', 'c:DZA', 'c:JPN'].forEach((id) => {
+    const m = make(id); const own = (m.real && m.real.own) || {}; const keyOf = (o) => (own[o.id] ? own[o.id][0] : o._k) || '';
+    const rings = new Map();
+    m.areas.forEach((ar) => { const c = keyOf(ar).slice(1); if (!c) return; if (!rings.has(c)) rings.set(c, []); A.ringsOf(ar).forEach((r) => rings.get(c).push(r)); });
+    const fn = new Map(); const look = (c) => { if (!fn.has(c)) fn.set(c, rings.has(c) ? nearOf(rings.get(c), m.cell) : null); return fn.get(c); };
+    const d = []; const E0 = m.cell; // 地図のふちの内がわ1マスは、切り落とす所なので見ない
+    m.lines.filter((l) => l.kind === 'border' && keyOf(l)).forEach((ln) => {
+      const codes = keyOf(ln).slice(1).split(','); if (codes.length !== 2) return;
+      const f = codes.map(look); if (!f[0] || !f[1]) return;
+      ln.points.forEach((p) => { if (p[0] < E0 || p[1] < E0 || p[0] > m.gw * m.cell - E0 || p[1] > m.gh * m.cell - E0) return; f.forEach((g) => { const v = g(p); if (isFinite(v)) d.push(v); }); });
+    });
+    assert.ok(d.length > 100, id + ' 国境の点 ' + d.length);
+    const sorted = d.slice().sort((a, b) => a - b);
+    const mid = sorted[Math.floor(sorted.length / 2)];
+    const far = d.filter((v) => v > 4).length / d.length; // 1マス（4点）より離れている割合
+    assert.ok(mid <= 0.5, id + ' 国境の線と帯のふちの、ふつうの開き ' + mid.toFixed(2) + '点');
+    assert.ok(far <= 0.02, id + ' 1マスより離れている所 ' + (100 * far).toFixed(1) + '%');
+  });
+  // 国の中にある別の国（南アフリカの中のレソト）は、くりぬく
+  const za = make('c:ZAF'); const own = (za.real && za.real.own) || {}; const keyOf = (o) => (own[o.id] ? own[o.id][0] : o._k) || '';
+  const q = E.azimuthal(za).to(28.23, -29.47); // レソトの首都マセル
+  const inOf = (code) => za.areas.filter((ar) => keyOf(ar).slice(1) === code).some((ar) => { const rs = A.ringsOf(ar); return A.inRing(q[0], q[1], rs[0]) && !rs.slice(1).some((h) => A.inRing(q[0], q[1], h)); });
+  assert.ok(inOf('LSO'), 'レソトの中はレソトの色');
+  assert.ok(!inOf('ZAF'), 'レソトの中は、南アフリカの色にしない');
 });
