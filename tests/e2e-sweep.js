@@ -81,7 +81,7 @@ const BAD = /\bnull\b|\bundefined\b|\bNaN\b|\[object Object\]/;
     const cv = await page.locator('.map-canvas').boundingBox();
     for (const [fx, fy] of [[0.35, 0.45], [0.55, 0.5], [0.6, 0.6]]) { await page.mouse.click(cv.x + cv.width * fx, cv.y + cv.height * fy); await page.waitForTimeout(100); }
     await page.keyboard.press('Enter'); await page.waitForTimeout(200); await scan('map-measure'); await wide('map-measure');
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === '国に分ける'); if (b) b.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === '自動で国に分ける'); if (b) b.click(); });
     await page.waitForTimeout(600); await scan('map-countries'); await wide('map-countries');
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     await page.evaluate(() => Tsuzuri.App.navigate('lore')); await page.waitForTimeout(300);
