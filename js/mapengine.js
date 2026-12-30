@@ -1123,6 +1123,9 @@
     // offX, offY：画像の左上がワールド座標のどこか（拡大表示用の細かい部分画像）
     offX = offX || 0;
     offY = offY || 0;
+    // ざらつきの模様は、地図の上の場所で決める（一部だけを描いた画像でも、描き始めた所によらず、同じ所は同じ模様になる）
+    const hx = Math.round(offX * res);
+    const hy = Math.round(offY * res);
     const md = mask ? mask.data : null;
     const pal = PALETTES[(map.style && map.style.palette) || 'parchment'] || PALETTES.parchment;
     const shade = !map.style || map.style.hillshade !== false;
@@ -1309,8 +1312,8 @@
         } else {
           c = ramp(pal.ramp, h);
           // 地面の境目を、マス目の角ばりではなく、ゆるやかに波打つ形にする（細かなざらつきも少し残す）
-          const jx = (vnoise(wx * 0.11 + 13.1, wy * 0.11) - 0.5) * 1.7 + (vnoise(wx * 0.5 + 3.3, wy * 0.5) - 0.5) * 0.5 + (hash2(px, py, 1337) - 0.5) * 0.12;
-          const jy = (vnoise(wx * 0.11, wy * 0.11 + 7.7) - 0.5) * 1.7 + (vnoise(wx * 0.5, wy * 0.5 + 5.1) - 0.5) * 0.5 + (hash2(py, px, 1338) - 0.5) * 0.12;
+          const jx = (vnoise(wx * 0.11 + 13.1, wy * 0.11) - 0.5) * 1.7 + (vnoise(wx * 0.5 + 3.3, wy * 0.5) - 0.5) * 0.5 + (hash2(px + hx, py + hy, 1337) - 0.5) * 0.12;
+          const jy = (vnoise(wx * 0.11, wy * 0.11 + 7.7) - 0.5) * 1.7 + (vnoise(wx * 0.5, wy * 0.5 + 5.1) - 0.5) * 0.5 + (hash2(py + hy, px + hx, 1338) - 0.5) * 0.12;
           let b = 0;
           if (B) {
             // まわり4マスの地面の色を、境目がなめらかな曲線になるように混ぜる（拡大しても階段状にならない）
@@ -1452,7 +1455,7 @@
           }
         }
         if (pal.paper) {
-          const n = (hash2(px, py, 99) - 0.5) * pal.paper * 2;
+          const n = (hash2(px + hx, py + hy, 99) - 0.5) * pal.paper * 2;
           c = [c[0] + n, c[1] + n, c[2] + n];
         }
         const o = ((py - T0) * W + px) * 4;

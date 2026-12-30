@@ -360,10 +360,9 @@
     /** 紙の一部の地形を、もっとこまかく（計算は、裏で）。頼めないときは false */
     function detail(x0, y0, x1, y1, res) {
       const m = M(); if (!Q || !m.low || !Q.worker || !NS.MapLand.usable()) return false; if (coming()) return true; // もうすぐ、もっとくわしい紙に替わる
-      const px = (x1 - x0) * 0.25; const py = (y1 - y0) * 0.25; const rx = Math.max(0, Math.floor(x0 - px)); const ry = Math.max(0, Math.floor(y0 - py)); const rw = Math.min(m.W, Math.ceil(x1 + px)) - rx; const rh = Math.min(m.Hpx, Math.ceil(y1 + py)) - ry;
-      if (rw <= 0 || rh <= 0) return true; const k = Math.min(res, Math.sqrt(5e6 / (rw * rh))); if (k < m.res * 1.15) return true;
+      const r = room(m, x0, y0, x1, y1, res); if (!r || r.res < m.res * 1.15) return true; const k = r.res;
       const f = Q.fine; if (f && f.sheet === m.sheet.no && f.res >= k * 0.85 && f.x0 <= Math.max(0, x0) && f.y0 <= Math.max(0, y0) && f.x1 >= Math.min(m.W, x1) && f.y1 >= Math.min(m.Hpx, y1)) return true;
-      quit(Q); const f2 = Q.fine = { sheet: m.sheet.no, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, timer: 0, stop: null }; const q = Q;
+      quit(Q); const f2 = Q.fine = Object.assign(r, { sheet: m.sheet.no, timer: 0, stop: null }); const q = Q;
       f2.timer = setTimeout(() => {
         const n = M(); if (Q !== q || q.fine !== f2 || !n || !n.low || n.sheet.no !== f2.sheet) return;
         f2.stop = grain('s' + f2.sheet, n, f2, (pic) => { const t = M(); if (Q !== q || q.fine !== f2 || !t || !t.low || t.sheet.no !== f2.sheet) return; f2.stop = null; f2.done = true; t.detail = pic; kit.draw(true); });
@@ -371,6 +370,14 @@
     }
 
     // ───── もとの地図の、細かい地形（空想の地図も） ─────
+    /**
+     * 細かい地形を描く範囲と、こまかさ { x0, y0, x1, y1, res }。見えている所のまわりに、25％の余白を付ける（少し動かしただけでは、描き直さない）。
+     * 描き始めは、画素の境目にそろえる（いつ描いた絵も、同じ所なら同じ絵になる）
+     */
+    function room(m, x0, y0, x1, y1, res) {
+      const px = (x1 - x0) * 0.25; const py = (y1 - y0) * 0.25; const l = Math.max(0, x0 - px); const t = Math.max(0, y0 - py); const r = Math.min(m.W, x1 + px); const b = Math.min(m.Hpx, y1 + py);
+      if (r <= l || b <= t) return null; const k = Math.min(res, Math.sqrt(5e6 / ((r - l) * (b - t)))); return { x0: Math.floor(l * k) / k, y0: Math.floor(t * k) / k, x1: r, y1: b, res: k };
+    }
     /** こまかい地形を頼むのを、やめる。a … { fine } を持つ物 */
     function quit(a) { const f = a.fine; a.fine = null; if (!f) return; clearTimeout(f.timer); if (f.stop) f.stop(); }
     /** 地図 d の、f（x0, y0, x1, y1）の地形を、こまかさ f.res で描いてもらい、1枚の絵にして ok に渡す。返り値：とりやめる関数 */
@@ -386,10 +393,9 @@
     /** もとの地図の (x0, y0)〜(x1, y1) の地形を、こまかさ res で、画面の裏で描いてもらう。頼めないときは false（画面の側で、少しずつ描く） */
     function fine(x0, y0, x1, y1, res) {
       const m = M(); if (m.low || !NS.MapLand.usable()) return false; if (L.map !== m.map) { landClear(); L.map = m.map; } const gen = m.terrainGen || 0;
-      const px = (x1 - x0) * 0.25; const py = (y1 - y0) * 0.25; const rx = Math.max(0, Math.floor(x0 - px)); const ry = Math.max(0, Math.floor(y0 - py)); const rw = Math.min(m.W, Math.ceil(x1 + px)) - rx; const rh = Math.min(m.Hpx, Math.ceil(y1 + py)) - ry;
-      if (rw <= 0 || rh <= 0) return true; const k = Math.min(res, Math.sqrt(5e6 / (rw * rh))); if (k < m.res * 1.15) return true;
+      const r = room(m, x0, y0, x1, y1, res); if (!r || r.res < m.res * 1.15) return true; const k = r.res;
       const a = L.fine; if (a && a.gen === gen && a.res >= k * 0.85 && a.x0 <= Math.max(0, x0) && a.y0 <= Math.max(0, y0) && a.x1 >= Math.min(m.W, x1) && a.y1 >= Math.min(m.Hpx, y1)) return true;
-      quit(L); const f = L.fine = { gen, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, timer: 0, stop: null };
+      quit(L); const f = L.fine = Object.assign(r, { gen, timer: 0, stop: null });
       const live = () => { const n = M(); if (L.fine !== f || !n || n.low || n.map !== L.map) return null; if ((n.terrainGen || 0) !== gen) { quit(L); kit.draw(true); return null; } return n; };
       f.timer = setTimeout(() => { const n = live(); if (n) f.stop = grain(landKey(n), n, f, (pic) => { const t = live(); if (!t) return; f.stop = null; t.detail = pic; kit.draw(true); }); }, 160);
       return true;
@@ -535,7 +541,7 @@
     /** 数え方 a（place() で控えたもの）の座標 → いま見せている地図の座標 */
     function mover(a) { return (x, y) => toSheet(...(a ? [(x + a.X0 * CELL) / a.f, (y + a.Y0 * CELL) / a.f] : [x, y])); }
 
-    return { open, close, landKey, wish, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, fine, drawing, coming, wanted, tool, away, limits, toSheet, place, mover, fixed, inside, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming() || !!Q.adopting, busy: M() ? busy(M()) : '', sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
+    return { open, close, landKey, room, wish, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, fine, drawing, coming, wanted, tool, away, limits, toSheet, place, mover, fixed, inside, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming() || !!Q.adopting, busy: M() ? busy(M()) : '', sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
   }
 
   NS.MapZoom = { make, load, stampsOf, TOOLS };

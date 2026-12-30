@@ -4245,17 +4245,14 @@
       if (!M) return;
       M.detailTimer = 0;
       if (M.navigating) return;
-      const padX = (x1 - x0) * 0.25;
-      const padY = (y1 - y0) * 0.25;
-      const rx = Math.max(0, Math.floor(x0 - padX));
-      const ry = Math.max(0, Math.floor(y0 - padY));
-      const rw = Math.min(M.W, Math.ceil(x1 + padX)) - rx;
-      const rh = Math.min(M.Hpx, Math.ceil(y1 + padY)) - ry;
-      if (rw <= 0 || rh <= 0) return;
-      const pw = Math.ceil(rw * res);
-      const ph = Math.ceil(rh * res);
-      if (pw * ph > 6e6) return; // 大きすぎる場合はあきらめる
-      const job = { cancel: false, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, res };
+      const r = ZOOM.room(M, x0, y0, x1, y1, res);
+      if (!r || r.res < M.res * 1.15) return; // 基本の絵と、こまかさがほとんど変わらない
+      const k = r.res;
+      const rx = r.x0;
+      const ry = r.y0;
+      const pw = Math.ceil((r.x1 - rx) * k);
+      const ph = Math.ceil((r.y1 - ry) * k);
+      const job = { cancel: false, x0: rx, y0: ry, x1: r.x1, y1: r.y1, res: k };
       if (M.detailJob) M.detailJob.cancel = true;
       M.detailJob = job;
       const canvas = document.createElement('canvas');
@@ -4278,14 +4275,14 @@
         while (y < ph && performance.now() - t0 < budget) {
           const y2 = Math.min(ph, y + rows);
           const t1 = performance.now();
-          E.renderTerrain(M.map, M.H, M.B, img, 0, y, pw, y2, res, null, rx, ry);
+          E.renderTerrain(M.map, M.H, M.B, img, 0, y, pw, y2, k, null, rx, ry);
           rows = Math.max(1, Math.min(48, Math.round(((y2 - y) * 4) / Math.max(0.25, performance.now() - t1))));
           y = y2;
         }
         sliceUsed(t0);
         if (y < ph) { requestAnimationFrame(step); return; }
         g.putImageData(img, 0, 0);
-        M.detail = { canvas, x: rx, y: ry, w: pw / res, h: ph / res, res, ready: true };
+        M.detail = { canvas, x: rx, y: ry, w: pw / k, h: ph / k, res: k, ready: true };
         M.detailJob = null;
         draw(true);
       };

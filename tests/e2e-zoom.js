@@ -211,13 +211,13 @@ const G = {
   async light(browser) {
     console.log('■ 軽さ：細かい地形は画面の裏で。同じ絵を描き直さない');
     const BIG = { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 }; let json = ''; const shots = [];
-    // 画面の側で地形を描いた回数、裏から届いた物、国の縁の絵（地図の1単位を0.75画素で描く）に線を引いた回数、「詳細」を作り直した回数
+    // 画面の側で地形を描いた回数、裏に頼んだ絵の数と、裏から届いた物（1枚の絵は、横長の帯に分かれて届く）、国の縁の絵（地図の1単位を0.75画素で描く）に線を引いた回数、「詳細」を作り直した回数
     const spy = () => {
-      const N = window.__n = { ground: 0, got: [], soft: 0, pane: 0 }; const E = Tsuzuri.MapEngine; const r0 = E.renderTerrain; E.renderTerrain = function (...a) { N.ground++; return r0.apply(E, a); };
+      const N = window.__n = { ground: 0, paint: 0, got: [], soft: 0, pane: 0 }; const L = Tsuzuri.MapLand; const p0 = L.paint; L.paint = function (...a) { N.paint++; return p0.apply(L, a); }; const E = Tsuzuri.MapEngine; const r0 = E.renderTerrain; E.renderTerrain = function (...a) { N.ground++; return r0.apply(E, a); };
       const W = window.Worker; window.Worker = class extends W { constructor(u, o) { super(u, o); this.addEventListener('message', (e) => N.got.push([e.data.t, e.data.sheet ? 1 : 0, !!(e.data.img && e.data.img.close)].join())); } };
       const P = CanvasRenderingContext2D.prototype; const s0 = P.stroke; P.stroke = function (...a) { const m = Tsuzuri.Views.map.current(); if (m && this.canvas.width === Math.ceil(m.gw * m.cell * 0.75) && this.canvas.height === Math.ceil(m.gh * m.cell * 0.75)) N.soft++; return s0.apply(this, a); };
     };
-    const zero = (page) => page.evaluate(() => { const N = window.__n; N.ground = 0; N.soft = 0; N.pane = 0; N.got.length = 0; }); const seen = (page) => page.evaluate(() => window.__n);
+    const zero = (page) => page.evaluate(() => { const N = window.__n; N.ground = 0; N.paint = 0; N.soft = 0; N.pane = 0; N.got.length = 0; }); const seen = (page) => page.evaluate(() => window.__n);
     /** 絵が落ち着くまで待って、地図の画面の色を、粗く拾う */
     const look = async (page) => { let was = ''; let now = null; for (let i = 0; i < 40; i++) { await page.waitForTimeout(350); now = await page.evaluate(() => { const c = document.querySelector('.map-stage canvas'); const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, o.width, o.height).data; const out = []; for (let y = 20; y < o.height - 260; y += 9) for (let x = 5; x < o.width; x += 9) { const k = (y * o.width + x) * 4; out.push(d[k], d[k + 1], d[k + 2]); } return out; }); const k = now.join(); if (i > 3 && k === was) break; was = k; } return now; };
     for (const block of [null, /realwork\.js/]) {
@@ -225,7 +225,7 @@ const G = {
       json = await page.evaluate(async (j) => { const p = Tsuzuri.Store.newProject('空想'); p.maps = [j ? JSON.parse(j) : Tsuzuri.MapEngine.newMap('空想の国', { size: 'large', preset: 'continent', seed: 7, countries: 6, towns: 20, names: true })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map'); return JSON.stringify(Tsuzuri.Views.map.current()); }, json);
       await drawn(page); const d = await page.evaluate(() => { const c = document.querySelector('.map-stage canvas'); return c.width / c.getBoundingClientRect().width; }); if (!block) ok(d > 1.9 && d <= 2.05, `画面の細かい端末でも、地図の絵は1点を2画素まで（${d.toFixed(2)}）`);
       await zero(page); await t.pinch(206, 400, 4.5); await t.drag(206, 400, 150, 330); const a = await look(page); let n = await seen(page); shots.push(a);
-      if (!block) ok(n.ground === 0 && n.got.some((q) => q === 'detail,0,true'), `空想の地図を拡大しても、画面の側では地形を計算しない（裏から ${n.got.join('・')}）`);
+      if (!block) ok(n.ground === 0 && n.got.length > 2 && n.got.every((q) => q === 'base,0,true'), `空想の地図を拡大しても、画面の側では地形を計算しない（裏に ${n.paint}枚、届いた帯 ${n.got.length}）`);
       else { ok(n.ground > 0, '裏で計算できないときは、画面の側で、少しずつ描く'); const df = shots[0].reduce((q, v, i) => q + Math.abs(v - shots[1][i]), 0) / shots[0].length; ok(df < 1.2, `どちらで描いても、同じ絵になる（色のちがい 平均 ${df.toFixed(2)}／255）`); }
       // 筆：裏から届いた細かい地形の上でも、塗った所だけがすぐ変わり、手を止めると、細かい地形もそろう
       await zero(page); await page.evaluate(() => { const b = document.querySelector('.map-tool[data-tool="water"]'); b.click(); }); await page.waitForTimeout(500); await page.evaluate(() => { const b = document.querySelector('.map-inspector button[title="パネルを閉じる"]'); if (b && b.getBoundingClientRect().height) b.click(); }); await page.waitForTimeout(500);
@@ -234,7 +234,7 @@ const G = {
     }
     const t = await setup(browser, BIG); const { page } = t; await page.evaluate(spy); await t.make('c:JPN'); await page.evaluate(() => { new MutationObserver(() => { window.__n.pane++; }).observe(document.querySelector('.map-inspector'), { childList: true }); });
     // 中くらいの拡大（まだ、くわしい地図に替わらない大きさ）で、動かす
-    await t.zoom(138.5, 36, 3.4); await look(page); await zero(page); await t.drag(206, 420, 90, 260); await look(page); let n = await seen(page); ok(!(await t.state()).sheet && n.ground === 0 && n.got.join() === 'detail,0,true', `日本の地図を動かしたとき、画面の側では地形を計算しない（裏から ${n.got.join('・')}）`); ok(n.soft === 0, '国の縁のやわらかい色は、動かすたびに描き直さない'); ok(n.pane === 0, '動かしただけでは、隠れている「詳細」を作り直さない');
+    await t.zoom(138.5, 36, 3.4); await look(page); await zero(page); await t.drag(206, 420, 90, 260); await look(page); let n = await seen(page); ok(!(await t.state()).sheet && n.ground === 0 && n.paint === 1 && n.got.length > 0 && n.got.every((q) => q === 'base,0,true'), `日本の地図を動かしたとき、画面の側では地形を計算しない（裏に ${n.paint}枚、届いた帯 ${n.got.length}）`); ok(n.soft === 0, '国の縁のやわらかい色は、動かすたびに描き直さない'); ok(n.pane === 0, '動かしただけでは、隠れている「詳細」を作り直さない');
     const s = await t.zoom(138.5, 36, 2.4); await look(page); await zero(page); await t.drag(206, 420, 180, 390); await look(page); n = await seen(page); ok(!!s.sheet && n.ground === 0 && n.pane === 0, `くわしい地図を動かしたときも、同じ（画面の側の地形の計算 ${n.ground}回・「詳細」の作り直し ${n.pane}回）`);
     // 押して国を選べば、「詳細」は今までどおり出る
     await t.press('.map-topbar button[title*="全体"]'); await t.plain(); await page.waitForTimeout(600); await zero(page); const o = await t.at(138.2, 36.2); await t.click(...o); await page.waitForTimeout(500); n = await seen(page); ok(n.pane > 0 && (await t.sel()).length === 1, '押して選ぶと、「詳細」は今までどおり出る'); await t.end();
@@ -242,8 +242,8 @@ const G = {
 
   async fail(browser) {
     console.log('■ 計算をする所が動かない・データを読めない');
-    let t = await setup(browser, PC); await t.make('c:JPN'); t.gate.block = /realwork\.js/; let s = await t.zoom(139.7, 35.9, 6); ok(!!s.sheet && s.slow, '画面の裏で計算できないときは、画面の中で計算する'); await t.end();
-    t = await setup(browser, PHONE); await t.make('c:JPN'); await t.page.evaluate(() => Tsuzuri.App.saveNow()); await t.page.reload(); await started(t.page); await drawn(t.page); await ready(t.page); await t.page.waitForTimeout(300); t.gate.block = /realmap\.bin/; const told = t.page.evaluate(() => new Promise((done) => { const el = document.querySelector('.zoom-say'); const o = new MutationObserver(() => { if (/作れませんでした|通信できる所で/.test(el.textContent)) { o.disconnect(); done(el.textContent); } }); o.observe(el, { childList: true, characterData: true, subtree: true }); setTimeout(() => done(''), 20000); }));
+    let t = await setup(browser, PC, { block: /realwork\.js/ }); await t.make('c:JPN'); let s = await t.zoom(139.7, 35.9, 6); ok(!!s.sheet && s.slow, '画面の裏で計算できないときは、画面の中で計算する'); await t.end();
+    t = await setup(browser, PHONE); await t.make('c:JPN'); await t.page.evaluate(() => Tsuzuri.App.saveNow()); t.gate.block = /realmap\.bin/; await t.page.reload(); await started(t.page); await drawn(t.page); await ready(t.page); await t.page.waitForTimeout(300); const told = t.page.evaluate(() => new Promise((done) => { const el = document.querySelector('.zoom-say'); const o = new MutationObserver(() => { if (/作れませんでした|通信できる所で/.test(el.textContent)) { o.disconnect(); done(el.textContent); } }); o.observe(el, { childList: true, characterData: true, subtree: true }); setTimeout(() => done(''), 20000); }));
     await t.zoom(139.7, 35.9, 6); ok(/くわしい地図/.test(await told), '読めないときは、そう知らせる：' + await told); s = await t.state(); ok(!s.sheet && !!(await t.find('東京')), 'もとの地図は、そのまま使える'); const q = await t.find('東京'); await t.click(q.x, q.y); ok((await t.sel()).join() === 'stamp:東京', '選ぶこともできる'); t.gate.block = null; await t.page.evaluate(() => window.dispatchEvent(new Event('online'))); s = await t.settle(); ok(!!s.sheet, '通信が戻ると、くわしい地図になる'); await t.end();
   },
 
