@@ -8879,14 +8879,14 @@
     } }, list.map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
     return [
       UI.field('地図に重ねる線', pick, cur === 'none' ? '緯度と経度の線や、マス目を、地図の上に重ねられます。' : null),
-      cur === kind ? lineKey(m, q) : null,
+      cur === kind ? lineNote(m, q) : null,
       cur === 'square' || cur === 'hex' ? UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) })) : null,
       cur === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
         h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
     ];
   }
   /** 緯度と経度の線の見方 */
-  function lineKey(m, q) {
+  function lineNote(m, q) {
     const has = (v) => !q || q.marks.some((l) => l.v === v);
     const both = (a, b) => [a, b].filter(has).map((v) => MARK_NAME[v]).join('・');
     const row = (look, ...text) => h('li', null, h('i', { class: 'line-look' + (look ? ' ' + look : ''), 'aria-hidden': 'true' }), h('span', null, ...text));

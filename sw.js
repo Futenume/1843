@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'afed2cdf21aa';
+const VERSION = 'd068fcb33f42';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "10e734e0456d87b6",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "47de6c5977b71044",
-  "js/version.js": "fea865e70a23bee9",
+  "js/version.js": "cd0a711d792ee888",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -87,7 +87,7 @@ const FILES = {
   "js/views/map-zoom.js": "cbbbff6e0040955b",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
-  "js/views/map.js": "0eb4d381dec292e6",
+  "js/views/map.js": "40a455f4ea164ef1",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "d5549ee03371b2a6",
