@@ -80,6 +80,7 @@
     epub: { path: '「電子書籍（EPUB）で書き出す」', work: true, go: () => NS.PublishDialog.openEpub(chapter()) },
     manuscript: { path: '「原稿用紙・応募書式で印刷」', work: true, go: () => NS.Manuscript.open() },
     prize: { path: '「新人賞に応募する」', go: () => NS.PrizeDialog.open() },
+    dateproof: { path: '「書いた日の証拠」', work: true, go: () => NS.DateProofDialog.open() },
 
     // 設定
     view: { path: '設定の「表示・入力」', go: settings('view') },
@@ -93,6 +94,10 @@
     ai: { path: '設定の「AI」', go: settings('ai') },
     security: { path: '設定の「セキュリティ」', go: settings('security') },
     data: { path: '設定の「データ」', go: settings('data') },
+    penname: { path: '設定の「データ」の「ペンネーム」', label: '「ペンネーム」を開く', go: () => {
+      A().openSettings('data');
+      setTimeout(() => { const el = document.querySelector('.modal .pen-name'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); // 上の shape と同じ
+    } },
   };
 
   /** いま行ける所か（作品を開いていないと行けない所がある） */

@@ -2296,6 +2296,58 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .rights-more a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 .rights:focus { outline: none; }
 .rights-parts { margin: 0; font: 12px/1.6 var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 書いた日の証拠（js/views/dateproof-dialog.js） */
+.dp { line-height: 1.75; word-break: auto-phrase; }
+.dp:focus { outline: none; }
+.dp p { margin: 0; }
+.dp .small { color: var(--ink-2); }
+.dp-lead { font-size: 15px; }
+.dp-box { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); }
+.dp-box h3, .dp-title { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14.5px; }
+.dp-box h3 .icon { color: var(--accent); }
+.dp-go { display: grid; gap: 8px; justify-items: start; }
+.dp-mine { display: flex; align-items: flex-start; gap: 7px; color: var(--ink); }
+.dp-mine .icon { flex: none; margin-top: 4px; color: var(--accent); }
+.dp-auto { cursor: pointer; }
+.dp-warn { padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; }
+.dp .dp-warn { color: var(--ink); }
+.dp-limit { padding-left: 10px; border-left: 3px solid var(--line-strong); }
+.dp-list { display: grid; gap: 8px; }
+.dp-item { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.dp-item.is-hit { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.dp-item .row { margin-top: 4px; }
+/* 状態は、色だけでなく、言葉と印でも分ける */
+.dp-chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; line-height: 1.8; color: var(--ink-2); }
+.dp-chip.is-done { border-color: transparent; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.dp-chip.is-wait { border-style: dashed; }
+.dp-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.dp-guide h4 { margin: 8px 0 0; font-size: 14.5px; }
+.dp-who { display: grid; gap: 6px; justify-items: start; }
+.dp-who strong, .dp-sub, .pen-now, .dp-book-name { overflow-wrap: anywhere; }
+.dp-book .dp-lead > strong { margin-right: 14px; }
+.dp-book-name { display: inline-block; max-width: 100%; }
+/* 書き進めた記録：1行が、残した証拠1つ。下の線の長さが、その時の文字数 */
+.dp-bars { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.dp-bar { display: grid; grid-template-columns: 1fr auto minmax(58px, auto) 74px; align-items: baseline; gap: 0 10px; padding: 7px 0 9px; border-bottom: 1px solid var(--line); }
+.dp-bar-time { margin-left: 7px; font-size: 12.5px; color: var(--ink-2); }
+.dp-bar-gain { text-align: right; font-size: 13px; color: var(--ink-2); }
+.dp-bar-state { display: inline-flex; align-items: center; justify-self: end; gap: 2px; font-size: 12.5px; color: var(--ink-2); }
+.dp-bar-state .icon { color: var(--accent); }
+.dp-bar-line, .dp-bar-note { grid-column: 1 / -1; }
+.dp-bar-line { height: 6px; margin-top: 5px; }
+.dp-bar-line > span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.pen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pen-now { font-size: 16px; }
+.pen-edit .bk-notes { line-height: 1.7; }
+@media (pointer: coarse) { .pen-go, .pen-edit :is(.input, label.check) { min-height: 44px; } }
+.dp-from { padding-top: 12px; border-top: 1px solid var(--line); }
+.dp-from p { margin: 0; color: var(--ink-2); line-height: 1.7; }
+@media (pointer: coarse) {
+  .dp .btn { min-height: 44px; }
+  .dp .btn-icon, .dp-item .btn:not(:has(span)) { min-width: 44px; }
+  .dp-link, .dp-from .link-btn { min-height: 44px; }
+}
 .tour-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tour-feedback p { flex: 1 1 240px; }
 @media (max-width: 759px), (pointer: coarse) {
