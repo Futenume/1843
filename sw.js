@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'c6e4a18fc1b4';
+const VERSION = 'f36b74bd2613';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "19b0539810621bb9",
+  "index.html": "ba151a72c0857e2a",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "06446d42e444f179",
-  "js/version.js": "940b67b0c381265a",
+  "css/app.css": "37ddf22ea6cb81ae",
+  "js/version.js": "bcb745a8ad7051c8",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,7 +34,8 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "1f8f97c7714fd4f8",
+  "js/planet.js": "19cbc50077f7d9a9",
+  "js/worldrules.js": "131be0530ac436f8",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
@@ -65,8 +66,8 @@ const FILES = {
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "2ac4d895d38bd73c",
-  "js/askdata.js": "2ea487bd40045fd4",
-  "js/askwords.js": "a893e747a4ed75cc",
+  "js/askdata.js": "91db4c76a358c59a",
+  "js/askwords.js": "569530f158dd96a6",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
@@ -74,7 +75,7 @@ const FILES = {
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
   "js/views/editor.js": "7f6a7f9d5cf1ddd2",
-  "js/views/lore.js": "9ff0f1e53c1568de",
+  "js/views/lore.js": "fe72c2603bb1e8c5",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",

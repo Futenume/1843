@@ -32,6 +32,7 @@ test('補助動詞・形式名詞をひらく（オンにしたときだけ。�
 });
 
 test('舞台（惑星）：本文の月・太陽の数、一日・一年の長さ、季節、地球の地名を照らし合わせる', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   const W = globalThis.Tsuzuri.WorldRules;
   const st = W.normSetting({ kind: 'planet', name: 'アルテア', dayHours: 30, yearDays: 400, moons: 2, suns: 1, seasons: 'no', noEarth: true });
@@ -51,6 +52,7 @@ test('舞台（惑星）：本文の月・太陽の数、一日・一年の長�
 });
 
 test('舞台（惑星）：設定どうしの矛盾（大気・水・重力・気温と、人物・生物）', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const W = globalThis.Tsuzuri.WorldRules;
@@ -82,6 +84,7 @@ test('舞台（惑星）：設定どうしの矛盾（大気・水・重力・�
 });
 
 test('舞台（惑星）：大きさと重力から星の密度を出し、主人公の出自（転生・転移）と照らし合わせる', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const W = globalThis.Tsuzuri.WorldRules;
@@ -1008,6 +1011,7 @@ test('時間がかかりすぎない：とても長い漢字の並び・閉じ�
 });
 
 test('世界観ルール：単位・お金・暦・時計・文明・外来語を、この世界の言い方に換算して指摘する', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   const { WorldRules: W } = globalThis.Tsuzuri;
   assert.equal(W.parseNum('二百五十'), 250);
@@ -1147,6 +1151,7 @@ test('範囲を詳しい地図にする：拡大・縮尺・引き継ぎ・切�
 });
 
 test('生物の図：大きさの読み取り（数・漢数字・この世界の単位・たとえ）', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const C = globalThis.Tsuzuri.Creature;
@@ -1185,6 +1190,7 @@ test('生物の図：大きさの読み取り（数・漢数字・この世界�
 });
 
 test('生物の図：全部の形を描ける・大きさと体重の目安・SVG として正しい・名前は文字として扱う', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const C = globalThis.Tsuzuri.Creature;
@@ -1257,6 +1263,7 @@ test('生物の図：全部の形を描ける・大きさと体重の目安・SV
 });
 
 test('生物の図：地図に置く素材として登録し、形が変われば描き直し、消えれば外す', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   require('../js/mapassets.js');
@@ -1280,6 +1287,7 @@ test('生物の図：地図に置く素材として登録し、形が変われ�
 });
 
 test('生物の図：作者が描いた絵を大きさに合わせて並べ、書き込みの印を付ける', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   require('../js/mapassets.js');
@@ -1318,6 +1326,7 @@ test('生物の図：作者が描いた絵を大きさに合わせて並べ、�
 });
 
 test('年表の時期：暦・年・月・季節・日を読み、出来事の間（「15年後」など）を出す', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   const W = globalThis.Tsuzuri.WorldRules;
   const months = ['睦月', '如月', '弥生', '卯月', '皐月', '水無月', '文月', '葉月', '長月', '神無月', '霜月', '師走'];
@@ -1354,6 +1363,7 @@ test('年表の時期：暦・年・月・季節・日を読み、出来事の�
 });
 
 test('年表の時期：その世界の月日で、間を数える。月日のない世界では、「か月」を使わない', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   const W = globalThis.Tsuzuri.WorldRules;
   const gaps = (sp, l) => l.map(([a, b]) => { const g = W.whenGap(W.parseWhen(a, [], sp && sp.n), W.parseWhen(b, [], sp && sp.n), sp); return g.text; });
@@ -1410,6 +1420,7 @@ test('地図の到達圏：道は速く、森や山は遅く、海は渡らず�
 });
 
 test('生物の大きさくらべ：同じ縮尺で小さい順に並べ、小さなものは拡大して添える', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const C = globalThis.Tsuzuri.Creature;
@@ -1455,6 +1466,7 @@ test('生物の図：絵の背景を透明にする（縁からつながる紙�
 });
 
 test('設定チェック：生物の大きさの描写が設定と大きく違うと知らせる（距離は見ない・この世界の単位も換算）', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   require('../js/creature.js');
   const entries = [
@@ -1822,6 +1834,7 @@ test('台詞集：人物ごとに台詞を集める・話さなかった形（�
 });
 
 test('地図と舞台：世界地図の縮尺・気候帯・極の氷が、舞台の星の大きさと気温・水に合う', () => {
+  require('../js/planet.js');
   require('../js/worldrules.js');
   const W = globalThis.Tsuzuri.WorldRules;
   const E = MapEngine;
