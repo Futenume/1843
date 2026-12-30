@@ -23,7 +23,7 @@ map-reshape/map-erase｜地図の国を1つ消したい
 map-set｜地図の設定はどこ
 map-set｜地図の設定が見つからない
 map-set/map-dist｜地図の縮尺を変える場所が分かりません
-map-set/map-range｜国の塗り方を変えたいけど設定がどこにあるか分からない
+map-set/map-range/map-paint｜国の塗り方を変えたいけど設定がどこにあるか分からない
 map-nation｜新しい国を地図に足したい
 map-nation｜自動で国を作って
 map-nation｜自分で国の形を描くには
