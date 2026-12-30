@@ -118,5 +118,5 @@ test('同じ字がどこまでも続く本文や設定でも、すぐ終わる',
 });
 test('部品の一覧：読み込む順に、ファイルがそろっている。画面の外でも使える作り', () => {
   X.ENGINE.forEach((f) => assert.ok(fs.existsSync(path.join(root, f)), f)); const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'); X.ENGINE.concat('js/cross.js', 'js/views/cross.js').forEach((f) => assert.ok(sw.includes(f), `オフラインでも使える：${f}`));
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'); X.ENGINE.forEach((f) => assert.ok(!html.includes(f), `はじめからは読み込まない：${f}`)); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(X.ENGINE.concat('js/cross.js').map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('')), '調べる部品は、通信しない');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'); X.ENGINE.forEach((f) => assert.ok(!html.includes(f), `はじめからは読み込まない：${f}`)); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(X.ENGINE.filter((f) => f !== 'js/wordnear.js').concat('js/cross.js').map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('')), '調べる部品は、通信しない（js/wordnear.js は、同じ置き場所の data/words.bin を読むだけ。tests/wordnear.test.js）');
 });
