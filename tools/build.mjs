@@ -12,11 +12,15 @@ let html = readFileSync(join(root, 'index.html'), 'utf8');
 // 版：アプリのファイル（版の札を除く）とサービスワーカーの作りの中身のハッシュ。中身が変わらなければ版も日付も変わらない。
 // sw.js には、ファイルごとの中身のハッシュも書き込む（取り込むときに確かめ、変わったファイルだけ取り寄せる）。
 const VERSION_FILE = 'js/version.js';
-// 創作ノートの読み取りの部品（一覧は js/notes.js の ENGINE）。AI ライブラリと同じく、使うときに読み込む
-const ENGINE = [...((/const ENGINE = \[([^\]]+)\]/.exec(readFileSync(join(root, 'js/notes.js'), 'utf8')) || [])[1] || '').matchAll(/'(js\/[^']+)'/g)].map((m) => m[1]);
+// 使うときに読み込む部品（AI ライブラリと同じ）。一覧は、それぞれのファイルの ENGINE に書いてある
+const partsOf = (file) => {
+  const list = [...((/const ENGINE = \[([^\]]+)\]/.exec(readFileSync(join(root, file), 'utf8')) || [])[1] || '').matchAll(/'(js\/[^']+)'/g)].map((m) => m[1]);
+  if (list.length < 2) throw new Error(file + ' の ENGINE（部品の一覧）を読めません'); return list;
+};
+const ENGINE = partsOf('js/notes.js'); // 創作ノートの読み取り
+const CROSS = partsOf('js/cross.js'); // 設定と本文の照合
 // ほかの人が作った部品の決まり（js/rights.js から開く）。オフラインでも読めるよう一緒に保存し、1ファイル版には埋め込む
 const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
-if (ENGINE.length < 2) throw new Error('js/notes.js の ENGINE（読み取りの部品の一覧）を読めません');
 // 現実の地図：部品（js/views/map-real.js が、使うときに読み込む）は、ほかのファイルと一緒に保存しておく。
 // データは大きいので、入れるときには取り寄せず、はじめて使ったときに保存する（sw.js の LATER）
 const REAL = 'js/realmap.js';
@@ -30,7 +34,7 @@ const LATER = [REAL_DATA];
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, REAL, REAL_ZOOM, REAL_WORK, 'privacy.html', PARTS, ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, ...CROSS, REAL, REAL_ZOOM, REAL_WORK, 'privacy.html', PARTS, ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
@@ -83,13 +87,13 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   html = html.replace(tag, () => `<script>\n// js/vendor/anthropic-sdk.js（AI ライブラリ。1ファイル版に埋め込み）\n${js}\n</script>\n${tag}`);
 }
 
-// 創作ノートの読み取りの部品も埋め込む（合わせて約 760 KB）。関数に包んでおき、創作ノートをオンにして開いたときに、はじめて動かす
-{
-  const tag = '<script src="js/notes.js"></script>';
+// 創作ノートの読み取りの部品（合わせて約 760 KB）と、設定と本文の照合の部品（約 660 KB）も埋め込む。関数に包んでおき、使うときに、はじめて動かす
+[['js/notes.js', ENGINE, '__tsuzuriGather', '創作ノートの読み取りの部品'], ['js/cross.js', CROSS, '__tsuzuriCross', '設定と本文の照合の部品']].forEach(([file, list, name, what]) => {
+  const tag = `<script src="${file}"></script>`;
   if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
-  const js = ENGINE.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
-  html = html.replace(tag, () => `<script>\n// 創作ノートの読み取りの部品（1ファイル版に埋め込み。js/notes.js の load() が、使うときに動かす）\nglobalThis.__tsuzuriGather = function () {\n${js}\n};\n</script>\n${tag}`);
-}
+  const js = list.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
+  html = html.replace(tag, () => `<script>\n// ${what}（1ファイル版に埋め込み。${file} の load() が、使うときに動かす）\nglobalThis.${name} = function () {\n${js}\n};\n</script>\n${tag}`);
+});
 
 // ほかの人が作った部品の決まりも、部品といっしょに入れる（スクリプトとしては動かない、ただの文。js/rights.js が見せる）。
 // 埋め込むスクリプトの中にも </body> という文字があるので、スクリプトを埋め込む前に入れる

@@ -79,8 +79,8 @@ test('質問する：答えの題や、書いてある見本で聞くと、そ�
   assert.deepEqual(bad, []);
 });
 
-test('質問する：試験問題（1313問）に、正しく答える', () => {
-  for (const name of ['dev', 'held', 'held2', 'held3', 'held4', 'skill', 'maintenance', 'notes', 'realmap', 'nations', 'zoom', 'rights', 'dateproof', 'kuten', 'terms']) {
+test('質問する：試験問題（1344問）に、正しく答える', () => {
+  for (const name of ['dev', 'held', 'held2', 'held3', 'held4', 'skill', 'maintenance', 'notes', 'realmap', 'nations', 'zoom', 'rights', 'dateproof', 'kuten', 'terms', 'check']) {
     const r = measure(name);
     assert.ok(r.first / r.total >= 0.99, `${name}：いちばん上 ${r.first}/${r.total}　${r.miss.slice(0, 5).map((m) => m[1])}`);
     assert.equal(r.wrong[2], 0, `${name}：はっきり、違う答えを出した`);
