@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'ce3939be7fe1';
+const VERSION = 'd2000e6db3f3';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "38185d3084f78d07",
-  "js/version.js": "7fe47d08f00cb817",
+  "js/version.js": "f72655ec8de76cce",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -107,7 +107,7 @@ const FILES = {
   "js/crossmore.js": "8ddef4c7ebe00d0d",
   "js/crosslife.js": "be515b49273aeeb0",
   "js/crosscheck.js": "ebfd4da7f287c791",
-  "js/crossfind.js": "22f28cd7629f3faa",
+  "js/crossfind.js": "26ce87f5d898edae",
   "privacy.html": "c35c552a2e05a028",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",
   "icons/icon-192.png": "f607e8c4b492587a",

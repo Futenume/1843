@@ -21,7 +21,8 @@
     髪: '髪 髪の毛 毛 前髪 黒髪 銀髪 金髪 白髪 茶髪 赤毛 栗毛 くせ毛 癖毛 巻き毛 縮れ毛 直毛 三つ編み みつあみ おさげ お下げ ポニーテール 結い上げ 束ね 結っ 髷 まげ 坊主頭 丸刈り 刈り上げ 禿げ はげ ハゲ 寝癖 毛先 髪形 髪型 セミロング 梳',
     目: '目 瞳 眼 両目 片目 左目 右目 隻眼 義眼 眼帯 視力 盲目 失明',
     眼鏡: '眼鏡 めがね メガネ サングラス 片眼鏡 モノクル 裸眼 コンタクト 視力 近眼 近視 老眼',
-    ほくろ: 'ほくろ ぼくろ 黒子 ホクロ そばかす えくぼ しわ 皺 あざ 痣',
+    ほくろ: 'ほくろ ぼくろ 黒子 ホクロ そばかす えくぼ しわ 皺 あざ 痣 しみ シミ 頬＊ 肌＊',
+    手袋: '手袋 手ぶくろ グローブ 素手 指先＊ 手の甲＊',
     ひげ: 'ひげ 髭 ヒゲ 口ひげ 顎ひげ 無精ひげ 髯 剃',
     傷: '傷 傷跡 傷痕 古傷 刀傷 切り傷 矢傷 縫い跡 火傷 やけど 怪我 けが 包帯 絆創膏 刺青 入れ墨 タトゥー',
     背: '背 身長 背丈 上背 長身 小柄 大柄 のっぽ 見上げ 見下ろ 巨漢 大男 センチ メートル',
@@ -35,24 +36,27 @@
     歯: '歯 牙 噛 かじ 齧 入れ歯',
     服装: '服 着物 洋服 和服 制服 スカート ズボン ドレス 帯 袖 裾 袴 羽織 上着 外套 マント 鎧 帽子 靴 草履 裸足 素足 着替え 脱 羽織っ 纏 まとっ 身に着け 身につけ',
     素顔: '素顔 仮面 面 覆面 顔を隠 布で隠 頭巾 フード 顔',
-    歳: '歳 才 十代 還暦 いくつだ いくつな いくつに いくつか＊ 年齢 年上 年下 同い年 若い 若者 年寄り 老人 老婆 老 十代 二十代 三十代 四十代 五十代 六十代 還暦 古希 成人 未成年 子ども 子供 大人 いちばん若い 最年少 最年長',
+    歳: '歳 才 十代 還暦 いくつだ いくつな いくつに いくつか＊ 年齢 年上 年下 同い年 若い 若者 年寄り 老人 老婆 老 十代 二十代 三十代 四十代 五十代 六十代 還暦 古希 二十歳 はたち 三十路 四十路 五十路 喜寿 米寿 成人 未成年 子ども 子供 大人 いちばん若い 最年少 最年長',
     誕生日: '誕生日 生まれ 誕生 生誕 産まれ ケーキ＊ プレゼント＊ 夏休み＊ 冬休み＊ クリスマス＊ 正月＊',
     親: '父 母 両親 親 父親 母親 お父さん お母さん 父さん 母さん 親父 おやじ おふくろ 父上 母上 孤児 みなしご 捨て子 遺児 天涯孤独 育ての親 親代わり 拾われ 肉親 家族 実家 生家 血',
     夫婦: '夫 妻 奥さん 旦那 亭主 女房 嫁 婿 結婚 独身 未婚 既婚 結婚指輪 指輪 離婚 やもめ 未亡人 婚約 許嫁 恋人 縁談 花嫁 花婿 新婚 夫婦 連れ合い ひとりで＊ 一人で＊ 家庭',
     きょうだい: '兄 姉 弟 妹 兄さん 姉さん お兄さん お姉さん 兄貴 姉貴 兄上 姉上 兄弟 姉妹 きょうだい 双子 ふたご 一人っ子 ひとりっ子 末っ子 長男 次男 三男 長女 次女 三女 男のきょうだい 女のきょうだい',
     子: '子 子ども 子供 息子 娘 倅 せがれ 赤ん坊 跡取り 跡継ぎ 継が 継い 継ぐ 孫 世継ぎ 産 我が子 わが子',
     暮らし: '一人暮らし ひとり暮らし 同居 暮ら 住 下宿 寮 実家 アパート マンション 家 家族と 両親と 居候 泊ま 帰っ 帰宅 ただいま',
-    単身: '単身赴任 出張 赴任 留守 家にいな 帰っ 帰宅 毎晩＊ 仕事',
+    単身: '単身赴任 出張 赴任 留守 家にいな 帰っ 帰宅 毎晩＊ 仕事 手料理 妻の 夫の 家族と 家族の 夕食',
+    身分: '貴族 平民 庶民 王族 皇族 伯爵 侯爵 公爵 男爵 子爵 令嬢 令息 農民 農家 奴隷 名門 名家 家柄 身分 華族 士族 武家 町人 商家 羊飼い 領主 爵位 高貴 卑し 生まれ＊ 育っ＊ 不自由なく',
+    跡取り: '婿 婿養子 養子 養女 跡取り 跡継ぎ 代々 入り婿 嫡男 生家 継い 継ぐ 実子 実の子 生まれた＊ 拾われ',
     出身: '出身 生まれ 育ち 育っ 故郷 ふるさと 郷里 実家 生家 訛り なまり 方言 嫁い 生まれ育 祖国 母国 異国 里 国 都 田舎 捨て子 商家 農家',
     仕事: '仕事 働 勤 職 職業 雇 辞め 引退 退職 バイト アルバイト 店 稼ぎ 商売 家業 本業 転職 就職 見習い 弟子 修業 修行 現役 元 刑事 警察 役人 休み 休みなく 毎日＊',
-    学校: '年生 組 クラス 教室 担任 入学 転校 転入 卒業 学部 専攻 学校 高校 中学 大学 同級生 先輩 後輩 部活 部長 授業 制服 新入生 編入',
+    学校: '年生 組 クラス 教室 担任 入学 転校 転入 卒業 学部 専攻 学校 高校 中学 大学 同級生 先輩 後輩 部活 部長 授業 制服 新入生 編入 年制 学年 進級 最上級生 学期 学院 学園',
     好み: '好き 嫌い 苦手 好物 大好き 大嫌い 得意 好む 好ん 好み 避け 目がな 目を輝かせ 夢中 食べられ 頬張 ほおば 平気 うんざり ごめんだ 喜ん 嬉し 優し 大切 可愛が かわいが 突き飛ば 舌打ち 憎 恨 愛',
     怖さ: '怖 恐 怯え おびえ 震え ふるえ 悲鳴 平気 青ざめ お化け 幽霊 怪談 肝試し 逃げ',
     煙草: '煙草 タバコ たばこ 喫煙 禁煙 吸 灰皿 紫煙 火をつけ 一服 ライター 葉巻 煙管 キセル',
     酒: '酒 飲 呑 酔 下戸 杯 盃 徳利 ビール ワイン 日本酒 酒場 居酒屋 晩酌 二日酔い 酒豪',
+    熱いもの: '熱い 熱く 熱々 淹れたて いれたて できたて 出来たて 沸かしたて 猫舌 舌 冷め 冷まし ふうふう 湯気＊ 火傷 ごくごく 飲み干 一気に＊',
     食べる: '食べ 食 飯 頬張 ほおば かじ 齧 口に入れ 口に運 口にし 味 甘い 辛い 苦い 酸っぱい 甘い物 甘いもの 辛い物 辛いもの 辛口 甘口 菓子 料理 平らげ おかわり 腹 空腹 満腹 小食 少食 大食い',
     飲む: '飲 呑 すす 啜 茶 紅茶 お茶 コーヒー 珈琲 緑茶 水 カップ 湯飲み',
-    眠り: '眠 寝 起き 早起き 寝坊 夜更かし 目を覚ま 目覚め 寝床 布団 ベッド 朝 朝寝坊 徹夜 欠伸 あくび',
+    眠り: '眠 寝 起き 早起き 寝坊 夜更かし 寝起き 日の出 夜明け 目覚まし 目を覚ま 目覚め 寝床 布団 ベッド 朝 朝寝坊 徹夜 欠伸 あくび',
     泳ぎ: '泳 水泳 泳ぎ プール 海 溺 飛び込 潜 平泳ぎ クロール 川 水面',
     馬: '馬 乗馬 騎馬 またが 跨 鞍 手綱 馬車 馬上 駆け 駆っ 白馬 黒馬 騎',
     字: '字 文字 読 書 手紙 本 筆 ペン 署名 日記 看板 帳面 読み書き 書物 綴',
@@ -66,8 +70,12 @@
     信仰: '神 祈 信じ 信心 教会 神父 礼拝 拝 十字架 お守り 天罰 仏 神様',
     気持ち: '笑 微笑 泣 涙 怒 照れ 無愛想 愛想 無表情 表情 冷静 取り乱 慌て 落ち着 緊張 人見知り 社交的 おしゃべり 明る 陽気 陰気 短気 気長 冷た 温か 優し 厳し 嘘 正直 頑固 素直 怠け 真面目 不真面目 機嫌 気位 理屈 お人好し 疑 騙',
     社交: '人見知り 社交的 内気 引っ込み思案 恥ずかしがり屋 恥ずかしがり 人懐っこ 人なつっこ 話しかけ 話し掛け 声をかけ 声を掛け 打ち解け 初対面 初めて会 知らない人 知らない大人 見知らぬ 人前 大勢 演説 堂々 輪の中 あいさつ 挨拶 自己紹介 仲良く 友達 友だち 恥ずかし 口ごも もじもじ 目をそら 目を逸ら うつむ 俯 人付き合い 孤独 一人で＊ ひとりで＊ 話さな 黙り込',
-    度胸: '臆病 小心 勇敢 勇気 度胸 大胆 無鉄砲 向こう見ず 慎重 用心深 気が弱 気弱 怯え おびえ 逃げ 立ち向か 先頭 尻込み 足がすく 立ちすく ためら 躊躇 飛び込 飛び出 突っ込 突っ走 考えるより 計画 段取り かばっ かばう 庇 身を挺 後ずさ ひる 腰を抜か 平然',
-    几帳面: '几帳面 だらしな ずぼら 大雑把 片付 片づ 散らか 整頓 整理 きちんと 掃除 遅刻 時間どおり 時間通り 忘れ物 忘れっぽ 寝坊 埃 ほこり 脱ぎっぱな 放り出 いい加減 雑 丁寧 きれい好き 潔癖 清潔 汚れ＊ 遅れ＊',
+    度胸: '臆病 小心 勇敢 勇気 度胸 大胆 無鉄砲 向こう見ず 慎重 用心深 気が弱 気弱 怯え おびえ 逃げ 立ち向か 先頭 尻込み 足がすく 立ちすく ためら 躊躇 飛び込 飛び出 突っ込 突っ走 考えるより 計画 段取り かばっ かばう 庇 身を挺 気が強 気の強 気の弱 気の小さ 後ずさ ひる 腰を抜か 平然',
+    几帳面: '几帳面 だらしな ずぼら 大雑把 片付 片づ 雪崩 ぐちゃぐちゃ めちゃくちゃ 山積み 足の踏み場 机＊ 書類＊ 散らか 整頓 整理 きちんと 掃除 遅刻 時間どおり 時間通り 忘れ物 忘れっぽ 寝坊 埃 ほこり 脱ぎっぱな 放り出 いい加減 雑 丁寧 きれい好き 潔癖 清潔 汚れ＊ 遅れ＊',
+    時間の守り方: '時間に厳 時間にうるさ 時間にルーズ 時間に正確 遅刻 遅れ 時間どおり 時間通り ルーズ 待たせ 待ち合わせ 早めに 五分前 十分前 ぎりぎり 約束の時間 時間を守',
+    気の持ち方: '楽天家 心配性 悪いほう 悪い方 くよくよ 悲観 楽観 前向き 後ろ向き なんとかな 気に病 思い悩 案じ 取り越し苦労 のんき 呑気 能天気 気にしな 落ち込 不安',
+    気性: '温厚 短気 怒鳴 殴 蹴 癇癪 八つ当たり 穏やか 声を荒 机を叩 気が短 気の短 気が長 おっとり のんびり おおらか 頭に血 かっとな 怒りっぽ 怒らな 厳し 厳格 優し 甘い＊ 叱',
+    好奇心: '好奇心 興味 関心 知りたが 首を突っ込 野次馬 無関心 耳を貸 身を乗り出 目を輝か 聞きたが 質問 どうでもい',
     金づかい: '倹約 節約 けち ケチ 無駄遣い 無駄づかい 浪費 値切 気前 おご 奢 小銭 財布 借金 貯金 貯め 贅沢 ぜいたく 金遣い 金づかい 守銭奴',
     頭のよさ: '頭がいい 頭のいい 頭が良 賢 利口 聡明 天才 秀才 勉強 成績 首席 落第 赤点 物覚え 記憶力 忘れっぽ 馬鹿 愚か 間抜け 策 作戦 鈍 鋭 勘がいい 勘が鋭 博識 物知り 世間知らず 試験',
     誠実: '嘘 うそ 正直 正直者 騙 だまし だます ごまか 誤魔化 偽 隠し＊ 打ち明け 白状 裏切 約束 義理堅 律儀 誠実 ずる',
@@ -93,7 +101,10 @@
     拠点: '本拠 本拠地 拠点 本部 支部 アジト 根城 隠れ家 本陣 砦 城 屋敷 港町 置 構え 移 詰め所 宿舎',
     従う: '仕え 従 命令 忠誠 忠実 主 王 皇帝 主君 依頼 雇 金で 独立 自由 逆ら 裏切 敵 味方 直属 配下 部下 傭兵',
     集まり: '集ま 集合 開か 会合 例会 定例会 休み 休日 練習 朝練 活動日 毎週 毎月 毎日 毎朝 毎晩 日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日 日曜 月曜 火曜 水曜 木曜 金曜 土曜 平日 週末 第一 第二 第三 第四 放課後',
-    始まり: '結成 設立 創設 創立 建国 発足 旗揚げ 開店 開業 できて できた 新しい 歴史 以来 解散 滅び 滅ん 続いて 老舗 代々 代目 前 後',
+    始まり: '結成 設立 創設 創立 建国 発足 旗揚げ 開店 開業 できて できた 新しい 歴史 以来 創業 周年 できたばかり 去年＊ 今年＊ 昨年＊ 昔から＊ 解散 滅び 滅ん 続いて 老舗 代々 代目 前 後',
+    店の人: '店主 主人 マスター 女将 おかみ 夫婦 老夫婦 営ん 営む 経営 切り盛り 店番 給仕 店員 店長 若い＊ 年老い＊ 二代目 跡',
+    明かり: '電気 電灯 電球 明かり 灯り ランプ 行灯 蝋燭 ろうそく 提灯 電話 ラジオ テレビ 停電 コンセント 蛍光灯 ガス 水道 井戸 薪 電波 圏外',
+    大きさ: '大き 大きさ 小さ 巨大 全長 体長 手のひら 掌 犬ほど 猫ほど 馬ほど 牛ほど 小山 見上げ 見下ろ 山のよう 背丈 ほどの＊ ほどもあ＊',
     扱い: '火あぶり 処刑 殺 裁 追 狩 迫害 嫌わ 憎 恐れられ 保護 守 大切 手厚 敬 崇 祀 歓迎 許 助け かくま 匿 差別 平等 高く売れ 飼 飼われ 懐 なつい 懐い 襲',
     昼夜: '夜 昼 真昼 朝 夕 夕方 夜明け 夜中 深夜 日中 昼間 闇 暗 明る 満月 新月 三日月 月夜 夜行 昼行 真夜中 日の光 陽 太陽 日差し 日が沈 日が昇 日光',
     飛ぶ: '飛 空 翼 羽 羽ばた 舞い上が 宙 地を這 這 歩 走',
@@ -129,7 +140,7 @@
   const FIELD = {
     role: ['仕事'], gender: ['男女', 'きょうだい'], age: ['歳', 'n:歳', 'n:つ', 'n:年'], birthday: ['誕生日', 'n:月', 'n:日', '月日'], height: ['背', 'n:センチ', 'n:メートル', 'n:尺', 'n:寸'], hair: ['髪'], eyes: ['目'], lifespan: ['歳', '病', 'n:歳', 'n:年'], race: ['種族'], humanRace: ['種族'], ethnic: ['種族'], nation: ['出身'], origin: ['出身', '生まれかわり'], skill: ['治り'],
     personality: ['気持ち', '好み'], background: [], relations: ['扱い'], appear: [], active: ['昼夜'], habitat: ['すみか'], diet: ['餌', '食べる'], weakness: ['怖さ'], members: ['人の数', 'n:人'], leader: ['長'], base: ['拠点'], climate: ['気候'], population: ['人の数', 'n:人'], parent: ['方角'], social: ['群れ'], breed: ['子育て'], growth: ['子育て'], voice: ['鳴く'], season: ['気候'],
-    length: ['背', 'n:メートル', 'n:センチ', 'n:尺', 'n:丈'], wingspan: ['飛ぶ', 'n:メートル', 'n:丈'], weight: ['体格', 'n:キロ'], danger: ['戦い'], rarity: ['人の数'], rule: ['決まり'], timeline: ['月日'], pace: ['進み方'], weekday: ['曜日', 'n:日'],
+    length: ['背', '大きさ', 'n:メートル', 'n:センチ', 'n:尺', 'n:丈'], wingspan: ['飛ぶ', '大きさ', 'n:メートル', 'n:丈'], weight: ['体格', 'n:キロ'], danger: ['戦い'], rarity: ['人の数'], rule: ['決まり'], timeline: ['月日'], pace: ['進み方'], weekday: ['曜日', 'n:日'],
   };
   /** 世界の決まり：見出しごとの手がかり */
   const WORLD = {
@@ -141,6 +152,11 @@
   /** ことがらが狭く、1つ出てくれば、その設定のことだと見てよいなかま（人見知り・臆病・煙草・泳ぎ など） */
   const NARROW = new Set('g:社交 g:度胸 g:几帳面 g:金づかい g:誠実 g:煙草 g:酒 g:泳ぎ g:馬 g:楽器 g:歌 g:計算 g:運転 g:信仰 g:眼鏡 g:ほくろ g:ひげ g:血液型 g:利き手 g:素顔 g:きょうだい g:夫婦'.split(' '));
   const TWICE = 0.3; // 同じなかまの言葉が、その文に2つ以上（「初めて会う人に話しかけた」）
+  const HABIT = 0.5; // 「いつも」「決して」「一度も」など、その人のふだんの様子を言う文（人の、性格・見た目・経歴などの欄だけ）
+  const RE_HABIT = /いつも|必ず|かならず|めったに|滅多に|決して|けっして|毎[朝晩日回度]|誰より|だれより|何(?:ごと|事)に?も|一度(?:も|として)|ひとつ(?:し|も|な|の)|一つ(?:し|も|な)|一切|まるで|さっぱり|すぐに?(?:、)?[一-龠ぁ-ん]{1,6}(?:る|う|く|す)(?:。|$)|ばかり|昔から|生まれつき|ふだん|普段|たいてい|しょっちゅう|よく(?!見|聞|言|分|わ)|(?:な|い|の|た)(?:男|女|人|子|少年|少女|青年|娘|老人|人物|性格|性分|たち|タチ|質)(?:だ|で|。|$)/;
+  const HABITS = /^(?:personality|looks|background|custom|speech|goal|role|notes|desc)$/;
+  /** 「二十五になる」「三十を過ぎて」：数だけの年 */
+  const RE_AGENUM = /[0-9０-９〇一二三四五六七八九十]{1,4}(?:に(?:なる|なった|なって|なり|も?満たな|届)|を(?:とうに|とっくに|少し)?(?:過ぎ|越|超|迎)|そこそこ|がらみ|手前(?!の)|半ば)|で(?:今年|来年|来月)|(?:今年|来年|来月)で[0-9０-９〇一二三四五六七八九十]{1,4}/;
   const LABELED = 0.75; // 欄の手がかり（持ち主のことを書いた文に、その欄の言葉があれば、関係があると見る。世界の決まりは、見出しの言葉だけで見る）
 
   /** 文の中の言葉：[{ w, kind 'n'|'v', s }]（名前の言葉・動きの言葉の漢字の部分） */
@@ -157,7 +173,7 @@
   /** 設定ひとつの手がかり：{ 手がかりの名前: 重さ } */
   function cluesOf(it, K, dict) {
     const out = Object.create(null); const add = (k, w) => { if (!(out[k] >= w)) out[k] = w; };
-    const text = it.text; const M = Con.findMentions(text, K.index); const S = X.sentence(text, 0, M, {}); const own = new Set(it.owner ? K.names(it.owner) : []);
+    const own0 = new Set(); const text = it.text; const M = Con.findMentions(text, K.index); const S = X.sentence(text, 0, M, {}); const own = new Set(it.owner ? K.names(it.owner) : []);
     M.forEach((m) => { if (m.entryId && m.entryId !== it.owner) add('e:' + m.entryId, WEIGHT.e); });
     const word = (w, kind) => {
       if (!w || own.has(w)) return; const one = w.length === 1;
@@ -173,10 +189,11 @@
     };
     wordsOf(S).forEach((x) => word(x.w, x.kind)); if (it.field === 'custom' && it.label) { const L = X.sentence(it.label, 0, [], {}); wordsOf(L).forEach((x) => word(x.w, x.kind)); }
     // 文の中にある、なかまの表の言葉（ひらがなの言葉も）
-    scan(text, BASE, (keys) => keys.forEach((k) => add(k, NARROW.has(k) ? 0.8 : WEIGHT[k[0]]))); if (it.field === 'custom') scan(it.label, BASE, (keys) => keys.forEach((k) => add(k, k[0] === 'g' ? LABELED : WEIGHT[k[0]])));
+    scan(text, BASE, (keys) => keys.forEach((k) => { own0.add(k); add(k, NARROW.has(k) ? 0.8 : WEIGHT[k[0]]); })); if (it.field === 'custom') scan(it.label, BASE, (keys) => keys.forEach((k) => add(k, k[0] === 'g' ? LABELED : WEIGHT[k[0]])));
     ((it.field === 'world' ? WORLD[it.label] : FIELD[it.field]) || []).forEach((g) => add(g[1] === ':' ? g : 'g:' + g, LABELED));
     NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(text))) add('n:' + unit(m[2]), WEIGHT.n);
-    return out;
+    if (it.type === 'character' && HABITS.test(it.field)) add('h:', HABIT);
+    return { out, own: own0 };
   }
   const unit = (u) => ({ 才: '歳', 名: '人', cm: 'センチ', m: 'メートル', kg: 'キロ', ヶ月: 'か月' }[u] || u);
 
@@ -195,11 +212,11 @@
   /** 設定ぜんぶの手がかりを、引きやすい形にする（K … NS.CrossCheck.compile の結果。1回だけ作って、K に付けておく） */
   function index(K) {
     if (K.find) return K.find;
-    const dict = new Map(); BASE.forEach((l, w) => dict.set(w, l.slice())); const clues = Object.create(null); const by = Object.create(null); const kinds = new Set(); const field = Object.create(null);
-    K.items.forEach((it) => { const c = cluesOf(it, K, dict); field[it.id] = new Set((FIELD[it.field] || []).map((g) => (g[1] === ':' ? g : 'g:' + g))); clues[it.id] = c; Object.keys(c).forEach((k) => { (by[k] = by[k] || []).push(it); if (k[0] === 'k') kinds.add(k.slice(2)); }); });
+    const dict = new Map(); BASE.forEach((l, w) => dict.set(w, l.slice())); const clues = Object.create(null); const by = Object.create(null); const kinds = new Set(); const field = Object.create(null); const own = Object.create(null);
+    K.items.forEach((it) => { const q = cluesOf(it, K, dict); const c = q.out; own[it.id] = q.own; field[it.id] = new Set((FIELD[it.field] || []).map((g) => (g[1] === ':' ? g : 'g:' + g))); clues[it.id] = c; Object.keys(c).forEach((k) => { (by[k] = by[k] || []).push(it); if (k[0] === 'k') kinds.add(k.slice(2)); }); });
     // 種類の表の言葉は、設定に出てくる種類の分だけ
     W.WORDS.forEach((l, w) => { if (w.length > 1 || KANJI.test(w)) l.forEach((x) => { if (kinds.has(x.k)) put(dict, w, 'k:' + x.k); }); });
-    dict.longest = 0; return (K.find = { dict, clues, by, field });
+    dict.longest = 0; return (K.find = { dict, clues, by, field, own });
   }
 
   /** これだけ手がかりがそろえば、関係のありそうな所に入れる（3 … 持ち主の名前がその文にある、2 … 前の文から続いて持ち主のこと、1 … 近くに名前がある、0 … 名前がない） */
@@ -225,6 +242,7 @@
         const names = S.M.map((m) => [m.start - S.base, m.end - S.base]); // 名前の中の字（「黒霧の森」の森）は、手がかりにしない
         scan(S.str, F.dict, (keys, i, j) => { if (!names.some(([a, b]) => a <= i && j <= b)) keys.forEach((k) => { put1(k, i); if (k[0] === 'g') { const l = last[k]; if (!l) last[k] = [1, j]; else if (i >= l[1]) { l[0]++; l[1] = j; } } }); });
         S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, new Set([''])); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) put1('n:' + unit(m[2]), m.index);
+        const old = RE_AGENUM.exec(S.str); if (old && !found.has('n:歳')) put1('n:歳', old.index); if (RE_HABIT.test(S.str)) found.set('h:', new Set(['']));
         found.forEach((_, k) => { seen[k] = (seen[k] || 0) + 1; });
         const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); });
         const alien = (own, it) => it.owner && [...own].every((w) => w && w !== it.owner && K.byId[w].type === it.type); // その言葉は、ぜんぶ、ほかの人（同じ種類の設定）のもの
@@ -233,8 +251,8 @@
         const live = new Set(); open.forEach((f) => live.add(f.item)); live.forEach((id) => { const it = K.itemById[id]; if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); }); // その事がらの言葉はあるのに、機械が決められなかった設定
         sum.forEach((x, it) => {
           const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) && !(someone && /^(?:character|creature)$/.test(it.type)) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
-          if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k) || (it.field === 'personality' && NARROW.has(k)))) return;
-          const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);
+          if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k) || (it.field === 'personality' && (NARROW.has(k) || k === 'h:' || F.own[it.id].has(k))))) return;
+          if (x.keys.length === 1 && x.keys[0] === 'h:' && near < 2) return; const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);
         });
       },
     }));
