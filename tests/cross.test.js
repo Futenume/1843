@@ -31,6 +31,21 @@ test('だれの話か：設定に登録していない人（名前・役目・�
   const p = M.worlds.BB; const K = NS.CrossCheck.compile(p); const hits = (t) => NS.Consistency.check(t, { entries: p.entries, rules: p.rules, chapterNo: 1, narrator: 'auto', cross: { K } }).issues.map((i) => i.text);
   ['黒い髪の給仕が、ヴィオレットに皿を渡した。', 'ヴィオレットを見た料理人の黒い瞳が、大きく開いた。', 'ヴィオレットは、黒い髪の商人に会った。', '商人の娘は、ヴィオレットより背が高く、黒い髪をしていた。'].forEach((t) => assert.deepEqual(hits(t), [], t)); assert.ok(hits('ヴィオレットの黒い髪が、風に揺れた。').length, '本人のことなら、知らせる');
 });
+test('だれの話か：登録していない人がすぐ近くにいても、本人の食い違いは見のがさない（tests/crosscheck/swap.js の keep）', () => {
+  const r = require('./crosscheck/swap.js').keep({ step: 3 }); assert.ok(r.n >= 2500, String(r.n)); assert.ok(r.found / r.n >= 0.985, `${r.found}/${r.n}\n${r.missed.slice(0, 12).join('\n')}`);
+});
+test('続きものの文：登録していない人の様子が続いても取りちがえず、本人の食い違いは見つける（tests/crosscheck/passages.txt）', () => {
+  const rows = fs.readFileSync(path.join(__dirname, 'crosscheck', 'passages.txt'), 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('｜')); const wrong = []; const missed = []; let ok = 0; let bad = 0;
+  rows.forEach(([w, kind, text, marks]) => {
+    const r = M.check(w.replace(/\d+$/, ''), Number(/\d+$/.exec(w)[0]), text).filter((i) => i.crossed);
+    if (kind === 'ok') { ok++; if (r.length) wrong.push(`${w}｜${text}　→　${r.map((i) => i.text).join(' / ')}`); return; }
+    bad++; if (!r.some((i) => marks.split('・').some((x) => { const p = text.indexOf(x); return p >= 0 && i.start < p + x.length && i.end > p; }))) missed.push(`${w}｜${text}`);
+  });
+  assert.ok(ok >= 60 && bad >= 18, `${ok} ${bad}`); assert.deepEqual(wrong, []); assert.deepEqual(missed, []);
+});
+test('言い方の組：同じ意味の言い方（「酒は一滴も飲めない」と「下戸だ」）を食い違いと言わず、逆の意味は知らせる（tests/crosscheck/pairs.js）', () => {
+  const r = require('./crosscheck/pairs.js').pairs(); assert.ok(r.same >= 777, String(r.same)); assert.deepEqual(r.wrong, []); assert.ok(r.found / r.other >= 0.85, `${r.found}/${r.other}`);
+});
 test('人らしい言葉の見分け：登録していない名前と役目は人、ふつうの言葉は人ではない（js/crossfolk.js）', () => {
   const F = NS.CrossFolk; const who = (t) => NS.JaRead.chunk(t, 0, [], { nouns: true }).filter((c) => F.other(c)).map((c) => c.c);
   for (const w of ['カイル', 'アンナ', '健太', '莉子', '佐藤', '田中', '山本先生', 'お七', '王明', 'さくら', '看護婦', '店長', '将校', '取り上げ婆', '木こり', '新入り', '坊っちゃん', '運転手', '老人', '少年', '隊長', '魔女', 'エルフ']) assert.ok(who(`${w}が来た。`).length, w);

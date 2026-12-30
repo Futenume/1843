@@ -255,6 +255,7 @@
         return { id: c.ent, how: 'subj', p: c.p, at: k, sure: crossed > 2 ? 0.8 : 1, via: pv };
       }
       if (c.ent && !ok(c.ent)) { if (/^(?:は|が|も)/.test(c.p)) return { other: true, who: c.c }; continue; }
+      if (S.folk && !c.ent && /^(?:たち|ら)?が/.test(c.p) && !pron(c) && C.slice(k + 1, i).some((x) => x.brk && x.kind !== 'n' && /(?:と|ので|から|ば|たら|なら|けど|けれども?|し|のに|まま|ながら)$/.test(x.t))) continue; // 「健太が見ていると、」の健太は、そのあとの主語ではない
       if (isPerson(c)) {
         // 「リオの母は…」：リオではなく、その家族のこと
         const pr = pron(c); if (pr && !(C[k - 1] && link(C[k - 1]))) return { id: pr, how: 'subj', at: k, sure: 0.7 };
@@ -275,6 +276,7 @@
         const c = C[k]; if (C[k - 1].brk === '。') break;
         if (!isSubj(c)) continue;
         if (c.ent && ok(c.ent)) { if (link(C[k - 1] || {}) === 'の' && 0) break; return { id: c.ent, how: 'subj', p: c.p, at: k, sure: 0.8 }; }
+        if (S.folk && !c.ent && !pron(c) && /(?:[、。]|[たるいだう])と、?$/.test(S.str.slice(0, c.s))) continue; // 「…、と看護婦は思った」
         if (isPerson(c)) { const pr = pron(c); return pr ? { id: pr, how: 'subj', at: k, sure: 0.6 } : { other: true, who: c.c }; }
         break;
       }
