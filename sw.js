@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '4ba473c88672';
+const VERSION = '6645efb78eca';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "a683601f1e04e427",
-  "js/version.js": "e5031cb0b66d8265",
+  "js/version.js": "65e81ef7673892fe",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -105,7 +105,7 @@ const FILES = {
   "js/crossgen.js": "e71b79e0481eb704",
   "js/crossact.js": "4599ca8381f765dc",
   "js/crossmore.js": "8ddef4c7ebe00d0d",
-  "js/crosslife.js": "be515b49273aeeb0",
+  "js/crosslife.js": "68a452d1cceb938a",
   "js/crosscheck.js": "878d0f731af5dc6c",
   "js/crossfind.js": "9bdabf4d48d6acd8",
   "js/wordnear.js": "6061fa280500df3b",
