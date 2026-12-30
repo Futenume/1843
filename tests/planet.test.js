@@ -2,6 +2,8 @@
 // くらべる数：公式の確かめ用の値（IAPWS）と、本物の星・山の値（NASA の一覧、国際標準大気）
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 require('../js/planet.js');
 require('../js/worldrules.js');
 require('../js/creature.js');
@@ -180,6 +182,42 @@ test('設定の確かめ：地球から体ごと来た人物と、生き物', ()
   assert.match(fly({ atmosphere: 'none' }).join(), /飛竜は翼で飛べません/);
   assert.deepEqual(fly({ atmosphere: 'none' }, '魔力で浮く。'), []);
   assert.deepEqual(fly({ gravity: 0.17, size: 0.27, pressure: 0.5 }), [], '重力が弱ければ、空気が薄くても飛べる');
+});
+
+test('設定の確かめ：「舞台のメモ」のわけを、いろいろな言い方で読み取る（わけでない文では、消さない）', () => {
+  // 舞台の数字と、その舞台で出る知らせ
+  const PLACES = {
+    うすい空気: [{ pressure: 0.5 }, /の酸素は/], 空気がない: [{ atmosphere: 'none', water: 'none' }, /大気がなく/], 毒の空気: [{ atmosphere: 'toxic' }, /息ができません/], 寒い海: [{ tempC: -40 }, /液体の水の海/],
+    寒い星: [{ tempC: -50, water: 'none' }, /寒さをしのぐ/], 暑い星: [{ tempC: 75, water: 'none' }, /暑さをしのぐ/], 重い星: [{ gravity: 4.5, size: 2.2 }, /歩けるのは/],
+  };
+  const shown = (st, re, note) => list(Object.assign({ note }, st)).some((m) => re.test(m));
+  for (const [k, [st, re]] of Object.entries(PLACES)) assert.ok(shown(st, re, ''), `${k}：メモがなければ、知らせる`);
+  const sets = []; for (const line of fs.readFileSync(path.join(__dirname, 'planet', 'reasons.txt'), 'utf8').split('\n')) { if (line.startsWith('## ')) sets.push([0, 0, []]); else if (line && !line.startsWith('#')) { const [k, ox, text] = line.split('｜'); const s = sets[sets.length - 1]; const left = shown(...PLACES[k], text); if (ox === '○') { s[0]++; if (!left) s[1]++; } else if (!left) s[2].push(`${k}：${text}`); } }
+  assert.deepEqual(sets.map((s) => s[0]), [64, 58, 39]);
+  assert.deepEqual(sets.flatMap((s) => s[2]), [], 'わけではない文では、消えない');
+  assert.ok(sets[0][1] >= 64 && sets[1][1] >= 55 && sets[2][1] >= 30, `読み取れた数：${sets.map((s) => s[1])}`);
+});
+
+test('設定の確かめ：その星の人の体のことは、地球から体ごと来た人物の「わけ」にならない', () => {
+  const says = (note, own) => W.settingIssues(make({ pressure: 0.3, note }, [LIO, { id: 'h', type: 'character', name: 'ユウト', fields: { origin: 'transfer' }, notes: own || '' }])).filter((i) => /の酸素は/.test(i.message)).map((i) => i.entryId || '星の人');
+  assert.deepEqual(says(''), ['h', '星の人']);
+  assert.deepEqual(says('この星の人は、体のしくみがちがう。'), ['h'], '星の人のことだけが消える');
+  assert.deepEqual(says('外では呼吸器を使う。'), [], '道具なら、どちらも助かる');
+  assert.deepEqual(says('', '召喚の魔法で守られている。'), [], '人物の欄に書いたことは、その人物が使う');
+});
+
+test('設定の確かめ：「これでよい」にした知らせは出ない。数字が変わると、また出る', () => {
+  const p = make({ pressure: 0.5, gravity: 2.2, size: 1.5 }, [LIO, { id: 'h', type: 'character', name: 'ユウト', fields: { origin: 'transfer' } }]);
+  const all = W.settingIssues(p); assert.equal(all.length, 4); assert.equal(new Set(all.map((i) => i.key)).size, 4, '知らせごとに、ちがう印');
+  p.rules.setting.fine = [all[0].key, all[3].key];
+  assert.deepEqual(W.settingIssues(p).map((i) => i.key), [all[1].key, all[2].key]);
+  assert.deepEqual(W.settingIssues(p, { all: true }).map((i) => !!i.fine), [true, false, false, true]);
+  assert.deepEqual(W.settingIssues(p, { people: true }).map((i) => i.key), [all[1].key, all[2].key], '人物の画面でも出ない');
+  p.entries[1].name = 'ハルト'; p.entries.push({ id: 'x', type: 'character', name: 'ミオ', fields: {} }); p.rules.setting.name = 'シルヴァ';
+  assert.equal(W.settingIssues(p).length, 2, '名前や人数を変えても、出てこない');
+  p.rules.setting.pressure = 0.4; assert.ok(W.settingIssues(p).some((i) => i.entryId === 'h' && /約40%/.test(i.message)), '数字を変えると、また確かめる');
+  assert.deepEqual(W.normSetting({ fine: ['a1', 'a1', '!!', 3, null, 'x'.repeat(40)] }).fine, ['a1']); assert.ok(!('fine' in W.normSetting({})), '使っていない作品には、何も足さない');
+  assert.equal(W.normSetting({ fine: Array.from({ length: 500 }, (_, i) => 'k' + i) }).fine.length, 200);
 });
 
 test('舞台の空気を、ひと言で', () => {
