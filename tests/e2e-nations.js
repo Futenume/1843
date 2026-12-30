@@ -219,7 +219,7 @@ const T = {
 
   async tip(browser) {
     console.log('■ ヒント「国の範囲を見る」');
-    const t = await setup(browser, PHONE, { maps: [LAND], keys: { tipsOff: null } }); const { page } = t; await page.evaluate(() => { Tsuzuri.UI.lsSet('tsuzuri.tipsSeen', {}); }); const id = await page.evaluate(() => Tsuzuri.Tips.checkNow()); ok(id === 'map-nation', '国のある地図では、国を押すと範囲が光ることを、1回だけ知らせる：' + id);
+    const t = await setup(browser, PHONE, { maps: [LAND], keys: { tipsOff: null } }); const { page } = t; /* 混み合っていると、「作品」の一覧にいる間に別のヒントが先に出る（ヒントは3分に1つまで）。記録を全部もどしてから確かめる */ await page.evaluate(() => { Tsuzuri.Tips.hide(); Tsuzuri.Tips.reset(); }); const id = await page.evaluate(() => Tsuzuri.Tips.checkNow()); ok(id === 'map-nation', '国のある地図では、国を押すと範囲が光ることを、1回だけ知らせる：' + id);
     const txt = await page.evaluate(() => { const e = document.querySelector('.tip-pop'); return e ? e.textContent : ''; }); ok(/国を押すと、その国の範囲が光ります/.test(txt), '説明の文：' + txt.trim().slice(0, 60)); await page.evaluate(() => Tsuzuri.Tips.hide()); await page.waitForTimeout(300);
     ok(...await t.done());
     const u = await setup(browser, PHONE, { maps: [LAND], keys: { tipsOff: null } }); const lb = await u.page.evaluate(() => { const l = cur().labels.find((x) => x.group); return [l.x, l.y]; }); await u.tap(await u.at(...lb)); ok(!!(await u.nation()).lit && await u.page.evaluate(() => Tsuzuri.UI.lsGet('tsuzuri.map.lit', false)) === true, '自分で光らせた'); const id2 = await u.page.evaluate(() => Tsuzuri.Tips.checkNow()); ok(id2 !== 'map-nation', 'もう知っている人には、出さない：' + id2); ok(...await u.done());
