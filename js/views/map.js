@@ -105,6 +105,8 @@
     steps: (ctx, view, opts) => renderSteps(ctx, view, opts), cap: (W, Hpx, low) => capOf(W, Hpx, low), budget: (n) => sliceBudget(n), used: (t0) => sliceUsed(t0), handOn: (ms) => handOn(ms), flush: (c) => flushCanvas(c), freeLayer: (n) => freeSliceLayer(n), sceneEnv: () => sceneEnv(),
     boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; },
   });
+  // ───── 指で動かしている間・広げている間は、描いてある絵をずらす・のばすだけにする：js/views/map-glide.js ─────
+  const GLIDE = NS.MapGlide.make({ m: () => M });
   /** こまに分けている仕事を、全部やめる（見せている地図を入れ替える前に） */
   function haltJobs() {
     cancelSceneJob(); cancelViewJob();
@@ -237,6 +239,7 @@
     if (M.toolBefore && PREF.tool === 'area') { PREF.tool = M.toolBefore; savePref(); }
     ZOOM.close();
     if (M.raf) cancelAnimationFrame(M.raf);
+    GLIDE.close();
     if (M.job) M.job.cancel = true;
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
@@ -604,7 +607,8 @@
     M.draftBar = h('div', { class: 'map-draftbar', hidden: true });
     M.progress = h('div', { class: 'map-progress', hidden: true });
     M.zoomBar = ZOOM.bar();
-    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.hint, M.draftBar, M.progress, M.zoomBar);
+    M.pad = GLIDE.build();
+    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.pad, M.hint, M.draftBar, M.progress, M.zoomBar);
     M.inspector = h('aside', { class: 'map-inspector', 'aria-label': '地図の詳細' });
     M.layout = h('div', { class: 'map-layout' + (NS.Shape.drawers() ? '' : ' sheet-open') }, M.toolbar, M.stage, M.inspector);
     M.view.append(top, M.layout);
@@ -695,7 +699,7 @@
       M.ox -= sx - limit; M.userMoved = true; draw(true);
       return;
     }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const ir = M.inspector.getBoundingClientRect();
     if (!(ir.height > 0) || ir.top <= cr.top + 80 || ir.top >= cr.bottom) return;
     const limit = ir.top - cr.top - 56; // 「詳細」の少し上
@@ -834,7 +838,7 @@
   function viewCenter() {
     let hh = M.ch;
     if (M.layout && M.layout.classList.contains('sheet-open') && NS.Shape.drawers() && M.inspector) {
-      const cr = M.canvas.getBoundingClientRect();
+      const cr = M.stage.getBoundingClientRect();
       const ir = M.inspector.getBoundingClientRect();
       if (ir.height > 0 && ir.top > cr.top + 80 && ir.top < cr.bottom) hh = ir.top - cr.top;
     }
@@ -850,12 +854,11 @@
     M.ox = sx - wx * z;
     M.oy = sy - wy * z;
     M.userMoved = true;
-    navigating();
-    draw(true);
+    glide();
   }
 
   function toWorld(e) {
-    const r = M.canvas.getBoundingClientRect();
+    const r = M.stage.getBoundingClientRect(); // canvas は、動かしている間はずらしてある（地図の枠といつも同じ所にあるのは、stage）
     const sx = e.clientX - r.left;
     const sy = e.clientY - r.top;
     return { x: (sx - M.ox) / M.zoom, y: (sy - M.oy) / M.zoom, sx, sy };
@@ -1545,14 +1548,15 @@
 
   // ───── 入力 ─────
   function bindEvents() {
-    const c = M.canvas;
-    c.addEventListener('pointerdown', onDown);
-    c.addEventListener('pointermove', onMove);
-    c.addEventListener('pointerup', onUp);
-    c.addEventListener('pointercancel', onUp);
-    c.addEventListener('pointerleave', () => { M.hover = null; draw(true); });
-    c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('dblclick', (e) => {
+    // 動かしている間は、受け皿（M.pad）が canvas の上に出る。どちらにさわっても、同じように動く
+    const on = (name, fn, opts) => [M.canvas, M.pad].forEach((c) => c.addEventListener(name, fn, opts));
+    on('pointerdown', onDown);
+    on('pointermove', onMove);
+    on('pointerup', onUp);
+    on('pointercancel', onUp);
+    M.canvas.addEventListener('pointerleave', () => { M.hover = null; if (!GLIDE.on()) draw(true); }); // 動かしている間なら、止まったときに描き直す
+    on('contextmenu', (e) => e.preventDefault());
+    on('dblclick', (e) => {
       if (M.draft) { e.preventDefault(); finishDraft(); return; }
       if (PREF.tool === 'measure' && M.measure && !M.measure.done) {
         e.preventDefault();
@@ -1562,7 +1566,7 @@
         draw(true);
       }
     });
-    c.addEventListener('wheel', (e) => {
+    on('wheel', (e) => {
       e.preventDefault();
       ZOOM.wheel();
       const w = toWorld(e);
@@ -1571,8 +1575,7 @@
       } else {
         M.ox -= e.deltaX;
         M.userMoved = true;
-        navigating();
-        draw(true);
+        glide();
       }
     }, { passive: false });
     M.onKey = onKey;
@@ -1884,8 +1887,7 @@
       M.ox = cx - wx * z;
       M.oy = cy - wy * z;
       M.userMoved = true;
-      navigating();
-      draw(true);
+      glide();
       return;
     }
     M.hover = w;
@@ -1926,8 +1928,7 @@
       M.ox = d.ox + (w.sx - d.sx);
       M.oy = d.oy + (w.sy - d.sy);
       M.userMoved = true;
-      navigating();
-      draw(true);
+      glide();
     } else if (d.kind === 'stroke') {
       const dist = Math.hypot(w.x - d.last.x, w.y - d.last.y);
       const radius = PREF.tool === 'scatter' ? PREF.scatter.size : PREF.tool === 'erase' ? PREF.erase.size : PREF.brush.size * M.map.cell;
@@ -2009,6 +2010,7 @@
   function onUp(e) {
     M.pointers.delete(e.pointerId);
     if (M.pointers.size < 2) M.pinch = null;
+    if (M.navigating && !M.pointers.size) navigating(60); // 指が離れた：待たずに、すぐ描き直す
     const d = M.drag;
     if (!d) return;
     if (d.kind === 'stroke') { endStroke(); return; }
@@ -2737,6 +2739,7 @@
    */
   function draw(viewOnly) {
     if (!M || !M.ctx) return;
+    M.mustDraw = true;
     if (!viewOnly) {
       const rev0 = M.contentRev || 0;
       const add = M.adding;
@@ -2788,6 +2791,7 @@
    */
   function drawTerrain(maskChanged) {
     if (!M || !M.ctx) return;
+    M.mustDraw = true;
     M.sceneDirty = true;
     M.terrainView = (M.terrainView || 0) + 1;
     // 陸地マスクが変わった（陸の形が変わった）ときは、取っておいた層の川・領域の塗りが古くなる（手が止まったら用意し直す）。
@@ -2818,11 +2822,16 @@
     } else terrainRect(r[0], r[1], r[2], r[3]);
   }
 
-  /** 拡大・移動の操作中（止まってから少しして、くっきり描き直す） */
-  function navigating() {
+  /** 拡大・移動で、見え方だけが変わった。止まるまでは、描いてある絵をずらす・のばす（描き直さない） */
+  function glide() {
+    navigating();
+    if (!M.raf) M.raf = requestAnimationFrame(frame);
+  }
+  /** 拡大・移動の操作中（止まってから少しして、くっきり描き直す）。ms … 止まったとみなすまでの時間（指を離したときは短く） */
+  function navigating(ms) {
     M.navigating = true;
     clearTimeout(M.navTimer);
-    M.navTimer = setTimeout(() => { if (!M) return; M.navigating = false; draw(true); ZOOM.look(); if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep(); }, 170);
+    M.navTimer = setTimeout(() => { if (!M) return; M.navigating = false; draw(true); ZOOM.look(); if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep(); }, ms || 170);
   }
 
   /** 場面の画像の最大の細かさ（大きすぎる画像は端末の負担になる）。low … 拡大した所の、くわしい地図の紙（せまい範囲なので、もう少しこまかく） */
@@ -4249,6 +4258,13 @@
     if (!M || !M.ctx) return;
     M.raf = 0;
     ZOOM.tick();
+    if (!M.mustDraw && GLIDE.move()) return; // 見え方だけが変わった：描いてある絵をずらす
+    M.mustDraw = false;
+    paint();
+    GLIDE.drawn();
+  }
+  /** 画面の絵を描く */
+  function paint() {
     // 筆で変えた地形を、このこまの分だけまとめて描く（塗っている間は下書き）
     flushTerrain(M.drag && M.drag.kind === 'stroke' ? M.drag : null);
     const ctx = M.ctx;
@@ -8917,10 +8933,12 @@
   V.shown = () => (M && M.map) || null;
   /** 拡大して、くわしい地図を見せているか（テストや案内用） */
   V.zoomed = () => (M ? ZOOM.state() : null);
+  /** 動かしている間に、絵をずらしただけの回数と、描き直した回数（試験用） */
+  V.glided = () => (M ? Object.assign({ on: GLIDE.on() }, GLIDE.count()) : null);
   /** もとの地図の座標 → 画面（ブラウザの窓）の座標（テストや案内用） */
   V.toScreen = (x, y) => {
     if (!M || !M.map || !M.canvas) return null;
-    const [a, b] = ZOOM.toSheet(x, y); const r = M.canvas.getBoundingClientRect();
+    const [a, b] = ZOOM.toSheet(x, y); const r = M.stage.getBoundingClientRect();
     return [r.left + M.ox + a * M.zoom, r.top + M.oy + b * M.zoom];
   };
   V.selection = () => (M && M.sel ? M.sel.slice() : []);
@@ -8947,7 +8965,7 @@
     let xa = sp.x0 * k;
     let xb = (sp.x0 + sp.w) * k;
     if (st.f) { const t = xa; xa = -xb; xb = -t; }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const left = cr.left + M.ox + (st.x + xa) * M.zoom;
     const right = cr.left + M.ox + (st.x + xb) * M.zoom;
     const top = cr.top + M.oy + (st.y + sp.y0 * k) * M.zoom;
@@ -8964,7 +8982,7 @@
     const zone = opts && opts.zone;
     if (zone) {
       // 地図の見えている所（スマートフォンで下の「詳細」が開いているときは、その上まで）
-      const zr = M.canvas.getBoundingClientRect();
+      const zr = M.stage.getBoundingClientRect();
       const seenBottom = Math.min(zr.bottom, zr.top + viewCenter().cy * 2);
       const t = Math.max(zone.top, zr.top) + 8; const b = Math.min(zone.bottom, seenBottom) - 8;
       if (b - t < r.bottom - r.top) return false;
@@ -8984,7 +9002,7 @@
       centerOn(wx, wy, Math.min(16, M.zoom * minPx / size));
       return;
     }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const vc = viewCenter();
     const bottom = cr.top + vc.cy * 2;
     if (r.cx < cr.left + 24 || r.cx > cr.right - 24 || r.cy < cr.top + 24 || r.cy > bottom - 24) centerOn(st.x, st.y);
