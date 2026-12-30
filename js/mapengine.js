@@ -889,6 +889,8 @@
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) prev[y * gw + x] = H[y * gw + x];
     return F;
   }
+  /** 別の所（js/realwork.js）で、同じ高さから計算した場 F を、高さ H の場として使う（同じ計算を2度しない） */
+  function giveFields(H, F) { if (F && F.prev && F.prev.length === H.length) fieldCache.set(H, F); }
   function updateFields(H, F, x0, y0, x1, y1, full) {
     const { gw, gh, cell } = F;
     const cx = (v) => Math.max(0, Math.min(gw - 1, v));
@@ -1184,6 +1186,7 @@
     };
     const W = img.width;
     const data = img.data;
+    const T0 = img.top || 0; // data に入っているのが、画像の何行めからか（帯に分けて、別々の所で描くとき。js/realwork.js）
     rx0 = Math.max(0, rx0 | 0); ry0 = Math.max(0, ry0 | 0);
     rx1 = Math.min(W, Math.ceil(rx1)); ry1 = Math.min(img.height, Math.ceil(ry1));
     for (let py = ry0; py < ry1; py += st) {
@@ -1452,7 +1455,7 @@
           const n = (hash2(px, py, 99) - 0.5) * pal.paper * 2;
           c = [c[0] + n, c[1] + n, c[2] + n];
         }
-        const o = (py * W + px) * 4;
+        const o = ((py - T0) * W + px) * 4;
         // 下書きで、海岸線から6画素より近い所は、陸地マスクだけは1画素ずつ正しく求める
         // （ますの真ん中で6画素離れていれば、4つの画素とも真ん中と同じ値になる。ほぼ平らな海岸などのごくまれな例外は、
         //  手を離した後の仕上げで直る）
@@ -1475,7 +1478,7 @@
           // 切り抜いた層を描き直さずに済む）
           for (let dy = 0; dy < st && py + dy < ry1; dy++) {
             for (let dx = 0; dx < st && px + dx < rx1; dx++) {
-              const o2 = ((py + dy) * W + px + dx) * 4;
+              const o2 = ((py - T0 + dy) * W + px + dx) * 4;
               if (dx || dy) { data[o2] = data[o]; data[o2 + 1] = data[o + 1]; data[o2 + 2] = data[o + 2]; data[o2 + 3] = 255; }
               if (md && (dx || dy)) { md[o2] = 255; md[o2 + 1] = 255; md[o2 + 2] = 255; md[o2 + 3] = md[o + 3]; }
             }
@@ -6464,7 +6467,7 @@
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, giveFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

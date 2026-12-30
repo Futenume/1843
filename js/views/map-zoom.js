@@ -194,10 +194,15 @@
       if (Q.spare && !m.low) { if (Q.spare.sheet.rev === rev(m) && covers(Q.spare.sheet, w, 1)) { if (idle(m)) { drop(); enter(Q.spare); } else again(120); return; } }
       if (Q.done) { swap(m, w); return; }
       const a = Q.asked; if (a && a.rev === rev(m) && covers(a.plan, w, 1)) return; // もう頼んである
-      if (m.navigating || m.drag || m.pinch || m.job || m.tpart || !(m.low || m).scene || Q.wait > performance.now()) { again(200); return; }
+      const hand = m.navigating || m.drag || m.pinch; if ((hand && !early(m, w)) || m.job || m.tpart || !(m.low || m).scene || Q.wait > performance.now()) { again(hand ? 90 : 200); return; }
       if (!root(m).real.own) { adopt(m); return; }
       ask(m, w);
     }
+    /**
+     * 指を離す前から頼んでおくか。もっとくわしい紙がいる所まで広げたら、広げている途中でも頼む（計算は画面の裏なので、指の動きは重くならない）。
+     * 広げていく間、見えている所はせまくなっていくので、途中で頼んだ紙の中に、たいてい収まる
+     */
+    const early = (m, w) => !!m.pinch && w.k > (m.low ? m.sheet.k : 0) && m.zoom > m.pinch.zoom && Q.sent === rev(m) && !!Q.worker && root(m).real.own;
     /** 頼んでいた紙を、取りやめる */
     function drop() {
       if (!Q) return; if (Q.asked && Q.worker) Q.worker.postMessage({ t: 'stop' });
@@ -221,8 +226,7 @@
     function helper() {
       if (Q.worker || Q.slow) return Q.worker || null;
       try {
-        if (typeof Worker !== 'function' || !/^http/.test(location.protocol) || typeof globalThis.__tsuzuriRealZoom === 'function') throw new Error('別の所では計算できません');
-        const w = new Worker(UI.swURL(new URL('js/realwork.js', location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : ''))); const q = Q;
+        const w = NS.MapLand.crew(); const q = Q;
         w.onmessage = (e) => { if (Q === q) got(e.data); };
         w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); if (Q !== q) return; w.terminate(); q.worker = null; q.slow = true; q.sent = ''; q.asked = null; L.gen = null; L.ask = null; again(0); };
         Q.worker = w; Q.sent = ''; if (L.own) { L.own.terminate(); L.own = null; } L.gen = null; L.ask = null;
@@ -257,6 +261,12 @@
       if (Q.adopting) return; Q.adopting = true; note('くわしい地図を作っています…');
       if (helper()) Q.worker.postMessage({ t: 'adopt', rev: send(m) });
       else { const q = Q; NS.RealMap.load().then(() => { if (Q === q) { const d = m.low || m; const r = NS.RealZoom.adopt(d.map, d.H, d.B); got({ t: 'adopt', rev: rev(m), real: r && r.real, ids: r && r.ids }); } }).catch((e) => { if (Q === q) got({ t: 'error', of: 'adopt', no: 0, message: String(e) }); }); }
+    }
+    /** 作業場を開けて、もとの地図とデータを、先に渡しておく（はじめて拡大したときに、待たせない）。地図を開いて、手が止まっているときに */
+    function warm(q) {
+      if (Q !== q || q.worker || q.slow || q.off) return; const m = M();
+      if (!m || !m.map || m.low || m.job || !m.scene || m.sceneJob || kit.handOn(700) || document.hidden) { setTimeout(() => warm(q), 400); return; }
+      if (root(m).real.own && helper()) { send(m); q.worker.postMessage({ t: 'warm' }); }
     }
     let count = 0; // 紙の番号（地図を替えても、重ならないように）
 
@@ -355,8 +365,7 @@
     function landCrew() {
       if (Q && Q.worker) return Q.worker; if (L.own || L.off) return L.own;
       try {
-        if (typeof Worker !== 'function' || !/^http/.test(location.protocol) || typeof globalThis.__tsuzuriRealZoom === 'function') throw new Error('別の所では計算できません');
-        const w = new Worker(UI.swURL(new URL('js/realwork.js', location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : '')));
+        const w = NS.MapLand.crew();
         w.onmessage = (e) => { if (L.own === w) landed(e.data); };
         w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); if (L.own !== w) return; landClear(); L.off = true; kit.draw(true); };
         L.own = w; L.gen = null;
@@ -494,7 +503,7 @@
       hear(m.view, 'pointerdown', (e) => { if (e.isPrimary) q.press.clear(); q.press.add(e.pointerId); q.touch = performance.now(); q.picked = null; q.wish = null; }); hear(m.view, 'keydown', () => { q.picked = null; }); hear(window, 'pointerup', up1); hear(window, 'pointercancel', up1);
       hear(window, 'online', () => { q.bad = 0; q.off = false; q.wait = 0; clearTimeout(q.timer); q.timer = 0; again(0); }); // 待っている間でも、すぐに試す
       setTimeout(() => {
-        if (Q === q) load().then(() => { if (Q !== q) return; q.ground = NS.RealZoom.ground(q.map); q.ready = true; if (q.before) { earth(...q.before); q.before = null; } again(0); }, (e) => { console.warn('くわしい地図の部品を読み込めません', e); });
+        if (Q === q) load().then(() => { if (Q !== q) return; q.ground = NS.RealZoom.ground(q.map); q.ready = true; if (q.before) { earth(...q.before); q.before = null; } again(0); warm(q); }, (e) => { console.warn('くわしい地図の部品を読み込めません', e); });
       }, 300);
     }
     function close() {

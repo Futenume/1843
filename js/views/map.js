@@ -110,7 +110,7 @@
   /** こまに分けている仕事を、全部やめる（見せている地図を入れ替える前に） */
   function haltJobs() {
     cancelSceneJob(); cancelViewJob();
-    if (M.job) { M.job.cancel = true; M.job = null; }
+    stopJob();
     if (M.detailJob) { M.detailJob.cancel = true; M.detailJob = null; }
     clearTimeout(M.detailTimer); clearTimeout(M.sceneTimer); clearTimeout(M.prepTimer); M.detailTimer = 0; M.sceneTimer = 0; M.prepTimer = 0;
   }
@@ -240,7 +240,9 @@
     ZOOM.close();
     if (M.raf) cancelAnimationFrame(M.raf);
     GLIDE.close();
-    if (M.job) M.job.cancel = true;
+    keepLast();
+    stopJob();
+    NS.MapLand.close();
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
@@ -511,6 +513,24 @@
     setTimeout(drawPreview, 30);
   }
 
+  // ───── 閉じた地図の絵を、少しの間だけ覚えておく（執筆の画面と行き来するたびに、描き直して待たせない） ─────
+  // 覚えるのは、最後に閉じた1枚だけ。10分たったとき・ほかのアプリに移ったときは、忘れる（スマートフォンのメモリを空ける）。端末には保存しない
+  const LAST_MS = 10 * 60 * 1000;
+  let last = null;
+  let lastTimer = 0;
+  /** 高さと地面のほかに、地形の絵を決めるもの */
+  const landLook = (m) => JSON.stringify([m.gw, m.gh, m.cell, m.seed, m.style, m.region || null]);
+  function dropLast() { last = null; clearTimeout(lastTimer); }
+  function keepLast() {
+    dropLast();
+    const m = M.map;
+    if (!m || !M.base || M.job || M.tpart || M.drag || M.low || document.hidden) return;
+    // 地名や素材まで入った絵は、いまの中身どおりのときだけ
+    last = { id: m.id, height: m.height, biome: m.biome, look: landLook(m), H: M.H, B: M.B, base: M.base, mask: M.mask, scene: sceneExact() ? M.scene : null };
+    lastTimer = setTimeout(dropLast, LAST_MS);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dropLast(); });
+
   // ───── 地図を開く ─────
   function openMap(map) {
     const p = P();
@@ -521,27 +541,32 @@
     setTimeout(applyScreenGrade, 0);
     M.reach = null;
     const n = map.gw * map.gh;
-    M.H = map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
-    M.B = map.biome ? E.decodeBiomes(map.biome, n) : new Uint8Array(n);
+    const was = last && last.id === map.id && last.height === map.height && last.biome === map.biome && last.look === landLook(map) ? last : null;
+    dropLast();
+    M.H = was ? was.H : map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
+    M.B = was ? was.B : map.biome ? E.decodeBiomes(map.biome, n) : new Uint8Array(n);
     M.W = map.gw * map.cell;
     M.Hpx = map.gh * map.cell;
     M.res = E.pickRes(M.W, M.Hpx);
-    M.base = document.createElement('canvas');
-    M.base.width = Math.round(M.W * M.res);
-    M.base.height = Math.round(M.Hpx * M.res);
+    M.base = was ? was.base : document.createElement('canvas');
+    if (!was) { M.base.width = Math.round(M.W * M.res); M.base.height = Math.round(M.Hpx * M.res); }
     M.baseCtx = M.base.getContext('2d');
     M.img = M.baseCtx.createImageData(M.base.width, M.base.height);
     // 陸地マスク（川を海岸で切るため）
-    M.mask = document.createElement('canvas');
-    M.mask.width = M.base.width;
-    M.mask.height = M.base.height;
+    M.mask = was ? was.mask : document.createElement('canvas');
+    if (!was) { M.mask.width = M.base.width; M.mask.height = M.base.height; }
     M.maskCtx = M.mask.getContext('2d');
     M.maskImg = M.maskCtx.createImageData(M.base.width, M.base.height);
     M.maskRev = (M.maskRev || 0) + 1;
-    M.baseCtx.fillStyle = '#e9e2d0';
-    M.baseCtx.fillRect(0, 0, M.base.width, M.base.height);
+    if (!was) { M.baseCtx.fillStyle = '#e9e2d0'; M.baseCtx.fillRect(0, 0, M.base.width, M.base.height); }
     build();
-    renderTerrainFull();
+    if (!was) renderTerrainFull();
+    else {
+      // 前に閉じたときの絵を、すぐに見せる。地名や素材は、ほかの画面で変わっているかもしれないので、裏で作り直して入れ替える
+      M.scene = was.scene; M.sceneStandIn = !!was.scene;
+      if (!was.scene) { M.progress.textContent = '地名や素材を描いています…'; M.progress.hidden = false; }
+      drawTerrain();
+    }
     fit();
     ZOOM.open();
     const focus = NS.App.pendingMapFocus;
@@ -873,9 +898,9 @@
    * 残りがなければ 0（その仕事は次のこまに回す）
    */
   const frameUse = { t: NaN, used: 0 };
-  function sliceBudget(short) {
+  function sliceBudget(short, calm) {
     const busy = !!(M && (M.navigating || M.drag || performance.now() - (M.lastInput || 0) < 300));
-    const total = busy ? short : 30;
+    const total = busy ? short : calm || 30;
     // 同じこまの requestAnimationFrame の中では、document.timeline.currentTime（こまの時刻）が同じ。
     // 使えない環境（NaN・null）では分け合わない
     const ft = typeof document !== 'undefined' && document.timeline ? document.timeline.currentTime : NaN;
@@ -884,17 +909,38 @@
   }
   /** こまに分けた仕事が、t0（performance.now()）から使った時間を、この こまの分に足す */
   function sliceUsed(t0) { frameUse.used += performance.now() - t0; }
+  /** 地形の絵を作っている途中なら、やめる */
+  function stopJob() { const j = M.job; if (!j) return; j.cancel = true; if (j.stop) j.stop(); M.job = null; }
+  /**
+   * 地形の絵を、全部描く。画面の裏で、手分けして描いてもらう（js/views/map-land.js）。
+   * 頼めないとき（1ファイル版・古いブラウザ）は、画面の側で、少しずつ描く
+   */
   function renderTerrainFull() {
     invalidateDetail();
-    if (M.job) M.job.cancel = true;
+    stopJob();
     // 一部だけを描き直している途中なら、それも含めて全体を描く
     M.tpart = null;
     exactPart();
-    const job = { y: 0, cancel: false, rows: 4 };
+    const job = { y: 0, cancel: false, rows: 4, stop: null };
     M.job = job;
     const iw = M.base.width;
     const ih = M.base.height;
     M.progress.hidden = false;
+    /** y0〜y1 の行の色が決まった：地形の絵と、陸の形の絵に写す。n … いままでにできた行の数 */
+    const put = (y0, y1, n) => {
+      M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, y1 - y0);
+      M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, y1 - y0);
+      M.maskRev++;
+      markLive(0, y0 / M.res, M.W, y1 / M.res);
+      M.progress.textContent = `地形を描いています… ${Math.round((n / ih) * 100)}%`;
+      if (n < ih) return;
+      // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
+      // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
+      M.job = null;
+      M.live = null;
+      if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
+      else M.progress.textContent = '地名や素材を描いています…';
+    };
     const step = () => {
       if (job.cancel || !M) return;
       // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
@@ -919,24 +965,48 @@
         job.y = y1;
       }
       sliceUsed(t0);
-      M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, job.y - y0);
-      M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, job.y - y0);
-      M.maskRev++;
-      markLive(0, y0 / M.res, M.W, job.y / M.res);
-      M.progress.textContent = `地形を描いています… ${Math.round((job.y / ih) * 100)}%`;
+      put(y0, job.y, job.y);
       if (job.y < ih) requestAnimationFrame(step);
-      else {
-        // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
-        // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
-        M.job = null;
-        M.live = null;
-        if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
-        else M.progress.textContent = '地名や素材を描いています…';
-      }
       drawTerrain();
     };
     // 1こま目は、地図の枠と紙だけを先に見せる（開いた直後の待ちを短く）。地形は次のこまから描く
-    requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
+    const here = () => requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
+    const H0 = M.H.slice(); const B0 = M.B.slice(); let n = 0; let last = null;
+    job.stop = NS.MapLand.paint({ map: M.map, H: H0, B: B0, res: M.res, w: iw, h: ih }, {
+      band: (y0, y1, img, mask) => {
+        if (job.cancel || !M) return;
+        M.img.data.set(img, y0 * iw * 4); M.maskImg.data.set(mask, y0 * iw * 4); n += y1 - y0;
+        if (n < ih) { put(y0, y1, n); drawTerrain(); } else last = [y0, y1];
+      },
+      done: (F) => {
+        if (job.cancel || !M) return;
+        job.stop = null;
+        // 描いてもらっている間に、筆などで地形を変えていたら、変えた後の形で描き直す
+        if (H0.some((v, i) => v !== M.H[i]) || B0.some((v, i) => v !== M.B[i])) { put(last[0], last[1], n - 1); renderTerrainFull(); return; }
+        E.giveFields(M.H, F);
+        put(last[0], last[1], n);
+        drawTerrain();
+      },
+      fail: (why) => { console.warn('画面の裏では地形を描けないので、画面の側で描きます', why); job.stop = null; if (!job.cancel && M) here(); },
+    });
+    if (job.stop) warmScene(job); else here();
+  }
+  /** 地形を描いてもらっている間に、木や町の絵と、地名の幅を用意しておく（そのあとの、地名や素材の絵が早くできる） */
+  function warmScene(job) {
+    if (M.scene) return;
+    const m = viewMap(); const pk = palKey(); const g = document.createElement('canvas').getContext('2d'); let i = 0;
+    const step = () => {
+      if (!M || M.job !== job) return;
+      const budget = sliceBudget(8); const t0 = performance.now();
+      while (i < m.stamps.length && performance.now() - t0 < budget) {
+        const s = m.stamps[i++]; const a = AS.BY_ID[s.a]; if (!a) continue;
+        AS.sprite(s.a, s.v, pk, AS.lineScaleFor(s.s), s.tint);
+        const name = stampName(s); if (name) { const f = stampLabelFont(s, a); measureLabel(g, name, f.size, f.weight, 'serif', 0); }
+      }
+      sliceUsed(t0);
+      if (i < m.stamps.length) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   /**
    * 高さを変えたマスから、地形の絵が変わりうる所までの幅（地図の座標）。海岸からの距離（波線・海岸の影・海の深さの色）は
@@ -2915,7 +2985,8 @@
     // 画面の絵を作り直している間は休む（見えている絵が先。場面の画像は地図を動かすときの下絵）
     if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || busy || (M.viewJob && !J.urgent)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
-    const budget = sliceBudget(J.urgent ? 12 : 8);
+    // 開いた直後（まだ地形しか出ていない）は、少し長めに（早く仕上げる）
+    const budget = sliceBudget(J.urgent ? 12 : 8, M.scene ? 30 : 42);
     if (budget <= 0) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     const t0 = performance.now();
     if (!J.canvas) {
@@ -6636,7 +6707,7 @@
     if (!f || fontLoaded.has(key + weight) || typeof document === 'undefined' || !document.fonts) return;
     fontLoaded.add(key + weight);
     // 字が読み込めたら描き直す（取っておいた画像は前の字の形なので、もう使わない）
-    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => { dropKept(); draw(); }).catch(() => {});
+    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => { measureCache.clear(); dropKept(); draw(); }).catch(() => {});
   }
 
   /** 文字を描く（字間・縦書き・回転・曲線・縁取り）。戻り値は当たり判定用の大きさ */
