@@ -460,7 +460,7 @@
         all(RE_AT, s).slice(0, 3).forEach((m) => { const n = m[2].replace(/^.*[いなたる](?=[一-龠ァ-ヴー])/, ''); const pre = s.slice(0, m.index); if (!n || !/[一-龠ァ-ヴー]$/.test(n) || /[一-龠]の$/.test(pre) && !own(m.index)) return; const c = /([^、。のは]{1,8})の$/.exec(pre); if (c && !K.names(id).includes(c[1]) && !(K.selfWords && K.selfWords[id] && K.selfWords[id].has(c[1]))) return; put(it, atFact2({ n, d: dk(m[1]), t: m[0] })); });
         { RE_POS.lastIndex = 0; const m = all(RE_POS, s)[0]; if (m && own(m.index)) { const sb = S.C.filter((c) => c.kind === 'n' && isSubj(c) && c.s < m.index + m[0].length && !/の$/.test(c.t)).pop(); if (!sb || sb.ent === id || sb.s > m.index) put(it, posFact({ k: posOf(m[2]), c: m[1] || '', t: m[0].replace(/(?:に|で|へ)[^にでへ]*$/, '') })); } }
       }
-      if (type === 'place' || type === 'org' || !id) { const m = RE_NOGO.exec(s); if (m && !/^(?:中|外|人|誰|者|男|女|子ども|よそ者|部外者|夜|昼|冬|夏|一人)$/.test(m[1]) && !/な(?:い|く)[^。]*な/.test(s.slice(m.index + m[0].length))) put(it, nogoFact2({ w: m[1], near: !!id })); }
+      if (type === 'place' || type === 'org' || !id) { const w = put.scope && put.scope.who; const s2 = w && w.w ? s.replace(new RegExp(esc(w.w) + '(?:には|は|が|も)(?:、)?'), '') : s; const m = RE_NOGO.exec(s2); if (m && !/^(?:中|外|人|誰|者|男|女|子ども|よそ者|部外者|夜|昼|冬|夏|一人)$/.test(m[1]) && !/な(?:い|く)[^。]*な/.test(s2.slice(m.index + m[0].length))) put(it, nogoFact2({ w: m[1], near: !!id })); }
       // 5. 物・生き物・組織
       if (id && !person) { embs(S).slice(0, 1).forEach((x) => put(it, embFact({ w: x.w, l: x.l }))); }
       if (type === 'term') { const m = RE_GIFT.exec(s); if (m && !/あげ|贈った|渡した/.test(s)) put(it, giftFact({ w: m[1] || m[2] || m[3], t: m[0] })); const c = RE_COOL.exec(s); if (c) put(it, coolFact({ n: toNum(c[1]) * UD[c[2]], t: c[0] })); }

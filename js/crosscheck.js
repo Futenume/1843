@@ -1370,7 +1370,7 @@
     kind: '暮らし', key: `freq:${d.obj}`, gate: /[度回食]/,
     judge(S, f, K, out) {
       if (S.unreal || S.past) return; let hit = false;
-      freqs(S).forEach((h) => { if (h.per !== d.per || !objSame(h.obj, d.obj)) return; hit = true; out(h.n === d.n ? 'same' : 'bad', h.s, h.e); });
+      freqs(S).forEach((h) => { if (h.per !== d.per || !objSame(h.obj, d.obj)) return; hit = true; out((d.lim === 'max' ? h.n <= d.n : d.lim === 'min' ? h.n >= d.n : h.n === d.n) ? 'same' : 'bad', h.s, h.e); });
       if (hit || !FOODW.test(d.obj) || d.per !== '日') return; const m = /三度の(?:食事|飯|めし)|日に三食|三食/.exec(S.str); if (m && d.n !== 3) out('bad', m.index, m.index + m[0].length); if (d.n <= 2) { const l = /昼食|昼飯|昼ごはん|昼ご飯|昼めし|お昼ご飯|ランチ/.exec(S.str); if (l && !RE_NEGAFTER.test(S.str.slice(l.index + l[0].length)) && !/^(?:は|が|も)?(?:とらな|食べな|な[いかく])/.test(S.str.slice(l.index + l[0].length))) out('maybe', l.index, l.index + l[0].length); }
     },
   });
@@ -1383,6 +1383,67 @@
       const aft = S.str.slice(m.index + m[0].length); if (/おとぎ話|はずが?な|わけが?な|できな|でき(?:は)?しな|不可能|無理|存在しな|などな|など、?(?:い|あ)|(?:魔法|術|魔術)(?:は|など|なんて|なんか)[^。]*(?:な|ありえ)|では(?:発動|使え)|発動しな|使えな|ただの人|無力|役に立た|役立たず|何もでき|なにもでき/.test(aft)) { out('same', m.index, m.index + m[0].length); return; } if (S.unreal || S.past) return; out('bad', m.index, m.index + m[0].length);
     },
   });
+  // ───── 決まりの「だれ・いつ・どこ・どんなとき」 ─────
+  // 「平民は魔法を使えない」「夜は城に入れない」「杖がなければ使えない」… 決まりには、あてはまる人・時・場所・場合がある。その外の文には、知らせない
+  const SCOPED = /^(?:cannot|noenter|noact|custom|pol|do|ban|nobe):|^nomagic$/;
+  const FOLK = /(?:人間|人|者|民|族|男子|女子|男性|女性|子ども|子供|弟子|使い|兵士|兵|騎士|貴族|奴隷|魔女|勇者|聖女|巫女|神官|僧侶|僧|王|王子|王女|姫|皇帝|皇后|生徒|学生|教師|先生|医者|職人|農夫|エルフ|ドワーフ|竜|龍|ドラゴン|悪魔|天使|妖精|精霊|魔物|魔獣|獣|鳥|幽霊|亡霊|吸血鬼|人魚|妖怪|鬼|神|霊|未成年|大人|老人|少年|少女|赤ん坊|男|女|子|客|吟遊詩人|人形|ロボット)$/;
+  const GROUP = { 貴族: '貴族|王族|皇族|公爵|侯爵|伯爵|子爵|男爵|令嬢|令息|貴公子|王子|王女|皇子|皇女|姫|王太子|国王|女王|王妃|皇帝|皇后|領主', 王族: '王族|皇族|王子|王女|皇子|皇女|姫|王太子|国王|女王|王妃|皇帝|皇后', 平民: '平民|庶民|農民|農夫|農家|村人|村娘|町人|町娘|孤児', 魔法使い: '魔法使い|魔術師|魔術士|魔導士|魔導師|魔道士|魔女|魔法師|魔法士', 僧侶: '僧侶|僧|神官|司祭|修道士|巫女|尼', 生徒: '生徒|学生|高校生|中学生|小学生', 学生: '学生|生徒|高校生|中学生|大学生', 教師: '教師|先生|教官|教諭|教授' };
+  const OTHERS = { 貴族: '平民|庶民|農民|農夫|農家|村人|村娘|町人|町娘|孤児|奴隷', 平民: '貴族|王族|公爵|侯爵|伯爵|子爵|男爵|令嬢|令息|王子|王女|皇子|皇女|国王|女王' };
+  const WHENW = [['夜', '夜|晩|真夜中|月明かり|星空'], ['昼', '昼|日中|正午|午後'], ['朝', '朝|夜明け|明け方'], ['夕', '夕|黄昏|日暮れ'], ['春', '春'], ['夏', '夏|炎天'], ['秋', '秋'], ['冬', '冬|雪|吹雪|凍'], ['雨', '雨'], ['嵐', '嵐'], ['新月', '新月|月のない'], ['満月', '満月'], ['祭', '祭'], ['曜', '曜']];
+  const animate = (c, K) => (c.ent ? K.isPerson(c.ent) || K.type(c.ent) === 'creature' : c.kind === 'n' && !!c.c && (isPerson(c) || FOLK.test(c.c) || !!CWD && CWD.locate(c.c, 0).some((x) => x.head && x.ks.some((k) => /^(?:生き物|獣|鳥)$/.test(k.k)))));
+  const phraseAt = (S, k) => { let z = k; while (z > 0 && link(S.C[z - 1]) && !/。/.test(S.C[z - 1].brk || '')) z--; return S.str.slice(S.C[z].s, S.C[k].ce); };
+  const RE_DEADW = /死んだ(?:人|者|人間|魂)|死者|死人|亡者|幽霊|亡霊|怨霊|死霊|地縛霊|(?:^|の)霊$/; const RE_LIVEW = /生きて?い?[るた](?:人|者|人間)|生者|生身の/;
+  /** 「平民」「女」「死んだ人」「子ども」「誰」… を、照らし合わせられる形に */
+  const whoOf = (S, c) => {
+    if (c.ent) return { k: 'ent', w: c.c, ent: c.ent, i: c.i }; const w = phraseAt(S, c.i).replace(/^(?:すべて|全て|あらゆる|どんな|いかなる|この(?:世界|国|町|街|村|星))の?/, ''); const h = c.c + (/^ども/.test(c.t) && c.c === '子' ? 'ども' : ''); const mk = (k, v) => ({ k, w: h !== c.c && w.endsWith(c.c) ? w.slice(0, -c.c.length) + h : w, head: h, v, i: c.i });
+    if (RE_LIVEW.test(w)) return mk('live'); if (RE_DEADW.test(w)) return mk('dead'); if (w.length > c.c.length) return mk('mod');
+    return folkOf(h, mk) || mk('word');
+  };
+  /** 「女」「子ども」「誰」のように、言葉だけで分かる人たち */
+  const folkOf = (h, mk) => {
+    if (/^(?:女|女性|女子|女の人|婦人|おなご)(?:たち)?$/.test(h)) return mk('sex', '女'); if (/^(?:男|男性|男子|男の人|殿方)(?:たち)?$/.test(h)) return mk('sex', '男'); if (/^(?:子|子ども|子供|幼児|童)$/.test(h)) return mk('age', [0, 12]); if (/^未成年$/.test(h)) return mk('age', [0, 17]); if (/^大人$/.test(h)) return mk('age', [20, 999]); if (/^(?:老人|年寄り)$/.test(h)) return mk('age', [65, 999]); if (/^(?:人|ひと|誰|だれ|誰一人|人々|みんな|皆|者)$/.test(h)) return mk('all'); if (/^(?:人間|ヒト|人類)$/.test(h)) return mk('human'); return null;
+  };
+  /** 「貴族しか〜ない」の「貴族」。その人が入るか（true）、べつの仲間だと設定にあるか（false）、分からないか（null） */
+  const inGroup = (id, w, ent, K) => {
+    const mk = (k, v) => ({ k, w, head: w, v, i: -1 }); const q = ent ? { k: 'ent', w, ent } : folkOf(w, mk) || mk('word'); if (memberOf(id, q, K)) return true; if (q.k === 'sex') return K.gender[id] ? false : null; if (q.k === 'age') return K.age[id] ? false : null;
+    return !!OTHERS[w] && OTHERS[w].split('|').some((x) => memberOf(id, { k: 'word', w: x, head: x }, K)) ? false : null;
+  };
+  /** 決まりの文から、だれ・いつ・どこ・どんなとき、を読む。skip … 「しか」「なければ」など、ほかの規則（できる人・いるもの・回数）が読む文 */
+  const scopeOf = (S, K) => {
+    const t = S.str; if (/生き返|蘇|よみがえ|甦/.test(t)) return null; const C = S.C; const L = verbs(S); const last = L[L.length - 1]; const at = last ? last.i : C.length; const q = { who: null, need: [], ban: [] };
+    q.skip = /しか|以外|(?:だけ|のみ)(?=が|は|に|で|だ|の|、|。|$)|(?:なけれ|無けれ)ば|(?:なし|無し)(?:に|で)|な(?:くては|いと(?!き|こ))|二度と|(?:[一二三四五六七八九十0-9０-９]|何)+(?:度|回)/.test(t) || L.some((h) => h !== last && h.cond) || /(?:許可|断り|理由|用|資格|証|鍵|明かり|灯り)(?:も|が)?(?:なく|ない)/.test(t);
+    const u = /([一-龠ァ-ヴー]{1,6})(?:も|が)?(?:なく|なしに|無しに|なしで|無しで)/.exec(t); if (u) q.ban.push(new RegExp(`${esc(u[1])}(?:も|が|は|を)?(?:、)?(?:なく|なし|ない|無|持たず|得ず|取らず|とらず|せず)${/許可|断り/.test(u[1]) ? '|無断|勝手に|黙って|断りもな|こっそり|忍び' : ''}`)); else if (/無断で|勝手に/.test(t)) q.ban.push(/無断|勝手に|黙って|断りもな|許可(?:も|が|を)?(?:なく|なし|ない|得ず|取らず)|こっそり|忍び/);
+    const c = C.find((x) => x.i <= at && x.kind === 'n' && /^(?:ども|たち|ら)?(?:は|が|も|には|だけは)/.test(x.p || '') && animate(x, K)); if (c) q.who = whoOf(S, c);
+    const y = re(`(${NUM})(?:歳|才)(?:未満|以下|以上|より(?:上|下|若い|年上|年下)|を(?:過ぎ|超え))`, '').exec(t); if (y) { const n = toNum(y[1]); q.who = { k: 'age', w: y[0], head: y[0], v: /未満|より(?:下|若い|年下)/.test(y[0]) ? [0, n - 1] : /以下/.test(y[0]) ? [0, n] : [n, 999], i: c ? c.i : -1 }; }
+    if (/(?:まで|うち|間)(?:は|に)/.test(t) && L.some((h) => h !== last) || C.some((x) => x.i > 0 && x.i < at && /^(?:とき|時|あいだ|間|うち|最中|場合|際|限り|かぎり)$/.test(x.c || '') && C[x.i - 1].kind === 'v') || re(`(?:${NUM})(?:歳|才)(?:に|を)?(?:な(?:る|ら|っ)|まで)`, '').test(t) || /成人(?:する|し|前|まで)|(?:子ども|子供)の(?:ころ|頃|時|とき)/.test(t)) q.skip = true;
+    C.forEach((x) => {
+      if (x.kind !== 'n' || x === c || x.i > at || !x.c && !x.ent) return; const a = S.str.slice(x.ce, x.e); const tm = !x.ent && WHENW.find((y) => (y[0] === '曜' ? /曜日?$/.test(x.c) : new RegExp(`${y[0]}(?:日|日の日|方|間|時|期|り|の日)?$`).test(x.c)));
+      if (tm && /^(?:は|に|には|の|だけ|で|では|、|$)/.test(a)) { q.need.push({ r: new RegExp(tm[0] === '曜' ? esc(x.c.replace(/日$/, '')) : tm[1]) }); return; }
+      { const z = /^(.+?)(?:中|期間|時代|以降|以後|以前|前|後|頃|ころ|どき|時)$/.exec(x.c || ''); if (z && /^(?:は|に|には|、)/.test(a) && !/^(?:午|食|以|直|最)$/.test(z[1])) { q.need.push({ r: new RegExp(esc(z[1])) }); return; } }
+      if (/^(?:で(?:は|も)?|の(?:中|なか|内|外|前|上|下|そば)?(?:で|では))(?:、|$)?/.test(a) && !/^この/.test(phraseAt(S, x.i)) && !/^(?:世界|国|星|時代|物語|話|こと|もの)$/.test(x.c)) q.need.push(x.ent ? { id: x.ent } : { r: new RegExp(/^(?:一人|ひとり|独り|１人|1人)$/.test(x.c) ? '一人|ひとり|独り|単身|１人|1人' : esc(x.c)) });
+      else if (/^(?:中|なか|内|外|前|上|下|そば|あいだ|間|うち|とき|時|日)$/.test(x.c) && /^(?:で|では|は|に|には)/.test(a)) { const y = C[x.i - 1]; if (y && y.kind === 'n' && link(y) === 'の' && !WHENW.some((k) => y.c && y.c.includes(k[0]))) q.need.push(y.ent ? { id: y.ent } : { r: new RegExp(esc(y.c)) }); }
+    });
+    return q;
+  };
+  const RACE2 = /竜|龍|妖精|天使|悪魔|魔族|魔物|獣人|[狼犬猫狐虎熊兎]人|エルフ|ドワーフ|人形|ロボット|機械|神|精霊|人魚|吸血鬼|妖怪|鬼|霊|幽霊|亡霊|ゾンビ|アンデッド|ゴブリン|オーク|スライム/;
+  /** その人・その生き物が、決まりの「だれ」に入るか（はっきり入るときだけ true） */
+  const memberOf = (id, q, K) => {
+    const M = K.member = K.member || Object.create(null); const key = id + '|' + q.k + '|' + q.w + '|' + (q.ent || ''); if (key in M) return M[key]; const e = K.byId[id]; if (!e) return false; const F = e.fields || {}; const own = [F.role, F.race, F.humanRace, F.ethnic, F.nation, F.kind].concat((e.custom || []).filter((c) => c && /身分|種族|職業|仕事|階級|立場|肩書/.test(str(c.k))).map((c) => c.v)).map(str).filter(Boolean).join('。'); const back = [F.background, F.personality, e.notes].map(str).join('。');
+    const dead = () => RE_DEADW.test(own.replace(/(?:幽霊|亡霊|死者|霊)(?=[がをにと])/g, '')) || /(?:^|[。、])(?:[^。、がはを]{0,14}?(?:で|に|して|前に?|歳で))?(?:すでに|とうに|もう)?死(?:んだ(?!ふり|と)|んでいる|んで(?:から)?[^。]{0,6}年)/.test(back); const age = K.age[id]; let r = false;
+    if (q.k === 'ent') r = id === q.ent || K.type(q.ent) !== 'character' && (own + '。' + back).includes(K.name(q.ent)); else if (!K.isPerson(id)) r = q.k === 'word' && (own.includes(q.head) || K.names(id).some((n) => n.endsWith(q.head)));
+    else if (q.k === 'sex') r = K.gender[id] === q.v; else if (q.k === 'dead') r = dead(); else if (q.k === 'live') r = !dead() && !RACE2.test(own.replace(/鬼(?!族|$|。)/g, '')); else if (q.k === 'age') r = !!age && age.min >= q.v[0] && age.max <= q.v[1]; else if (q.k === 'all') r = true; else if (q.k === 'human') r = !dead() && (str(F.race) ? /人間|ヒト|人類|ヒューマン|^人$/.test(str(F.race)) : !RACE2.test(own));
+    else if (q.k === 'word') { const g = `(?<!元|前|もと|非|反)(?:${GROUP[q.head] || esc(q.head)})`; r = new RegExp(g).test(own) || new RegExp(`(?:^|[。、])[^。、がを]{0,6}?${g}(?:の(?:生まれ|出|家|娘|息子|子|血|[長次三四五末])|出身|育ち|。|、|$|だ|で)`).test(back); }
+    return (M[key] = r);
+  };
+  const wordIn = (S, c, q) => { const w = phraseAt(S, c.i); if (q.k === 'live') return RE_LIVEW.test(w); if (q.k === 'dead') return RE_DEADW.test(w); if (q.k === 'sex') return new RegExp(`^(?:${q.v === '女' ? FEMALE : MALE})(?:たち)?$`).test(c.c); if (q.k === 'age') return q.v[0] === 0 && /^(?:子|子ども|子供|少年|少女|幼児|赤ん坊|童|未成年)$/.test(c.c) || q.v[0] >= 20 && /^(?:大人|老人)$/.test(c.c) && (q.v[0] < 60 || c.c === '老人'); if (q.k === 'all' || q.k === 'human') return isPerson(c) && !RACE2.test(c.c); return q.k === 'word' && (sameHead(c.c, q.head) || new RegExp(`^(?:${GROUP[q.head] || esc(q.head)})$`).test(c.c)); };
+  /** 本文の文が、決まりのあてはまる人・時・場所の話か */
+  const inScope = (S, f, s, K) => {
+    const q = f.scope; const ban = /^ban:/.test(f.key); if (!ban && !/^noact:/.test(f.key) && q.need.some((n) => (n.r ? !n.r.test(S.str) : !S.M.some((m) => m.entryId === n.id) && !S.near.has(n.id)))) return false; if (q.ban.length && !q.ban.some((r) => r.test(S.str))) return false; if (!q.who) return true;
+    const C = S.C; let i = chunkAt(C, s); while (i < C.length - 1 && C[i].kind === 'n' && !C[i].x && !/。/.test(C[i].brk || '')) i++; const j = i; const z = C[j]; const nx = z && link(z) === 'rel' && C[j + 1]; if (nx && !nx.ent && animate(nx, K) && !C.slice(Math.max(0, j - 4), j).some((c) => /^が/.test(c.p || ''))) return wordIn(S, nx, q.who);
+    const sb = C.filter((c) => c.i <= j && /^(?:ども)?(?:は|が|も)/.test(c.p || '') && (isSubj(c) || /^ども/.test(c.p))).pop(); if (sb && !sb.ent && !S.pron(sb.c) && animate(sb, K)) return wordIn(S, sb, q.who);
+    const o = J.owner(S, j, { types: (id) => K.isPerson(id) || K.type(id) === 'creature', pred: true }); if (!o || o.other || o.how === 'carry' && o.sure < 0.5) return false; return memberOf(o.id, q.who, K);
+  };
+
   /** 「死者を生き返らせることはできない」 */
   const RE_REVIVE = /生き返|蘇|よみがえ|甦|(?<!の)復活/;
   const cannotFact = (d) => rule({
@@ -1392,6 +1453,8 @@
       if (S.unreal || S.past) return; verbs(S).forEach((h) => { if (!sameVerb(d.v, h.v) || h.cond || !h.objs.some((x) => objFit(d.obj, x.w || x.c) || sameHead(d.obj, x.c))) return; out(h.neg ? 'same' : 'bad', h.s, h.e); });
     },
   });
+  /** 「女は騎士になれない」 */
+  const nobeFact = (w, t) => rule({ kind: '世界の決まり', key: 'nobe:' + w, gate: new RegExp(esc(w)), judge(S, f, K, out) { if (S.unreal || S.past) return; const m = new RegExp(`${esc(w)}(?:に|と)(?:、)?(?:な(?:った|り|って(?!は)|る(?!の|こと|には|ため|夢|前|まで|な))|選ばれ|任命され|叙され)`).exec(S.str); if (m && !/たい|たか|なれな|夢|ふり|変装/.test(S.str.slice(m.index))) out('bad', m.index, m.index + m[0].length); } });
   const termsFact = (n) => rule({ kind: '学期', key: 'terms', gate: /学期/, judge(S, f, K, out) { if (S.past) return; all(re(`(?:第)?(${NUM})学期`), S.str).forEach((m) => { const k = toNum(m[1]); if (/^制/.test(S.str.slice(m.index + m[0].length))) { out(k === n ? 'same' : 'bad', m.index, m.index + m[0].length); return; } out(k <= n ? 'same' : 'bad', m.index, m.index + m[0].length); }); } });
 
   // ───── お金 ─────
@@ -1736,7 +1799,7 @@
   const GEN = NS.CrossGen && NS.CrossWords ? NS.CrossGen({ RE_ANOTHER, memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, spans, counts, near, NEG, HAIR, RE_BODY, RE_FEAT1: new RegExp(`(?:${FEAT})$`), words: (t) => chunk(str(t), 0, [], { nouns: true }).map((c) => c.c).filter(Boolean) }) : null;
 
   let KNOW = null; // いま比べている作品（部品が、名前の種類を知るため）
-  const ACTS = NS.CrossAct && GEN && CWD ? NS.CrossAct({ memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, objFit, NEG, sides, lengths, dates, sentence, GEN, PART, RE_DEATH, colors, colorFit, partFit, afterName: Con.afterName, colorGroups: (t) => { const g = Con.colorGroupsIn(str(t)); return g instanceof Set ? g : new Set(g); }, type: (id) => (KNOW ? KNOW.type(id) : ''), clsHit: (w, s) => clsOf(w).some((k) => new RegExp(CLASS[k]).test(s)) }) : null;
+  const ACTS = NS.CrossAct && GEN && CWD ? NS.CrossAct({ inGroup, memo, ownerOf, all, re, esc, str, RE_LIKE, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, objFit, NEG, sides, lengths, dates, sentence, GEN, PART, RE_DEATH, colors, colorFit, partFit, afterName: Con.afterName, colorGroups: (t) => { const g = Con.colorGroupsIn(str(t)); return g instanceof Set ? g : new Set(g); }, type: (id) => (KNOW ? KNOW.type(id) : ''), clsHit: (w, s) => clsOf(w).some((k) => new RegExp(CLASS[k]).test(s)) }) : null;
   const MORE = NS.CrossMore && ACTS ? NS.CrossMore({ memo, ownerOf, all, re, esc, str, RE_NEGAFTER, verbs, sameVerb, VKEY, spans, counts, likes, NEG, GEN, ACTS, kins, KINOF, KCLASS, RE_DEATH, member, ages, sentence, afterName: Con.afterName, type: (id) => (KNOW ? KNOW.type(id) : ''), know: () => KNOW }) : null;
   const LIFE = NS.CrossLife && MORE ? NS.CrossLife({ memo, all, re, esc, str, verbs, sameVerb, counts, NEG, GEN, kins, KCLASS, evHits, spans, gapDays, evText, agoText, RULE: '決まりを破る場面なら、このままで大丈夫です', kit: MORE.kit }) : null;
 
@@ -1796,14 +1859,16 @@
   function prepare(p) {
     const K = context(p); const facts = []; const items = []; KNOW = K;
     const item = (e, field, label, text, how) => { const it = { id: 's' + (items.length + 1), owner: e ? e.id : '', type: e ? e.type : 'world', name: e ? K.name(e.id) : '', field, label, text: str(text), facts: [], how: how || 'ai' }; items.push(it); return it; };
+    let scope = null; const within = (S, e, fn) => { scope = put.scope = e && e.type === 'character' ? null : scopeOf(S, K); fn(); scope = put.scope = null; };
+    const isWho = (c) => { const q = scope && scope.who; return !!q && (q.ent ? c.ent === q.ent : !c.ent && (c.c === q.head || q.head === '子ども' && c.c === '子')); };
     const put = (it, f, more) => {
-      const t = it.type; Object.assign(f, { owner: it.owner, name: it.name, types: t === 'world' ? () => true : (id) => K.type(id) === t }, more || {}); if (f.gate && f.gate.global) f.gate = new RegExp(f.gate.source);
+      put.isWho = isWho; const t = it.type; if (scope && SCOPED.test(f.key)) { if (scope.skip && !/^(?:ban|nobe):/.test(f.key)) return f; f.scope = scope; } Object.assign(f, { owner: it.owner, name: it.name, types: t === 'world' ? () => true : (id) => K.type(id) === t }, more || {}); if (f.gate && f.gate.global) f.gate = new RegExp(f.gate.source);
       f.id = 'f' + (facts.length + 1); f.item = it.id; f.label = it.label; f.src = it.text; facts.push(f); it.facts.push(f.id); it.how = 'rule'; return f;
     };
     /** 設定の文を、本文と同じ読み方で読む */
     const xfeat = K.xfeat = new Set();
     const read = (text, e) => { let M = Con.findMentions(text, K.index); if (e) M = K.addWeak(text, 0, M, e.id) || M; const S = sentence(text, 0, M, { carry: e ? { id: e.id, sure: 1 } : null, xfeat }); S.setting = true; sideWord(S).forEach((w) => xfeat.add(w)); return S; };
-    const each = (e, field, label, text, fn) => cut(text).forEach((t) => { const it = item(e, field, label, t); const S = read(t, e); fn(S, it); });
+    const each = (e, field, label, text, fn) => cut(text).forEach((t) => { const it = item(e, field, label, t); const S = read(t, e); within(S, e, () => fn(S, it)); });
 
     const RE_LIFEKEY = /^(?:没年|死没|死亡|命日|亡くなった|享年|生年|生没|誕生年)/;
     /** 設定の文に書いてある、本人の亡くなった年・年齢・わけと、生まれた年 */
@@ -2032,14 +2097,15 @@
         if ((m = /^(.{1,30}?)(?:は|も|が)(?:、)?(?:どこにも|この世界には|まだ|もう|存在し|一切|いっさい)*(?:な(?:い|く)|いな(?:い|く)|ありま|いませ|存在しな)/.exec(t)) && !/こと|もの(?:$|は|が)|わけ|つもり|ほど|くらい|限り|度しか/.test(m[1])) m[1].split(/[・、,，]|や|と(?=[一-龠ァ-ヴ])/).map((w) => w.replace(/^(?:この世界に|世界に|ここに|この国に)(?:は)?/, '').trim()).filter((w) => w && w.length <= 10 && !/(?:では|には|でも)$|^(?:この|その|あの)/.test(w)).forEach((w) => { const no = /^無([一-龠]{2,3})の/.exec(w); if (no) put(it, mustFact(no[1])); else if (/[一-龠ァ-ヴ]{2,}|^[一-龠]$/.test(w)) { put(it, noneFact(w)); if (/の/.test(w)) put(it, noneFact(w.replace('の', ''))); } });
         if ((m = /^(.{1,12}?)(?:は|も)[^。]*?(?:滅び|滅ん|絶滅|絶え(?:た|て)|死に絶え)/.exec(t))) put(it, goneFact(m[1].replace(/^(?:この世界の)/, '')));
         all(/(詠唱|呪文|魔法陣|杖|触媒|魔石|契約|印|儀式|生贄|許可証|通行証)(?:して|を唱え|を描|を使|が(?:必要|要|いる|な(?:い|けれ))|なしで|を結)/g, t).forEach((x) => { if (/な(?:くても|しでも)|不要|いらな/.test(t)) return; put(it, mustFact(x[1])); });
-        if (RE_REVIVE.test(t) && /(?:でき|出来)な|不可能|な(?:い|か)|禁/.test(t)) put(it, cannotFact({ revive: true, obj: '死者', v: '生' })); else verbs(S).forEach((h) => { if (!h.neg || !h.pot && !/ことはできな|できない/.test(t)) return; const o = h.objs.find((x) => /^(?:を|が|は)/.test(x.p)); if (o && h.v !== 'でき') put(it, cannotFact({ obj: o.w || o.c, v: h.v })); });
-        all(RE_GOD, S.str).forEach((x) => put(it, godFact(x[1]))); freqs(S).forEach((x) => put(it, freqFact({ per: x.per, n: x.n, obj: x.obj })));
+        if (RE_REVIVE.test(t) && /(?:でき|出来)な|不可能|な(?:い|か)|禁/.test(t)) put(it, cannotFact({ revive: true, obj: '死者', v: '生' })); else verbs(S).forEach((h) => { if (!h.neg || !h.pot && !/ことはできな|できない/.test(t)) return; const w = scope && scope.who; const l = w ? h.objs.filter((x) => x.i !== w.i) : h.objs; const o = l.find((x) => /^(?:を|が|は)/.test(x.p)) || w && l.find((x) => /^(?:に|へ|から)/.test(x.p)) || (l.length ? null : h.objs.find((x) => /^(?:を|が|は)/.test(x.p))); if (o && h.v !== 'でき') put(it, cannotFact({ obj: o.w || o.c, v: h.v })); });
+        if ((m = /([一-龠ァ-ヴー]{2,8})に(?:は|も)?(?:、)?(?:なれ(?:な|ず)|な(?:って|ることは?)(?:は)?(?:いけ|なら|でき)な)/.exec(t)) && scope && scope.who) put(it, nobeFact(m[1], t));
+        all(RE_GOD, S.str).forEach((x) => put(it, godFact(x[1]))); freqs(S).forEach((x) => { const r = S.str.slice(x.e, x.e + 8); put(it, freqFact({ per: x.per, n: x.n, obj: x.obj, lim: /^(?:くらい|ほど)?(?:まで|しか|だけしか|以内|以下|が(?:限度|限界|上限))/.test(r) ? 'max' : /^(?:以上|は必ず)/.test(r) ? 'min' : '' })); });
         if ((m = /([一-龠ァ-ヴー]{1,10}?)の(?:平均)?寿命/.exec(t))) { const y = spans(S).find((x) => /^年/.test(x.u)); if (y) put(it, lifeFact({ lo: y.lo, hi: y.hi }, m[1])); }
         if ((m = new RegExp(`(${NUM})学期制`).exec(t))) put(it, termsFact(toNum(m[1])));
         all(new RegExp(`一日(?:を|は)?(?:、)?(${NUM})(?:つ)?の([一-龠ァ-ヴー]{1,4})`, 'g'), t).forEach((x) => put(it, bellFact(toNum(x[1]), x[2])));
         const mm = new RegExp(`一年(?:は|を)?(?:、)?(${NUM})(?:つ)?の(?:月|か月)`).exec(t); if (mm && !K.months.length) put(it, numFact('months', '一年の月の数', RE_MON, toNum(mm[1]), { gate: /月/ }));
       };
-      const sents = (label, text) => cut(text).forEach((t) => { const it = W(label, t); gist(read(t, null), it); });
+      const sents = (label, text) => cut(text).forEach((t) => { const it = W(label, t); const S = read(t, null); within(S, null, () => gist(S, it)); });
       sents('世界観', R.world); const BL = { magic: '魔法・特別な力', religion: '宗教・信仰', politics: '政治・身分', races: '種族', language: '言葉', geography: '地理', history: '歴史', life: '暮らし', law: '法・しきたり', manners: '礼儀・作法' }; Object.keys(R.bible || {}).forEach((k) => sents(BL[k] || k, R.bible[k]));
       const cur = R.currency || {}; if (K.money.length) { const it = W('お金', K.money.map((u) => `${u.name}＝${u.value}`).join('・')); if (K.money.length > 1) put(it, moneyFact()); }
       (cur.prices || []).forEach((x) => { if (!x || !str(x.item) || !str(x.price)) return; const it = W('物の値段', `${str(x.item)}：${str(x.price)}`); const S = read(str(x.price), null); const a = amounts(S, K); const m = /^(.+?)(?:[0-9０-９一二三四五六七八九十]+(?:個|つ|泊|晩|振り|頭|本|枚|杯|斤|冊|着|足|匹|人|包み?|袋|瓶|缶|箱|皿|椀|丁|樽|羽|通|輪|株|膳|切れ|回|日|時間|か月|年)?)?(?:[（(].*)?$/.exec(str(x.item)); if (a.length && m) put(it, priceFact({ item: m[1], v: a.reduce((q, y) => q + y.v, 0) })); });
@@ -2109,7 +2175,7 @@
     K.events = []; jobs.push(world, story, () => { if (ACTS) ACTS.whole(K, item, put); if (MORE) MORE.whole(K, item, put); });
     if (GEN) {
       K.entries.forEach((e) => jobs.push(() => GEN.saidOf(K, e, Object.values(e.fields).concat((e.custom || []).map((c) => c && c.v), [e.notes, e.name], e.aliases || []).map(str).filter(Boolean))));
-      const wide = (it) => { if (!it.text || /^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) return; const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } if (MORE) { MORE.read(S, it, e, put, K); if (U) MORE.read(U, it, e, put, K); } if (LIFE) LIFE.read(S, it, e, put, K); } };
+      const wide = (it) => { if (!it.text || /^(?:timeline|pace|weekday|map|relation)$/.test(it.field)) return; const e = it.owner ? K.byId[it.owner] : null; const S = read(it.text, e); within(S, e, () => { GEN.read(S, it, e, put, K); if (ACTS) { ACTS.read(S, it, e, put, K); const U = ACTS.uncleft(S); if (U) { U.setting = true; GEN.read(U, it, e, put, K); ACTS.read(U, it, e, put, K); } if (MORE) { MORE.read(S, it, e, put, K); if (U) MORE.read(U, it, e, put, K); } if (LIFE) LIFE.read(S, it, e, put, K); } }); };
       jobs.push(() => { items.slice().forEach((it) => jobs.push(() => wide(it))); jobs.push(finish); }); // ここまでに読んだ設定ぜんぶを、広くきく読み方でも読む
     } else jobs.push(finish);
     function finish() {
@@ -2210,7 +2276,9 @@
       const M2 = K.addWeak(S.str, S.base, S.M, null);
       if (M2) { const more = Object.assign({}, S); ['str', 'base', 'M', 'C', '$', 'ids'].forEach((k) => delete more[k]); const W2 = sentence(S.str, S.base, M2, more); const add = (h) => { if (h.level === 'bad') h.level = 'maybe'; h.weak = true; if (!found.some((g) => g.fact === h.fact && g.start < h.end && g.end > h.start)) found.push(h); }; judge1(W2).forEach(add); const U2 = ACTS && ACTS.uncleft(W2); if (U2) { U2.near = S.near; U2.hard = S.hard; judge1(U2).forEach((h) => { const [s, e] = U2.map(h.start, h.end); if (e > s) add(Object.assign(h, { start: S.base + s, end: S.base + e })); }); } }
       // 同じ人の同じ事がらで「合っている」と分かった所は、食い違いにしない
-      const good = found.filter((h) => h.level === 'same'); found.forEach((h) => { if (h.level !== 'same' && good.some((g) => g.fact.key === h.fact.key && g.fact.owner === h.fact.owner && g.start < h.end && g.end > h.start)) return; hits.push(h); });
+      const good = found.filter((h) => h.level === 'same'); found.forEach((h) => { if (h.level !== 'same' && good.some((g) => g.fact.key === h.fact.key && g.fact.owner === h.fact.owner && g.start < h.end && g.end > h.start)) return; h.keep = true; });
+      const list = found.filter((h) => h.keep); const rank = (h) => (h.level === 'bad' ? 1e6 : 0) + h.end - h.start; const over = (g, h) => g !== h && g.level !== 'same' && g.fact.item === h.fact.item && g.start < h.end && g.end > h.start && (rank(g) > rank(h) || rank(g) === rank(h) && list.indexOf(g) < list.indexOf(h));
+      list.forEach((h) => { delete h.keep; if (h.level === 'same' || !list.some((g) => over(g, h))) hits.push(h); });
       if (open) { found.forEach((h) => open.delete(h.fact)); S.weakM = M2; opt.visit(S, ids, open); }
     };
     const judgeAll = (S, open) => {
@@ -2218,7 +2286,7 @@
       const weak = S.C.some((c) => !c.ent && (c.c === '彼' && lastM && lastM.weak || c.c === '彼女' && lastF && lastF.weak)); const found = [];
       ids.forEach((id) => (K.factsBy[id] || []).forEach((f) => {
         if (opt.only && !opt.only.includes(f.id)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
-        const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv !== 'same' && strayed(S, K, f, s - S.base, e - S.base, o)) return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
+        const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv !== 'same' && strayed(S, K, f, s - S.base, e - S.base, o)) return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; if (f.scope && !inScope(S, f, s - S.base, K)) return; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
         const n0 = found.length; f.judge(S, f, K, out); if (open && found.length === n0) open.add(f);
       })); S.ids = ids; return found;
