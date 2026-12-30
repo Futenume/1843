@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a201ac4d2532';
+const VERSION = '015f563acd3b';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "19b0539810621bb9",
+  "index.html": "10e734e0456d87b6",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "3715e1fe00152b40",
-  "js/version.js": "5694bd60dcd3c838",
+  "css/app.css": "fb7153ac4c493a47",
+  "js/version.js": "480215ecc1b11cc8",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,7 +34,7 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "1f8f97c7714fd4f8",
+  "js/worldrules.js": "589503e733768b39",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
@@ -45,7 +45,7 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "71839b8e042a7286",
+  "js/mapengine.js": "9b5121a9ac57e9a5",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/util.js": "d4f327aab58098ae",
@@ -64,9 +64,9 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "2ac4d895d38bd73c",
-  "js/askdata.js": "9daa86d66fb4439c",
-  "js/askwords.js": "a893e747a4ed75cc",
+  "js/news.js": "9ee05c706af2b5fa",
+  "js/askdata.js": "7eb10568a3a6775c",
+  "js/askwords.js": "0715e319e99dcc99",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
@@ -83,8 +83,11 @@ const FILES = {
   "js/views/cross.js": "3db06281dae1cf02",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map-zoom.js": "b89edf867cacaed5",
-  "js/views/map.js": "0a46a9e0ac6b12c7",
+  "js/views/map-far.js": "efbe5d03856b2a19",
+  "js/views/map-zoom.js": "cbbbff6e0040955b",
+  "js/views/map-glide.js": "2f130d03989c7e8b",
+  "js/views/map-land.js": "150dfa4053377d55",
+  "js/views/map.js": "908f8a9a62c76613",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "d5549ee03371b2a6",
@@ -118,9 +121,9 @@ const FILES = {
   "js/crosscheck.js": "cdd842f26147dd44",
   "js/crossfind.js": "74a6ae96c242966f",
   "js/wordnear.js": "6061fa280500df3b",
-  "js/realmap.js": "08d340d9c222232c",
-  "js/realzoom.js": "65c98acb978de4e8",
-  "js/realwork.js": "d6917b612e1a8927",
+  "js/realmap.js": "881c8f6932c46d0d",
+  "js/realzoom.js": "8231d206c0246a73",
+  "js/realwork.js": "03204215efb51c99",
   "privacy.html": "7a25a901e10a14e3",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "9aad61a926775678",
   "icons/icon-192.png": "f607e8c4b492587a",
