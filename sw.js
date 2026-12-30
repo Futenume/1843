@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '8da65136f81c';
+const VERSION = '08ab1a27145f';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "58bb88e238d20681",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "c85c57c80b63b0aa",
-  "js/version.js": "5c61617320ff6594",
+  "js/version.js": "edadc541e06229cc",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -61,7 +61,7 @@ const FILES = {
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "2036082c60b31311",
   "js/rights.js": "8b4eeda450c32f0e",
-  "js/news.js": "4c1cc1c4f79e9783",
+  "js/news.js": "b7a36983c6f9c3be",
   "js/askdata.js": "3e0c9e376d2cd2ea",
   "js/askwords.js": "2ef8adbb74a11d8d",
   "js/ask.js": "c265467cd712ba77",
@@ -115,7 +115,7 @@ const FILES = {
   "js/realmap.js": "08d340d9c222232c",
   "js/realzoom.js": "65c98acb978de4e8",
   "js/realwork.js": "d6917b612e1a8927",
-  "privacy.html": "c35c552a2e05a028",
+  "privacy.html": "7232a5fc2e108c16",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "65e0ab6f04721cd2",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
