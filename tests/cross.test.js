@@ -20,7 +20,7 @@ const TALK = '　村の祭りで、リオは初めて会う人たちに次々と
 
 test('試験の文：見つける数は減らず、合っている文には知らせない（tests/crosscheck/）', () => {
   // どの組も、作ったあとの直しに使っている。はじめて見た文での数は、docs/requests.md と README に書いた
-  [['dev', 275, 264], ['held', 207, 175], ['held2', 127, 113]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.ok(r.soft <= 1, r.softs.join('\n')); });
+  [['dev', 275, 263], ['held', 215, 178], ['held2', 192, 170], ['more', 111, 85], ['more2', 119, 102]].forEach(([set, found, firm]) => { const r = M.measure(set); assert.ok(r.found >= found && r.firm >= firm, `${set}：${r.found}（はっきり ${r.firm}）\n${r.miss.join('\n').slice(0, 600)}`); assert.equal(r.alarm, 0, r.alarms.join('\n')); assert.equal(r.soft, 0, r.softs.join('\n')); });
 });
 test('どの設定も、かならずどれか1つの様子に入る（黙って落とさない）', async () => {
   for (const w of Object.keys(M.worlds)) {

@@ -2,9 +2,10 @@
  * 夢筆 — 照合の、広くきく読み方・その3（人の暮らし・物と場所のようす・時）
  *   1. 物：無くなった部分・涸れた水・だれの形見か　2. 予定：集まる曜日・休みの日に開いている・週に何日
  *   3. 家族：いないきょうだい・だれと暮らすか・独り身・親の仕事・家の商売・「皇帝の弟」・子の有無・留守の親
- *   4. 場所：階・海からの遠さ・地形・門の方角・入れない人・本拠地　5. 見た目：着物と洋服・隠した顔
+ *   4. 場所：階・海からの遠さ・地形・門の方角・入れない人・本拠地　5. 見た目：着物と洋服・隠した顔・白髪・天気ごとの機嫌
  *   6. 時：辞めてからの年数・誕生日と季節の行事・転校・月の形　7. できること：出られない所・決してしないこと・縮む命
- *   8. 態度と立場：子どもに優しい・王に仕えない・守る ↔ 狩る　9. 組・人数がいるのに「いない」
+ *   8. 態度と立場：子どもに優しい・王に仕えない・守る ↔ 狩る　9. 組・学年・人数がいるのに「いない」
+ *   10. 飼っているもの・たばこ・ひけない楽器・行ったことのある所・跡取り・だれでも
  */
 (function (NS) {
   'use strict';
@@ -14,7 +15,7 @@
     const folk = (c) => !c.ent && c.kind === 'n' && (J.isPerson({ c: c.c, t: '', kind: 'n' }) || /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|師|士|者|員|人|女|男|子|客|兵|部下|仲間|団|隊|軍|会|組|族)$/.test(c.c));
     /** 文の主語や、かかる先の名詞が、持ち主ではない人・集まりのとき（「洋服を着た若い女が、絹代の隣に」） */
     const foreign = (S, f, pos) => {
-      const i = chunkAt(S.C, pos); const other = (c) => c && c.kind === 'n' && (c.ent ? c.ent !== f.owner && K0.isPerson(c.ent) === K0.isPerson(f.owner) : folk(c));
+      const i = chunkAt(S.C, pos); const other = (c) => c && c.kind === 'n' && (c.ent ? c.ent !== f.owner && (X.know() || K0).isPerson(c.ent) === (X.know() || K0).isPerson(f.owner) : folk(c));
       let v = i; while (v < S.C.length && !S.C[v].brk && !(S.C[v].kind !== 'n' && link(S.C[v]))) v++; const h = S.C[v]; if (h && h.kind !== 'n' && !h.brk && link(h)) { const z = J.headsFrom(S.C, v).pop(); if (z && z.ent !== f.owner && other(z)) return true; }
       let cut = false; for (let j = i - 1; j >= 0; j--) { const c = S.C[j]; if (c.brk && (c.kind !== 'n' || c.x && !/^(?:、|だけ|など|まで)$/.test(c.x))) cut = true; if (cut && !/^(?:は|も)/.test(c.p)) continue; if (c.kind === 'n' && isSubj(c) && /^(?:は|が|も)/.test(c.p)) { if (c.ent === f.owner) return false; if (other(c)) return true; } } return false;
     };
@@ -37,9 +38,6 @@
     const NOUNED = /^[りいきみちしえけ](?=だ|です|で(?:あ|、|$)|。|、|$|を(?:し|やって)|として|よ|さ)/;
     const nouned = (c) => { const m = c.kind === 'v' && c.c && NOUNED.exec(c.t + (c.brk || '')); return m && (c.c.length > 1 || /^[占踊]$/.test(c.c)) ? Object.assign({}, c, { kind: 'n', c: c.c + m[0], t: c.t.slice(1), ce: c.ce + 1 }) : c; };
     const predOf = (S, i) => { for (let j = i + 1; j < S.C.length; j++) { const c = nouned(S.C[j]); if (c.kind === 'n' && !c.ent && c.c && (COPULA.test(c.t) || (c.t === '' || c.t === 'で') && (c.brk || j === S.C.length - 1))) return c; if (c.brk === '。' || c.kind === 'v' && !link(c)) return null; } return null; };
-    /** その文の主語が、事がらの持ち主か（「グールの群れが」もふくむ） */
-    const RE_GROUP = /^の(?:群れ|大群|一群|一団|一匹|一頭|一羽|親子|姿|影|連中|者たち|一行)(?:が|は|も)/;
-    const subj = (S, id) => S.C.some((c) => c.ent === id && (/^(?:は|が|も)/.test(c.p) || RE_GROUP.test(S.str.slice(c.ce)))) || !S.C.some((c) => c.ent && isSubj(c)) && !!S.carry && S.carry.id === id && S.carry.sure > 0.6;
     const kindsOf = (w) => { const l = W.locate(w, 0); const x = l.find((q) => q.head) || l[l.length - 1]; return x ? x.ks.map((k) => k.k) : []; };
 
     // ───── 1. 物 ─────
@@ -253,6 +251,20 @@
     const WA = '着物|和服|浴衣|袴|羽織|振袖|振り袖|打掛|小袖|作務衣|甚平|訪問着|留袖|和装'; const YO = '洋服|スカート|ワンピース|ドレス|スーツ|背広|ジーンズ|ズボン|Tシャツ|ティーシャツ|セーター|ブラウス|シャツ|ジャケット|カーディガン|パーカー|タキシード|スラックス|ブレザー|洋装'; const EVER = /いつも|常に|つねに|必ず|年中|一年中|毎日|ふだん|普段|ばかり|しか|で通(?:す|し)/;
     const wearRe = (l) => re(`(?<![一-龠ァ-ヴ])(?:${l})(?:姿|の(?:裾|袖|襟|ポケット|胸元|帯|ボタン|肩|背|膝|色)|を(?:着|はい|履い|まと|翻|脱|整|身につけ)|に(?:身を包|袖を通|着替)|で(?:現れ|出かけ|来|立って|歩))`, '');
     const RE_WA = wearRe(WA); const RE_YO = wearRe(YO);
+    /** 白髪まじり ↔ 髪は黒々 */
+    const GREY = /白髪(?:まじり|交じり|混じり|が(?:目立|混じ|交じ|多|増))|白いものが(?:混じ|交じ|まじ|目立)|ごま塩/; const BLACKH = /髪(?:は|も|が)(?:、)?(?:まだ|今も|いまも)?(?:、)?(?:黒々|黒ぐろ|真っ黒|漆黒|つややかに黒)|黒々とした(?:豊かな)?髪|白髪(?:は|が)?(?:、)?(?:まだ|ほとんど|一本も|ひとつ|一筋も)*(?:、)?(?:な(?:い|く|か)|見当たら)/;
+    const greyFact = () => ({
+      kind: '髪の色', key: 'grey', gate: BLACKH,
+      judge(S, f, K, out) { if (quiet(S) || /染め|かつら|昔|若い(?:頃|ころ)|写真/.test(S.str)) return; const m = BLACKH.exec(S.str); if (!m || !mine(S, f, m.index, true)) return; out('bad', m.index, m.index + m[0].length); },
+    });
+    /** 「雨の日は機嫌が悪い」↔「雨の日の玲は、いつも上機嫌だ」 */
+    const WHENW = /(?:雨|雪|晴れ|晴れた|くもり|曇り|風の強い|寒い|暑い|満月|新月|満月の夜|休み|試合|月曜|金曜|日曜|仕事)の?日|(?:満月|新月)の夜|雨が降ると|雪が降ると|朝|夜|空腹|腹が減ると|酒が入ると|酒を飲むと|酔うと/; const WG = (w) => (/^雨/.test(w) ? '雨' : /^雪/.test(w) ? '雪' : /^満月/.test(w) ? '満月' : /^新月/.test(w) ? '新月' : /^晴/.test(w) ? '晴' : /空腹|腹が減/.test(w) ? '空腹' : /^酒|酔/.test(w) ? '酒' : w);
+    const MOODS = [['機嫌', /上機嫌|機嫌が(?:いい|良い|よい|よく|良く)|ご機嫌(?!斜め|ななめ)|鼻歌|浮き浮き|うきうき|うれしそう|嬉しそう|楽しそう/, /不機嫌|機嫌が(?:悪|わる)|ご機嫌(?:斜め|ななめ)|むっつり|いらいら|苛々|イライラ|仏頂面|ふさぎ込|憂鬱/], ['元気', /元気(?:いっぱい|になる|だ|で|よく|な)(?!な)|活発|張り切|はりき/, /元気が(?:な|出な)|ぐったり|だる(?:い|そう)|調子が悪|具合が悪|頭が痛|頭痛|寝込|起きられな|起き上がれな/], ['口数', /よく(?:しゃべ|喋|話)|饒舌|口数が(?:増|多)|おしゃべり/, /無口|黙り|口数が(?:減|少)|口をきかな|ほとんど(?:しゃべ|喋|話)らな/]];
+    const moodOf = (s) => { const w = WHENW.exec(s); if (!w) return null; for (const [k, p, n] of MOODS) { const a = n.exec(s); const b = a ? null : p.exec(s); const m = a || b; if (m && !/^[^、。]{0,3}(?:では|じゃ)な/.test(s.slice(m.index + m[0].length))) return { w: WG(w[0]), k, v: a ? -1 : 1, s: m.index, e: m.index + m[0].length }; } return null; };
+    const moodFact = (d) => ({
+      kind: d.k, key: `mood:${d.w}:${d.k}`, gate: WHENW,
+      judge(S, f, K, out) { if (quiet(S) || RARE.test(S.str)) return; const x = moodOf(S.str); if (!x || x.w !== d.w || x.k !== d.k) return; if (!mine(S, f, x.s, true) && !(has(S, f.owner) && !S.M.some((m) => m.entryId && m.entryId !== f.owner) && near(S, f, 0.7))) return; out(x.v === d.v ? 'same' : /いつも|必ず|かならず|決まって|きまって|毎回|常に/.test(S.str) ? 'bad' : 'maybe', x.s, x.e); },
+    });
     const garbFact = (g) => ({
       kind: '服装', key: 'garb', gate: g === '和' ? RE_YO : RE_WA,
       judge(S, f, K, out) { if (quiet(S) || RARE.test(S.str) || /今日|今夜|この日|着せ|贈|買|縫|写真|変装/.test(S.str)) return; const m = (g === '和' ? RE_YO : RE_WA).exec(S.str); const o = mine(S, f, m.index, true); if (!o) return; out(/着替/.test(m[0]) ? 'maybe' : 'bad', m.index, m.index + m[0].length); },
@@ -353,6 +365,12 @@
 
     // ───── 9. 組・人数 ─────
     const RE_CLASS = /([一二三四五六1-6１-６])年([一二三四五六七八九十A-HＡ-Ｈ1-9１-９])組/g; const classes = (s) => all(RE_CLASS, s).map((m) => ({ y: toNum(m[1]), k: /[A-HＡ-Ｈ]/.test(m[2]) ? m[2].normalize('NFKC') : String(toNum(m[2])), s: m.index, e: m.index + m[0].length }));
+    /** 「三年生」↔「大学に入ったばかり」、「一年生」↔「卒業をひかえて」 */
+    const FRESH = /(?:大学|高校|中学(?:校)?|学校|大学院|小学校)(?:に|へ)(?:、)?(?:入(?:った|学した)|進学した)ばかり|入学したばかり|新入生(?=だ|で|と|の|らし)|一年目(?=の(?:学生|大学生|高校生)|だ|で)/; const LAST = /最上級生|卒業(?:を|が|も)?(?:、)?(?:目前|間近|控え|ひかえ|間際)|就職活動(?:中|に追われ|で)/;
+    const yearFact = (n) => ({
+      kind: '学年', key: 'fresh', gate: n > 1 ? FRESH : LAST,
+      judge(S, f, K, out) { if (quiet(S) || /頃|ころ|時(?:は|に|の)|とき|当時|前は|以前/.test(S.str)) return; const m = (n > 1 ? FRESH : LAST).exec(S.str); if (!m || !mine(S, f, m.index, true)) return; out('bad', m.index, m.index + m[0].length); },
+    });
     const roomFact = (d) => ({
       kind: '組', key: 'class', gate: /組/,
       judge(S, f, K, out) { if (quiet(S)) return; classes(S.str).forEach((x) => { const t = S.str.slice(x.e); if (/^(?:に(?:行|向か|顔|用)|の(?:前|隣|友|生徒と|誰か|女子|男子|担任|先生|委員長|子|やつ|奴|連中)|の教室(?:まで|の前|を|から|へ(?:行|向か)|に(?:行|向か|顔|用|いる|呼)))/.test(t)) return; const o = mine(S, f, x.s, true); if (!o) return; const ok = x.y === d.y && x.k === d.k; const sure = /^(?:だ|で(?:あ|す|、)|。|$|の(?:生徒|一員|学級委員|クラス)|に(?:いる|在籍|なっ))/.test(t) || S.M.some((m) => m.entryId === f.owner && m.start - S.base >= x.e && /^の?$/.test(S.str.slice(x.e, m.start - S.base))); out(ok ? 'same' : sure ? 'bad' : 'maybe', x.s, x.e); }); },
@@ -443,12 +461,14 @@
         if (/捨て子|孤児|みなしご|身寄りのない|身寄りがな/.test(s) && own(s.search(/捨て子|孤児|みなしご|身寄り/)) && !/育て|引き取/.test(s)) put(it, orphanLive());
         // 5. 見た目
         if (EVER.test(s)) { const wa = re(`(?:${WA})`, '').test(s); const yo = re(`(?:${YO})`, '').test(s); if (wa !== yo && /着|姿|装|まと|身につけ|で通/.test(s) && !/嫌|苦手/.test(s)) put(it, garbFact(wa ? '和' : '洋')); }
+        if (GREY.test(s) && own(s.search(GREY))) put(it, greyFact()); { const x = moodOf(s); if (x && own(x.s)) put(it, moodFact(x)); }
         // 6. 時
         if (F.birthday && it.field === 'birthday') { const b = /(\d{1,2}|[０-９]{1,2}|[一二三四五六七八九十]{1,3})月(\d{1,2}|[０-９]{1,2}|[一二三四五六七八九十]{1,3})日/.exec(s); if (b && !(K.months && K.months.length)) put(it, bdayFact({ m: toNum(b[1]), d: toNum(b[2]) })); }
         if (CAME.test(s) && own(s.search(CAME))) put(it, cameFact({ came: true, school: /転校|転入|編入/.test(s) })); else if (EVERH.test(s) && own(s.search(EVERH))) put(it, cameFact({ came: false }));
         // 8. 態度
         all(/(?<![一-龠ァ-ヴー])(子ども|[一-龠ァ-ヴー]{1,6})(?:たち|ら)?(?=に)/g, s).forEach((m) => { const e = m.index + m[0].length; if (/^(?:誰|人|他人|自分|皆|私|俺|僕|酒|薬|非常|特|妙|本当|寒さ|暑さ|熱|火|光|水|朝|夜|雨|日)$/.test(m[1]) || S.M.some((x) => x.start < e && x.end > m.index)) return; const t = s.slice(e); const p = KIND.test(t); const n = COLD.test(t); if (p || n) put(it, kindFact({ to: m[1], v: p ? 1 : -1 })); });
         // 9. 組
+        { const g = /(?:^|[^一-龠])([一二三四五六1-6１-６])年生/.exec(s); if (g && own(g.index) && !/先生|教|留年/.test(s)) put(it, yearFact(toNum(g[1]))); }
         if (it.field === 'custom' || /年[一二三四五六七八九十A-HＡ-Ｈ1-9１-９]組/.test(s)) classes(s).slice(0, 1).forEach((x) => put(it, roomFact(x)));
       }
       if (person) comes(s).slice(0, 1).forEach((x) => { if (own(x.s) && !/^(?:母|父|妻|夫|師)/.test(s)) put(it, fromFact(x)); });
