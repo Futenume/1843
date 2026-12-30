@@ -200,3 +200,56 @@ test('前に作った地図（控えなし）にも、控えを付けられる',
   }
   const b = base('c:JPN'); ['own', 'wild', 'opts'].forEach((k) => delete b.map.real[k]); const [px, py] = spot(b, 135, 38.6).map((v) => Math.floor(v / 4)); for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { b.H[(py + y) * b.map.gw + px + x] = 0.3; b.B[(py + y) * b.map.gw + px + x] = 0; } const t = named(b.map.stamps, '東京'); t.x += 25; const g = Z.adopt(b.map, b.H, b.B); const bits = K.unpack(g.real.mod, b.map.gw * b.map.gh); assert.strictEqual(bits.reduce((a, c) => a + c, 0), 49); assert.ok(!g.real.own[t.id], '動かした町は、本人の物');
 });
+
+/** 国の色の帯を、印ごとに「形の署名」で並べた表（id が変わっても比べられる） */
+function bands(areas, own) {
+  const m = {}; areas.forEach((a) => { const o = own[a.id]; if (o && o[0][0] === 'c') (m[o[0]] = m[o[0]] || []).push(K.sig(a.points)); });
+  for (const k in m) m[k].sort(); return m;
+}
+test('前の版で作った地図の、国の色の帯だけを、新しい形（国境とぴったり同じ形）に取りかえる', () => {
+  for (const id of ['c:JPN', 'p:13']) {
+    const b = base(id); const own = b.map.real.own; const isC = (a) => !!own[a.id] && own[a.id][0][0] === 'c';
+    const now = bands(b.map.areas, own); // いま（新しい作り方）の形
+    assert.ok(Object.keys(now).length > 2, id);
+    // 前の版の地図のまね：帯の形を少しずらし、控えの署名も、そのずれた形に合わせる（＝自動で作ったまま、の印）
+    delete b.map.real.ver;
+    b.map.areas.filter(isC).forEach((a) => { a.points = a.points.map(([x, y]) => [x + 0.7, y - 0.4]); own[a.id][1] = K.sig(a.points); });
+    assert.notDeepStrictEqual(bands(b.map.areas, own), now, id);
+    // 本人の物：自分で描いた領域・木・札。名前と色を変えた国（形は変えていない）
+    const mine = { id: 'mine1', points: [[10, 10], [20, 10], [20, 20]], color: '#ff0000', opacity: 0.4, name: 'わたしの国' };
+    b.map.areas.push(mine); b.map.stamps.push({ id: 'mine2', a: 'tree', x: 40, y: 40, s: 1 }); b.map.labels.push({ id: 'mine3', x: 40, y: 50, text: 'わたしの町', size: 14 });
+    const named = b.map.areas.filter(isC)[0]; const namedKey = own[named.id][0]; named.name = 'ゆめの国'; named.color = '#123456';
+    const lines = JSON.stringify(b.map.lines); const stamps = JSON.stringify(b.map.stamps); const labels = JSON.stringify(b.map.labels);
+
+    const r = Z.recolor(b.map, b.H, b.B); assert.ok(r, id);
+    assert.deepStrictEqual(bands(r.areas, r.own), now, id); // 新しく作った地図と、同じ形になる
+    assert.deepStrictEqual(r.areas.find((a) => a.id === 'mine1'), mine, id); // 本人の領域は、そのまま
+    assert.ok(!r.own.mine1, id);
+    assert.strictEqual(JSON.stringify(b.map.lines), lines, id); // 国境の線・木・札には、さわらない
+    assert.strictEqual(JSON.stringify(b.map.stamps), stamps, id);
+    assert.strictEqual(JSON.stringify(b.map.labels), labels, id);
+    const kept = r.areas.filter((a) => r.own[a.id] && r.own[a.id][0] === namedKey);
+    assert.ok(kept.length && kept.every((a) => a.name === 'ゆめの国' && a.color === '#123456'), id); // 変えた名前と色は、そのまま
+    assert.ok(r.areas.filter((a) => r.own[a.id] && r.own[a.id][0][0] === 'c').every((a) => K.sig(a.points) === r.own[a.id][1]), id); // 控えの署名も、新しい形に
+    // 入れたあとは、二度とやらない
+    b.map.areas = r.areas; b.map.real.own = r.own; b.map.real.ver = r.ver;
+    assert.strictEqual(Z.recolor(b.map, b.H, b.B), null, id);
+  }
+});
+test('国の範囲を自分で変えた地図は、引いて見たときの形を、そのままにする（取りかえない）', () => {
+  // 帯を消した地図
+  const a = base('c:JPN'); delete a.map.real.ver;
+  const key = a.map.areas.map((q) => (a.map.real.own[q.id] || [''])[0]).filter((q) => q[0] === 'c')[0];
+  a.map.areas = a.map.areas.filter((q) => (a.map.real.own[q.id] || [''])[0] !== key);
+  const was = JSON.stringify(a.map.areas); const ra = Z.recolor(a.map, a.H, a.B);
+  assert.ok(ra && ra.ver === K.SHAPE_VER); assert.strictEqual(JSON.stringify(ra.areas), was); // 形はそのまま、番号だけ付ける
+  // 帯の形を変えた地図（署名が合わない＝本人が変えた）
+  const b = base('p:13'); delete b.map.real.ver;
+  const one = b.map.areas.find((q) => (b.map.real.own[q.id] || [''])[0][0] === 'c'); one.points = one.points.map(([x, y]) => [x + 3, y]);
+  const kept = JSON.stringify(b.map.areas); const rb = Z.recolor(b.map, b.H, b.B);
+  assert.ok(rb && rb.ver === K.SHAPE_VER); assert.strictEqual(JSON.stringify(rb.areas), kept);
+});
+test('新しく作った地図には、作り方の番号が付く（取りかえは走らない）', () => {
+  const b = base('p:13'); assert.strictEqual(b.map.real.ver, K.SHAPE_VER); assert.strictEqual(Z.recolor(b.map, b.H, b.B), null);
+  const c = base('p:13'); delete c.map.real.own; assert.strictEqual(Z.recolor(c.map, c.H, c.B), null); // 控えのない地図は、先に adopt
+});
