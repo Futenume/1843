@@ -81,7 +81,6 @@ th{color:#4c5566;font-size:13px;font-weight:600;white-space:nowrap}td{white-spac
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
 <title>書き進めた記録：${esc(s.title)}</title>
 <style>
 ${CSS}

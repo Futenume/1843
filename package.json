@@ -32,6 +32,8 @@
     "e2e:prize": "node tests/e2e-prize.js",
     "e2e:notes": "node tests/e2e-notes.js",
     "e2e:maintenance": "node tests/e2e-maintenance.js",
-    "e2e:cross": "node tests/e2e-cross.js"
+    "e2e:cross": "node tests/e2e-cross.js",
+    "e2e:dateproof": "node tests/e2e-dateproof.js",
+    "e2e:penname": "node tests/e2e-penname.js"
   }
 }
