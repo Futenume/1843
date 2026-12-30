@@ -130,7 +130,7 @@
     const SPW = { 妻: '妻|女房|家内|細君|かみさん|おかみさん|奥さん|奥方|嫁', 夫: '夫|旦那|亭主|主人|連れ合い' }; const WITH = /^が[^。]*(?:て|で)い(?:る|た)(?:。|$)|囲まれ|と(?:二人で|一緒に|並んで|ともに|共に|連れ立って|腕を組|食|話|暮ら|笑)|が(?:待|迎え|出迎え|笑|言|作|呼|声|茶|顔を|走|立|来|座|怒)|に(?:叱|怒ら|言わ|頼ま|見送)|を(?:連れ|呼|迎え)|の(?:作|待つ|手料理|笑い声|小言)/;
     const widowFact = (k) => ({
       kind: '連れ合い', key: 'widow:' + k, gate: new RegExp(SPW[k]),
-      judge(S, f, K, out) { if (S.unreal || S.past || RE_DEATH.test(S.str) || /墓|位牌|仏壇|思い出|面影|遺|形見|写真|先立|後添|後妻|再婚|再び|新し/.test(S.str)) return; all(re(`(?<![一-龠])(?:${SPW[k]})(?![一-龠])`), S.str).forEach((m) => { const e = m.index + m[0].length; const o = mineAt(S, f, m.index, true); if (!o || S.C[chunkAt(S.C, m.index)].i > 0 && link(S.C[chunkAt(S.C, m.index) - 1]) === 'の' && S.C[chunkAt(S.C, m.index) - 1].ent !== f.owner) return; const z = S.str.slice(e); if (WITH.test(z)) out('bad', m.index, e); }); },
+      judge(S, f, K, out) { if (S.unreal || S.past || RE_DEATH.test(S.str) || /墓|位牌|仏壇|思い出|面影|遺|形見|写真|先立|後添|後妻|再婚|再び|新し/.test(S.str)) return; all(re(`(?<![一-龠])(?:${SPW[k]})(?![一-龠])`), S.str).forEach((m) => { const e = m.index + m[0].length; const o = mineAt(S, f, m.index, true); if (!o || S.C[chunkAt(S.C, m.index)].i > 0 && link(S.C[chunkAt(S.C, m.index) - 1]) === 'の' && S.C[chunkAt(S.C, m.index) - 1].ent !== f.owner) return; const z = S.str.slice(e); if (WITH.test(z) || /^(?:さん)?(?:が|は)(?:、)?[^。]{0,30}?(?:届け|来|帰っ|作っ|出迎|笑っ|話し|言っ|呼ん|待っ|運ん|座っ|立っ|歩い|怒っ|叱っ|迎え|入っ|料理|差し出|手を振|尋ね|訊|聞い)[^、。]{0,6}(?:た|る|う|く|す|て|だ|ない)(?:。|$)/.test(z) && !/(?:だった|好きだ|生前|昔|よく)/.test(z)) out('bad', m.index, e); }); },
     });
 
     // ───── 5. 経験 ─────

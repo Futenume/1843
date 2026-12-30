@@ -156,13 +156,13 @@
     const existFact = (w, has) => ({
       kind: w, key: 'has:' + w, gate: null, exist: has,
       judge(S, f, K, out) {
-        if (S.unreal || S.past) return;
+        if (S.unreal || S.past) return; if (!has && S.M.some((m) => m.entryId === f.owner && /^を(?:抜け|出|離れ|過ぎ|越え|あと|後|振り返)/.test(S.str.slice(m.end - S.base)))) return;
         exists(S).forEach((x) => {
           if (!(sameHead(w, x.w) || W.isa(x.w, w))) return;
           if (has) { if (!x.none || !sameHead(w, x.w)) return; const o = about(S, f, x.s, true); if (!o || /もう|今は|いまは|なくな|だけ|ばかり|ここ|そこ/.test(S.str)) return; S.o = o; out(o.how === 'carry' ? 'maybe' : 'bad', x.s, Math.min(S.str.length, x.e + 4)); return; }
           if (x.none) { const o = about(S, f, x.s, true); if (o) { S.o = o; out('same', x.s, x.e); } return; }
           if (!/^(?:が|は|も|を|に|で|から|へ|の|と|たち)/.test(x.p) || EXCL.test(bareStr(S))) return; const v = verbOf(S, x.i); if (v && X.NEG.test((v.x || v.t) + (v.brk ? '、' : ''))) return;
-          if (/^の/.test(x.p) && x.c.next && !/^(?:音|声|匂い|上|中|前|水|奥|そば|灯り|扉|底)$/.test(x.c.next.c)) return;
+          if (/^の/.test(x.p) && x.c.next && /^(?:代わり|かわり|話|噂|うわさ|夢|絵|跡|跡地|計画|建設|写真|歴史|資金|設計図|必要|予定|ほう|方|よう|こと|名|名前|知識|勉強|本|歌|伝説|存在|ない|なく|類|たぐい|人|者|者たち|国|町|街|村)/.test(x.c.next.c || x.c.next.t)) return;
           const o = about(S, f, x.s, true); if (!o) return; S.o = o; out(o.how === 'carry' && o.sure < 0.7 ? 'maybe' : 'bad', x.s, x.e);
         });
       },
@@ -197,7 +197,7 @@
     const banFact = (b) => ({
       kind: '決まり', key: `ban:${b.v}:${b.obj}`, gate: null, soft: true,
       judge(S, f, K, out) {
-        if (S.unreal || S.past) return; if (RE_BAN.test(S.str) || /ほど|ように言|掟|決まり|規則/.test(S.str)) return;
+        if (S.unreal || S.past) return; if (RE_BAN.test(S.str) || /ほど|ように言|掟|決まり|規則/.test(S.str) || /血相|顔色を変え|怒鳴|叱|とがめ|咎め|青ざめ|慌てて(?:止|駆|飛)|あわてて(?:止|駆|飛)|掟|決まり|破っ/.test(S.after || '')) return;
         verbs(S).forEach((h) => {
           if (h.neg || h.cond || !(sameVerb(b.v, h.v) || (b.v === '出' && /^(?:抜|抜け|脱|逃|忍)/.test(h.v)))) return;
           if (b.obj && !h.objs.some((o) => sameHead(o.w || o.c, b.obj) || W.isa(o.w || o.c, b.obj)) && !S.C.some((c) => sameHead(c.c, b.obj))) return;

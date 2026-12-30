@@ -7,8 +7,8 @@
  */
 (function (NS) {
   'use strict';
-  /** 比べる部品（合わせて約660KB。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
-  const ENGINE = ['js/vendor/ja-okuri.js', 'js/jaread.js', 'js/crosswords.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosscheck.js', 'js/crossfind.js'];
+  /** 比べる部品（合わせて約900KB。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
+  const ENGINE = ['js/vendor/ja-okuri.js', 'js/jaread.js', 'js/crosswords.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js'];
   /** 続けて動かす長さ（ミリ秒）。これを過ぎたら、画面に順番をゆずる */
   const SLICE = 24;
 

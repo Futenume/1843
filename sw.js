@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '45c7ef8ac57e';
+const VERSION = 'ce3939be7fe1';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "38185d3084f78d07",
-  "js/version.js": "46db74cbdd4d2564",
+  "js/version.js": "7fe47d08f00cb817",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -41,7 +41,7 @@ const FILES = {
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "05a9133c4b1f4284",
-  "js/consistency.js": "da05538b99123de1",
+  "js/consistency.js": "84e3ebf78f39ba99",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
@@ -55,7 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "0e4f09cfb5ab6c38",
+  "js/cross.js": "92395f1c61e92c4d",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "2036082c60b31311",
@@ -102,10 +102,11 @@ const FILES = {
   "js/gather-facts.js": "804280c4f47d8eae",
   "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
   "js/crosswords.js": "afe99bc781b508d6",
-  "js/crossgen.js": "8cc817dd876d080a",
-  "js/crossact.js": "6383e71395f04fff",
-  "js/crossmore.js": "baa1fcc57ea28d6f",
-  "js/crosscheck.js": "1c8698067f62cb03",
+  "js/crossgen.js": "e71b79e0481eb704",
+  "js/crossact.js": "4599ca8381f765dc",
+  "js/crossmore.js": "8ddef4c7ebe00d0d",
+  "js/crosslife.js": "be515b49273aeeb0",
+  "js/crosscheck.js": "ebfd4da7f287c791",
   "js/crossfind.js": "22f28cd7629f3faa",
   "privacy.html": "c35c552a2e05a028",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",

@@ -198,12 +198,12 @@
       kind: '階', key: d.room ? 'floor:' + d.room : 'floor', gate: /階/,
       judge(S, f, K, out) {
         if (quiet(S)) return; const w = d.room; floors(S.str).forEach((x) => { const t = S.str.slice(x.e); let hit = false;
-          if (w) hit = new RegExp(`^(?:の|にある|の(?:端|奥|隅|突き当たり)(?:の|にある))(?:[^、。のはがを]{0,4})?${esc(w)}`).test(t) || new RegExp(`${esc(w)}(?:は|が|も)(?:、)?(?:[^、。]{0,8}?の)?$`).test(S.str.slice(0, x.s));
+          if (w) hit = new RegExp(`^(?:の|にある|の(?:端|奥|隅|突き当たり)(?:の|にある))(?:[^、。のはがを]{0,4})?${esc(w)}`).test(t) || new RegExp(`${esc(w)}(?:は|が|も)(?:、)?(?:[^、。]{0,8}?の)?$|${esc(w)}(?:の|が)(?:ある|入っている|入った)(?:、)?$`).test(S.str.slice(0, x.s));
           else { const c = S.C.find((q) => q.ent === f.owner); if (!c) return; hit = c.i < chunkAt(S.C, x.s) && /^(?:は|が|も)/.test(c.p) && /^(?:に(?:ある|あり|あっ|入って|入る|構え)|だ|で(?:あ|す)|。|$|の(?:一室|一角|奥|角|突き当たり|端)に)/.test(t) || c.s >= x.e && /^(?:の|にある|の(?:奥|端|角)(?:の|にある))$/.test(S.str.slice(x.e, c.s)); }
           if (!hit) return; S.o = { id: f.owner, how: f.owner ? 'subj' : 'world', sure: 1 }; out(String(x.n) === String(d.n) ? 'same' : 'bad', x.s, x.e); });
       },
     });
-    const SEA_Y = /海(?:の|が|を)(?:よく|近くに)?見(?:え|渡|下ろ|晴らせ)|海を(?:望|臨)|海に(?:面|臨|突き出)|海沿い|海辺|海岸|岬|港町|波の音が|潮(?:の香|風)/; const SEA_N = /海から(?:[^、。]{0,4})?(?:遠|離れ)|内陸|山あい|山間|山奥|山に囲まれ|海(?:の|が|は)(?:な[いか]|見えな)/;
+    const SEA_Y = /海(?:の|が|を)(?:よく|近くに)?見(?:え|渡|下ろ|晴らせ)|海が(?:、)?(?:[^、。]{0,6}?)(?:開け|広が|迫)|海を(?:望|臨)|海に(?:面|臨|突き出)|海沿い|海辺|海岸|岬|港町|波の音が|潮(?:の香|風)/; const SEA_N = /海から(?:[^、。]{0,4})?(?:遠|離れ)|内陸|山あい|山間|山奥|山に囲まれ|海(?:の|が|は)(?:な[いか]|見えな)/;
     const seaView = (y) => ({
       kind: '海', key: 'sea', gate: y ? SEA_N : SEA_Y,
       judge(S, f, K, out) { if (quiet(S)) return; const m = (y ? SEA_N : SEA_Y).exec(S.str); if (NEG.test(S.str.slice(m.index + m[0].length, m.index + m[0].length + 5)) && !/な/.test(m[0]) || !mine(S, f, m.index)) return; out('bad', m.index, m.index + m[0].length); },
@@ -495,6 +495,6 @@
       if (!person) { const x = stance(S); if (x && x.usual !== false && !S.past) put(it, stanceFact(x)); }
     }
     function whole() {}
-    return { read, whole };
+    return { read, whole, kit: { mine, near, bySubj, has, held, quiet, tails, foreign, folk, predOf, nouned, isJob, jobOf, beenFact, restDay } };
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
