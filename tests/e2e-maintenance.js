@@ -691,7 +691,7 @@ T.update = async () => {
   const PORT = +(process.env.PORT || 8793);
   const URL0 = `http://127.0.0.1:${PORT}/`;
   const SITE = fs.mkdtempSync(path.join(os.tmpdir(), 'yumefude-mnt-'));
-  ['index.html', 'manifest.webmanifest', 'privacy.html', 'css', 'js', 'icons', 'tools'].forEach((p) => fs.cpSync(path.join(REPO, p), path.join(SITE, p), { recursive: true }));
+  ['index.html', 'manifest.webmanifest', 'privacy.html', 'css', 'js', 'icons', 'data', 'tools'].forEach((p) => fs.cpSync(path.join(REPO, p), path.join(SITE, p), { recursive: true }));
   const version = () => /id: '([0-9a-f]+)'/.exec(fs.readFileSync(path.join(SITE, 'js', 'version.js'), 'utf8'))[1];
   const build = () => { execFileSync('node', [path.join(SITE, 'tools', 'build.mjs')], { stdio: 'pipe' }); return version(); };
   let bumps = 0;

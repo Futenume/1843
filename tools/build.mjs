@@ -21,6 +21,9 @@ const ENGINE = partsOf('js/notes.js'); // 創作ノートの読み取り
 const CROSS = partsOf('js/cross.js'); // 設定と本文の照合
 // ほかの人が作った部品の決まり（js/rights.js から開く）。オフラインでも読めるよう一緒に保存し、1ファイル版には埋め込む
 const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
+// 大きなデータは、入れるときには取り寄せず、はじめて使ったときに保存する（sw.js の LATER）
+const WORDS_DATA = 'data/words.bin'; // 言葉の意味の近さ（js/wordnear.js）
+const LATER = [WORDS_DATA];
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
@@ -31,7 +34,7 @@ const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
-  files.filter((f) => f !== VERSION_FILE).forEach((f) => { h.update(f + '\n'); h.update(readFileSync(join(root, f))); });
+  files.filter((f) => f !== VERSION_FILE).concat(LATER).forEach((f) => { h.update(f + '\n'); h.update(readFileSync(join(root, f))); });
   h.update(template);
   const version = h.digest('hex').slice(0, 12);
   // 日付は日本時間。版が前と同じなら、前の日付のまま
@@ -42,9 +45,8 @@ const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
   } catch (e) { /* はじめて作るとき */ }
   writeFileSync(join(root, VERSION_FILE), '// 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）\n' +
     `(function (NS) { NS.VERSION = { id: '${version}', date: '${date}' }; })(window.Tsuzuri = window.Tsuzuri || {});\n`);
-  const map = {};
-  files.forEach((f) => { map[f] = createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16); });
-  const sw = template.replace('__VERSION__', () => version).replace('__DATE__', () => date).replace('__FILES__', () => JSON.stringify(map, null, 2));
+  const hashes = (list) => Object.fromEntries(list.map((f) => [f, createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 16)]));
+  const sw = template.replace('__VERSION__', () => version).replace('__DATE__', () => date).replace('__FILES__', () => JSON.stringify(hashes(files), null, 2)).replace('__LATER__', () => JSON.stringify(hashes(LATER), null, 2));
   writeFileSync(join(root, 'sw.js'), sw);
   console.log(`sw.js を作成しました（版 ${version}・${date}、${files.length} ファイル）`);
 }
@@ -95,6 +97,8 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   if (html.split('</body>').length !== 2) throw new Error('index.html の </body> が1つではありません');
   const text = readFileSync(join(root, PARTS), 'utf8').replace(/<\/script/gi, '<\\/script');
   html = html.replace('</body>', () => `<script type="text/plain" id="third-party">\n${text}\n</script>\n</body>`);
+  // 言葉の意味のデータも、文字（base64）にして、実行されない <script> に入れておく
+  html = html.replace('</body>', () => `<script type="application/octet-stream" id="words-data">${readFileSync(join(root, WORDS_DATA)).toString('base64')}</script>\n</body>`);
 }
 
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {

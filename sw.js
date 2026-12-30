@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '247c811350a3';
+const VERSION = '5651bc8225f7';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "38185d3084f78d07",
-  "js/version.js": "d9f84c9dcbb6df22",
+  "js/version.js": "4a6538adc1d2441a",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -55,7 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "6cde847d37a23327",
+  "js/cross.js": "a93b84fc1341f198",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "2036082c60b31311",
@@ -107,7 +107,8 @@ const FILES = {
   "js/crossmore.js": "8ddef4c7ebe00d0d",
   "js/crosslife.js": "be515b49273aeeb0",
   "js/crosscheck.js": "ebfd4da7f287c791",
-  "js/crossfind.js": "26ce87f5d898edae",
+  "js/crossfind.js": "2aa901aea71d339a",
+  "js/wordnear.js": "b43adfd885cd3f67",
   "privacy.html": "c35c552a2e05a028",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",
   "icons/icon-192.png": "f607e8c4b492587a",
@@ -117,6 +118,14 @@ const FILES = {
   "icons/apple-touch-icon.png": "7463a4513248698d",
   "icons/icon-small.png": "532d676e70c8f6ab"
 };
+/**
+ * 大きいので、入れるときには取り寄せないもの（言葉の意味のデータ）。はじめて使ったときに取り寄せて保存し、次からは保存から返す
+ * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
+ */
+const LATER = {
+  "data/words.bin": "c584bcb71c41ae83"
+};
+const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
 const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
@@ -202,7 +211,41 @@ async function verify() {
       fixed++;
     } catch (e) { failed++; }
   }
+  // あとから取り寄せたデータは、こわれていたら消すだけ（次に使うときに、取り寄せ直す）
+  if (await caches.has(DATA_CACHE)) {
+    const data = await caches.open(DATA_CACHE);
+    for (const p of Object.keys(LATER)) {
+      const r = await data.match(laterKey(p));
+      if (!r) continue;
+      let fine = false;
+      try { fine = await hashOf(await r.arrayBuffer()) === LATER[p]; } catch (e) { /* 読めない */ }
+      if (!fine) { await data.delete(laterKey(p)); fixed++; }
+    }
+  }
   return { total: paths.length, fixed, failed };
+}
+
+const laterKey = (p) => abs(p) + '?v=' + LATER[p];
+/** あとから取り寄せるもの：保存にあればそれを、なければ取り寄せて、中身を確かめてから保存する */
+async function later(p, req) {
+  const key = laterKey(p);
+  const hit = await caches.match(key, { cacheName: DATA_CACHE });
+  if (hit) return hit;
+  try {
+    const f = await obtain(p, LATER[p], []);
+    const res = new Response(f.buf, { status: 200, headers: f.type ? { 'content-type': f.type } : {} });
+    try { await (await caches.open(DATA_CACHE)).put(key, res.clone()); } catch (e) { /* 保存できなくても、使うことはできる */ }
+    return res;
+  } catch (e) {
+    try { return await fetch(req); } catch (err) { return Response.error(); }
+  }
+}
+/** もう使わないデータ（前の版の中身）を消す */
+async function tidyLater() {
+  if (!(await caches.has(DATA_CACHE))) return;
+  const c = await caches.open(DATA_CACHE);
+  const want = new Set(Object.keys(LATER).map(laterKey));
+  await Promise.all((await c.keys()).filter((r) => !want.has(r.url)).map((r) => c.delete(r)));
 }
 
 /** 今回の取り込み（取り込みをやめたあとに、遅れて届く進み具合の知らせを、画面が見分けるため） */
@@ -262,7 +305,7 @@ self.addEventListener('activate', (e) => {
   // （web.dev「The service worker lifecycle」）。古い版の保存を消すのに時間がかかっても、3秒で先へ進む（消すのは続く）
   e.waitUntil((async () => {
     const cleanup = caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))));
+      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
     await within(cleanup, 3000);
     await within(self.clients.claim(), 3000);
   })());
@@ -298,6 +341,7 @@ self.addEventListener('fetch', (e) => {
     if (path.startsWith(BASE)) {
       const rel = path.slice(BASE.length);
       if (Object.prototype.hasOwnProperty.call(FILES, rel)) e.respondWith(fromCache(abs(rel), req));
+      else if (Object.prototype.hasOwnProperty.call(LATER, rel)) e.respondWith(later(rel, req));
     }
     return;
   }
