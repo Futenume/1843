@@ -954,6 +954,7 @@
   }
 
   NS.Consistency = {
+    LOANWORDS,
     RULES, RULE_MAP, check, recross, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
     normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES, parseAgeSetting, RE_COLOR, COLOR_WORDS, colorsFit: compatible, afterName,
   };

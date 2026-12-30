@@ -5,10 +5,10 @@
 'use strict';
 const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '..', '..');
-['textstats', 'worldrules', 'people', 'creature', 'timeline', 'consistency', 'vendor/ja-okuri', 'jaread', 'crosswords', 'crossgen', 'crossact', 'crossmore', 'crosslife', 'crosscheck'].forEach((n) => { const f = path.join(root, 'js', n + '.js'); if (fs.existsSync(f)) require(f); });
+['textstats', 'worldrules', 'people', 'creature', 'timeline', 'consistency', 'vendor/ja-okuri', 'vendor/ja-names', 'vendor/ja-words', 'jaread', 'gather-words', 'crosswords', 'crossfolk', 'crossgen', 'crossact', 'crossmore', 'crosslife', 'crosscheck'].forEach((n) => { const f = path.join(root, 'js', n + '.js'); if (fs.existsSync(f)) require(f); });
 const NS = globalThis.Tsuzuri;
 const worlds = require('./worlds.js');
-['worlds2.js', 'worlds3.js', 'worlds4.js', 'worlds5.js', 'worlds6.js', 'worlds7.js'].forEach((n) => { if (fs.existsSync(path.join(__dirname, n))) Object.assign(worlds, require('./' + n)); });
+['worlds2.js', 'worlds3.js', 'worlds4.js', 'worlds5.js', 'worlds6.js', 'worlds7.js', 'worlds8.js'].forEach((n) => { if (fs.existsSync(path.join(__dirname, n))) Object.assign(worlds, require('./' + n)); });
 
 const cache = {};
 function check(w, ch, text) {

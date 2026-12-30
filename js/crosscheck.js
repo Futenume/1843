@@ -24,10 +24,13 @@
 
   /** 「転移の術なら、」の「なら」は、もしもではなく話の題 */
   const topical = (s, base, ments) => { if (!s.includes('なら')) return s; let t = s; ments.forEach((m) => { const e = m.end - base; if (/^なら(?!ば)/.test(t.slice(e))) t = t.slice(0, e) + 'は、' + t.slice(e + 2); }); return t; };
+  /** 「隣町の大家」「別の警部」：登録した「大家」「警部」とは、ちがう人 */
+  const RE_ELSE = /(?:隣[町村国]|となり[町村]|隣の(?:町|村|国|部屋)|よそ|余所|他所|別|ほか|他|向かい|先代|もう一人|もうひとり|二人目)の$/;
   /** ひとつの文（本文でも設定でも） */
   function sentence(s, base, ments, more) {
+    if (NS.CrossFolk && !(more && more.setting)) ments = ments.filter((m) => !(RE_ELSE.test(s.slice(0, m.start - base)) && NS.CrossFolk.isRole(s.slice(m.start - base, m.end - base))));
     const C = chunk(s, base, ments, { nouns: true }); C.forEach((c, i) => { if (c.kind === 'n' && !c.t && c.brk === '、' && (!i || C[i - 1].brk) && J.ME.test(c.c) && C[i + 1]) c.p = 'は'; });
-    return Object.assign({ str: s, base, M: ments, C, carry: null, pron: () => null, $: {}, past: RE_PAST.test(s), unreal: RE_UNREAL.test(topical(s, base, ments)) }, more || {});
+    return Object.assign({ str: s, base, M: ments, C, folk: NS.CrossFolk && !(more && more.setting) ? NS.CrossFolk.human : null, carry: null, pron: () => null, $: {}, past: RE_PAST.test(s), unreal: RE_UNREAL.test(topical(s, base, ments)) }, more || {});
   }
   const memo = (S, k, f) => (S.$[k] || (S.$[k] = f(S)));
   const inEnt = (S, s, e) => S.M.some((m) => m.start - S.base <= s && m.end - S.base >= e && (m.end - m.start) > (e - s));
@@ -57,6 +60,54 @@
     const p = C[i - 1]; return o.how === 'near' && !!p && !p.brk && !p.ent && p.kind === 'n' && link(p) === 'の' && RE_HOLDER.test(p.c) && !self(p.c);
   };
   const RE_ROLEW = /(?:使い|弾き|吹き|担ぎ|飼い|撃ち|乗り|見習い|師|士|者|員|人)$/;
+  /** 身についたこと（髪・目・年齢・背丈・性格など）。だれのことかは、すぐ前の「カイルの」と、あとの「…のカイル」で決まる */
+  const RE_BODYK = /^(?:color:|hairlen|hairdark|side:|sidest:|height|meas:|age$|num:|num2:|shape:|skin|coat|plaincoat|grey|build|weight|bigness|oddeyes|stage|hand$|blood:|birthday|bdayperiod|bmonth|gradeyears|trait:|axis:|garb|wears|elem)/;
+  /** 「黒い髪の◯◯」「四十歳の◯◯」：髪や年齢の言葉のすぐあとに来る言葉は、体の部分や時の言葉でなければ、その持ち主 */
+  const RE_PARTW = /(?:束|先|房|艶|つや|香り|匂い|目|影|色|色合い|量|長さ|さ|手触り|感触|間|中|奥|上|下|根元|生え際|端|筋|本|毛|髪|輪|波|流れ|群れ|質|癖|跡|周り|周囲|縁|表面|裏|隙間|隅|名残|輝き|光|揺れ|動き|誕生日|日|春|夏|秋|冬|夜|朝|時|頃|ころ|年|月|若さ|身|心|節目|祝い|終わり|初め|始め|半ば|休み|記念|差|違い|壁|身空|分際|若造|身体|肉体|人生|少し|ひと|私|俺|僕|自分|とき|こと|はず|よう|まま)$/;
+  const RE_HOLDK = /^(?:color:|hairlen|hairdark|age$|skin|oddeyes|grey|shape:|height)/;
+  const bearer = (p, n) => !!p && !!n && p.kind === 'n' && !p.ent && /^(?:の|をした|を持つ|をもつ)$/.test(p.t) && (/(?:髪|瞳|目|眼|肌|毛|耳|尾|尻尾|角|翼|顔|頭|[歳才])$/.test(p.c)) && n.kind === 'n' && !n.ent && !!n.c && !/^(?:さな|きな|さい|きい)/.test(n.t) && !RE_SOFTN.test(n.c) && !RE_BODYN.test(norm(n.c)) && !RE_PARTW.test(n.c);
+  /** 家族の言葉。持ち主（「カイルの」）が付いていなければ、だれの家族かは分からない */
+  const RE_KINW = /^(?:お|御)?(?:父|母|父親|母親|両親|親|親父|おやじ|おふくろ|兄|弟|姉|妹|兄弟|姉妹|きょうだい|兄妹|姉弟|夫|妻|旦那|女房|亭主|息子|一人息子|娘|一人娘|倅|せがれ|子|子ども|子供|孫|祖父|祖母|家族|身内|親戚|家|実家|生家|嫁|婿|長男|長女|次男|次女|末っ子|一人っ子|ひとりっ子)(?:さん|様|さま|上|君|ちゃん)?$/;
+  /** その場に出てくること自体が、設定と違うもの（「第2話で退場」）は、だれの話かを見ない */
+  const RE_THERE = /^(?:exit|enter|confine|away|deadat|bornat|evstay)/;
+  /** 「中学生の息子」「双子の弟」の、くわしく言う言葉（持ち主ではない） */
+  const RE_APPOS = /^(?:小学生|中学生|高校生|大学生|大学院生|学生|社会人|双子|三つ子|年子|年上|年下|幼児|赤ん坊|新入生|未成年|養子|大人|子ども|子供|実|義理|血|腹違い|種違い|母方|父方|[一二三四五六]年生)$/;
+  /** 「人間が好き」「犬が苦手」の「が」は、だれが、ではない */
+  const RE_EMO = /^(?:大?好き?|大?嫌い?|苦手|怖|恐|得意|不得意|下手|上手|欲|憎|恋し|羨|気に入|わか|分か|でき|出来|見え|聞こ|必要|大切|大事|自慢|目当て|頼り)/;
+  const RE_LOOKED = /^(?:を(?:、)?[^。]{0,12}?(?:見(?!え|せ)|みつめ|睨|にら|捉|とら|射|映|追|眺|覗|のぞ|迎|刺)|(?:に|へ)(?:、)?[^。]{0,8}?(?:向[いけ]|注が|釘|据|止ま|とま|留ま|刺さ|吸い寄))/;
+  const RE_BESIDE = /^(?:隣|となり|前|目の前|後ろ|うしろ|横|そば|側|傍|傍ら|脇|近く|向かい|向こう|話|声|言葉|噂|家|部屋|店|もと|下|上|間|ため|おかげ|せい|代わり|ほう|方)$/;
+  const CLOSED = /(?:と|ので|から|ば|たら|なら|が|けど|けれど|けれども|し|のに|まま|ながら)$/;
+  /** 設定に登録していない人（「カイル」「看護婦」「店長」）のことか。見分けは js/crossfolk.js */
+  const rival = (S, K, f, s, e, o) => {
+    const F = NS.CrossFolk; if (!F || !f.owner || S.setting || RE_THERE.test(f.key)) return false; const ty = K.type(f.owner); if (ty !== 'character' && ty !== 'creature') return false;
+    const loose = !o || o.how === 'near' || o.how === 'carry'; const faint = !o || o.how === 'carry' || o.how === 'near' && o.sure <= 0.7; const body = RE_BODYK.test(f.key);
+    if (body && o && o.how === 'carry' && S.alien && !(S.clear && /^(?:trait|axis):/.test(f.key))) return true; // すぐ前の文に、登録していない人が出てきている（「カイルを見た。黒い髪に、青い目。」）
+    const C = S.C; const i = chunkAt(C, s); const j = Math.max(i, chunkAt(C, Math.max(s, e - 1)));
+    if (body && loose && /^(?:が|は|も)/.test(C[j].p || '') && C.some((c) => c.ent === f.owner && c.s >= e && RE_LOOKED.test(S.str.slice(c.ce)))) return true; /* 「青い瞳が、ヴィオレットを見ている」：見ているのは、ほかの人 */
+    const own = K.selfWords[f.owner] ? [...K.selfWords[f.owner]] : [];
+    const other = (c) => (body ? F.other(c) : F.human(c)) && !RE_BODYN.test(norm(c.c)) && !own.some((x) => sameHead(c.c, x)); const folk = (c) => !!c.ent && (K.type(c.ent) === 'character' || K.type(c.ent) === 'creature'); const kin = (c) => !c.hon && RE_KINW.test(c.c);
+    const objGa = (k) => /^(?:たち|ら)?が/.test(C[k].p) && [C[k + 1], C[k + 2]].some((x, z) => x && !(z ? C[k + 1].brk || C[k].brk : C[k].brk) && (RE_EMO.test(x.c + x.t))); const label = (n) => COPULA.test(n.t) && (o && o.how === 'subj' || !F.isName(n.c)); // 「ノアは三十五歳の測量士だった」の測量士は、ノアのこと
+    /** まとまり k の左の持ち主： 1 … 登録した人、-1 … ほかの人、0 … 書いていない */
+    const keeper = (k) => { let q = k; while (q > 0 && !C[q - 1].brk) { const p = C[q - 1]; const l = p.kind === 'n' && /^の.+[ないたる]$/.test(p.t) ? 'の' : link(p); if (!l) break; if (l === 'rel') { if (!body && /[たるうくすつぬぶむぐ]$/.test(p.t)) break; q--; continue; } if (folk(p)) return (faint || body && o.how === 'subj' && !/^(?:trait|axis):/.test(f.key)) && p.ent !== f.owner ? -1 : 1; if (!p.ent && other(p) && (body || !kin(p)) && !(RE_APPOS.test(p.c) && !body)) return -1; q--; } return 0; };
+    if (/^swap:/.test(f.key) && !C[i].ent && s < C[i].ce && F.isName(C[i].c)) return true; // 「佐藤」の藤、「さくら」は、木の名前ではない
+    if (s >= C[i].ce && /^の/.test(C[i].t)) { if (folk(C[i])) return faint && C[i].ent !== f.owner; if (!C[i].ent && other(C[i]) && (body || !kin(C[i]))) return true; } // 「店長のやせた肩」「佐藤のお手製」（ひとまとまりに分かれる）
+    const kp = keeper(i); if (kp) return kp < 0;
+    if (loose && S.kinOf && kin(C[i]) && S.kinOf.has(C[i].c)) return true; // 「健太の母が…」のあとの「母は言った」
+    for (let k = i; k <= j; k++) { if (folk(C[k])) return false; if (isSubj(C[k]) && other(C[k]) && !kin(C[k]) && !RE_ANOTHER.test(C[k].c) && !objGa(k)) return true; }
+    // かかっていく先（「子のない佐藤は」「皇帝の長男であるカイルは」）
+    const hs = headsFrom(C, j); let end = hs.some((n) => !folk(n) && label(n) && !n.ent); if (!end) for (const n of hs) { if (folk(n)) return false; if (label(n)) { end = true; break; } if (!n.ent && (other(n) && (body || !kin(n)) || RE_HOLDK.test(f.key) && bearer(C[n.i - 1], n))) return true; }
+    if (!end) { let v = hs.length ? hs[hs.length - 1].i : j; while (v < C.length && !C[v].brk && !(C[v].kind !== 'n' && link(C[v]))) v++; const vb = C[v]; if (vb && vb.kind !== 'n' && !vb.brk && link(vb)) for (const n of headsFrom(C, v)) { if (folk(n)) return n.ent !== f.owner && loose; if (label(n)) break; if (!n.ent && other(n) && (body || !kin(n))) return true; } } // 「黒い髪を束ねたカイルが」
+    // 主語
+    const subj = (c) => c.kind === 'n' && (/^(?:たち|ら)?(?:は|が|も|には|にも|とは|からは)/.test(c.p)); let shut = false; let gone = false;
+    const within = (k) => { let v = k + 1; while (v < C.length && C[v].kind === 'n' && !C[v].x) v++; return v < i && link(C[v]) === 'rel' && !/の(?:は|が|も)/.test(C[v].t); }; // 「カイルが勧めた酒を、」のカイル
+    const closed = (k) => /^(?:たち|ら)?が/.test(C[k].p) && (within(k) || C.slice(k + 1, i).some((x) => x.brk && x.kind !== 'n' && CLOSED.test(x.t)));
+    for (let k = i - 1; k >= 0; k--) { const c = C[k]; if (c.brk === '。') break; if (!subj(c)) continue; if (folk(c)) { if (closed(k)) { if (shut && c.ent === f.owner) return true; gone = true; continue; } return faint && c.ent !== f.owner && !gone && /^(?:に)?は/.test(c.p); } if (c.ent || objGa(k)) continue; const p = keeper(k); if (p > 0) return body && kin(c); if (p < 0 || other(c) && (body || !kin(c))) { if (closed(k)) { shut = true; continue; } return true; } }
+    for (let k = j + 1; k < C.length; k++) { const c = C[k]; if (C[k - 1].brk === '。') break; if (!subj(c)) continue; if (/(?:[、。]|[たるいだう])と、?$/.test(S.str.slice(0, c.s))) { if (folk(c) && (S.alien || shut)) return true; continue; } if (folk(c)) return (faint || gone) && c.ent !== f.owner; if (c.ent) continue; const p = keeper(k); if (p > 0) return false; if (p < 0 || other(c) && !kin(c)) return true; }
+    // 主語がないとき：「六月三日は健太の誕生日だ」「看護婦の手首で、緑の腕輪がかちりと鳴った」。「看護婦の隣で」は、持ち主ではない
+    for (let k = j + 1; k < C.length; k++) { if (C[k - 1].brk === '。') break; if (folk(C[k]) && link(C[k]) === 'の') return faint && C[k].ent !== f.owner; }
+    let by = false; for (let k = i - 1; k >= 0; k--) { const c = C[k]; if (c.brk === '。') break; if (link(c) !== 'の') continue; if (C[k + 1] && RE_BESIDE.test(C[k + 1].c)) { by = by || !c.ent && other(c); continue; } if (folk(c)) return false; if (!c.ent && other(c) && !kin(c)) return true; }
+    return (shut || by) && loose && body;
+  };
   const RE_SOFTN = /^(?:こと|もの|物|姿|様子|声|音|顔|手|足|時|頃|日|夜|朝|所|場所|中|前|後|間|方|ほう|まま|ため|よう|はず|とき|ところ|うち|途中|瞬間|癖|力|気|気配)$/;
   const RE_BODYN = /^(?:目|髪|毛|肌|頬|膝|肘|足|耳|腕|手|肩|傷|痣|刺青|火傷|耳飾り|眼鏡|鱗|尾|翼|角|額|首|胸|背|背中|腰|指|爪|牙|歯|口|鼻|舌|顎|眉|唇|腹|体|顔|頭|手首|足首|首筋|肌|声|服|制服|外套|首飾り|腕輪|指輪|剣|杖|帽子)$/;
   const mine = (S, pos, f, opt) => { const o = ownerOf(S, pos, Object.assign({ types: f.types }, opt)); if (!o || o.id !== f.owner) return null; S.o = o; return o; };
@@ -594,7 +645,8 @@
   /** すること・できること（泳げない・肉を食べない・生き物は運べない・空を飛ぶ） */
   const RE_OWNACT = /^(?:姿|様子|手|足|声|顔|口|気|力|術|方法|時|時間|場所|所|癖|真似|練習|速さ|速度|間|前|後|途中|音|ほう|方|番|順|夢|ため|代わり|とき|こと|の)/;
   /** 知らせる所は、「冗談を言う」のように、目的の言葉から */
-  const from = (S, h, d) => { if (!d.obj) return h.s; const o = h.objs.find((x) => objFit(d.obj, x.w || x.c)); const c = o && S.C[o.i]; return c && c.s < h.s && h.s - c.ce <= 6 ? c.s : h.s; };
+  const soup = (a, b) => objFit(a, b) || /^.?汁$/.test(a) && /[一-龠]汁$/.test(b); // 「汁」と「味噌汁」
+  const from = (S, h, d) => { if (!d.obj) return h.s; const o = h.objs.find((x) => soup(d.obj, x.w || x.c)); const c = o && S.C[o.i]; return c && c.s < h.s && h.s - c.ce <= 6 ? c.s : h.s; };
   /** いつものこととして書いてある */
   const RE_USUAL = /いつも|いつだって|よく(?![見考聞分わ])|しょっちゅう|絶えず|絶え間なく|毎[日朝晩夜回度]|しきりに|四六時中|絶やさ|ばかり|大声|声を(?:上げ|あげ|立て)て|げらげら|けらけら|腹を抱え|癖|くせに?(?:だ|が|で)|常に|年中|始終|やたら|何度も|たびたび|ひっきりなし/;
   /** 「読んでもらった」「読んでほしい」「読んでくれと」：するのは、ほかの人 */
@@ -605,7 +657,7 @@
       if (S.unreal || /のは(?:、)?[^、。]{1,10}(?:だけ|のみ)(?:だ|で|さ|よ|。|$)/.test(S.str) && !S.M.some((q) => q.entryId === f.owner)) return;
       verbs(S).forEach((h) => {
         if (!sameVerb(d.v, h.v) && !(h.v2 && sameVerb(d.v, h.v2)) || h.cond || RE_ASKED.test(h.t) || /(?:よう|おう|そう|ろう|ぼう|もう|こう)とし/.test(h.t)) return;
-        let hit = !d.obj; let bare = false; if (d.obj) { const o = h.objs.find((x) => objFit(d.obj, x.w || x.c)); if (o) hit = true; else if (/^(?:飲)$/.test(VKEY(d.v)) && !h.objs.some((x) => /^を/.test(x.p))) { hit = true; bare = true; } }
+        let hit = !d.obj; let bare = false; if (d.obj) { const o = h.objs.find((x) => soup(d.obj, x.w || x.c)); if (o && d.adj && !((q) => q && q.kind === 'v' && link(q) && (q.c === d.adj || d.adj === '熱' && /煮|沸|湯気|焼け/.test(S.str.slice(Math.max(0, q.s - 6), q.ce))))(S.C[o.i - 1]) && !(d.adj === '熱' && /(?:熱々|あつあつ|アツアツ)の?$/.test(S.str.slice(0, S.C[o.i].s)))) return; /* 「熱い汁が飲めない」：冷めた汁なら、飲める */ if (o) hit = true; else if (/^(?:飲)$/.test(VKEY(d.v)) && !h.objs.some((x) => /^を/.test(x.p))) { hit = true; bare = true; } }
         if (!hit) return; if (!d.obj && /^(?:出|入|上|下)$/.test(VKEY(h.v)) && h.objs.some((x) => /^を/.test(x.p) && /(?:顔|頭|首|手|足|舌|目|声|尾|しっぽ|爪|角|鼻先|鼻|背|背中|ひれ|音|口|力|元気|勇気)$/.test(x.w || x.c))) return; const o = mine(S, h.vs, f); if (!o) return; const z = S.C[h.j == null ? h.i : h.j]; const zn = z && z.next;
         if (zn && !z.brk && zn.kind === 'n' && !zn.ent && link(z) === 'rel' && !RE_OWNACT.test(zn.c) && o.how === 'subj' && /^(?:は|も|には)/.test(o.p || '')) return;
         if (d.neg && !h.neg) { if (S.past && d.pot || d.rare && !RE_USUAL.test(S.str)) return; const slip = /(?:ふり|まね|真似|練習|ようと|ようとし|そうに|はずが|ものか)/.test(S.str); out(slip ? 'maybe' : bare ? 'maybe' : 'bad', from(S, h, d), h.e); } else if (d.neg && h.neg) out('same', h.s, h.e); else if (!d.neg && h.neg) { if (h.past || S.past || /もう|今は|いまは|まだ|今日|今夜|傷|怪我|けが|疲れ|折れ|なくな|ここで|から|ので|人前|一日|ばかり|だけ/.test(S.str)) return; out(d.pot || h.pot || /一滴|一切|決して|けっして|まったく|全く|めったに/.test(S.str) ? 'bad' : 'maybe', h.s, h.e); } else if (!d.neg && !h.neg) out('same', h.s, h.e);
@@ -1943,9 +1995,9 @@
         traits(S).forEach((h) => { if (own(S, h.s) && !past && !/(?:元は|もとは|もともとは|かつては|昔は|以前は)(?!.*今は)/.test(S.str.slice(0, h.s))) put(it, traitFact(h.ax, h.v)); });
         likes(S).forEach((h) => { if (own(S, h.s) && !past && h.obj.length <= 16) put(it, likeFact(h.obj, h.pol, h.w)); });
         verbs(S).forEach((h) => {
-          if (h.cond || h.past || past || !own(S, h.vs) || /^(?:分|知|覚|違|変|限|関|構|言え)$/.test(h.v)) return; const obj = h.objs.find((x) => /^(?:を|が|は|も|の)/.test(x.p) && !x.ent && !isPerson({ c: x.c, t: '', kind: 'n' })) || (/^(?:乗|触|登|潜|入|勝|耐|近|近寄|近づ|逆ら)$/.test(h.v) && h.objs.find((x) => /^に/.test(x.p) && !x.ent)); const o = obj ? obj.w || obj.c : '';
+          if (h.cond || h.past || past || !own(S, h.vs) || /^(?:分|知|覚|違|変|限|関|構|言え)$/.test(h.v) || h.neg && /^(?:手放|手離|欠か?|離|やめ|止|辞|切)$/.test(h.v)) return; /* 「手放せない」は、好きなこと */ const obj = h.objs.find((x) => /^(?:を|が|は|も|の)/.test(x.p) && !x.ent && !isPerson({ c: x.c, t: '', kind: 'n' })) || (/^(?:乗|触|登|潜|入|勝|耐|近|近寄|近づ|逆ら)$/.test(h.v) && h.objs.find((x) => /^に/.test(x.p) && !x.ent)); const o = obj ? obj.w || obj.c : '';
           if (!o && EVERYDAY.test(h.v) && !/決して|けっして|絶対|一切|いっさい|まったく|全く|めったに|滅多に|ほとんど|一度も|いつも|ふだん|普段/.test(S.str)) return; // 「出て来ない」「言わない」だけでは、その場のこと
-          if (h.neg) { if (h.v === 'つ' && !/嘘|うそ/.test(o)) return; if (h.v === 'する' || h.v === 'でき' && !o) return; put(it, doFact({ v: h.v, obj: o, neg: true, pot: h.pot, rare: /めったに|滅多に|ほとんど|あまり|あんまり/.test(S.str) })); } else if (h.pot && h.v !== 'でき') put(it, doFact({ v: h.v, obj: o, neg: false, pot: true }));
+          if (h.neg) { if (h.v === 'つ' && !/嘘|うそ/.test(o)) return; if (h.v === 'する' || h.v === 'でき' && !o) return; const lead = obj && S.C[obj.i - 1]; put(it, doFact({ v: h.v, obj: o, neg: true, pot: h.pot, rare: /めったに|滅多に|ほとんど|あまり|あんまり/.test(S.str), adj: lead && lead.kind === 'v' && lead.t === 'い' ? lead.c : '' })); } else if (h.pot && h.v !== 'でき') put(it, doFact({ v: h.v, obj: o, neg: false, pot: true }));
         });
         // 札（職業・役職・教科・学年・血液型・階級・種族）
         const tag = (r, f) => all(r, S.str).forEach((m) => { if (inEnt(S, m.index, m.index + m[0].length) && r !== RE_POST) return; if (!only || only.test(m[0])) f(m); });
@@ -2276,16 +2328,16 @@
     const at = (s, e) => { let lo = 0; let hi = ments.length; while (lo < hi) { const q = (lo + hi) >> 1; if (ments[q].start < s) lo = q + 1; else hi = q; } const out = []; for (; lo < ments.length && ments[lo].start < e; lo++) if (ments[lo].end <= e) out.push(ments[lo]); return out; };
 
     // 読み進めながら覚えておくこと
-    let topic = null; let things = []; let lastM = null; let lastF = null; let crowd = 0; let recent = []; let head = null; let move = null; let flash = 0; let para = -1; let asked = false; let di = 0; const fl = flashes(a);
+    let topic = null; let things = []; let lastM = null; let lastF = null; let crowd = 0; let recent = []; let head = null; let move = null; let flash = 0; let para = -1; let asked = false; let alien = 0; let clear = false; let kinOf = null; let di = 0; const fl = flashes(a);
     const note = (id) => { if (!K.isPerson(id)) return; const g = K.gender[id]; if (g !== '女') lastM = { id, weak: !g || (lastM && lastM.id !== id && crowd - lastM.at < 3), at: crowd }; if (g !== '男') lastF = { id, weak: !g || (lastF && lastF.id !== id && crowd - lastF.at < 3), at: crowd }; };
     const topicOf = (S) => {
-      let got = null; const C = S.C; for (const c of C) { if (!isSubj(c) || !/^(?:は|が|も)/.test(c.p)) continue; const rel = /^が/.test(c.p) && c.next && link(c.next) === 'rel'; if (c.ent) { if (!got || (/^は/.test(c.p) && !/^は/.test(got.p)) || got.rel) got = { id: c.ent, p: c.p, rel }; } else if (isPerson(c)) { if (!got) got = { id: S.pron(c.c), p: c.p, rel, other: true }; } }
+      let got = null; const C = S.C; for (const c of C) { if (!isSubj(c) || !/^(?:は|が|も)/.test(c.p)) continue; const rel = /^が/.test(c.p) && c.next && link(c.next) === 'rel'; if (c.ent) { if (!got || (/^は/.test(c.p) && !/^は/.test(got.p)) || got.rel) got = { id: c.ent, p: c.p, rel }; } else if (isPerson(c) || NS.CrossFolk && NS.CrossFolk.other(c)) { if (!got || (/^は/.test(c.p) && !/^は/.test(got.p)) || got.rel) got = { id: S.pron(c.c), p: c.p, rel, other: true }; } }
       if (got && !got.rel) return got; const z = C[C.length - 1]; if (!got && z && z.ent && /^(?:|だ|だった|である|であった|です|でした)$/.test(z.t)) return { id: z.ent, p: 'は' }; return got;
     };
 
     /** 文ひとつを、関わりのある事がらぜんぶと比べる。「〜のは、…だ」の文は、ふつうの並びに直したものとも比べる */
     const run = (S) => {
-      const open = opt.visit ? new Set() : null; const judge1 = (Q) => judgeAll(Q, open); const found = judge1(S); const ids = S.ids; const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s && !found.some((g) => g.fact === h.fact && g.level === h.level && g.start === S.base + s && g.end === S.base + e)) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
+      const open = opt.visit ? new Set() : null; const judge1 = (Q) => judgeAll(Q, open); const found = judge1(S); const ids = S.ids; const U = ACTS && ACTS.uncleft(S); if (U) { U.near = S.near; U.hard = S.hard; judge1(U).forEach((h) => { const [s, e] = U.map(h.start, h.end); if (e > s && !(h.level !== 'same' && rival(S, K, h.fact, s, e, h.o)) && !found.some((g) => g.fact === h.fact && g.level === h.level && g.start === S.base + s && g.end === S.base + e)) found.push(Object.assign(h, { start: S.base + s, end: S.base + e })); }); }
       // 名前でなく「塔」「旅団」とだけ書いてあるとき（そのものだと言い切れないので、ひかえめに）
       const M2 = K.addWeak(S.str, S.base, S.M, null);
       if (M2) { const more = Object.assign({}, S); ['str', 'base', 'M', 'C', '$', 'ids'].forEach((k) => delete more[k]); const W2 = sentence(S.str, S.base, M2, more); const add = (h) => { if (h.level === 'bad') h.level = 'maybe'; h.weak = true; if (!found.some((g) => g.fact === h.fact && g.start < h.end && g.end > h.start)) found.push(h); }; judge1(W2).forEach(add); const U2 = ACTS && ACTS.uncleft(W2); if (U2) { U2.near = S.near; U2.hard = S.hard; judge1(U2).forEach((h) => { const [s, e] = U2.map(h.start, h.end); if (e > s) add(Object.assign(h, { start: S.base + s, end: S.base + e })); }); } }
@@ -2300,7 +2352,7 @@
       const weak = S.C.some((c) => !c.ent && (c.c === '彼' && lastM && lastM.weak || c.c === '彼女' && lastF && lastF.weak)); const found = [];
       ids.forEach((id) => (K.factsBy[id] || []).forEach((f) => {
         if (opt.only && !opt.only.includes(f.id)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
-        const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv !== 'same' && strayed(S, K, f, s - S.base, e - S.base, o)) return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; if (f.scope && !inScope(S, f, s - S.base, K)) return; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
+        const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv !== 'same' && (strayed(S, K, f, s - S.base, e - S.base, o) || rival(S, K, f, s - S.base, e - S.base, o))) return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; if (f.scope && !inScope(S, f, s - S.base, K)) return; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
         const n0 = found.length; f.judge(S, f, K, out); if (open && found.length === n0) open.add(f);
       })); S.ids = ids; return found;
@@ -2314,11 +2366,21 @@
     const meIs = (w, me, dlg) => { if (!me) return null; if (w === '自分') return mine1(me, '自分') || me === I && word1 === '自分' ? me : null; return !dlg && me === I || !str(K.byId[me].fields.firstPerson) || mine1(me, w) ? me : null; };
     const pronoun = (w, me, dlg) => (J.ME.test(w) ? meIs(w, me, dlg) : w === '彼女' ? lastF && lastF.id : w === '彼' ? lastM && lastM.id : null);
 
+    /** 「…」と健太は言い返した、のように、登録していない人が言ったと書いてあるか */
+    const RE_SAID = /(?:言っ|云っ|言い|尋ね|訊[いね]|聞い|問う|問い|答え|応え|叫ん|叫び|怒鳴|つぶや|呟|囁|ささや|口を開|切り出|声をかけ|声を上げ|声をあげ|話し|語っ|語り|告げ|続け|返し|笑っ|うなず|頷)[^。]{0,8}$/;
+    const saidByOther = (d) => {
+      const F = NS.CrossFolk; if (!F) return false; const cut = (x) => x.split(/[。\n「『]/)[0]; const first = (x, last) => { if (!x.trim()) return null; const C = chunk(x, 0, [], { nouns: true }).filter((c) => c.kind === 'n' && /^(?:たち|ら)?(?:は|が|も)/.test(c.p)); return (last ? C[C.length - 1] : C.find((c) => F.other(c))) || null; };
+      const reg = (c, from) => at(from, from + 400).some((x) => x.entryId && x.start < from + c.ce && x.end > from + c.s); const hit = (c, from) => !!c && F.other(c) && !reg(c, from);
+      let z = d.innerEnd; while (z < m.length && /[」』]/.test(m[z])) z++; const post = cut(m.slice(z, z + 80)); if (/^(?:と|って|、|そう|――)/.test(post)) { const c = first(post); if (c) return hit(c, z); }
+      const l0 = Math.max(m.lastIndexOf('\n', d.start - 1), m.lastIndexOf('。', d.start - 1), m.lastIndexOf('」', d.start - 1)) + 1; const pre = m.slice(l0, d.start); if (pre.trim() && /^[」』]?(?:と|って)/.test(m.slice(d.innerEnd, d.innerEnd + 3))) { const c = first(pre, true); if (c) return hit(c, l0); }
+      if (!pre.trim() && !post.trim()) { let b = d.start - 1; while (b >= 0 && /[\s　。]/.test(m[b])) b--; const a0 = Math.max(m.lastIndexOf('\n', b), m.lastIndexOf('。', b), m.lastIndexOf('」', b)) + 1; const prev = m.slice(a0, b + 1); if (prev && RE_SAID.test(prev)) { const c = first(prev, true); if (c) return hit(c, a0); } }
+      return false;
+    };
     /** 台詞をひとつ（tag … 台詞の外の「と、宗太は千代をからかった」に出てくる人。話し手か、話の相手） */
     const dialogue = (d, tag) => {
-      const who = sp.get(d.start) || null; let t = null; const list = T.innerSentences(m, d); const scold = /^[」』]?(?:と|って)(?:、)?[^。「」『』]{0,24}?(?:を(?:、)?(?:[^、。]{0,4})?(?:怒鳴|叱|しか[りっ]|たしなめ|からか|褒め|ほめ|なだめ|励ま|慰め|責め|罵|なじ|冷やか|おだて|諭|気遣|いたわ|急か|せか)|に(?:、)?(?:[^、。]{0,4})?(?:注意|文句|説教|言い聞か|怒鳴|意見し|小言|言って聞か))/.test(m.slice(d.innerEnd, d.innerEnd + 44)); let ask = false; const was = asked;
+      const who = saidByOther(d) ? null : sp.get(d.start) || null; let t = null; const list = T.innerSentences(m, d); const scold = /^[」』]?(?:と|って)(?:、)?[^。「」『』]{0,24}?(?:を(?:、)?(?:[^、。]{0,4})?(?:怒鳴|叱|しか[りっ]|たしなめ|からか|褒め|ほめ|なだめ|励ま|慰め|責め|罵|なじ|冷やか|おだて|諭|気遣|いたわ|急か|せか)|に(?:、)?(?:[^、。]{0,4})?(?:注意|文句|説教|言い聞か|怒鳴|意見し|小言|言って聞か))/.test(m.slice(d.innerEnd, d.innerEnd + 44)); let ask = false; const was = asked;
       list.forEach((q, i) => {
-        const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : who && who.sure >= 0.9 && !scold && !/[？?]|(?:か|かい|かな|かしら)$|でしょう?$|だろう?$|よね$|あなた|君|きみ|お前|おまえ|あんた|てめえ|貴様|おぬし|そなた|[あこそ]の(?:子|人|方|男|女|娘|御方|お方|者|やつ|奴)|彼|あいつ|こいつ|そいつ/.test(q.text.trim()) ? { id: who.id, sure: 0.6 } : null }); if (!S.str) return;
+        const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : who && who.sure >= 0.9 && !scold && !/[？?]|(?:か|かい|かな|かしら)$|でしょう?$|だろう?$|よね$|[なたるい]んだから|くせに|あなた|君|きみ|お前|おまえ|あんた|てめえ|貴様|おぬし|そなた|[あこそ]の(?:子|人|方|男|女|娘|御方|お方|者|やつ|奴)|彼|あいつ|こいつ|そいつ/.test(q.text.trim()) ? { id: who.id, sure: 0.6 } : null }); if (!S.str) return;
         S.pron = (w) => pronoun(w, S.speaker, true); S.tag = tag; if (flash) { S.flash = true; }
         run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = 'age'; else if (/血液型/.test(S.str)) ask = 'blood'; else if (/(?:誕生日|生まれ(?:た日|月)).{0,4}(?:いつ|何月|は？|は$)/.test(S.str)) ask = 'birthday'; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
       });
@@ -2337,7 +2399,7 @@
       if (q.kind === 'dialogue' && inside.length) { inside.forEach((d) => dialogue(d, tag)); return; }
       let s0 = m.slice(q.start, q.end); inside.forEach((d) => { const n = d.innerEnd - d.innerStart; s0 = s0.slice(0, d.innerStart - q.start) + DOTS.repeat(n) + s0.slice(d.innerEnd - q.start); });
       inside.forEach((d) => dialogue(d, tag));
-      const S = base(q.start, q.end, s0, { carry: topic ? { id: topic.id, sure: topic.sure } : null, carries: things.map((x) => ({ id: x.id, sure: x.sure })), head, asked: false, after: m.slice(q.end, q.end + 60) }); if (!S.str) return; S.pron = (w) => pronoun(w, I);
+      const S = base(q.start, q.end, s0, { carry: topic ? { id: topic.id, sure: topic.sure } : null, carries: things.map((x) => ({ id: x.id, sure: x.sure })), head, asked: false, alien: alien > 0, clear, kinOf, after: m.slice(q.end, q.end + 60) }); if (!S.str) return; S.pron = (w) => pronoun(w, I);
       if (I && !S.carry && nar.kind === 'first') S.carry = { id: I, sure: 0.6 };
       // 回想の場面
       if (flash) { S.flash = true; S.past = true; }
@@ -2347,7 +2409,7 @@
       // 次の文のために覚える
       const ds = dates(S, K); if (ds.length) { let rest = S.str; ds.slice().sort((x, y) => y.s - x.s).forEach((x) => { rest = rest.slice(0, x.s) + rest.slice(x.e); }); if (/^[\s　、。・のはに――—…（）()朝昼夜晩]*$/.test(rest)) { const x = ds.find((y) => y.y != null) || ds[0]; const z = Object.assign({}, x); ds.forEach((y) => { ['y', 'era', 'm', 'd', 'sea'].forEach((k) => { if (z[k] == null && y[k] != null) z[k] = y[k]; }); }); z.s = S.base + Math.min(...ds.map((y) => y.s)); z.e = S.base + Math.max(...ds.map((y) => y.e)); head = z; z.left = 3; } }
       if (head && head.left-- <= 0) head = null;
-      const g = topicOf(S); crowd++; S.M.forEach((x) => { if (x.entryId) note(x.entryId); });
+      const g = topicOf(S); crowd++; alien = NS.CrossFolk && S.C.some((c) => NS.CrossFolk.other(c)) ? 2 : g && g.id && !g.rel ? 0 : alien - 1; clear = !!(g && g.id && /^は/.test(g.p)); if (NS.CrossFolk) { S.C.forEach((c, k) => { if (!k || !RE_KINW.test(c.c) || S.C[k - 1].brk || S.C[k - 1].t !== 'の') return; const p = S.C[k - 1]; if (p.ent) { if (kinOf) kinOf.delete(c.c); } else if (NS.CrossFolk.other(p)) { (kinOf = kinOf || new Map()).set(c.c, 3); } }); if (kinOf) kinOf.forEach((n, w) => { if (n <= 0) kinOf.delete(w); else kinOf.set(w, n - 1); }); } S.M.forEach((x) => { if (x.entryId) note(x.entryId); });
       if (g) topic = g.id ? { id: g.id, sure: g.rel ? 0.6 : 0.85 } : null; else if (topic) topic.sure *= 0.9; const th = {}; S.M.forEach((x) => { const t = K.type(x.entryId); if (!t || t === 'character' || (topic && topic.id === x.entryId)) return; (th[t] = th[t] || new Set()).add(x.entryId); }); Object.keys(th).forEach((t) => { things = things.filter((x) => K.type(x.id) !== t); th[t].forEach((id) => things.push({ id, sure: th[t].size > 1 ? 0.4 : 0.6 })); });
       if (!inside.length && S.str.replace(/[^一-龠ァ-ヴぁ-ん]/g, '').length > 3) asked = false; recent.push(new Set(S.M.map((x) => x.entryId).filter(Boolean))); if (recent.length > 4) recent.shift();
     };

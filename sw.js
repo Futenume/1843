@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'f30993776994';
+const VERSION = '2f05f1070714';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "a683601f1e04e427",
-  "js/version.js": "037dad47c73d557f",
+  "js/version.js": "ca7efda947de38f5",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -41,7 +41,7 @@ const FILES = {
   "js/sigil.js": "cf685ccbebe3995a",
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "05a9133c4b1f4284",
-  "js/consistency.js": "ca3e206158bff0e9",
+  "js/consistency.js": "5b4650291f74e2eb",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
@@ -55,7 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "7b5b3dd38e8fd8bf",
+  "js/cross.js": "1f5c8c82c48ac71f",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "2036082c60b31311",
@@ -95,18 +95,19 @@ const FILES = {
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
   "js/vendor/ja-words.js": "3d08f341900a73fa",
-  "js/jaread.js": "1073e150e20b2564",
+  "js/jaread.js": "ca719b4bf70c2207",
   "js/gather-words.js": "1894dea76fd8fa7a",
   "js/gather.js": "234071a628c7e879",
   "js/gather-speak.js": "35c485cce8eb172c",
   "js/gather-facts.js": "804280c4f47d8eae",
   "js/vendor/ja-okuri.js": "bce7987c491d3ef7",
-  "js/crosswords.js": "13af145a16c3ab22",
-  "js/crossgen.js": "cfed3a4fb3e7f82a",
-  "js/crossact.js": "4d51bc8844870850",
+  "js/crosswords.js": "f8718bd91ff97047",
+  "js/crossfolk.js": "ef6728ad6761614a",
+  "js/crossgen.js": "116079e5faffce10",
+  "js/crossact.js": "a958a92642822282",
   "js/crossmore.js": "8ddef4c7ebe00d0d",
-  "js/crosslife.js": "3df35a5bbb52de75",
-  "js/crosscheck.js": "1f9442ef697b077d",
+  "js/crosslife.js": "4b50db6931b3ee05",
+  "js/crosscheck.js": "cdd842f26147dd44",
   "js/crossfind.js": "74a6ae96c242966f",
   "js/wordnear.js": "6061fa280500df3b",
   "privacy.html": "c35c552a2e05a028",

@@ -440,7 +440,7 @@ PC とスマートフォンで実際に人物・生物などを作って、長�
 
 #### もとにした資料
 - 矛盾の分け方と、AI への聞き方：小説の矛盾を見つける研究 [FlawedFictions](https://github.com/kabirahuja2431/FlawedFictions) の説明と、設定の点検の手引き [monogatari-coach の consistency_audit.md](https://github.com/kavao/monogatari-coach)
-- ふつうの名詞と名前、一段動詞を見分ける一覧：[mecab-ipadic](https://github.com/taku910/mecab)（`js/vendor/ja-okuri.js`）
+- ふつうの名詞と名前、一段動詞を見分ける一覧：[mecab-ipadic](https://github.com/taku910/mecab)（`js/vendor/ja-okuri.js`・`js/vendor/ja-words.js`）と、[Japanese Personal Name Dataset](https://github.com/shuheilocale/japanese-personal-name-dataset)（`js/vendor/ja-names.js`）
 - 言葉の表（同じ種類の言葉・反対の言葉）は、夢筆のために書いたものです
 
 #### 語り手（視点）と世界観NGワード
