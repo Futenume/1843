@@ -27,8 +27,10 @@
     let F = null; // でき上がった下絵 { canvas, scale, land 地形だけの絵（こまかさは RES）, k, f, X0, Y0, gw, gh, rev, room }
     let J = null; // 作っている下絵 { no, plan, room, rev, css, step: 'sum' 計算 → 'land' 地形 → 'draw' 木や地名, … }
     let L = null; // 地形だけの下絵 { canvas, scale, look 地形や配色の版, rev 国の色を塗った版（塗っていなければ ''） }
+    let P = null; // 描いている途中の、地形だけの下絵 { it, look, rev }
     let rest = 0; // うまくいかなかったとき、この時刻までは頼まない
     let edited = false; // 下絵を作ったあとで、地図を直したか
+    let seen = ''; let since = 0; // いまの地図の版と、それになった時刻
 
     /** 力の弱い端末では、作らない（地形だけの下絵で間に合わせる） */
     const weak = () => (navigator.deviceMemory || 4) < 2 || (navigator.hardwareConcurrency || 4) < 3;
@@ -51,13 +53,14 @@
     /** 見えている所 w のまわりの下絵が、足りないか（作っている途中なら、足りていることにする） */
     function short(w) {
       const m = M(); const q = z.q(); if (!q || !q.worker) { halt(); return false; } if (weak() || !NS.MapLand.usable() || rest > performance.now()) return false; const rev = z.rev(m);
+      if (seen !== rev) { seen = rev; since = performance.now(); }
       if (F && F.rev !== rev) { drop(); edited = true; } // 直した後は、前の絵を見せない（直す前の姿が、ちらっと見えてしまう）
       if (J && J.rev !== rev) edited = true;
       if (J && (J.rev !== rev || J.plan.k !== w.k || !holds(J.plan, w, 0.1, 0.1))) halt(); // 作りかけは、いま見えている所を覆うなら、仕上げてから（途中でやめると、いつまでもできない）
       return !J && !(F && plenty(F, F.room, w)) && !(m.low && m.sheet.rev === rev && m.sheet.k === w.k && holds(m.sheet, w, WIDE[0], WIDE[1]));
     }
-    /** 手がどれだけ止まったら（ミリ秒）、作り始めるか。地図を直しているときは、直すたびに作り直さないように、長めに待つ */
-    const calm = () => (edited ? 4000 : 350);
+    /** 作り始めてよいほど、手が止まっているか（last … 指やマウスが最後に動いた時刻）。地図を直しているときは、直すたびに（名前なら1字ごとに）作り直さないように、長めに待つ */
+    const calm = (last) => { const t = performance.now(); return edited ? t - Math.max(last, since) > 4000 : t - last > 350; };
     /** くわしい地図と同じ段の下絵が、見えている所を覆っているか */
     const fits = (w) => !!F && F.k === w.k && F.rev === z.rev(M()) && holds(F, w, 0, 0);
     /** 下絵を頼む。くわしい地図の計算が済んでから（計算する所は1つなので、先に頼むと、くわしい地図が遅れる） */
@@ -99,7 +102,7 @@
       if (z.drawing() || z.busy(m) || m.job || m.sceneJob || m.viewJob || m.tpart || kit.handOn(160)) { later(); return; }
       if (!m.low) { if (z.coming()) later(); else halt(); return; } // 紙が出る前に、もとの地図の大きさまで縮めた
       const budget = kit.budget(12); if (budget <= 0) { later(); return; } const t0 = performance.now(); let done = false;
-      if (!L || L.look !== lookOf(m.low) || (kit.fill() && L.rev !== j.rev)) { bare(true); kit.used(t0); later(); return; }
+      if (stale(m)) { some(m, t0 + budget); kit.used(t0); later(); return; }
       z.withDoc(j.doc, () => {
         const boost = kit.boost(); kit.boost(j.boost);
         try {
@@ -129,29 +132,48 @@
     function drop() { if (F) { free(F.canvas); free(F.land); } F = null; }
     /** もとの地図に戻った（大きな絵は手放す。地形だけの下絵は小さいので、残しておく） */
     function leave() { halt(); drop(); edited = false; }
-    function close() { leave(); if (L) free(L.canvas); L = null; rest = 0; }
+    function close() { leave(); if (L) free(L.canvas); L = null; P = null; rest = 0; }
 
     /** 地形だけの下絵が、いまの地図の姿か（地形・配色・レイヤー・時代） */
     const lookOf = (low) => (low.terrainRev || 0) + JSON.stringify([low.map.style, low.map.layers]);
 
-    /** もとの地図の、地形だけの絵を描く。大きく伸ばして敷くので、ぼかして、粗さを目立たなくする。tint … 国の色も（数が多いと時間がかかるので、手のあいたときに） */
-    function bare(tint) {
-      const m = M(); const low = m.low; if (!low || !low.base || !low.base.width) return null; const q = Math.min(1, Math.sqrt(1.5e6 / (low.W * low.Hpx))); const a = z.blank(Math.ceil(low.W * q), Math.ceil(low.Hpx * q)); const boost = kit.boost();
-      z.withBase(() => {
-        const it = kit.steps(a.getContext('2d'), { scale: q, tx: 0, ty: 0, w: a.width, h: a.height, editing: true, scene: true }, { plain: true, noTrips: true, only: tints(tint) }); while (!it.next().done) { /* 小さな絵なので、一度に */ }
-      });
-      kit.boost(boost); const c = z.blank(a.width, a.height); const g = c.getContext('2d'); g.drawImage(a, 0, 0); if ('filter' in g) { g.filter = 'blur(1.6px)'; g.drawImage(a, 0, 0); g.filter = 'none'; } free(a);
-      if (L) free(L.canvas); L = { canvas: c, scale: q, look: lookOf(low), rev: tint ? z.rev(m) : '' }; return L;
+    /** 地形だけの下絵を、描き直すか */
+    const stale = (m) => !L || L.look !== lookOf(m.low || m) || (kit.fill() && L.rev !== z.rev(m));
+
+    /**
+     * もとの地図 low の、地形だけの絵を描く手順（z.withBase の中で進める）。大きく伸ばして敷くので、ぼかして、粗さを目立たなくする。
+     * tint … 国の色も（数が多いと時間がかかるので、手のあいたときに）
+     */
+    function* bare(low, tint, rev) {
+      const q = Math.min(1, Math.sqrt(1.5e6 / (low.W * low.Hpx))); const a = z.blank(Math.ceil(low.W * q), Math.ceil(low.Hpx * q));
+      yield* kit.steps(a.getContext('2d'), { scale: q, tx: 0, ty: 0, w: a.width, h: a.height, editing: true, scene: true }, { plain: true, noTrips: true, only: tints(tint) }); yield a;
+      const c = z.blank(a.width, a.height); const g = c.getContext('2d'); g.drawImage(a, 0, 0); if ('filter' in g) { g.filter = 'blur(1.6px)'; g.drawImage(a, 0, 0); g.filter = 'none'; } yield c; free(a);
+      if (L) free(L.canvas); L = { canvas: c, scale: q, look: lookOf(low), rev: tint ? rev : '' };
+    }
+    /** 時刻 until まで、地形だけの下絵を描き進める */
+    function some(m, until) {
+      const low = m.low || m; const look = lookOf(low); const rev = z.rev(m); if (!low.base || !low.base.width) return; if (!P || P.look !== look || P.rev !== rev) P = { it: bare(low, true, rev), look, rev };
+      z.withBase(() => { const boost = kit.boost(); try { do { const r = P.it.next(); if (r.done) { P = null; break; } kit.flush(r.value); } while (performance.now() < until); } finally { kit.boost(boost); } });
+    }
+    /** 地形だけの下絵が間に合わないうちに、いるようになった：国の色なしで、一度に描く */
+    function now(m) {
+      const low = m.low; if (!low.base || !low.base.width) return null; const it = bare(low, false, ''); z.withBase(() => { const boost = kit.boost(); while (!it.next().done) { /* 小さな絵なので、一度に */ } kit.boost(boost); }); return L;
+    }
+    /** 拡大する前に、手のあいたときに、地形だけの下絵を作っておく */
+    function warm() {
+      const m = M(); const q = z.q(); if (!m || !m.map || !q || !stale(m)) return; const next = () => requestAnimationFrame(() => { if (z.q() === q) warm(); });
+      if (z.coming() || J || z.busy(m) || m.job || m.sceneJob || m.viewJob || m.tpart || kit.handOn(300) || document.hidden) { setTimeout(next, 200); return; }
+      const budget = kit.budget(8); const t0 = performance.now(); if (budget > 0) { some(m, t0 + budget); kit.used(t0); } next();
     }
     /** くわしい地図の下に敷く絵を、下から順に：{ canvas, k 1画素の大きさ, x, y 左上 }（CSS の画素で） */
     function under(m) {
-      const s = m.sheet; if (!m.low || !s) return []; const out = []; const b = L && L.look === lookOf(m.low) ? L : bare(false); const at = (canvas, f, X0, Y0, scale) => out.push({ canvas, k: m.zoom * s.f / f / scale, x: m.ox + (X0 * s.f / f - s.X0) * CELL * m.zoom, y: m.oy + (Y0 * s.f / f - s.Y0) * CELL * m.zoom });
+      const s = m.sheet; if (!m.low || !s) return []; const out = []; const b = L && L.look === lookOf(m.low) ? L : now(m); const at = (canvas, f, X0, Y0, scale) => out.push({ canvas, k: m.zoom * s.f / f / scale, x: m.ox + (X0 * s.f / f - s.X0) * CELL * m.zoom, y: m.oy + (Y0 * s.f / f - s.Y0) * CELL * m.zoom });
       if (b) at(b.canvas, 1, 0, 0, b.scale);
       const n = F && F.rev === z.rev(m) ? s.k - F.k : 9; // いま見せている段は、下絵より何段くわしいか
       if (n === 0 || n === -1) at(F.canvas, F.f, F.X0, F.Y0, F.scale); else if (n > 0 && n < 4) at(F.land, F.f, F.X0, F.Y0, RES);
       return out;
     }
-    return { short, calm, fits, ask, got, halt, leave, close, under, state: () => ({ ready: F ? { k: F.k, X0: F.X0, Y0: F.Y0, gw: F.gw, gh: F.gh } : null, step: J ? J.step : '' }) };
+    return { short, calm, fits, ask, got, halt, leave, close, under, warm, state: () => ({ ready: F ? { k: F.k, X0: F.X0, Y0: F.Y0, gw: F.gw, gh: F.gh } : null, step: J ? J.step : '', plain: !!M() && !stale(M()) }) };
   }
 
   NS.MapFar = { make };

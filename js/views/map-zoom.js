@@ -158,9 +158,9 @@
     /** いま見せている紙が、見えている所を覆っているか */
     const covered = () => { const m = M(); const w = m.low && want(m); return !!w && covers(m.sheet, w, 1); };
     const covers = (s, w, e) => !!s && s.k === w.k && s.X0 <= w.x0 + e && s.Y0 <= w.y0 + e && s.X0 + s.gw >= w.x1 - e && s.Y0 + s.gh >= w.y1 - e;
-    /** 紙の範囲：見えている所と、そのまわり（少し動かしても、作り直さなくてよいように）。8マスずつ */
-    function planOf(w) {
-      const vw = w.x1 - w.x0; const vh = w.y1 - w.y0; const most = kit.coarse() ? 6e4 : 11e4; let g = 0.25;
+    /** 紙の範囲：見えている所と、そのまわり g（画面の何倍か。少し動かしても、作り直さなくてよいように）。8マスずつ */
+    function planOf(w, g) {
+      const vw = w.x1 - w.x0; const vh = w.y1 - w.y0; const most = kit.coarse() ? 6e4 : 11e4;
       while (g > 0.02 && vw * vh * (1 + 2 * g) ** 2 > most) g -= 0.01;
       const lo = (v) => Math.floor(v / 8) * 8; const hi = (v) => Math.ceil(v / 8) * 8;
       const X0 = clamp(lo(w.x0 - vw * g), 0, w.W); const Y0 = clamp(lo(w.y0 - vh * g), 0, w.H);
@@ -192,7 +192,7 @@
       if (Q.spare && Q.spare.sheet.rev !== rev(m)) forget();
       if (!on) { drop(); if (m.low) { if (idle(m)) leave(); else again(200); } return; }
       const same = m.low && m.sheet.rev === rev(m);
-      if (same && covers(m.sheet, w, 1)) { drop(); if (FAR.short(w)) { if (idle(m) && performance.now() - (m.lastInput || 0) > FAR.calm() && !m.viewJob && !m.sceneJob) FAR.ask(w); else again(300); } return; }
+      if (same && covers(m.sheet, w, 1)) { drop(); if (FAR.short(w)) { if (idle(m) && FAR.calm(m.lastInput || 0) && !m.viewJob && !m.sceneJob) FAR.ask(w); else again(300); } return; }
       if (Q.spare && !m.low) { if (Q.spare.sheet.rev === rev(m) && covers(Q.spare.sheet, w, 1)) { if (idle(m)) { drop(); enter(Q.spare); } else again(120); return; } }
       if (Q.done) { swap(m, w); return; }
       const a = Q.asked; if (a && a.rev === rev(m) && covers(a.plan, w, 1)) return; // もう頼んである
@@ -202,7 +202,7 @@
     }
     /**
      * 指を離す前から頼んでおくか。もっとくわしい紙がいる所まで広げたら、広げている途中でも頼む（計算は画面の裏なので、指の動きは重くならない）。
-     * 広げていく間、見えている所はせまくなっていくので、途中で頼んだ紙の中に、たいてい収まる
+     * 広げていく間、見えている所はせまくなっていくので、途中で頼んだ紙の中に、たいてい収まる（そのぶん、まわりは少しだけにする。広いほど、できるのが遅くなる）
      */
     const early = (m, w) => !!m.pinch && w.k > (m.low ? m.sheet.k : 0) && m.zoom > m.pinch.zoom && Q.sent === rev(m) && !!Q.worker && root(m).real.own;
     /** 頼んでいた紙を、取りやめる */
@@ -240,7 +240,7 @@
       Q.worker.postMessage({ t: 'map', rev: r, map: Object.assign({}, d.map, { height: null, biome: null }), H, B }, [H.buffer, B.buffer]); Q.sent = r; return r;
     }
     function ask(m, w) {
-      const no = Q.no = ++count; if (Q.job || Q.done) drop(); unask(); FAR.halt(true); const plan = planOf(w); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…', 0, FAR.fits(w) ? 1500 : 0);
+      const no = Q.no = ++count; if (Q.job || Q.done) drop(); unask(); FAR.halt(true); const plan = planOf(w, m.pinch ? 0.04 : 0.25); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…', 0, FAR.fits(w) ? 1500 : 0);
       const hide = kit.hidden(m.low || m); const res = kit.coarse() ? 1.25 : 1.5;
       if (helper()) Q.worker.postMessage({ t: 'sheet', no, rev: send(m), plan, hide }); else slowly(m, no, plan, hide, res);
     }
@@ -268,7 +268,7 @@
     function warm(q) {
       if (Q !== q || q.worker || q.slow || q.off) return; const m = M();
       if (!m || !m.map || m.low || m.job || !m.scene || m.sceneJob || kit.handOn(700) || document.hidden) { setTimeout(() => warm(q), 400); return; }
-      if (root(m).real.own && helper()) { send(m); q.worker.postMessage({ t: 'warm' }); }
+      if (root(m).real.own && helper()) { send(m); q.worker.postMessage({ t: 'warm' }); FAR.warm(); }
     }
     let count = 0; // 紙の番号（地図を替えても、重ならないように）
     /** 頼んでいた紙は、もう待たない */

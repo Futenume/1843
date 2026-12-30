@@ -282,7 +282,8 @@ const G = {
     /** くわしい地図の左のはしが、画面の 160 の所に来るまで、地図を右へ動かす（くわしい地図の広さは、頼んだ時の見え方で少し変わる） */
     const swipe = async (t) => { for (let i = 0; i < 5; i++) { const d = Math.min(280, 148 - await edge(t.page)); if (d < 14) break; if (t.phone) await t.drag(60, 380, 60 + d, 380); else { await t.page.mouse.move(420, 430); await t.page.mouse.down({ button: 'middle' }); for (let q = 1; q <= 10; q++) { await t.page.mouse.move(420 + d * q / 10, 430); await t.page.waitForTimeout(16); } await t.page.mouse.up({ button: 'middle' }); } } await t.page.waitForTimeout(500); };
     const said = (page) => page.evaluate(() => { const e = document.querySelector('.zoom-say'); return e && !e.hidden ? e.textContent : ''; });
-    let t = await setup(browser, PHONE); let { page } = t; await t.make('world'); await page.evaluate(slow); let s = await t.zoom(2, 11, 11); s = await rest(t); const { sheet, far: { ready } } = s;
+    let t = await setup(browser, PHONE); let { page } = t; await t.make('world'); await page.evaluate(slow); let s; for (let i = 0; i < 100; i++) { s = await t.state(); if (s.far.plain) break; await page.waitForTimeout(100); } ok(s.far.plain && !s.sheet, '拡大する前に、手のあいたときに、地形だけの絵を作っておく（はじめて替わるときに、まとめて作って止まらないように）');
+    s = await t.zoom(2, 11, 11); s = await rest(t); const { sheet, far: { ready } } = s;
     ok(!!ready && ready.k === sheet.k && ready.X0 < sheet.X0 && ready.X0 + ready.gw > sheet.X0 + sheet.gw && ready.gw > sheet.gw * 1.4 && ready.gh > sheet.gh * 1.25, `くわしい地図を出したら、続けて、まわりの絵も用意する（くわしい地図 ${sheet.gw}×${sheet.gh}・まわりの絵 ${ready && ready.gw}×${ready && ready.gh}）`);
     // 横へ大きく動かす。くわしい地図は、まだ届かないことにする
     await hold(page, 'main'); await swipe(t); s = await t.state(); const quiet = await said(page); const x1 = await edge(page); const a = await strip(page, 0, x1); await page.waitForTimeout(1500); const told = await said(page); await go(page); await t.settle(sheet.no); await look(page); const b = await strip(page, 0, x1);
