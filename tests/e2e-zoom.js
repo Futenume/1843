@@ -391,6 +391,47 @@ const c0 = await fresh(0); await page.evaluate(() => { Object.defineProperty(doc
     await t.zoom(139.7, 35.9, 6); ok(/くわしい地図/.test(await told), '読めないときは、そう知らせる：' + await told); s = await t.state(); ok(!s.sheet && !!(await t.find('東京')), 'もとの地図は、そのまま使える'); const q = await t.find('東京'); await t.click(q.x, q.y); ok((await t.sel()).join() === 'stamp:東京', '選ぶこともできる'); t.gate.block = null; await t.page.evaluate(() => window.dispatchEvent(new Event('online'))); s = await t.settle(); ok(!!s.sheet, '通信が戻ると、くわしい地図になる'); await t.end();
   },
 
+  async bands(browser) {
+    console.log('■ 前に作った地図：引いて見たときの国の帯が、新しい形に取りかわる');
+    const t = await setup(browser, PC); const { page, errs } = t; await t.make('c:DZA');
+    // 前の版（12/31 より前）で作った地図のまね：作り方の番号を消し、自動で作った帯の形をずらして、控えもその形に合わせる
+    const was = await page.evaluate(async () => {
+      const V = Tsuzuri.Views.map; const m = V.current(); const K = Tsuzuri.RealMap.KIT; const own = m.real.own;
+      const key = (a) => (own[a.id] || [''])[0]; const band = m.areas.filter((a) => key(a)[0] === 'c');
+      const sig = band.map((a) => K.sig(a.points)).sort(); const names = band.map((a) => a.name);
+      delete m.real.ver;
+      band.forEach((a) => { a.points = a.points.map(([x, y]) => [x + 0.8, y - 0.5]); own[a.id][1] = K.sig(a.points); });
+      band[0].name = 'ゆめの国'; // 名前を変えた国（形は変えていない）
+      m.areas.push({ id: 'mine1', points: [[6, 6], [14, 6], [14, 14]], color: '#ff0000', opacity: 0.4, name: 'わたしの国' });
+      m.labels.push({ id: 'mine2', x: 10, y: 16, text: 'わたしの町', size: 14 });
+      const p = Tsuzuri.App.project; await Tsuzuri.Store.saveProject(p);
+      return { id: p.id, sig, names, bands: band.length, areas: m.areas.length, lines: JSON.stringify(m.lines) };
+    });
+    // 開き直す（地図を開いて手が止まったら、画面とは別の作業場で取りかえる）
+    await page.evaluate((id) => Tsuzuri.App.openProject(id, 'map'), was.id); await drawn(page); await ready(page);
+    const done = await page.waitForFunction(() => ((Tsuzuri.Views.map.current().real.ver || 0) >= 2 ? 1 : 0), null, { timeout: 90000 }).then(() => true).catch(() => false);
+    ok(done, '地図を開くと、国の帯が取りかえられる（作り方の番号が付く）');
+    const now = await page.evaluate(() => {
+      const m = Tsuzuri.Views.map.current(); const K = Tsuzuri.RealMap.KIT; const own = m.real.own;
+      const key = (a) => (own[a.id] || [''])[0]; const band = m.areas.filter((a) => key(a)[0] === 'c');
+      return { sig: band.map((a) => K.sig(a.points)).sort(), names: band.map((a) => a.name), bands: band.length, areas: m.areas.length,
+        lines: JSON.stringify(m.lines), mine: JSON.stringify(m.areas.find((a) => a.id === 'mine1')), label: !!m.labels.find((l) => l.id === 'mine2'),
+        signed: band.every((a) => K.sig(a.points) === own[a.id][1]) };
+    });
+    ok(JSON.stringify(now.sig) === JSON.stringify(was.sig), '帯の形が、新しく作った地図と同じになる（' + now.bands + '枚）');
+    ok(now.signed, '控えの形も、新しい形に書きかわる');
+    ok(now.names.includes('ゆめの国'), '自分で変えた名前は、そのまま残る');
+    ok(/"mine1"/.test(now.mine) && /わたしの国/.test(now.mine) && now.label, '自分で描き足した領域と札は、そのまま残る');
+    ok(now.lines === was.lines, '国境の点線には、さわらない');
+    // 保存されていて、もう一度開いても、やり直さない
+    const saved = await page.evaluate(async (id) => { // 700ミリ秒ごとの自動保存を待つ
+      for (let i = 0; i < 40; i++) { const p = await Tsuzuri.Store.loadProject(id); const m = p.maps[0]; if ((m.real.ver || 0) >= 2) return { ver: m.real.ver, bands: m.areas.filter((a) => ((m.real.own[a.id] || [''])[0])[0] === 'c').length, sig: m.areas.filter((a) => ((m.real.own[a.id] || [''])[0])[0] === 'c').map((a) => Tsuzuri.RealMap.KIT.sig(a.points)).sort() }; await new Promise((k) => setTimeout(k, 150)); }
+      const p = await Tsuzuri.Store.loadProject(id); return { ver: p.maps[0].real.ver || 0, bands: 0, sig: [] }; }, was.id);
+    ok(saved.ver >= 2 && saved.bands === now.bands && JSON.stringify(saved.sig) === JSON.stringify(now.sig), '取りかえた形が、そのまま保存される（版 ' + saved.ver + '・' + saved.bands + '枚）');
+    ok(!errs.length, 'エラーなし' + (errs.length ? '：' + errs[0] : ''));
+    await t.ctx.close();
+  },
+
   async file(browser) {
     console.log('■ 1ファイル版（dist/tsuzuri.html）');
     const t = await setup(browser, PHONE, { url: 'file://' + path.join(__dirname, '..', 'dist', 'tsuzuri.html') }); await t.ctx.setOffline(true); await t.make('c:JPN'); const s = await t.zoom(139.7, 35.9, 9); ok(!!s.sheet && s.slow && !t.got.length, '部品もデータも中に入っていて、拡大すると、くわしい地図になる'); const q = await t.find('前橋') || await t.find('川越'); ok(!!q, '町も出る'); await t.end();
