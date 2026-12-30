@@ -1,11 +1,12 @@
 // 「現実の世界」から作った地図の拡大：拡大した所が、くわしい地図（町・川・山・海岸・地名）に替わることを、画面を動かして確かめる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-zoom.js
-//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, glide, again, during, fail, file, offline）
+//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, glide, side, again, during, fail, file, offline）
 // ・指2本・ホイールで拡大すると、少しおいて、くわしい地図に替わる。縮小すると、もとの地図に戻る。部品とデータは、いるときに読む
 // ・拡大したまま、選ぶ・動かす・名前を変える・消す・置く・写して貼る・元に戻す、ができて、もとの地図に残る。保存されるのは、もとの地図だけ
 // ・本人が変えた所（足した陸・消した物・動かした町）は、拡大しても、もとのデータで上書きされない
 // ・もとの地図に描く道具（陸・消す・距離・到達圏など）や、レイヤー・書き出しは、もとの地図に戻って使う
 // ・空想の地図は、今までどおり。計算をする所（Worker）が動かないとき・1ファイル版では、画面の中で計算する。オフラインでも使える
+// ・拡大したまま横へ動かしても、もとの地図の大きな絵（巨大な地名や木）は出ない：まわりの絵を先に用意し、間に合わない所は、地形だけの絵にする
 // ・軽さ：細かい地形は、どの地図でも画面の裏で描く。動かすたびに同じ絵を描き直さない。動かし始めに、隠れている「詳細」を作り直さない
 const path = require('path');
 const { chromium } = require('playwright');
@@ -264,6 +265,47 @@ const G = {
     }
     const t = await setup(browser, PC); const { page } = t; await t.make('c:JPN'); await look(page); await page.evaluate(spy); await page.waitForTimeout(100); await take(page); await page.mouse.move(600, 420); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, i < 4 ? -120 : 120); await page.waitForTimeout(30); } await page.waitForTimeout(600); const g = await take(page); ok(g.moved >= 5 && g.far < 1.5 && still(g.end), `パソコンのホイールでも、同じ（ずらした ${g.moved}回・ずれ ${g.far.toFixed(2)}）`);
     await page.mouse.move(640, 430); await page.mouse.down({ button: 'middle' }); for (let i = 1; i <= 6; i++) { await page.mouse.move(640 + i * 22, 430 + i * 9); await page.waitForTimeout(16); } await page.mouse.up({ button: 'middle' }); await page.waitForTimeout(500); const g2 = await take(page); ok(still(g2.end) && g2.far < 1.5, `真ん中のボタンで動かしたあとも、元の置き方に戻る（ずらした ${g2.moved}回）`); await t.end();
+  },
+
+  async side(browser) {
+    console.log('■ 拡大したまま横へ動かしても、もとの地図の大きな絵（巨大な地名や木）は出ない');
+    const far = (a, b) => a.reduce((q, v, i) => q + Math.abs(v - b[i]), 0) / a.length;
+    /** 地図の画面の、左から x0〜x1 の帯：[粗く拾った色, こまかさ（となりの画素との明るさの差の平均。文字や木があると大きい）] */
+    const strip = (page, x0, x1) => page.evaluate(([a, b]) => { const c = document.querySelector('.map-stage .map-canvas'); const r = c.getBoundingClientRect(); const k = c.width / r.width; const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); const X0 = Math.round(a * k); const w = Math.round((b - a) * k); const y0 = Math.round(90 * k); const hh = Math.round((r.height - 180) * k); const d = g.getImageData(X0, y0, w, hh).data; const lum = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; const out = []; const n = 12; for (let y = 0; y + n <= hh; y += n) for (let x = 0; x + n <= w; x += n) { const s = [0, 0, 0]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) s[q] += d[((y + j) * w + x + i) * 4 + q]; out.push(...s.map((v) => v / n / n)); } let e = 0; for (let y = 0; y < hh; y++) for (let x = 1; x < w; x++) e += Math.abs(lum((y * w + x) * 4) - lum((y * w + x - 1) * 4)); return [out, e / hh / (w - 1)]; }, [x0, x1]);
+    /** 地形の絵を、合図があるまで描き始めない（遅い端末の代わり）。'main' … くわしい地図の分、'far' … まわりの下絵の分 */
+    const slow = () => { const L = Tsuzuri.MapLand; const p0 = L.paint; const q = []; window.__hold = ''; L.paint = (o, on) => { if (!window.__hold.includes(o.later ? 'far' : 'main')) return p0.call(L, o, on); let dead = false; let stop = null; q.push(() => { if (!dead) stop = p0.call(L, o, on); }); return () => { dead = true; if (stop) stop(); }; }; window.__go = () => { window.__hold = ''; q.splice(0).forEach((f) => f()); }; };
+    const hold = (page, v) => page.evaluate((q) => { window.__hold = q; }, v); const go = (page) => page.evaluate(() => window.__go());
+    /** まわりの下絵ができて、手が空くまで待つ */
+    const rest = async (t, ms) => { let s; for (let i = 0; i < (ms || 15000) / 60; i++) { s = await t.state(); if (s.sheet && !s.waiting && s.far.ready && s.far.ready.k === s.sheet.k && !s.far.step) break; await t.page.waitForTimeout(60); } return s; };
+    /** いま見せているくわしい地図の、左のはしの場所（そこより左が、くわしい地図のない所） */
+    const edge = (page) => page.evaluate(() => { const V = Tsuzuri.Views.map; const q = V.zoomed().sheet; const g = 2 ** q.k; return V.toScreen(q.X0 / g * 4, q.Y0 / g * 4)[0] - document.querySelector('.map-stage .map-canvas').getBoundingClientRect().left - 12; });
+    /** くわしい地図の左のはしが、画面の 160 の所に来るまで、地図を右へ動かす（くわしい地図の広さは、頼んだ時の見え方で少し変わる） */
+    const swipe = async (t) => { for (let i = 0; i < 5; i++) { const d = Math.min(280, 148 - await edge(t.page)); if (d < 14) break; if (t.phone) await t.drag(60, 380, 60 + d, 380); else { await t.page.mouse.move(420, 430); await t.page.mouse.down({ button: 'middle' }); for (let q = 1; q <= 10; q++) { await t.page.mouse.move(420 + d * q / 10, 430); await t.page.waitForTimeout(16); } await t.page.mouse.up({ button: 'middle' }); } } await t.page.waitForTimeout(500); };
+    const said = (page) => page.evaluate(() => { const e = document.querySelector('.zoom-say'); return e && !e.hidden ? e.textContent : ''; });
+    let t = await setup(browser, PHONE); let { page } = t; await t.make('world'); await page.evaluate(slow); let s = await t.zoom(2, 11, 11); s = await rest(t); const { sheet, far: { ready } } = s;
+    ok(!!ready && ready.k === sheet.k && ready.X0 < sheet.X0 && ready.X0 + ready.gw > sheet.X0 + sheet.gw && ready.gw > sheet.gw * 1.4 && ready.gh > sheet.gh * 1.25, `くわしい地図を出したら、続けて、まわりの絵も用意する（くわしい地図 ${sheet.gw}×${sheet.gh}・まわりの絵 ${ready && ready.gw}×${ready && ready.gh}）`);
+    // 横へ大きく動かす。くわしい地図は、まだ届かないことにする
+    await hold(page, 'main'); await swipe(t); s = await t.state(); const quiet = await said(page); const x1 = await edge(page); const a = await strip(page, 0, x1); await page.waitForTimeout(1500); const told = await said(page); await go(page); await t.settle(sheet.no); await look(page); const b = await strip(page, 0, x1);
+    ok(s.waiting && s.sheet.no === sheet.no && x1 > 60 && far(a[0], b[0]) < 9 && a[1] > b[1] * 0.45, `すぐに、くわしい地図とほとんど同じ絵が見える（色のちがい 平均 ${far(a[0], b[0]).toFixed(1)}・こまかさ ${a[1].toFixed(2)} と ${b[1].toFixed(2)}）`);
+    ok(!quiet && told === 'くわしい地図を作っています…', `まわりの絵が見えている間は、「作っています」は、長くかかるときだけ出す（すぐ「${quiet}」・2秒ほど後「${told}」）`);
+    s = await rest(t); ok(!!s.far.ready && s.far.ready.X0 < ready.X0, '動かした先でも、まわりの絵を用意しなおす');
+    // さらに広げて、まわりの絵が間に合わないうちに動かす：巨大な文字ではなく、地形だけの絵
+    await hold(page, 'far'); s = await t.zoom(-3, 9, 2.3); const n1 = s.sheet.no; ok(!s.far.ready || s.far.ready.k < s.sheet.k, `広げた直後は、まだ用意できていない（${s.sheet.k}段目）`); await page.waitForTimeout(400); await hold(page, 'far main');
+    await swipe(t); s = await t.state(); const x2 = await edge(page); const c = await strip(page, 0, x2); await go(page); await t.settle(n1); await look(page); const d = await strip(page, 0, x2);
+    ok(s.sheet.no === n1 && x2 > 60 && c[1] < d[1] * 0.42 && far(c[0], d[0]) < 16, `間に合わない所は、文字や木のない、地形だけの絵（こまかさ ${c[1].toFixed(2)}・あとで出る地図 ${d[1].toFixed(2)}・色のちがい ${far(c[0], d[0]).toFixed(1)}）`);
+    // 直した後：直す前の絵は見せない。直している間は、直すたびに作り直さない
+    s = await rest(t); const town = await page.evaluate(() => { const V = Tsuzuri.Views.map; const c0 = document.querySelector('.map-stage canvas').getBoundingClientRect(); const q = V.shown().stamps.find((o) => { if (!o.name) return false; const r = V.stampRect(o.id); return r && r.cx > 90 && r.cx < c0.right - 90 && r.cy > c0.top + 110 && r.cy < c0.bottom - 260; }); const r = V.stampRect(q.id); return { name: q.name, x: r.cx, y: r.cy }; });
+    await t.click(town.x, town.y); await page.evaluate(() => { const b0 = document.querySelector('.map-inspector button[title="パネルを閉じる"]'); if (b0 && b0.getBoundingClientRect().height) b0.click(); }); await page.waitForTimeout(400); await t.drag(town.x, town.y, town.x + 26, town.y + 18); await page.waitForTimeout(900); s = await t.state(); const e0 = s.far.ready; const st0 = s.far.step; await page.waitForTimeout(1200); s = await t.state(); ok(!e0 && !st0 && !s.far.ready && !s.far.step, `直したら（${town.name}を動かした）、前の絵は使わず、すぐには作り直さない`); s = await rest(t); ok(!!s.far.ready && s.far.ready.k === s.sheet.k, '手が止まってしばらくすると、直した後の姿で用意する');
+    // もとの地図に戻ると、手放す
+    await t.press('.map-topbar button[title*="全体"]'); await t.plain(); s = await t.state(); ok(!s.sheet && !s.far.ready && !s.far.step, 'もとの地図に戻ると、大きな絵は手放す');
+    // 配色を変えても、地形だけの絵は、新しい配色になる
+    await t.press('.map-topbar button.map-set'); await page.waitForTimeout(400); await page.evaluate(() => { const q = [...document.querySelectorAll('.map-inspector select')].find((x) => [...x.options].some((o) => o.value === 'atlas')); q.value = 'atlas'; q.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(300); await page.evaluate(() => document.querySelector('.map-inspector button[title="パネルを閉じる"]').click()); await drawn(page);
+    await page.evaluate(() => { const L = Tsuzuri.MapLand; const p1 = L.paint; window.__go(); L.paint = (o, on) => { if (o.later) { setTimeout(() => on.fail('試し'), 0); return () => {}; } return p1(o, on); }; window.__free = () => { L.paint = p1; }; }); s = await t.zoom(2, 11, 11); const n2 = s.sheet.no; await page.waitForTimeout(500); await hold(page, 'main'); await swipe(t); s = await t.state(); const x3 = await edge(page); const e = await strip(page, 0, x3); await go(page); await t.settle(n2); await look(page); const f = await strip(page, 0, x3);
+    ok(!s.far.ready && x3 > 60 && e[1] < f[1] * 0.42 && far(e[0], f[0]) < 18, `配色を変えた後も、間に合わない所は、その配色の地形だけの絵（こまかさ ${e[1].toFixed(2)} と ${f[1].toFixed(2)}・色のちがい ${far(e[0], f[0]).toFixed(1)}）`); await t.end();
+    // パソコン：真ん中のボタンで動かす
+    t = await setup(browser, PC); ({ page } = t); await t.make('c:JPN'); await page.evaluate(slow); s = await t.zoom(136, 35.3, 6); s = await rest(t); const g = s.sheet; ok(!!s.far.ready && s.far.ready.gw > g.gw * 1.3, `パソコンでも用意する（くわしい地図 ${g.gw}×${g.gh}・まわりの絵 ${s.far.ready && s.far.ready.gw}×${s.far.ready && s.far.ready.gh}）`); await hold(page, 'main'); await swipe(t); s = await t.state(); const x4 = await edge(page); const h = await strip(page, 0, x4); await go(page); await t.settle(g.no); await look(page); const j = await strip(page, 0, x4); ok(s.waiting && x4 > 60 && far(h[0], j[0]) < 9 && h[1] > j[1] * 0.45, `パソコンでも、すぐに同じ絵が見える（色のちがい ${far(h[0], j[0]).toFixed(1)}・こまかさ ${h[1].toFixed(2)} と ${j[1].toFixed(2)}）`); await t.end();
+    // 力の弱い端末：まわりの絵は作らず、地形だけの絵で間に合わせる
+    t = await setup(browser, PHONE); ({ page } = t); await page.evaluate(() => Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2, configurable: true })); await t.make('c:JPN'); await page.evaluate(slow); s = await t.zoom(136, 35.3, 8); await page.waitForTimeout(1500); s = await t.state(); const n3 = s.sheet.no; const none = !s.far.ready && !s.far.step; await hold(page, 'main'); await swipe(t); const x5 = await edge(page); const l = await strip(page, 0, x5); await go(page); await t.settle(n3); await look(page); const m = await strip(page, 0, x5); ok(none && x5 > 60 && l[1] < m[1] * 0.45, `力の弱い端末では作らず、地形だけの絵で間に合わせる（こまかさ ${l[1].toFixed(2)} と ${m[1].toFixed(2)}）`); await t.end();
   },
 
   async again(browser) {

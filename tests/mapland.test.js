@@ -86,10 +86,10 @@ test('作業場に手分けして頼んだ絵は、画面の側で描いた絵�
   assert.ok(Fake.all.every((w) => /js\/realwork\.js\?v=x$/.test(w.url))); assert.ok(out.messages.filter((t) => /^land /.test(t)).length <= 9); L.close();
 });
 
-test('同じ地形なら、送り直さない。覚えておくのは、作業場ごとに3つまで', async () => {
+test('同じ地形なら、送り直さない。覚えておくのは、作業場ごとに4つまで', async () => {
   const { Fake, out } = workshop(); const L = land(Fake, 2); const m = maps[0][1];
-  for (const key of ['a', 'a', 'b', 'a', 'c', 'd', 'a', 'b']) assert.strictEqual(await ask(L, m, { key, fields: false }).end, 'できた');
-  assert.strictEqual(Fake.all.length, 1, '2つしか同時に動かせない端末では、1つだけ'); assert.deepStrictEqual(out.messages.filter((t) => /^land/.test(t)), ['land a', 'land b', 'land c', 'land d 捨てるb', 'land b 捨てるc']); L.close();
+  for (const key of ['a', 'a', 'b', 'a', 'c', 'd', 'e', 'a', 'b']) assert.strictEqual(await ask(L, m, { key, fields: false }).end, 'できた');
+  assert.strictEqual(Fake.all.length, 1, '2つしか同時に動かせない端末では、1つだけ'); assert.deepStrictEqual(out.messages.filter((t) => /^land/.test(t)), ['land a', 'land b', 'land c', 'land d', 'land e 捨てるb', 'land b 捨てるc']); L.close();
 });
 
 test('とりやめた絵は、もう届かない。新しく頼んだ絵が、先にできる', async () => {
