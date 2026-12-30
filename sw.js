@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '1487c8dd0566';
+const VERSION = '0c49c45e7334';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "10e734e0456d87b6",
+  "index.html": "d58a99df448515be",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "47de6c5977b71044",
-  "js/version.js": "7493716d07d598f7",
+  "css/app.css": "d016ba5111fd7cc2",
+  "js/version.js": "218ae1f335cdaaa4",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,7 +34,8 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "589503e733768b39",
+  "js/planet.js": "19cbc50077f7d9a9",
+  "js/worldrules.js": "8a8df4cd823683b8",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
@@ -64,9 +65,9 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "2ac4d895d38bd73c",
-  "js/askdata.js": "ee80a812d1f3a8be",
-  "js/askwords.js": "2e837e07130423df",
+  "js/news.js": "9ee05c706af2b5fa",
+  "js/askdata.js": "ec09aaed2d8bcc29",
+  "js/askwords.js": "171a2190adb06b36",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
@@ -74,7 +75,7 @@ const FILES = {
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
   "js/views/editor.js": "52a4f22f4178177a",
-  "js/views/lore.js": "9ff0f1e53c1568de",
+  "js/views/lore.js": "fe72c2603bb1e8c5",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",

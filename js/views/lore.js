@@ -1471,16 +1471,22 @@
     const txt = (key, ph) => textInput(st[key], (v) => { st[key] = v; touch(); later(); }, { placeholder: ph });
     let timer = 0;
     const later = () => { clearTimeout(timer); timer = setTimeout(() => { renderIssues(); renderSummary(); }, 300); };
+    const askBtn = (label, id) => btn(label, { icon: 'ask', small: true, title: `「質問する」で、${label}の説明を開く`, onClick: () => NS.AskView.open({ id: id() }) });
+    const helpRow = h('div', { class: 'stage-help' }, askBtn('数字のめやす', () => (st.kind === 'space' ? 'stage-air' : 'stage-gravity')), askBtn('計算のもと', () => 'stage-calc'));
     const summary = h('div', { class: 'rule-summary stage-summary' });
     const renderSummary = () => {
       clear(summary);
-      if (!W.isOtherWorld(st)) return;
-      const yr = st.yearDays * st.dayHours / (365.25 * 24);
-      const pl = W.planetFacts(st);
-      summary.append(
-        h('div', null, `大きさ：直径 約${UI.fmtNum(pl.diameter)}km・一周 約${UI.fmtNum(pl.circumference)}km・表面積 約${pl.areaText}（地球の${pl.areaRatio}倍）`),
-        h('div', null, `地平線まで：約${pl.horizon}km（地球は約4.5km）・星の重さの密度：地球の${pl.densityRatio}倍（約${pl.density}g/cm³）`),
-        h('div', null, `一年＝${UI.fmtNum(Math.round(st.yearDays * 10) / 10)}日 × ${Math.round(st.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${st.gravity}倍（体重60kgの人が${Math.round(60 * st.gravity)}kgぶんの重さに感じる）`));
+      helpRow.hidden = !W.isOtherWorld(st);
+      if (helpRow.hidden) return;
+      const s = W.normSetting(st);
+      const yr = s.yearDays * s.dayHours / (365.25 * 24);
+      const pl = W.planetFacts(s);
+      const globe = s.kind !== 'space'; // 宇宙船・宇宙基地には、星の大きさや地平線はない
+      UI.append(summary, [
+        globe ? h('div', null, `大きさ：直径 約${UI.fmtNum(pl.diameter)}km・一周 約${UI.fmtNum(pl.circumference)}km・表面積 約${pl.areaText}（地球の${pl.areaRatio}倍）`) : null,
+        globe ? h('div', null, `地平線まで：約${pl.horizon}km（地球は約4.5km）・星の重さの密度：地球の${pl.densityRatio}倍（約${pl.density}g/cm³）`) : null,
+        h('div', null, `空気：${W.airText(s)}`),
+        h('div', null, `一年＝${UI.fmtNum(Math.round(s.yearDays * 10) / 10)}日 × ${Math.round(s.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${s.gravity}倍（体重60kgの人が${Math.round(60 * s.gravity)}kgぶんの重さに感じる）`)]);
     };
     // 主人公（どこから来たか）。人物の「出自」の欄と同じもの
     const heroBox = () => {
@@ -1538,10 +1544,10 @@
           UI.field('太陽（恒星）の数', num('suns', { min: 0, step: 1 }))),
         h('div', { class: 'grid-3' },
           UI.field('太陽の光の色', sel(W.SUN_COLORS.map((c) => [c, c || '決めていない']), st.sunColor, (v) => { st.sunColor = v; touch(); }, '太陽の光の色')),
-          UI.field('平均気温（℃）', num('tempC', { step: 1 }), '地球は約15℃'),
-          UI.field('気圧（地球の何倍）', num('pressure', { min: 0, step: 0.1 }))),
+          UI.field('平均気温（℃）', num('tempC', { step: 1 }), '星全体の平均。地球は約15℃'),
+          UI.field('気圧（地球の何倍）', num('pressure', { min: 0, step: 0.1 }), '富士山の頂上は約0.63倍、火星は約0.006倍')),
         h('div', { class: 'grid-2' },
-          UI.field('大気', sel(W.ATMOS, st.atmosphere, (v) => { st.atmosphere = v; touch(); later(); }, '大気')),
+          UI.field('大気', sel(W.ATMOS, st.atmosphere, (v) => { st.atmosphere = v; touch(); later(); }, '大気'), '「酸素が薄い」は、標高約4,000mの山の上くらいとして計算します'),
           UI.field('呼吸に使う気体', txt('breath', '空欄なら酸素。例：硫化霧'), 'その星の生き物が吸うもの')),
         h('div', { class: 'grid-2' },
           UI.field('水', sel(W.WATERS, st.water, (v) => { st.water = v; touch(); render(); }, '水')),
@@ -1579,7 +1585,7 @@
       renderIssues();
       renderSummary();
     };
-    sec.append(h('p', { class: 'muted small' }, '物語の舞台が日本か・地球か・別の惑星かを決めます。別の惑星なら、重力・一日や一年の長さ・月や太陽の数・大気・水などを決め、人物や生物の設定と食い違っていないか（大気がないのに息をする生き物がいる、など）を確かめます。'), body, summary, issuesBox);
+    sec.append(h('p', { class: 'muted small' }, '物語の舞台が日本か・地球か・別の惑星かを決めます。別の惑星なら、重力・一日や一年の長さ・月や太陽の数・大気・水などを決め、人物や生物の設定と食い違っていないか（大気がないのに息をする生き物がいる、など）を確かめます。'), body, summary, helpRow, issuesBox);
     render();
   }
 
