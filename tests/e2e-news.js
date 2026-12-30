@@ -154,7 +154,10 @@ const AT = {
   ask: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /質問する/.test(x.textContent)) && !!document.querySelector('.ask-input'),
   prize: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^新人賞に応募する$/.test(x.textContent)) && document.querySelectorAll('.prize-item').length > 40,
   publish: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /投稿サイト用/.test(x.textContent)),
+  dateproof: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^書いた日の証拠$/.test(x.textContent)),
+  penname: () => { const b = document.querySelector('.settings .pen-name .pen-go'); if (!b) return false; const r = b.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; },
   map: () => Tsuzuri.App.route === 'map',
+  check: () => Tsuzuri.App.route === 'lore' && /食い違い/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
   rename: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /夢筆|名前/.test(x.textContent)),
   rights: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^権利と、使うときの決まり$/.test(x.textContent)) && !!document.querySelector('.rights-list'),
 };

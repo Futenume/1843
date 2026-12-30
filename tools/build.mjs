@@ -87,12 +87,17 @@ html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
   html = html.replace(tag, () => `<script>\n// js/vendor/anthropic-sdk.js（AI ライブラリ。1ファイル版に埋め込み）\n${js}\n</script>\n${tag}`);
 }
 
-// 創作ノートの読み取りの部品（合わせて約 760 KB）と、設定と本文の照合の部品（約 660 KB）も埋め込む。関数に包んでおき、使うときに、はじめて動かす
-[['js/notes.js', ENGINE, '__tsuzuriGather', '創作ノートの読み取りの部品'], ['js/cross.js', CROSS, '__tsuzuriCross', '設定と本文の照合の部品']].forEach(([file, list, name, what]) => {
+// 創作ノートの読み取りの部品と、設定と本文の照合の部品も埋め込む（合わせて約 1.3 MB）。関数に包んでおき、使うときに、はじめて動かす。
+// 両方が使う部品（js/jaread.js など）は、1つだけ入れて、先に使ったほうが動かす
+const BOTH = ENGINE.filter((f) => CROSS.includes(f));
+if (html.indexOf('<script src="js/notes.js"></script>') > html.indexOf('<script src="js/cross.js"></script>')) throw new Error('index.html で、js/notes.js は js/cross.js より先に書いてください（両方が使う部品を、先のほうに入れるため）');
+[['js/notes.js', ENGINE, '__tsuzuriGather', '創作ノートの読み取りの部品'], ['js/cross.js', CROSS, '__tsuzuriCross', '設定と本文の照合の部品']].forEach(([file, list, name, what], i) => {
   const tag = `<script src="${file}"></script>`;
   if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
-  const js = list.map((f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`).join('\n').replace(/<\/script/gi, '<\\/script');
-  html = html.replace(tag, () => `<script>\n// ${what}（1ファイル版に埋め込み。${file} の load() が、使うときに動かす）\nglobalThis.${name} = function () {\n${js}\n};\n</script>\n${tag}`);
+  const code = (f) => `// ${f}\n${readFileSync(join(root, f), 'utf8')}`.replace(/<\/script/gi, '<\\/script');
+  const both = i || !BOTH.length ? '' : `(function () {\nconst P = globalThis.__tsuzuriParts = {}; const once = (f) => { let done = false; return function () { if (!done) { done = true; f(); } }; };\n${BOTH.map((f) => `P[${JSON.stringify(f)}] = once(function () {\n${code(f)}\n});`).join('\n')}\n})();\n`;
+  const js = list.map((f) => (BOTH.includes(f) ? `globalThis.__tsuzuriParts[${JSON.stringify(f)}]();` : code(f))).join('\n');
+  html = html.replace(tag, () => `<script>\n// ${what}（1ファイル版に埋め込み。${file} の load() が、使うときに動かす）\n${both}globalThis.${name} = function () {\n${js}\n};\n</script>\n${tag}`);
 });
 
 // ほかの人が作った部品の決まりも、部品といっしょに入れる（スクリプトとしては動かない、ただの文。js/rights.js が見せる）。

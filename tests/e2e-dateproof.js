@@ -1,11 +1,13 @@
 // 書いた日の証拠（「この日に、この文章があった」ことを残す）
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-dateproof.js
-//   E2E_ONLY=off,keep で、その組だけを動かす（off, keep, auto, net, back, lock, look, file）
+//   E2E_ONLY=off,keep で、その組だけを動かす（off, keep, auto, net, name, book, back, lock, look, file）
 // ・はじめはオフ。「この作品で始める」を押すまで、何も残さず、何も送らない
-// ・送るのは、32バイトの記号だけ（本文・題名・作者名も、同じ文章かどうかも、相手には分からない）
+// ・送るのは、32バイトの記号だけ（本文・題名・ペンネームも、同じ文章かどうかも、相手には分からない）
 // ・確定・書き出し（本文と証明と説明が1つの zip）・見る・文でさがす・消す
 // ・書いている間、自動で残す。書く画面のじゃまをしない。やめられる。ほかの作品には働かない
 // ・つながらない・記録所が止まっている・記録所がうそを言う
+// ・証拠に入る名前（ペンネーム）。変えても、前の証拠はそのまま使える
+// ・まとめて見せる（「何日に何文字」の一覧と、1つの zip）
 // ・バックアップ・ごみ箱・アプリのロック。作品のデータには、何も足さない
 // 記録所と台帳は、まね（tests/dateproof/recorder.js）を使う。ほんものには、何も送らない
 const { chromium } = require('playwright');
@@ -126,7 +128,7 @@ async function off(browser) {
   await page.locator('.popmenu-item', { hasText: '書いた日の証拠' }).tap();
   await page.waitForSelector('.dp-lead');
   const t = await top(page).innerText();
-  ok(t.replace(/\s/g, '').includes(LIMIT.replace(/\s/g, '')) && /その記号だけを、外の記録所へ送ります/.test(t.replace(/\s/g, '')) && /本文・題名・作者名は送りません/.test(t.replace(/\s/g, '')), '「書き出し・バックアップ」から開くと、何が送られるか・何を示せないかを、先に読める');
+  ok(t.replace(/\s/g, '').includes(LIMIT.replace(/\s/g, '')) && /その記号だけを、外の記録所へ送ります/.test(t.replace(/\s/g, '')) && /本文・題名・ペンネームは送りません/.test(t.replace(/\s/g, '')), '「書き出し・バックアップ」から開くと、何が送られるか・何を示せないかを、先に読める');
   const mine = await page.evaluate(() => { const p = document.querySelector('.modal .dp-mine'); const go = [...document.querySelectorAll('.modal button')].find((b) => /この作品で始める/.test(b.textContent)); return { text: p.textContent, before: !!(p.compareDocumentPosition(go) & 4), gap: go.getBoundingClientRect().top - p.getBoundingClientRect().bottom, n: document.querySelectorAll('.modal .dp-mine').length }; });
   ok(mine.text === MINE && mine.before && mine.gap >= 0 && mine.gap < 40 && mine.n === 1, '始めるボタンのすぐ上に、「夢筆のサンプル作品では、使わないでください」と書いてある');
   ok(/前に書いた文章も、証拠の日付は、残した日になります/.test(t.replace(/\s/g, '')) && /数時間から、長いと1日ほど/.test(t.replace(/\s/g, '')), '日付は残した日になること・かかる時間も、先に読める');
@@ -480,6 +482,7 @@ async function look(browser) {
     await page.evaluate(async () => { Tsuzuri.App.project.chapters[0].body += '\n　さらに一行。'; await Tsuzuri.DateProof.now(Tsuzuri.App.project); });
     await page.waitForFunction(() => document.querySelectorAll('.dp-item').length === 3 && document.querySelector('.is-done') && document.querySelector('.is-wait') && document.querySelector('.is-sent'));
     await judge('一覧（確定・確定待ち・まだ送れていません）');
+    await press(page, button(page, '並べて見る')); await page.waitForSelector('.dp-bars'); await judge('まとめて見せる一覧'); await shut(page);
     await press(page, button(page, '証拠の使い方')); await page.waitForSelector('.dp-guide'); await judge('使い方'); await shut(page); await shut(page);
     await page.evaluate(() => Tsuzuri.Views.write.openHistory()); await page.waitForSelector('.dp-from');
     ok(await page.evaluate((t) => { const b = document.querySelector('.dp-from .link-btn'); const r = b.getBoundingClientRect(); const m = b.closest('.modal-body'); return m.scrollWidth <= m.clientWidth && (!t || r.height >= 43.5) && b.scrollWidth <= b.clientWidth + 1; }, touch), `${w}×${h}（${theme}）：「版の保存と履歴」の入り口も、はみ出さず、押しやすい`);
@@ -492,8 +495,128 @@ async function look(browser) {
   await page.locator('.popmenu-item', { hasText: '書いた日の証拠' }).focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.dp-lead');
   let on = false; for (let i = 0; i < 12 && !on; i++) { await page.keyboard.press('Tab'); on = await page.evaluate(() => /この作品で始める/.test(document.activeElement.textContent)); }
   await page.keyboard.press('Enter'); await page.waitForSelector('.dp-item');
+  await page.locator('.dp-pen').focus(); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.activeElement.matches('.pen-edit input[type=text]')); await page.keyboard.press('Control+A'); await page.keyboard.insertText('朝野すずめ'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.pen-edit') && document.querySelector('.dp-who strong').textContent === '朝野すずめ'); await page.waitForTimeout(100);
+  ok(await page.evaluate(() => document.activeElement.matches('.dp-pen')), 'キーボードだけで名前を変えて、元のボタンに戻る');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   ok(on && await page.locator('.modal').count() === 0, 'キーボードだけで、始めて、Esc で閉じられる');
+  await ctx.close();
+}
+
+// ───────────────────────── 証拠に入る名前（ペンネーム） ─────────────────────────
+async function name(browser) {
+  console.log('証拠に入る名前（ペンネーム）');
+  const { ctx, page, errs, csp, R, seen } = await open(browser, PHONE);
+  const NONE = Object.assign({}, STORY, { author: '' });
+  const pid = await work(page, NONE);
+  const who = () => page.locator('.modal .dp-who').last().innerText().then((t) => t.replace(/\s+/g, ' '));
+  const decide = async (v, only) => {
+    await page.locator('.modal .dp-pen').last().tap(); await page.waitForSelector('.pen-edit');
+    if (only !== undefined) await page.locator('.pen-edit input[type=checkbox]').setChecked(only);
+    await page.locator('.pen-edit input[type=text]').fill(v); await top(page).locator('.btn-primary').tap(); await page.waitForFunction((x) => !document.querySelector('.pen-edit') && document.querySelector('.dp-who strong').textContent === x, v);
+  };
+  const items = async () => (await doc(page, pid)).items;
+  const now = async () => { await press(page, button(page, 'いま残す')); await page.waitForTimeout(500); };
+  await page.evaluate(() => Tsuzuri.DateProofDialog.open()); await page.waitForSelector('.dp-lead');
+  ok(/証拠に入る名前：まだ決めていません/.test(await who()) && /名前がなくても残せます/.test(await who()), '始める前に、証拠に入る名前がまだないことと、なくても残せることが分かる');
+  await press(page, button(page, 'この作品で始める')); await page.waitForSelector('.dp-item');
+  ok((await items())[0].author === '' && !/名前：/.test(await page.locator('.dp-item').first().innerText()), '名前がなくても残せる。一覧に、空の名前は出さない');
+  // 決める
+  await page.locator('.modal .dp-pen').last().tap(); await page.waitForSelector('.pen-edit');
+  const t = (await top(page).innerText()).replace(/\s/g, '');
+  ok(/だれが書いたかの証明にはなりません/.test(t) && /この端末の中だけに置きます。外へは送りません/.test(t) && /投稿サイトやXと同じ名前にすると/.test(t) && !/本人の証明/.test(t), '決める画面に、証明にはならないこと・外へ送らないことが書いてある');
+  await top(page).locator('.btn', { hasText: 'キャンセル' }).tap(); await page.waitForFunction(() => !document.querySelector('.pen-edit'));
+  ok(/まだ決めていません/.test(await who()), 'キャンセルすると、何も変わらない');
+  await decide('夜野ことり');
+  ok(/証拠に入る名前：夜野ことり/.test(await who()) && /ペンネームを「夜野ことり」にしました/.test(await toast(page)), '決めると、証拠の画面にすぐ出る');
+  await now(); let l = await items();
+  ok(l.length === 2 && l[0].author === '夜野ことり' && l[0].digest === sha(fileOf(STORY)).toString('hex') && l[1].author === '' && l[1].digest === sha(fileOf(NONE)).toString('hex'), '次に残す証拠から、名前が入る。前の証拠は、そのまま');
+  ok(/名前：夜野ことり/.test(await page.locator('.dp-item').first().innerText()) && !/名前：/.test(await page.locator('.dp-item').nth(1).innerText()), '一覧の1件ずつにも、その時の名前が出る');
+  // 変える
+  await decide('朝野すずめ'); await now(); l = await items();
+  ok(l.length === 3 && l.map((x) => x.author).join('/') === '朝野すずめ/夜野ことり/', '名前を変えて残すと、新しい名前で残る（' + l.map((x) => x.author || 'なし').join('/') + '）');
+  R.confirm(Math.floor(Date.now() / 1000)); await press(page, button(page, '確定したか、確かめる')); await page.waitForFunction(() => document.querySelectorAll('.dp-chip.is-done').length === 3);
+  for (const [i, who2] of [[0, '朝野すずめ'], [1, '夜野ことり'], [2, '']]) {
+    const z = unzip((await grab(page, () => page.locator('.dp-item').nth(i).locator('.btn', { hasText: '書き出す' }).tap())).data); const r = z['読んでください.txt'].toString('utf8');
+    ok(z['本文.txt'].equals(fileOf(Object.assign({}, STORY, { author: who2 }))) && z['本文.txt.ots'].subarray(33, 65).equals(sha(z['本文.txt'])) && (who2 ? r.includes(`名前：${who2}（書いた人が、自分で入れた名前です）`) : !/名前：/.test(r)) && !/null|undefined/.test(r), `前の証拠も、本文・証明・名前が合ったまま書き出せる（${who2 || '名前なし'}）`);
+  }
+  // この作品だけの名前
+  await decide('別の名義', true);
+  ok(/証拠に入る名前：別の名義（この作品だけの名前）/.test(await who()) && await page.evaluate(() => Tsuzuri.App.project.author === '別の名義' && Tsuzuri.PenName.value === '朝野すずめ'), '1つの作品だけ、別の名前にできる');
+  await now(); ok((await items())[0].author === '別の名義', 'その作品の証拠には、その名前が入る');
+  await shut(page); const other = await work(page, { title: 'ほかの作品', chapters: [['一', 'まだ何も起きない。']] });
+  await page.evaluate(() => Tsuzuri.DateProofDialog.open()); await page.waitForSelector('.dp-who'); ok(/証拠に入る名前：朝野すずめ/.test(await who()) && !/この作品だけ/.test(await who()), 'ほかの作品では、いつものペンネーム'); await shut(page);
+  await page.evaluate((id) => Tsuzuri.App.openProject(id, 'write'), pid); await page.waitForSelector('.editor-input'); await page.evaluate(() => Tsuzuri.DateProofDialog.open()); await page.waitForSelector('.dp-who');
+  ok(/別の名義/.test(await who()), '作品だけの名前は、作品に残る');
+  await page.locator('.modal .dp-pen').last().tap(); await page.waitForSelector('.pen-edit'); const box = page.locator('.pen-edit input[type=checkbox]');
+  ok(await box.isChecked() && await page.locator('.pen-edit input[type=text]').inputValue() === '別の名義', '決める画面を開くと、この作品だけの名前が入っていて、印も付いている');
+  await box.setChecked(false); ok(await page.locator('.pen-edit input[type=text]').inputValue() === '朝野すずめ', '印を外すと、欄の中が、いつものペンネームに替わる');
+  await top(page).locator('.btn-primary').tap(); await page.waitForFunction(() => !document.querySelector('.pen-edit') && document.querySelector('.dp-who strong').textContent === '朝野すずめ', null, { timeout: 5000 }).catch(() => {});
+  ok(/証拠に入る名前：朝野すずめ/.test(await who()) && await page.evaluate(() => Tsuzuri.App.project.author === ''), '決めると、いつものペンネームに戻る');
+  const sent = seen.filter((x) => x.method === 'POST');
+  ok(sent.length >= 12 && sent.every((x) => x.body.length === 32) && !seen.some((x) => /ことり|すずめ|名義/.test(decodeURIComponent(x.url) + JSON.stringify(x.headers))), '名前は、外へ送らない（送ったのは、32バイトの記号だけ）');
+  ok(other && !errs.length && !csp.length, 'エラーなし ' + errs.concat(csp).join(' / '));
+  await ctx.close();
+}
+
+// ───────────────────────── まとめて見せる ─────────────────────────
+async function book(browser, label, dev, title) {
+  console.log(`まとめて見せる（${label}）`);
+  const DAY = 24 * HOUR, R = make(), T = Object.assign({}, STORY, { title });
+  const { ctx, page, errs, csp, out, seen } = await open(browser, dev, { R });
+  const pid = await work(page, T);
+  await start(page);
+  ok(await page.locator('.dp .btn', { hasText: '並べて見る' }).count() === 0, '証拠が1つだけのときは、「まとめて見せる」を出さない');
+  const bodies = [T.chapters[0][1]], when = [];
+  const stamp = (h) => page.evaluate((x) => Math.floor(Date.now() / 1000) + x * 3600, h);
+  const add = async (text) => { await type(page, text); await saved(page); bodies.push(bodies[bodies.length - 1] + text); await page.evaluate(() => Tsuzuri.DateProof.now(Tsuzuri.App.project)); await page.waitForTimeout(150); };
+  const settle = async () => { R.confirm(await stamp(3)); await page.evaluate(() => window.__later(5 * 3600000)); await page.evaluate(() => Tsuzuri.DateProof.follow(Tsuzuri.App.project.id)); };
+  await settle(); await page.evaluate((d) => window.__later(d), DAY);
+  await add('\n　廊下の奥で、ページをめくる音がした。'.repeat(6)); await settle(); await page.evaluate((d) => window.__later(d), 2 * DAY);
+  await add('\n「返してください」と、声がした。'.repeat(9)); // 確定待ちのまま
+  await page.evaluate((d) => window.__later(d), DAY); R.POOLS.forEach((x) => R.down.add(x)); await add('\n　灯りが、また1つ消えた。'); // 送れないまま
+  const d = await doc(page, pid); d.items.slice().reverse().forEach((x) => when.push(x.at));
+  ok(d.items.length === 4 && d.items.map((x) => (x.seen ? '確' : x.sent ? '待' : '未')).join('') === '未待確確', '（用意）確定2つ・確定待ち1つ・まだ送れていないもの1つ');
+  await page.waitForSelector('.dp .btn:has-text("並べて見る")'); const net0 = seen.length + out.length;
+  await press(page, button(page, '並べて見る')); await page.waitForSelector('.dp-bars');
+  const s = await page.evaluate(() => { const m = [...document.querySelectorAll('.modal')].pop(), b = m.querySelector('.modal-body'); return { title: m.querySelector('.modal-header h2').textContent, head: m.querySelector('.dp-lead').textContent + '|' + m.querySelector('.dp-lead + p').textContent, over: b.scrollWidth - b.clientWidth,
+    rows: [...m.querySelectorAll('.dp-bar')].map((li) => ({ day: li.querySelector('.dp-bar-day').textContent, n: li.querySelector('.dp-bar-n').textContent, gain: li.querySelector('.dp-bar-gain').textContent, state: li.querySelector('.dp-bar-state').textContent, w: li.querySelector('.dp-bar-line > span').getBoundingClientRect().width / li.querySelector('.dp-bar-line').getBoundingClientRect().width })), text: b.textContent }; });
+  const count = (b) => [...(b + T.chapters[1][1]).replace(/[|｜]([^《]*)《[^》]*》/g, '$1').replace(/\s/g, '')].length; const ns = bodies.map(count), num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  ok(s.title === '書き進めた記録' && s.head.includes(title) && s.head.includes('名前：' + T.author) && /・4日分・4件$/.test(s.head), '題名・名前・何日分・何件かが、いちばん上に出る：' + s.head);
+  ok(s.rows.map((r) => r.n).join() === ns.map((n) => num(n) + '字').join() && s.rows.map((r) => r.gain).join() === ns.map((n, i) => (i ? '＋' + num(n - ns[i - 1]) : '')).join(), '古い順に、その日の文字数と、前より増えた字数が並ぶ（' + s.rows.map((r) => r.n + r.gain).join(' ') + '）');
+  ok(s.rows.every((r, i) => Math.abs(r.w - ns[i] / Math.max(...ns)) < 0.02) && s.rows.map((r) => r.state).join() === '確定,確定,確定待ち,未送信', '線の長さは、文字数のとおり。確定したかどうかも出る');
+  ok(s.over <= 0 && /だれが書いたかの証明や、裁判での保証ではありません/.test(s.text) && /どこにも送りません/.test(s.text) && /2件は、まだ確定していません/.test(s.text), '横にはみ出さない。できないこと・まだ確定していないものの数も書いてある');
+  // 1つにまとめる。まだ送れていないものと、本文と合わないものは入れない
+  const got = await grab(page, () => press(page, top(page).locator('.btn-primary'))); const f = unzip(got.data), names = Object.keys(f);
+  ok(/_書き進めた記録_\d{4}-\d\d-\d\d\.zip$/.test(got.name) && !/[\\/:*?"<>|]/.test(got.name), 'ファイルの名前に、題名と日付が入る：' + got.name);
+  await page.waitForFunction(() => /まとめました/.test(document.getElementById('toast').textContent), null, { timeout: 5000 });
+  ok(/^3件を、1つの zip にまとめました。1件は、まだ送れていないか、本文と合わないので、入れていません/.test(await toast(page)), '入れなかった数を知らせる：' + await toast(page));
+  const dirs = [...new Set(names.filter((x) => x.includes('/')).map((x) => x.split('/')[0]))];
+  ok(names[0] === '読んでください.txt' && names[1] === '記録の一覧.html' && names.length === 8 && dirs.length === 3 && dirs.every((x, i) => new RegExp(`^0${i + 1}_\\d{4}-\\d\\d-\\d\\d_${ns[i]}字$`).test(x)), '説明・一覧と、番号・日付・字数の付いたフォルダが入る：' + dirs.join(' '));
+  ok(dirs.every((x, i) => f[`${x}/本文.txt`].equals(fileOf({ title, author: T.author, chapters: [[T.chapters[0][0], bodies[i]], T.chapters[1]] })) && f[`${x}/本文.txt.ots`].subarray(33, 65).equals(sha(f[`${x}/本文.txt`]))), 'どのフォルダの本文も、その日のもの。証明も合っている');
+  ok(f[`${dirs[1]}/本文.txt.ots`].includes(Buffer.from('0588960d73d71901', 'hex')) && !f[`${dirs[2]}/本文.txt.ots`].includes(Buffer.from('0588960d73d71901', 'hex')), '確定したものの証明には、台帳の番号が入っている');
+  const txt = f['読んでください.txt'].toString('utf8');
+  ok(txt.startsWith('\ufeff') && txt.includes('作品：' + title + '\r\n') && txt.includes(`名前：${T.author}（書いた人が、自分で入れた名前です）`) && /・3日分・3件\r\n/.test(txt) && /確定した日時：\d{4}-\d\d-\d\d \d\d:\d\d ごろ/.test(txt) && /確定した日時：確定待ち/.test(txt), '説明に、題名・名前・記録の一覧と、確かめ方が書いてある');
+  ok(seen.length + out.length === net0, 'まとめる間、どこにも送らない');
+  // 一覧のページ：ほかの人が、つながっていない所で開いても読める
+  const dir = fs.mkdtempSync(join(require('node:os').tmpdir(), 'book-')); fs.writeFileSync(join(dir, '記録の一覧.html'), f['記録の一覧.html']);
+  for (const [w, h, mobile] of [[390, 780, true], [1100, 800, false]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, offline: true }); const q = await c.newPage(); const asked = [], bad = []; q.on('request', (r) => { if (!r.url().startsWith('file:')) asked.push(r.url()); }); q.on('pageerror', (e) => bad.push(e.message)); q.on('dialog', (x) => { bad.push('dialog'); x.dismiss(); });
+    await q.goto('file://' + join(dir, '記録の一覧.html')); await q.waitForTimeout(150);
+    const v = await q.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, rows: [...document.querySelectorAll('tbody tr')].map((r) => r.innerText.replace(/\s+/g, ' ')), h: document.querySelector('.who b').textContent, active: document.querySelectorAll('script, img, iframe, link').length, bars: [...document.querySelectorAll('.bar')].map((x) => Math.round(x.getBoundingClientRect().width)), text: document.body.innerText }));
+    ok(v.over <= 0 && !v.active && !asked.length && !bad.length && v.h === title && v.rows.length === 3 && v.bars[0] < v.bars[1] && v.bars[1] < v.bars[2] && v.rows.every((r, i) => r.includes(num(ns[i]) + '字')) && /だれが書いたかの証明や、裁判での保証ではありません/.test(v.text), `一覧のページ（幅 ${w}）：はみ出さず、何も読み込まず、題名はただの文字として出る（${v.rows[1]}）`);
+    if (!mobile) { await q.emulateMedia({ media: 'print' }); ok(await q.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, '印刷の形でも、はみ出さない'); }
+    await c.close();
+  }
+  fs.rmSync(join(dir, '記録の一覧.html')); fs.rmdirSync(dir);
+  // 本文を取っておいた所が、こわれていたとき
+  await page.evaluate(async (id) => { const S = Tsuzuri.Store, k = (await S.care.named('dateproofText:' + id))[0], v = await S.get(k); const t = typeof v === 'string' ? v + '書きかえ' : Object.assign({}, v, { t: 'こわれた', text: 'こわれた', b: 'こわれた' }); await S.set(k, t); }, pid);
+  const again = grab(page, () => press(page, top(page).locator('.btn-primary'))).catch(() => null); await page.waitForTimeout(1500);
+  const say = await toast(page); const z = await Promise.race([again, page.waitForTimeout(3000).then(() => null)]);
+  const left = z ? unzip(z.data) : {}; const fine = Object.keys(left).filter((x) => x.endsWith('本文.txt')).every((x) => left[x + '.ots'].subarray(33, 65).equals(sha(left[x])));
+  ok(fine && /入れていません|書き出せる証拠が、まだありません/.test(say), '取っておいた本文がこわれていたら、その証拠は入れず、数を知らせる：' + say);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250); ok(await page.locator('.dp-bars').count() === 0 && await page.locator('.dp-item').count() === 4, '閉じると、証拠の画面に戻る');
+  ok(!errs.length && !csp.length, 'エラーなし・通信の決まり（CSP）に止められない ' + errs.concat(csp).join(' / '));
   await ctx.close();
 }
 
@@ -511,7 +634,7 @@ async function file(browser) {
   await ctx.close();
 }
 
-const ALL = { off, keep: async (b) => { await keep(b, 'スマートフォン', PHONE); await keep(b, 'パソコン', PC); }, auto, net, back, lock, look, file };
+const ALL = { off, keep: async (b) => { await keep(b, 'スマートフォン', PHONE); await keep(b, 'パソコン', PC); }, auto, net, name, book: async (b) => { await book(b, 'スマートフォン', PHONE, '星の図書館'); await book(b, 'パソコン・記号の入った題名', PC, '灯/<img src=x onerror=alert(1)> & "夜"'); }, back, lock, look, file };
 (async () => {
   const browser = await chromium.launch();
   try { for (const k of Object.keys(ALL)) if (!ONLY.length || ONLY.includes(k)) await ALL[k](browser); } catch (e) { ng++; console.log('  ✗ 途中で止まりました：' + e.stack); }
