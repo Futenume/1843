@@ -122,7 +122,7 @@
           const w = c.c.replace(/(?:たち|達|さん|ちゃん|様)$/, ''); if (c.ent || !(ELDER.test(w) || YOUNG.test(w))) return; if (/^(?:分|弟子|貴分)/.test(S.str.slice(c.s + w.length))) return; const p = S.C[i - 1]; if (p && !p.brk && link(p) === 'の' && p.ent !== f.owner && !J.ME.test(p.c)) return; if (/^の/.test(c.p) && c.next && c.next.ent && c.next.ent !== f.owner) return;
           const o = mineAt(S, f, c.s, true); if (!o || o.how === 'near' && !/^(?:の)$/.test((p && p.t) || '')) { if (!(o && o.how === 'near' && S.M.length === 1)) return; }
           const n = counts(S).find((x) => x.ctr === '人' && (x.beforeAt === i || x.s >= c.e && x.s - c.e <= 3)); if (n && d.n && /きり|だけ|しか|のみ/.test(S.str.slice(n.e, n.e + 8)) && n.n !== d.n - 1) { out('bad', c.s, n.e); return; }
-          if (/^末/.test(no) && YOUNG.test(w) && !/^末/.test(w)) out('bad', c.s, c.ce); else if (no === '長男' && w === '兄' || no === '長女' && w === '姉') out('bad', c.s, c.ce);
+          if (/^末/.test(no) && YOUNG.test(w) && !/^末/.test(w)) out('bad', c.s, c.ce); else if (no === '長男' && w === '兄' || no === '長女' && w === '姉' || no === '長子' && ELDER.test(w)) out('bad', c.s, c.ce);
         });
       },
     });
@@ -418,6 +418,8 @@
       if (person) {
         // 4. 家族
         const om = re(ORDER, '').exec(S.str); const nm = RE_SIBN.exec ? all(RE_SIBN, S.str)[0] : null; if ((om || nm) && ownPos((om || nm).index) && !/の(?:長男|次男|長女|次女|末っ子|一人息子|一人娘)と(?:結婚|婚約)/.test(S.str)) { const w = om ? om[0].replace(/^ひとりっ子$/, '一人っ子').replace(/^末の.*$/, '末っ子') : ''; if (!(om && /(?:長男|次男|長女|次女|息子|娘)/.test(om[0]) && /(?:が|は)(?:いる|おり|ある)/.test(S.str.slice(om.index + om[0].length, om.index + om[0].length + 4)))) put(it, sibFact({ order: w, n: nm ? toNum(nm[1]) : /^一人/.test(w) ? 1 : 0 })); }
+        // 「四人きょうだいのいちばん上」
+        { const m = /(?:きょうだい|兄弟|姉妹|兄妹|姉弟)の(?:、)?(?:いちばん|一番)(上|下)|(?:いちばん|一番)(上|下)の(?:子|兄|姉|弟|妹)(?=。|、|だ|で|$)/.exec(S.str); if (m && ownPos(m.index)) put(it, sibFact({ order: (m[1] || m[2]) === '上' ? '長子' : '末っ子', n: 0 })); }
         Object.keys(SPW).forEach((k) => { const m = new RegExp(`(?:${SPW[k]})(?:に先立たれ|を亡くし|は(?:[^、。]{0,6})亡くな|と死別|に死なれ|は他界|が他界|を(?:病|事故|戦)で(?:亡く|失))`).exec(S.str); if (m) put(it, widowFact(k)); });
         // 5. 経験
         exps(S).forEach((x) => { if (ownPos(x.s)) put(it, expFact(x)); }); { const m = /元([一-龠ァ-ヴー]{2,8})/.exec(S.str); if (m && !/^(?:気|旦|日|々|来|金|素)/.test(m[1])) put(it, formerNever(m[1].replace(/^プロの?/, ''))); }

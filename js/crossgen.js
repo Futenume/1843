@@ -86,7 +86,7 @@
     const swapFact = (h, k, more) => ({
       kind: h.top && thick(h.top) ? h.top : h.strongT[0] || KNAME[k] || k, key: `swap:${k}:${(h.strongT[0] || (h.self !== undefined && h.mineSelf ? 'self' : h.verb || ''))}`, gate: null, swap: k, soft: !!(more && more.soft),
       judge(S, f, K, out) {
-        if (S.unreal || S.past && !h.former) return; const L = cells(S); if (!L.length) return;
+        if (S.unreal || S.past && !h.former) return; const L = cells(S); if (!L.length) return; if (k === '服' && (RARE.test(S.str) || /(?:結婚|葬|卒業|入学|成人)式|披露宴|パーティ|舞踏会|晩餐会|仮装|祭り|デート|試着/.test(S.str))) return; // その日だけの服
         const said = (K.said && K.said[f.owner]) || null; const mot = h.strongT.some((w) => groupOf(w) === '模様');
         L.forEach((x) => {
           if (x.not || RE_LIKE.test(S.str.slice(x.e)) || /^と(?:、)?(?:呼|叫)/.test(S.str.slice(x.e)) || S.C[x.i].next && S.C[x.i].next.c === S.C[x.i].c) return; let r = relK(h.ks, x.ks, k);
