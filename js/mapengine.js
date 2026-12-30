@@ -5418,7 +5418,7 @@
     if (map.style.world || map.style.grid === 'latlon') return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
     const g = map.region && map.region.geo;
     if (!g || ![g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) || !(g.lon1 > g.lon0) || !(g.lat0 > g.lat1)) return null;
-    return { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false };
+    const o = { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false }; if (STEPS.includes(g.step)) o.step = g.step; return o;
   }
   /** 地図の上の点（ピクセル）の [経度, 緯度] */
   function geoAt(map, g, x, y) {
@@ -5443,11 +5443,12 @@
   }
   /**
    * 経緯線を引く「きりのよい間隔」（度）。経度・緯度とも同じ間隔で、長い方の向きにおよそ7本まで
-   * （15′・30′・1°・2°・5°・10°・15°・20°・30°）
+   * （15′・30′・1°・2°・5°・10°・15°・20°・30°）。g.step … 間隔が、もう決めてあるとき（拡大した所の、くわしい地図）
    */
+  const STEPS = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30];
   function geoStep(g) {
-    const span = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1);
-    return [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30].find((s) => s >= span / 7) || 30;
+    if (g.step) return g.step; const span = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1);
+    return STEPS.find((s) => s >= span / 7) || 30;
   }
   /** 度数の表記（北緯40度30分 → 「40°30′N」、赤道・本初子午線は「0°」） */
   function fmtGeo(v, axis) {

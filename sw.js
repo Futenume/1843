@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '4c8f53a0c7f7';
+const VERSION = '08b6e38341ed';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "461ab4ae55b90ead",
+  "index.html": "e80dc1459e1a25fa",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "8a6476ec4ccd1819",
-  "js/version.js": "532ff5cd000d7e2d",
+  "js/version.js": "0c5e97580d0dc670",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -45,7 +45,7 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "0cdca77d2676547b",
+  "js/mapengine.js": "bd796ca84db10b2d",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/util.js": "d4f327aab58098ae",
@@ -80,10 +80,11 @@ const FILES = {
   "js/views/cross.js": "450820b14fd4e659",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map-zoom.js": "4fa92a9964ac6498",
-  "js/views/map-glide.js": "d45e634d187a3712",
-  "js/views/map-land.js": "6e4c40d416b59326",
-  "js/views/map.js": "1e931770d1626ce4",
+  "js/views/map-far.js": "6be13bc89723b448",
+  "js/views/map-zoom.js": "7726e82798f3a386",
+  "js/views/map-glide.js": "2f130d03989c7e8b",
+  "js/views/map-land.js": "150dfa4053377d55",
+  "js/views/map.js": "19fc9ade7194310f",
   "js/views/preview.js": "aea75e5a3e446a10",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "cd045d3ee2bde95c",
@@ -116,7 +117,7 @@ const FILES = {
   "js/crosscheck.js": "cdd842f26147dd44",
   "js/crossfind.js": "26ce87f5d898edae",
   "js/realmap.js": "08d340d9c222232c",
-  "js/realzoom.js": "65c98acb978de4e8",
+  "js/realzoom.js": "9f32bf351134a699",
   "js/realwork.js": "03204215efb51c99",
   "privacy.html": "7232a5fc2e108c16",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "1ced9e30482bc855",

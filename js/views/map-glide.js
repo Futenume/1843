@@ -6,7 +6,7 @@
  * Renderer・BlanketOverlay と同じやり方）。指が止まったら、その場所で描き直し、ずらしていたのを元に戻す。
  *
  *   ・動かして、画面の絵の外側が見える所には、地図全体の絵（場面の画像。もう描いてあるもの）を下に敷く。
- *     くわしい地図を見せているときは、そのまた下に、もとの地図の絵も敷く。敷くのは、動かしている間だけで、
+ *     くわしい地図を見せているときは、そのまた下に、まわりの下絵（js/views/map-far.js）も敷く。敷くのは、動かしている間だけで、
  *     上の絵が画面をすっかり覆っている間（指で広げているときなど）は、敷かない（重ねる絵が少ないほど、軽い）
  *   ・中身が変わったとき（物を足した・地形を描いている途中など）は、これまでどおり描き直す
  *
@@ -15,7 +15,6 @@
 (function (NS) {
   'use strict';
   const h = NS.UI.h;
-  const CELL = 4;
 
   function make(kit) {
     const M = () => kit.m();
@@ -33,8 +32,7 @@
     const hides = (m, w, hh, k, x, y) => x < 0.01 && y < 0.01 && x + w * k > m.cw - 0.01 && y + hh * k > m.ch - 0.01;
     /** 下に敷ける絵：[絵, 倍率, 左, 上] を、下から順に */
     function under(m) {
-      const out = []; const s = m.sheet; const low = m.low && m.low.scene;
-      if (s && low && low.canvas.width) out.push([low.canvas, m.zoom * s.f / low.scale, m.ox - s.X0 * CELL * m.zoom, m.oy - s.Y0 * CELL * m.zoom]);
+      const out = kit.under(m).map((u) => [u.canvas, u.k, u.x, u.y]);
       if (m.scene && m.scene.canvas.width) out.push([m.scene.canvas, m.zoom / m.scene.scale, m.ox, m.oy]);
       return out;
     }

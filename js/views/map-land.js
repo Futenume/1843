@@ -13,7 +13,7 @@
   'use strict';
   const UI = NS.UI;
   const ROWS = 60000; // 1回に頼む広さ（画素）。上から順に、少しずつ見えてくるくらいに
-  const HOLD = 3; // 作業場ごとに覚えておく地形の数（もとの地図・いまの紙・次の紙）
+  const HOLD = 4; // 作業場ごとに覚えておく地形の数（もとの地図・いまの紙・次の紙・まわりの下絵）
   const REST = 60000; // しばらく使わなければ、片づける（メモリを空ける）
   let off = false; // この端末では使えない
   let count = 0;
@@ -33,7 +33,8 @@
   /**
    * 地形の絵を描いてもらう。
    * o … key 地形の版（同じなら、高さと地面を送り直さない）、map・H・B 地図、res こまかさ、w・h 絵の画素の数、x・y 絵の左上の、地図での座標、
-   *     mask 陸の形の絵もいるか、raw 画素の列で受け取るか（ふつうは、そのまま貼れる画像）、fields 傾きや海岸からの距離もいるか
+   *     mask 陸の形の絵もいるか、raw 画素の列で受け取るか（ふつうは、そのまま貼れる画像）、fields 傾きや海岸からの距離もいるか、
+   *     later 急がない絵か（ほかの絵が済んでから）
    * on … band(y0, y1, img, mask) 帯が1つできた ／ done(fields) 全部できた ／ fail(わけ) 描けない
    * 返り値：とりやめる関数。頼めないときは null
    */
@@ -52,7 +53,8 @@
   }
   /** 手のあいている作業場に、次の帯を頼む。2つずつ（受け渡しの間、手があかないように）。新しく頼まれた絵が先 */
   function feed() {
-    for (let k = 0; k < 2; k++) for (const p of team) if (p.n <= k) { const J = [...jobs.values()].reverse().find((j) => j.todo.length); if (J) give(p, J); }
+    const pick = () => { const list = [...jobs.values()].filter((j) => j.todo.length).reverse(); return list.find((j) => !j.o.later) || list[0]; };
+    for (let k = 0; k < 2; k++) for (const p of team) if (p.n <= k) { const J = pick(); if (J) give(p, J); }
     clearTimeout(nap); if (!jobs.size) nap = setTimeout(close, REST);
   }
   function give(p, J) {

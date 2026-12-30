@@ -106,7 +106,7 @@
     boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; },
   });
   // ───── 指で動かしている間・広げている間は、描いてある絵をずらす・のばすだけにする：js/views/map-glide.js ─────
-  const GLIDE = NS.MapGlide.make({ m: () => M });
+  const GLIDE = NS.MapGlide.make({ m: () => M, under: (m) => ZOOM.under(m) });
   /** こまに分けている仕事を、全部やめる（見せている地図を入れ替える前に） */
   function haltJobs() {
     cancelSceneJob(); cancelViewJob();
@@ -4688,7 +4688,7 @@
     const reach = MID && M.reach ? updateReach() : null;
     if (reach) drawReach(ctx, pl, reach, 'bands');
     // 道の太さ：縮小して見ているときは、細くなりすぎないよう少し太く（書き出しは少しだけ）
-    const cssScale = view.editing ? S / (M.dpr || 1) : 1;
+    const cssScale = view.editing ? view.css || S / (M.dpr || 1) : 1; // view.css … 見せるときの大きさが、描く細かさとちがう絵（まわりの下絵）
     pathBoost = view.editing ? (cssScale < 1 ? Math.min(1.8, Math.pow(1 / cssScale, 0.6)) : 1) : 1.15;
     const order = ['river', 'stream', 'route', 'trail', 'road', 'highway', 'rail', 'wall', 'border'];
     const sorted = layerHidden('paths') || TOP && !MID ? [] : m.lines.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
