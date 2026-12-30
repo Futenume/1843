@@ -255,9 +255,11 @@
 
     // ───── 9. 生き物 ─────
     const PLANT = '草|葉|木の実|果実|果物|実|花|蜜|樹液|野菜|穀物|苔|藻|種|芽|根|果汁'; const MEAT = '肉|血|人|人間|獲物|家畜|羊|牛|馬|鹿|兎|うさぎ|魚|虫|鼠|骨|内臓|死骸|生き血|獣|鳥|旅人|子ども';
+    /** 草を食べるものが、獲物をくわえている */
+    const PREY = /(?:トカゲ|とかげ|蜥蜴|蛙|カエル|蛇|ヘビ|鼠|ネズミ|ねずみ|兎|ウサギ|うさぎ|リス|小鳥|鳥|魚|鹿|羊|獲物|死骸|肉)を(?:、)?(?:くわえ|咥え)(?!よう|たが)/;
     const eatFact = (g) => ({
       kind: '食べもの', key: 'eat', gate: /食|喰|吸|すす|むさぼ|貪|かじ|齧|啜|平らげ|餌|好物|頬張|食らい|くわえ/,
-      judge(S, f, K, out) { if (S.unreal || S.past) return; const ng = g === '草' ? MEAT : PLANT; const ok = g === '草' ? PLANT : MEAT; verbs(S).forEach((h) => { if (h.neg || !/食|喰|吸|啜|貪|齧|飲|平|頬張|漁|かじ|すす/.test(h.v) && !(h.v === '荒' && /[食喰]い荒/.test(S.str.slice(Math.max(0, h.s - 3), h.e)))) return; const o = h.objs.find((x) => /^(?:を|が|ばかり|だけ|も)/.test(x.p) && !(x.ent === f.owner)); if (!o || !mineAt(S, f, h.vs)) return; const w = o.w || o.c; if (new RegExp(`(?:${ok})$`).test(w)) out('same', S.C[o.i].s, h.e); else if (new RegExp(`(?:${ng})$`).test(w) || o.ent && K.type(o.ent) === 'character' && g === '草') out('bad', S.C[o.i].s, h.e); }); },
+      judge(S, f, K, out) { if (S.unreal || S.past) return; if (g === '草' && !/わが子|我が子|子どもを|雛/.test(S.str)) { const m = PREY.exec(S.str); if (m && mineAt(S, f, m.index)) out(/骨ごと|かみくだ|噛み砕|飲みこ|飲み込|むさぼ|食い/.test(S.str) ? 'bad' : 'maybe', m.index, m.index + m[0].length); } const ng = g === '草' ? MEAT : PLANT; const ok = g === '草' ? PLANT : MEAT; verbs(S).forEach((h) => { if (h.neg || !/食|喰|吸|啜|貪|齧|飲|平|頬張|漁|かじ|すす/.test(h.v) && !(h.v === '荒' && /[食喰]い荒/.test(S.str.slice(Math.max(0, h.s - 3), h.e)))) return; const o = h.objs.find((x) => /^(?:を|が|ばかり|だけ|も)/.test(x.p) && !(x.ent === f.owner)); if (!o || !mineAt(S, f, h.vs)) return; const w = o.w || o.c; if (new RegExp(`(?:${ok})$`).test(w)) out('same', S.C[o.i].s, h.e); else if (new RegExp(`(?:${ng})$`).test(w) || o.ent && K.type(o.ent) === 'character' && g === '草') out('bad', S.C[o.i].s, h.e); }); },
     });
     const TOUGH = /^(?:を|の[^、。]{1,6}を|など|で[^、。]{0,6}(?:切|斬|突|殴|叩|撃|打)[^、。]{0,6}ても|を(?:浴び|受け|かけられ|当てられ|突きつけられ)て?も?)(?:、)?(?:[^。]{0,14}?)(?:噛みちぎ|かみちぎ|噛み砕|引きちぎ|砕い|へし折|はね返|跳ね返|弾き返|ものともせ|ものともし|平気|びくとも|平然|涼しい顔|溶かし|握りつぶ|踏みつぶ|構わず|かまわず|効かな|きかな)/;
     const toughFact = (words) => ({

@@ -220,12 +220,14 @@
     const PERD = { 日: 1, 一日: 1, 晩: 1, 一晩: 1, 週: 7, 一週間: 7, 週間: 7, 月: 30, ひと月: 30, 一か月: 30, か月: 30, ヶ月: 30, カ月: 30, 年: 365, 一年: 365 };
     const RE_RATE = re(`(?:(${NUM})?(日|週間?|月|か月|ヶ月|カ月|年|晩)|(一日|一晩|一週間|ひと月|一か月|一年))に(?:は)?(?:、)?(?:だいたい|およそ|ほぼ|たった|わずか)?(${NUM})(回|度|日)|毎(日|朝|晩|夜|週|月|年)|隔週|一日おき|(${NUM})日おき`);
     const rates = (S) => memo(S, 'grate', () => all(RE_RATE, S.str).map((m) => { let r; let per = ''; if (m[6]) { per = m[6]; r = 1 / ({ 日: 1, 朝: 1, 晩: 1, 夜: 1, 週: 7, 月: 30, 年: 365 })[m[6]]; } else if (m[0] === '隔週') r = 1 / 14; else if (m[0] === '一日おき') r = 0.5; else if (m[7]) r = 1 / (toNum(m[7]) + 1); else { const u = (m[1] ? toNum(m[1]) : 1) * (PERD[m[2] || m[3]] || 1); r = toNum(m[4]) / u; } return { r, per, s: m.index, e: m.index + m[0].length }; }).filter((x) => x.r > 0));
+    /** 「集まる」と「開かれる」：集まりは、どちらの言葉でも言う */
+    const RE_MEET = /^(?:集ま|集い|開か|催さ|行わ|招集|召集|会合)/; const meets = (w) => RE_MEET.test(w);
     const rateFact = (h, slots) => ({
       kind: '回数', key: 'rate:' + slots.slice(0, 2).join('・'), gate: /に|毎|隔週|おき/,
       judge(S, f, K, out) {
         if (S.unreal || S.past) return; rates(S).forEach((x) => {
           if (!f.owner && S.C.some((c) => c.i > 0 && !c.ent && /[船艦城村町国寺里島宿館]$/.test(c.c) && slots.some((w) => sameHead(w, c.c)) && link(S.C[c.i - 1]) === 'の' && S.C[c.i - 1].kind === 'n' && !S.C[c.i - 1].ent && !/^(?:この|その|うち|我々|われわれ|僕ら|俺たち|私たち)$/.test(S.C[c.i - 1].c))) return; /* 軍の船では */
-          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const lone = S.C.filter((c) => c.kind === 'v' && c.c.length === 2).map((c) => c.c[1]); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q)) || lone.some((q) => sameVerb(w, q))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
+          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const lone = S.C.filter((c) => c.kind === 'v' && c.c.length === 2).map((c) => c.c[1]); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q)) || lone.some((q) => sameVerb(w, q)) || meets(w + 'ま') && S.C.some((c) => c.kind === 'v' && meets(c.c + c.t))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
           out(x.r / h.r < 1.7 && h.r / x.r < 1.7 ? 'same' : 'bad', x.s, x.e);
         });
       },
