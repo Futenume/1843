@@ -3058,3 +3058,59 @@ test('採点：文末の偏り・長すぎる地の文の続き・新しい題�
   assert.ok(tagOf(('　救急の患者が運ばれてきた。研修医の私は、カルテを手に外科の医師を呼んだ。\n').repeat(20)).includes('medical'));
   assert.ok(tagOf(('　組長の命令で、売人は麻薬の密売を続けた。暴力団どうしの抗争が始まった。\n').repeat(20)).includes('crime'));
 });
+
+test('採点：新しい細かい項目（冒頭の名前の多さ・場面の切り替え・人物どうしのつながり・題名の定番語・話の長さのそろい）', () => {
+  const sub = (r, ax, pk, sk) => r.parts[ax].find((p) => p.key === pk).subs.find((x) => x.key === sk);
+  // 冒頭に名前が多いと減点（設定資料の名前と、「○○さん」などで呼ばれる名前を数える）
+  const many = scoreProject('　佐藤さんと鈴木さんと田中さんと高橋くんと渡辺先輩が集まった。' + CRAFT_TEXT, {}, 3);
+  assert.equal(sub(many, 'fun', 'opening', 'crowd').v, 1, '5人以上で満額の減点');
+  assert.ok(many.metrics.openingNames >= 5);
+  assert.equal(sub(scoreProject(CRAFT_TEXT, {}, 3), 'fun', 'opening', 'crowd').v, 0, '名前が少なければ減点なし');
+
+  // 場面の切り替えの目印（空行＋「◇」や「翌日」）
+  const marked = ('　朝の工房に、油の匂いが満ちている。\n'.repeat(30) + '\n◇\n\n　翌日、少年がまた来た。\n'.repeat(1)).repeat(4);
+  const plainText = '　朝の工房に、油の匂いが満ちている。\n'.repeat(120);
+  const mv = sub(scoreProject(marked, {}, 3), 'fun', 'tempo', 'scene').v;
+  assert.ok(mv > sub(scoreProject(plainText, {}, 3), 'fun', 'tempo', 'scene').v, `目印のある方が高い（${mv}）`);
+
+  // 人物どうしのつながり（設定資料の「関係」）
+  const people = (rel) => [
+    { type: 'character', name: '私', fields: { role: '主人公' }, relations: rel ? [{ to: '少年', label: '弟子' }] : [] },
+    { type: 'character', name: '少年', fields: { role: '相手役' }, relations: rel ? [{ to: '私', label: '師' }] : [] },
+  ];
+  const rel = (r) => sub(r, 'fun', 'chara', 'relation').v;
+  assert.ok(rel(scoreProject(CRAFT_TEXT, { entries: people(true) }, 3)) > rel(scoreProject(CRAFT_TEXT, { entries: people(false) }, 3)));
+
+  // 題名によくある言葉（定番語だけの題名は減点）
+  const t = (title) => sub(scoreProject(CRAFT_TEXT, { title }, 3), 'novelty', 'concept', 'title');
+  assert.equal(t('追放された最強チートの転生スローライフ').v, 1);
+  assert.ok(t('追放された最強チートの転生スローライフ').detail.includes('転生'));
+  assert.equal(t('逆さ時計の工房').v, 0);
+
+  // 話ごとの長さのそろい（ばらつきが小さいほど高い）
+  const chs = (lens) => ({ chapters: lens.map((n, i) => ({ id: 'c' + i, title: '第' + (i + 1) + '話', body: '　朝が来た。'.repeat(n) })) });
+  const even = scoreProject('', chs([200, 200, 200, 200]), 1);
+  const uneven = scoreProject('', chs([600, 60, 300, 40]), 1);
+  assert.ok(sub(even, 'market', 'length', 'even').v > sub(uneven, 'market', 'length', 'even').v, 'そろっている方が高い');
+  assert.equal(sub(scoreProject(CRAFT_TEXT, {}, 2), 'market', 'length', 'even').detail.includes('3話以上'), true, '3話未満は見ない');
+});
+
+test('採点：題材が近い人気作は6作まで、同じ傾向を先に、少ない題材では「近い題材」からも出す', () => {
+  const EDO = ('　江戸の長屋に行灯の灯がともる。奉行所の同心が訪ねてきたのは翌日だった。浪人が刀の柄に手をかけ、女将は囲炉裏の鍋をかきまぜる。'
+    + '狐火が参道の祠の前で揺れ、怨霊を祓いに行くのだと町の者は噂した。\n');
+  const r = scoreProject(EDO.repeat(12), {}, 3);
+  assert.ok(r.tags.some((t) => t.id === 'wa'), '時代もの・和風として読み取る');
+  assert.ok(r.similar.length > 3 && r.similar.length <= 6, String(r.similar.length));
+  assert.ok(r.similar.some((x) => x.shared.includes('和風・あやかし')), '同じ題材の作品が出る');
+  r.similar.forEach((x) => {
+    assert.ok(Array.isArray(x.shared) && Array.isArray(x.near));
+    assert.ok(x.shared.length || x.near.length, x.title);
+    assert.ok(!(x.shared.length && x.near.length), '同じ題材があるときは「近い題材」を出さない');
+  });
+  // ライトノベルの作品には、ライトノベル・Web 発の人気作を先に出す
+  const LN = ['　ステータスオープン、と俺はつぶやいた。', '「レベルアップしましたね」', '「ああ」',
+    '　異世界に転生した俺は、ギルドの冒険者としてダンジョンに潜る。', '「次の魔物、来ます！」', '「任せろ」', ''].join('\n');
+  const ln = scoreProject(LN.repeat(12), { title: '異世界に転生した俺は冒険者ギルドで最強になる' }, 3);
+  assert.equal(ln.kind, 'light', `傾向＝${ln.kind}`);
+  assert.ok(ln.similar.filter((x) => x.kind === 'light').length >= 3, 'ラノベの参考作が3作以上');
+});
