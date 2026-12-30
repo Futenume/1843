@@ -5407,6 +5407,18 @@
   }
 
   // ───── 経緯（世界地図と、世界地図から切り出した地図） ─────
+  /** 世界地図から切り出した地図の、経緯の範囲（region.geo）。数がおかしいもの・ないものは null */
+  function regionGeo(map) {
+    const g = map && map.region && map.region.geo;
+    return g && [g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) && g.lon1 > g.lon0 && g.lat0 > g.lat1 ? g : null;
+  }
+  /**
+   * 星全体の地図か（横幅＝赤道一周として、距離や縮尺を考える地図）。世界地図として作ったものと、空想の地図に「緯度と経度の線」を出したもの。
+   * 国や地方の地図（現実の世界の国の地図・世界地図から切り出した地図）は、線を出していても、星全体ではない
+   */
+  function isWorld(map) {
+    const st = map && map.style; return !!st && (!!st.world || (st.grid === 'latlon' && !azimuthal(map) && !regionGeo(map)));
+  }
   /**
    * 地図の経緯の範囲。世界地図（経緯線の地図）は星全体（左上の角が西経180°・北緯90°）、
    * 世界地図から切り出した地図は region.geo（左上の角と右下の角の経度・緯度と、縮尺の正しい緯度 ts）。ほかは null。
@@ -5414,9 +5426,8 @@
    */
   function mapGeo(map) {
     if (!map || !map.style) return null;
-    if (map.style.world || (map.style.grid === 'latlon' && !azimuthal(map))) return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
-    const g = map.region && map.region.geo;
-    if (!g || ![g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) || !(g.lon1 > g.lon0) || !(g.lat0 > g.lat1)) return null;
+    if (isWorld(map)) return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
+    const g = regionGeo(map); if (!g) return null;
     const o = { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false }; if (STEPS.includes(g.step)) o.step = g.step; return o;
   }
   /** 地図の上の点（ピクセル）の [経度, 緯度] */
@@ -6537,6 +6548,6 @@
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, giveFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, azimuthal, graticule, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, azimuthal, graticule, isWorld, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

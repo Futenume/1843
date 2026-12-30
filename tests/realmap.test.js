@@ -37,7 +37,7 @@ test('緯度と経度の線：現実の世界の地図は、はじめは出さ�
   // 東京（東経139.7度・北緯35.7度）の印は、東経140度の線のすぐ西、北緯35度の線のすぐ北
   const jp = make('c:JPN'); const n0 = jp.gw * jp.gh; const tokyo = jp.stamps.find((s) => s.name === '東京'); const [x, y] = E.azimuthal(jp).to(139.76, 35.68); assert.ok(Math.hypot(tokyo.x - x, tokyo.y - y) < 14, '東京の印と、線の計算'); assert.ok(E.azimuthal(jp).to(140, 35.68)[0] > tokyo.x && E.azimuthal(jp).to(139.76, 35)[1] > tokyo.y);
   // 前に「経緯線（世界地図）」を選んだ日本の地図でも、世界全体の線や距離にはしない
-  assert.strictEqual(E.mapGeo(Object.assign({}, jp, { style: Object.assign({}, jp.style, { grid: 'latlon' }) })), null);
+  const old = Object.assign({}, jp, { style: Object.assign({}, jp.style, { grid: 'latlon' }) }); assert.strictEqual(E.mapGeo(old), null); assert.ok(!E.isWorld(old) && !E.isWorld(jp) && E.isWorld(make('world')));
   // 範囲を切り出した地図でも、同じ所
   const on = Object.assign({}, jp, { style: Object.assign({}, jp.style, { grid: 'geo' }) }); const cut = { x0: tokyo.x - 160, y0: tokyo.y - 120, x1: tokyo.x + 160, y1: tokyo.y + 120 }; const { map: part, zoom } = E.regionMap(on, E.decodeHeights(jp.height, n0), E.decodeBiomes(jp.biome, n0), cut, { seed: 3 });
   assert.strictEqual(part.style.grid, 'geo'); const t = E.azimuthal(part).to(139.76, 35.68); near(t[0], (x - cut.x0) * zoom, 3, '切り出した地図の横'); near(t[1], (y - cut.y0) * zoom, 3, '切り出した地図の縦');

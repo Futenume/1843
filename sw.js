@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'c931b56d47fe';
+const VERSION = '1487c8dd0566';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "10e734e0456d87b6",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "47de6c5977b71044",
-  "js/version.js": "883b46bf62f42684",
+  "js/version.js": "7493716d07d598f7",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,7 +34,7 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
-  "js/worldrules.js": "1f8f97c7714fd4f8",
+  "js/worldrules.js": "589503e733768b39",
   "js/timeline.js": "261c89eec4504bd2",
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
@@ -45,7 +45,7 @@ const FILES = {
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
-  "js/mapengine.js": "593dec7797e6ceba",
+  "js/mapengine.js": "9b5121a9ac57e9a5",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/util.js": "d4f327aab58098ae",
@@ -65,7 +65,7 @@ const FILES = {
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "2ac4d895d38bd73c",
-  "js/askdata.js": "c0323bc8e0b2d27c",
+  "js/askdata.js": "ee80a812d1f3a8be",
   "js/askwords.js": "2e837e07130423df",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
@@ -87,7 +87,7 @@ const FILES = {
   "js/views/map-zoom.js": "cbbbff6e0040955b",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
-  "js/views/map.js": "40a455f4ea164ef1",
+  "js/views/map.js": "908f8a9a62c76613",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "d5549ee03371b2a6",

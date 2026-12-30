@@ -8843,7 +8843,7 @@
     const widthKm = m.gw * kpc;
     const circ = pl.circumference;
     const where = `舞台「${pl.name}」`;
-    if (m.style.world || m.style.grid === 'latlon') {
+    if (E.isWorld(m)) {
       const want = E.cellKm(circ / m.gw);
       const ratio = widthKm / circ;
       if (Math.abs(ratio - 1) < 0.03) return h('p', { class: 'small muted planet-scale ok' }, `${where}の赤道一周（約${UI.fmtNum(circ)}km）と同じ縮尺です。距離や旅の日数は、この星の大きさで測られます。`);
@@ -8878,7 +8878,7 @@
       commit(); draw(); renderInspector();
     } }, list.map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
     return [
-      UI.field('地図に重ねる線', pick, cur === 'none' ? '緯度と経度の線や、マス目を、地図の上に重ねられます。' : null),
+      UI.field('地図に重ねる線', pick, cur === 'none' ? '緯度と経度の線や、マス目を、地図の上に重ねられます。' + (st.rhumb ? '海に広がる細い線は、飾りの「方位線」です。下の「方位線」の印を外すと消えます。' : '') : null),
       cur === kind ? lineNote(m, q) : null,
       cur === 'square' || cur === 'hex' ? UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) })) : null,
       cur === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
@@ -8893,9 +8893,10 @@
     const tropic = both(23.44, -23.44); const polar = both(66.56, -66.56);
     const lat = q ? (q.lines.find((l) => l.axis === 'lat' && l.v) || {}).v : 30; const lon = q ? (q.lines.find((l) => l.axis === 'lon' && Math.abs(l.v % 180) > 1e-6) || {}).v : 150;
     const eg = [[lat, 'lat'], [lon, 'lon']].filter(([v]) => v).map(([v, axis]) => `「${E.fmtGeo(v, axis)}」は${geoWords(v, axis)}`);
+    const earth = !!(m.real || (m.region && m.region.laea)); // 現実の世界の地図か（空想の世界では「地球」と書かない）
     const day = has(23.44) ? (has(-23.44) ? '夏至や冬至の日' : '夏至の日') : '冬至の日';
     return h('div', { class: 'line-key small' },
-      h('p', null, '緯度と経度の線です。地球の上の位置を表す目印で、国境や道ではありません。'),
+      h('p', null, `緯度と経度の線です。${earth ? '地球の上' : '世界の中'}の位置を表す目印で、国境や道ではありません。`),
       h('ul', null,
         row('', '細い線：横が緯度（北か南か）、縦が経度（東か西か）'),
         has(0) ? row('thick', '太い線：赤道（北極と南極の、ちょうど真ん中）') : null,
@@ -8903,6 +8904,7 @@
         polar ? row('dash', `点線：${polar}の境目（ここより${has(66.56) ? (has(-66.56) ? '北や南' : '北') : '南'}では、太陽が1日じゅう沈まない日があります）`) : null),
       eg.length ? h('p', null, `地図のはしの数字は、${eg.join('、')}のことです。`) : null,
       q && q.bent ? h('p', null, '丸い地球を平らに写しているので、線は少し曲がります。') : null,
+      !earth && (tropic || polar) ? h('p', null, '点線の場所は、地球と同じくらい傾いた星として、引いています。') : null,
       h('p', null, '消すときは、上の欄で「なし」を選びます。枠や題名は、そのまま残ります。'));
   }
   function mapPane() {
@@ -8969,7 +8971,7 @@
         h('label', { class: 'check', title: '海・湖・川の名前を、地図のならわしどおり斜めの字（斜体）にします（国土地理院の図式の傾斜体・海外の地形図の青い斜体）' },
           h('input', { type: 'checkbox', checked: st.waterSlant !== false, onchange: (e) => set('waterSlant', e.target.checked) }), '水の名前を斜体に')),
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
-      st.ice && (st.world || st.grid === 'latlon') ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
+      st.ice && E.isWorld(m) ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
         (() => {
           const cur = st.iceEdge > 0 ? st.iceEdge : 0.86;
           const opts = [[0.93, 'せまい'], [0.86, '地球くらい'], [0.72, '広い（寒い星）'], [0.55, 'とても広い（氷河期の星）'], [0.25, 'ほとんど氷（凍った星）']];
