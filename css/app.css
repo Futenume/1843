@@ -2320,7 +2320,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .dp-guide h4 { margin: 8px 0 0; font-size: 14.5px; }
 .dp-who { display: grid; gap: 6px; justify-items: start; }
 .dp-who strong, .dp-sub, .pen-now, .dp-book-name { overflow-wrap: anywhere; }
-.dp-book-name { margin-left: 14px; }
+.dp-book .dp-lead > strong { margin-right: 14px; }
+.dp-book-name { display: inline-block; max-width: 100%; }
 /* 書き進めた記録：1行が、残した証拠1つ。下の線の長さが、その時の文字数 */
 .dp-bars { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .dp-bar { display: grid; grid-template-columns: 1fr auto minmax(58px, auto) 74px; align-items: baseline; gap: 0 10px; padding: 7px 0 9px; border-bottom: 1px solid var(--line); }
