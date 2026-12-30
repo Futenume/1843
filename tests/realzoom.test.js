@@ -178,6 +178,17 @@ test('拡大して置いた木は、拡大したときだけ。町や、設定�
   s.stamps = s.stamps.filter((t) => t !== u && t.id !== 'k1' && t.id !== 'k2'); assert.ok(Z.back(b.map, s, was)); assert.ok(!b.map.stamps.some((t) => t.entryId === 'e1' || t.name === '竜の山')); q = sheet(b, 139.6, 35.7, 3, { gw: 200, gh: 200 }); assert.ok(!q.stamps.some((t) => t.name === u.name || t.name === '竜の山' || t.id === 'k1'));
 });
 
+test('拡大した所でも、緯度と経度の線は、もとの地図と同じ所を通る（となりの紙とも、つながる）', () => {
+  const b = base('c:JPN'); b.map.style = Object.assign({}, b.map.style, { grid: 'geo' }); const q0 = E.azimuthal(b.map);
+  for (const k of [1, 3]) {
+    const a = sheet(b, 139.6, 35.7, k, { gw: 200, gh: 200 }); const c = sheet(b, 139.9, 35.7, k, { gw: 220, gh: 180 }); assert.strictEqual(a.style.grid, 'geo');
+    for (const s of [a, c]) { const q = E.azimuthal(s); const { X0, Y0, f } = s.sheet; for (const [lo, la] of [[139.5, 35.5], [140, 35.75]]) { const o = q0.to(lo, la); const r = q.to(lo, la); assert.ok(Math.hypot(r[0] - (o[0] * f - X0 * 4), r[1] - (o[1] * f - Y0 * 4)) < 0.6 * f, `倍率 ${k}：${lo}・${la}`); } }
+    const steps = (s) => { const v = E.graticule(s, null).lines.filter((l) => l.axis === 'lat').map((l) => l.v); return v.length > 1 ? Math.round((v[1] - v[0]) * 60) : 0; }; assert.ok(!steps(a) || !steps(c) || steps(a) === steps(c), '線の間隔は、紙の大きさで変わらない');
+  }
+  const w = base('world'); w.map.style = Object.assign({}, w.map.style, { grid: 'latlon' }); const s = sheet(w, 10, 45, 2); assert.strictEqual(s.style.grid, 'geo'); assert.ok(E.graticule(s, E.mapGeo(s)).lines.length > 2);
+  assert.strictEqual(sheet(base('world'), 10, 45, 2).style.grid, 'none');
+});
+
 test('経度・緯度は、データを読み込む前でも、ほぼ同じ値になる（ちがいは1マスの1/20より小さい）', () => {
   for (const id of ['world', 'c:JPN', 'c:FRA']) { const b = base(id); const v = Z.baseOf(b.map); const g = Z.ground(b.map); for (const [x, y] of [[20, 30], [b.map.gw * 0.6, b.map.gh * 0.45]]) { const p = [0, 0]; const q = [0, 0]; v.M.from(x, y, p); g.to(p[0], p[1], q); assert.ok(near([x, y], q, 0.05), id); } }
 });

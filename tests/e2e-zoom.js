@@ -1,12 +1,13 @@
 // 「現実の世界」から作った地図の拡大：拡大した所が、くわしい地図（町・川・山・海岸・地名）に替わることを、画面を動かして確かめる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-zoom.js
-//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, glide, side, again, during, fail, file, offline）
+//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, glide, side, lines, again, during, fail, file, offline）
 // ・指2本・ホイールで拡大すると、少しおいて、くわしい地図に替わる。縮小すると、もとの地図に戻る。部品とデータは、いるときに読む
 // ・拡大したまま、選ぶ・動かす・名前を変える・消す・置く・写して貼る・元に戻す、ができて、もとの地図に残る。保存されるのは、もとの地図だけ
 // ・本人が変えた所（足した陸・消した物・動かした町）は、拡大しても、もとのデータで上書きされない
 // ・もとの地図に描く道具（陸・消す・距離・到達圏など）や、レイヤー・書き出しは、もとの地図に戻って使う
 // ・空想の地図は、今までどおり。計算をする所（Worker）が動かないとき・1ファイル版では、画面の中で計算する。オフラインでも使える
 // ・拡大したまま横へ動かしても、もとの地図の大きな絵（巨大な地名や木）は出ない：まわりの絵を先に用意し、間に合わない所は、地形だけの絵にする
+// ・緯度と経度の線は、はじめは出さない。「地図の設定」の「地図に重ねる線」で出すと、何の線かの説明が出る。枠や題名を残して、線だけを消せる。前からある地図は、変えない
 // ・軽さ：細かい地形は、どの地図でも画面の裏で描く。動かすたびに同じ絵を描き直さない。動かし始めに、隠れている「詳細」を作り直さない
 const path = require('path');
 const { chromium } = require('playwright');
@@ -265,6 +266,41 @@ const G = {
     }
     const t = await setup(browser, PC); const { page } = t; await t.make('c:JPN'); await look(page); await page.evaluate(spy); await page.waitForTimeout(100); await take(page); await page.mouse.move(600, 420); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, i < 4 ? -120 : 120); await page.waitForTimeout(30); } await page.waitForTimeout(600); const g = await take(page); ok(g.moved >= 5 && g.far < 1.5 && still(g.end), `パソコンのホイールでも、同じ（ずらした ${g.moved}回・ずれ ${g.far.toFixed(2)}）`);
     await page.mouse.move(640, 430); await page.mouse.down({ button: 'middle' }); for (let i = 1; i <= 6; i++) { await page.mouse.move(640 + i * 22, 430 + i * 9); await page.waitForTimeout(16); } await page.mouse.up({ button: 'middle' }); await page.waitForTimeout(500); const g2 = await take(page); ok(still(g2.end) && g2.far < 1.5, `真ん中のボタンで動かしたあとも、元の置き方に戻る（ずらした ${g2.moved}回）`); await t.end();
+  },
+
+  /** 緯度と経度の線 */
+  async lines(browser) {
+    console.log('■ 緯度と経度の線：はじめは出さない・何の線かの説明・線だけを消せる');
+    const grid = (page) => page.evaluate(() => Tsuzuri.Views.map.current().style.grid); const pick = (t) => t.field(/^地図に重ねる線$/); const key = (page) => page.locator('.line-key');
+    const open = async (t) => { await t.press('.map-topbar button.map-set'); await t.page.waitForTimeout(500); }; const shut = async (t) => { await t.page.locator('.map-inspector button[title="パネルを閉じる"]').first().tap(); await t.page.waitForTimeout(600); };
+    /** 地図の絵を取っておく（a・b）。くらべるのは、線の上の点と、線から離れた点で、どれだけ変わったか */
+    const shot = async (page, name) => { await look(page); await page.evaluate((n) => { const c = document.querySelector('.map-stage .map-canvas'); const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); window['__' + n] = g.getImageData(0, 0, o.width, o.height); }, name); };
+    const change = (page, pts) => page.evaluate((list) => { const r = document.querySelector('.map-stage .map-canvas').getBoundingClientRect(); const A = window.__a; const B = window.__b; const k = A.width / r.width; let sum = 0; let n = 0; for (const [x, y] of list) { let most = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const px = Math.round((x - r.left) * k) + a; const py = Math.round((y - r.top) * k) + b; if (px < 0 || py < 0 || px >= A.width || py >= A.height) continue; const i = (py * A.width + px) * 4; most = Math.max(most, Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2])); } sum += most; n++; } return n ? sum / n : 0; }, pts);
+    const pts = async (t, list) => { const out = []; for (const [lo, la] of list) out.push(await t.at(lo, la)); return out; };
+
+    let t = await setup(browser, PHONE); let page = t.page; await t.make('world'); ok(await grid(page) === 'none', '新しく作った世界地図には、線が無い'); await shot(page, 'a');
+    await open(t); ok(await pick(t).inputValue() === 'none' && !(await key(page).count()), '「地図に重ねる線」は「なし」'); ok(/緯度と経度の線や、マス目を/.test(await page.locator('.map-inspector').innerText()), '何を重ねられるかが、書いてある'); ok(!(await page.locator('.map-inspector .field-label', { hasText: 'マスの大きさ' }).count()), 'マス目を出していない間は、「マスの大きさ」を出さない');
+    await pick(t).selectOption({ label: '緯度と経度の線' }); await page.waitForTimeout(400); const said = await key(page).innerText(); ok(/緯度と経度の線です。地球の上の位置を表す目印で、国境や道ではありません。/.test(said), '線を出すと、何の線かの説明が出る');
+    ok(/太い線：赤道/.test(said) && /点線：北回帰線・南回帰線（夏至や冬至の日に、太陽が真上に来る所）/.test(said) && /点線：北極圏・南極圏の境目/.test(said), '太い線と、点線の意味も分かる'); ok(/「30°N」は北緯30度/.test(said) && /消すときは、上の欄で「なし」/.test(said), '数字の読み方と、消し方');
+    const box = await key(page).evaluate((e) => [e.scrollWidth <= e.clientWidth + 1, Math.min(...[...e.querySelectorAll('p, li span')].map((q) => parseFloat(getComputedStyle(q).fontSize))), e.querySelectorAll('.line-look').length]); ok(box[0] && box[1] >= 12 && box[2] === 4, '画面からはみ出さず、読める大きさ：' + box.join('・'));
+    await shut(t); await shot(page, 'b'); const on = await pts(t, [[-30, 0], [-40, 30], [80, -30], [-150, -10], [-150, 12], [-30, -12]]); const off = await pts(t, [[-20, -12], [-45, 12], [75, -12], [-140, -12], [-165, 44], [-45, 44]]); const v = [await change(page, on), await change(page, off)]; ok(v[0] > 25 && v[1] < 6, '赤道・緯度30度・経度150度の所に、線が出る：' + v.map((q) => q.toFixed(1)).join('・'));
+    const was = await page.evaluate(() => { const s = Tsuzuri.Views.map.current().style; return [s.frame, s.title, s.scale].join(); }); await open(t); await pick(t).selectOption({ label: 'なし' }); await page.waitForTimeout(300); ok(!(await key(page).count()), '「なし」にすると、説明も消える'); await shut(t); await shot(page, 'b');
+    ok(await change(page, on) < 6 && await page.evaluate(() => { const s = Tsuzuri.Views.map.current().style; return [s.frame, s.title, s.scale].join(); }) === was, '線だけが消えて、枠・題名・縮尺は残る'); await t.undo(); ok(await grid(page) === 'latlon', '元に戻せる');
+    // 前からある、線の出ている地図
+    await page.evaluate(() => Tsuzuri.App.saveNow()); await page.reload(); await started(page); await drawn(page); await ready(page); ok(await grid(page) === 'latlon', '前からある、線の出ている地図は、そのまま'); await open(t); ok(await key(page).count() === 1, 'そこでも、何の線かの説明が出る'); await t.end();
+
+    // 国の地図：正しい所に、曲がった線。拡大しても、同じ所
+    t = await setup(browser, PC); page = t.page; await t.make('c:JPN'); ok(await grid(page) === 'none', '日本の地図も、はじめは線が無い'); await shot(page, 'a'); await open(t); const list = await pick(t).evaluate((e) => [...e.options].map((o) => o.textContent)); ok(list.join('/') === 'なし/緯度と経度の線/方眼（四角いマス目）/六角形のマス目（ヘックス）', '選べるもの：' + list.join('・'));
+    await pick(t).selectOption({ label: '緯度と経度の線' }); await page.waitForTimeout(300); ok(/線は少し曲がります/.test(await key(page).innerText()) && !/赤道/.test(await key(page).innerText()), '説明は、その地図に出ている線のことだけ'); await shot(page, 'b');
+    const sea = [[143, 35], [133, 40], [136, 40], [144, 30], [145, 33], [135, 31], [140, 31]]; let a = await pts(t, sea); let r = [await change(page, a), await change(page, a.map(([x, y]) => [x + 8, y + 8]))]; ok(r[0] > 25 && r[1] < 8, '日本の地図では、北緯35度・東経135度などの、本当の場所に線が出る：' + r.map((q) => q.toFixed(1)).join('・'));
+    ok(await page.evaluate(() => !Tsuzuri.MapEngine.mapGeo(Tsuzuri.Views.map.current())), '距離の測り方は、世界全体の地図にはならない');
+    let s = await t.zoom(136, 38.5, 5); ok(!!s.sheet, '拡大する'); await shot(page, 'b'); await page.evaluate(() => { const m = Tsuzuri.Views.map.current(); m.style.grid = 'none'; }); await open(t); await pick(t).selectOption('hex'); await pick(t).selectOption('none'); s = await t.settle(s.sheet.no); await shot(page, 'a');
+    const zs = await page.evaluate(() => { const V = Tsuzuri.Views.map; const E = Tsuzuri.MapEngine; const m = V.shown(); return [m.style.grid, V.current().style.grid, !!V.zoomed().sheet]; }); ok(zs.join() === 'none,none,true', '拡大している間に消しても、すぐに消える：' + zs.join('・')); a = await pts(t, [[135, 38], [135.2, 38], [136, 39], [135.6, 38]]); r = await change(page, a); ok(r > 20, '拡大した所でも、同じ場所に線が出ていた：' + r.toFixed(1)); await t.end();
+
+    // 空想の世界地図：作り直しても、線を勝手に出さない
+    t = await setup(browser, PC); page = t.page; await page.evaluate(async () => { const p = Tsuzuri.Store.newProject('空想の世界'); p.maps = [Tsuzuri.MapEngine.newMap('空想の世界', { preset: 'world', size: 'w', seed: 11 })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map'); }); await drawn(page); ok(await grid(page) === 'none', '空想の世界地図も、はじめは線が無い');
+    await open(t); await t.press(page.locator('.map-inspector button', { hasText: '地形を作り直す' })); await page.waitForSelector('.modal-overlay'); await page.waitForTimeout(400); await page.locator('.modal-overlay .field', { has: page.locator('.field-label', { hasText: /^地形/ }) }).locator('select').first().selectOption('world'); await t.press(page.locator('.modal-footer button').last()); await page.waitForTimeout(600); await drawn(page); ok(await grid(page) === 'none' && await page.evaluate(() => !!Tsuzuri.Views.map.current().style.ice), '世界地図に作り直しても、線は出ない');
+    await open(t); await pick(t).selectOption({ label: '緯度と経度の線' }); await page.waitForTimeout(300); ok(/緯度と経度の線です/.test(await key(page).innerText()), '空想の世界地図でも、線を出せる'); await pick(t).selectOption('square'); await page.waitForTimeout(200); ok(!(await key(page).count()) && await t.field(/^マスの大きさ$/).isVisible() && await page.locator('.map-inspector label.check', { hasText: 'マス目に番地' }).isVisible(), '方眼にすると、マスの大きさと番地が選べる'); await t.end();
   },
 
   async side(browser) {
