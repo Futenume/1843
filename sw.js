@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a0a3fec3e8e2';
+const VERSION = 'b0f46a283e68';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "bc76070acff46540",
+  "index.html": "19b0539810621bb9",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "f201dce753542807",
-  "js/version.js": "ead950d3572ada52",
+  "css/app.css": "acba820da082d140",
+  "js/version.js": "e3656f854ced5676",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -29,7 +29,7 @@ const FILES = {
   "js/publish.js": "fa0f30c1c33f4fe1",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
-  "js/epub.js": "621754645c9248d7",
+  "js/epub.js": "c25c6990093b7a86",
   "js/docx.js": "3bfd80b28a3357d2",
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
@@ -59,14 +59,16 @@ const FILES = {
   "js/cross.js": "86d8ad056df531f9",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "09a6de43466fdda4",
+  "js/places.js": "8909fff1daf44750",
   "js/rights.js": "8b4eeda450c32f0e",
-  "js/dateproof.js": "de29d7ee35b7b610",
+  "js/penname.js": "69741e9c8409393a",
+  "js/dateproof.js": "cd619a002951c402",
+  "js/proofbook.js": "2025cca086697655",
   "js/news.js": "f85c90165664d4bd",
   "js/askdata.js": "236b14ab48a6cf16",
   "js/askwords.js": "61bce8bd593d7437",
   "js/ask.js": "c265467cd712ba77",
-  "js/app.js": "4f6f7424d02ae599",
+  "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
@@ -83,13 +85,13 @@ const FILES = {
   "js/views/map-nation.js": "f2523166e24b2613",
   "js/views/map-zoom.js": "b89edf867cacaed5",
   "js/views/map.js": "0a46a9e0ac6b12c7",
-  "js/views/preview.js": "aea75e5a3e446a10",
+  "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "a97454b65d84061a",
-  "js/views/publish-dialog.js": "cd045d3ee2bde95c",
-  "js/views/dateproof-dialog.js": "ca5ba263e760b60a",
+  "js/views/publish-dialog.js": "d5549ee03371b2a6",
+  "js/views/dateproof-dialog.js": "084305a5717ed29b",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
-  "js/views/manuscript.js": "a6e4a88e79ee3124",
-  "js/views/prize-dialog.js": "27a05a2c4dbb3ad6",
+  "js/views/manuscript.js": "224d132a429875c2",
+  "js/views/prize-dialog.js": "661ef63d1dd17de5",
   "js/views/score.js": "4a23d360ca42f8a6",
   "js/views/ask.js": "cd55d0c28de12c3e",
   "js/aicost.js": "e173200317f69184",
