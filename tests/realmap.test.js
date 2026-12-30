@@ -19,6 +19,30 @@ const make = (id, o) => { const k = id + JSON.stringify(o || {}); if (!made.has(
 /** 陸の上か（少しの海岸のずれは許す） */
 const onLand = (m, H, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (E.sampleH(H, m.gw, m.gh, m.cell, x + dx * m.cell, y + dy * m.cell) > 0) return true; return false; };
 
+test('緯度と経度の線：現実の世界の地図は、はじめは出さない。どの地図でも、正しい所に引く', () => {
+  assert.strictEqual(make('world').style.grid, 'none'); assert.strictEqual(make('c:JPN').style.grid, 'none');
+  const K = R.KIT; let n = 0; const p = [0, 0]; const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}：${a} ≈ ${b}`);
+  R.list().forEach((o) => {
+    const it = R.item(o.id); const v = K.windowOf(it, it.rings(), R.defaults(it)); if (v.world) return; n++;
+    const m = { gw: v.gw, gh: v.gh, cell: 4, style: { grid: 'geo' }, real: { lon0: v.lon0, lat0: v.lat0, km: v.km, left: v.left, top: v.top, world: false } }; const M = K.mapper(v); const q = E.azimuthal(m); const g = E.graticule(m, null);
+    // 地図を作るときと、同じ写し方
+    for (const [x, y] of [[0.1, 0.1], [0.9, 0.2], [0.5, 0.5], [0.2, 0.9]]) { M.from(x * v.gw, y * v.gh, p); const a = q.to(p[0], p[1]); near(a[0], x * v.gw * 4, 0.01, o.name + ' 横'); near(a[1], y * v.gh * 4, 0.01, o.name + ' 縦'); }
+    // 線の上の点は、どこも、その緯度・経度。縦と横の線が、少なくとも2本ずつ、多すぎない
+    const count = (axis) => g.lines.filter((l) => l.axis === axis).length; ['lat', 'lon'].forEach((k) => assert.ok(count(k) >= 2 && count(k) <= 16, `${o.name} ${k} ${count(k)}本`));
+    g.lines.concat(g.marks.map((l) => ({ axis: 'lat', v: l.v, runs: l.runs }))).forEach((l) => l.runs.forEach((r) => r.forEach(([x, y]) => { const b = q.from(x, y); const d = l.axis === 'lat' ? b[1] - l.v : (((b[0] - l.v + 540) % 360 + 360) % 360 - 180) * Math.cos(b[1] * Math.PI / 180); near(d, 0, 1e-6, `${o.name} ${l.axis} ${l.v}`); })));
+  });
+  assert.ok(n > 400, n + 'まい');
+  // 小さな島の線はまっすぐに見え、広い地図の線は曲がって見える。南極大陸には、南極圏の線
+  const bent = (id) => { const m = make(id); return E.graticule(m, E.mapGeo(m)); }; assert.ok(!bent('i:石垣島').bent); assert.ok(bent('a:eu').bent); assert.deepStrictEqual(bent('c:ATA').marks.map((l) => l.v), [-66.56]);
+  // 東京（東経139.7度・北緯35.7度）の印は、東経140度の線のすぐ西、北緯35度の線のすぐ北
+  const jp = make('c:JPN'); const n0 = jp.gw * jp.gh; const tokyo = jp.stamps.find((s) => s.name === '東京'); const [x, y] = E.azimuthal(jp).to(139.76, 35.68); assert.ok(Math.hypot(tokyo.x - x, tokyo.y - y) < 14, '東京の印と、線の計算'); assert.ok(E.azimuthal(jp).to(140, 35.68)[0] > tokyo.x && E.azimuthal(jp).to(139.76, 35)[1] > tokyo.y);
+  // 前に「経緯線（世界地図）」を選んだ日本の地図でも、世界全体の線や距離にはしない
+  const old = Object.assign({}, jp, { style: Object.assign({}, jp.style, { grid: 'latlon' }) }); assert.strictEqual(E.mapGeo(old), null); assert.ok(!E.isWorld(old) && !E.isWorld(jp) && E.isWorld(make('world')));
+  // 範囲を切り出した地図でも、同じ所
+  const on = Object.assign({}, jp, { style: Object.assign({}, jp.style, { grid: 'geo' }) }); const cut = { x0: tokyo.x - 160, y0: tokyo.y - 120, x1: tokyo.x + 160, y1: tokyo.y + 120 }; const { map: part, zoom } = E.regionMap(on, E.decodeHeights(jp.height, n0), E.decodeBiomes(jp.biome, n0), cut, { seed: 3 });
+  assert.strictEqual(part.style.grid, 'geo'); const t = E.azimuthal(part).to(139.76, 35.68); near(t[0], (x - cut.x0) * zoom, 3, '切り出した地図の横'); near(t[1], (y - cut.y0) * zoom, 3, '切り出した地図の縦');
+});
+
 test('データを広げる自前の部品は、Node の zlib と同じ結果になる（古いブラウザ用）', () => {
   assert.ok(Buffer.from(R.inflate(new Uint8Array(packed))).equals(zlib.gunzipSync(packed)));
   assert.ok(packed.length < 1.4e6, 'データの大きさ：' + packed.length);
