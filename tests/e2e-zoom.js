@@ -1,6 +1,6 @@
 // 「現実の世界」から作った地図の拡大：拡大した所が、くわしい地図（町・川・山・海岸・地名）に替わることを、画面を動かして確かめる。
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-zoom.js
-//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, fail, file, offline）
+//   E2E_ONLY=phone,edit で、その組だけを動かす（phone, look, edit, names, copy, base, jump, world, old, plain, light, glide, again, during, fail, file, offline）
 // ・指2本・ホイールで拡大すると、少しおいて、くわしい地図に替わる。縮小すると、もとの地図に戻る。部品とデータは、いるときに読む
 // ・拡大したまま、選ぶ・動かす・名前を変える・消す・置く・写して貼る・元に戻す、ができて、もとの地図に残る。保存されるのは、もとの地図だけ
 // ・本人が変えた所（足した陸・消した物・動かした町）は、拡大しても、もとのデータで上書きされない
@@ -83,6 +83,9 @@ async function setup(browser, dev, o) {
   };
   return T;
 }
+
+/** 絵が落ち着くまで待って、地図の画面の色を、粗く拾う */
+const look = async (page) => { let was = ''; let now = null; for (let i = 0; i < 40; i++) { await page.waitForTimeout(350); now = await page.evaluate(() => { const c = document.querySelector('.map-stage canvas'); const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, o.width, o.height).data; const out = []; for (let y = 20; y < o.height - 260; y += 9) for (let x = 5; x < o.width; x += 9) { const k = (y * o.width + x) * 4; out.push(d[k], d[k + 1], d[k + 2]); } return out; }); const k = now.join(); if (i > 3 && k === was) break; was = k; } return now; };
 
 const G = {
   async phone(browser) {
@@ -218,8 +221,6 @@ const G = {
       const P = CanvasRenderingContext2D.prototype; const s0 = P.stroke; P.stroke = function (...a) { const m = Tsuzuri.Views.map.current(); if (m && this.canvas.width === Math.ceil(m.gw * m.cell * 0.75) && this.canvas.height === Math.ceil(m.gh * m.cell * 0.75)) N.soft++; return s0.apply(this, a); };
     };
     const zero = (page) => page.evaluate(() => { const N = window.__n; N.ground = 0; N.paint = 0; N.soft = 0; N.pane = 0; N.got.length = 0; }); const seen = (page) => page.evaluate(() => window.__n);
-    /** 絵が落ち着くまで待って、地図の画面の色を、粗く拾う */
-    const look = async (page) => { let was = ''; let now = null; for (let i = 0; i < 40; i++) { await page.waitForTimeout(350); now = await page.evaluate(() => { const c = document.querySelector('.map-stage canvas'); const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, o.width, o.height).data; const out = []; for (let y = 20; y < o.height - 260; y += 9) for (let x = 5; x < o.width; x += 9) { const k = (y * o.width + x) * 4; out.push(d[k], d[k + 1], d[k + 2]); } return out; }); const k = now.join(); if (i > 3 && k === was) break; was = k; } return now; };
     for (const block of [null, /realwork\.js/]) {
       const t = await setup(browser, BIG, { block }); const { page } = t; await page.evaluate(spy);
       json = await page.evaluate(async (j) => { const p = Tsuzuri.Store.newProject('空想'); p.maps = [j ? JSON.parse(j) : Tsuzuri.MapEngine.newMap('空想の国', { size: 'large', preset: 'continent', seed: 7, countries: 6, towns: 20, names: true })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map'); return JSON.stringify(Tsuzuri.Views.map.current()); }, json);
@@ -238,6 +239,70 @@ const G = {
     const s = await t.zoom(138.5, 36, 2.4); await look(page); await zero(page); await t.drag(206, 420, 180, 390); await look(page); n = await seen(page); ok(!!s.sheet && n.ground === 0 && n.pane === 0, `くわしい地図を動かしたときも、同じ（画面の側の地形の計算 ${n.ground}回・「詳細」の作り直し ${n.pane}回）`);
     // 押して国を選べば、「詳細」は今までどおり出る
     await t.press('.map-topbar button[title*="全体"]'); await t.plain(); await page.waitForTimeout(600); await zero(page); const o = await t.at(138.2, 36.2); await t.click(...o); await page.waitForTimeout(500); n = await seen(page); ok(n.pane > 0 && (await t.sel()).length === 1, '押して選ぶと、「詳細」は今までどおり出る'); await t.end();
+  },
+
+  // ───── 動かしている間・開き直すとき・描いている途中 ─────
+  async glide(browser) {
+    console.log('■ 動かしている間・広げている間は、描いてある絵をずらす・のばすだけにする');
+    // 1こまごとに、描き直した回数・ずらした回数・下に敷いた絵の数と、「ずらした絵の中の町」と「計算した町の場所」の離れ方を控える
+    const spy = () => { const V = Tsuzuri.Views.map; const c = document.querySelector('.map-stage .map-canvas'); const st = document.querySelector('.map-stage'); const P = V.current().stamps.filter((s) => s.name).slice(0, 40).filter((s, i) => i % 13 === 0); let at = null; let was = -1; window.__g = [];
+      // 測るのは、そのこまの絵が決まったあと（requestAnimationFrame の仕事が全部すんでから呼ばれる ResizeObserver の中）
+      const tick = document.createElement('div'); tick.style.cssText = 'position:fixed;left:-9px;top:0;height:1px;width:1px'; document.body.append(tick);
+      const f = () => { const g = V.glided(); if (!g) return; const r = st.getBoundingClientRect(); const now = P.map((s) => V.toScreen(s.x, s.y)); if (g.drew !== was) { was = g.drew; at = now; } const b = c.getBoundingClientRect(); const k = b.width / r.width; const far = Math.max(...now.map((q, i) => Math.hypot(b.left + (at[i][0] - r.left) * k - q[0], b.top + (at[i][1] - r.top) * k - q[1]))); window.__g.push({ on: g.on, moved: g.moved, drew: g.drew, under: st.querySelectorAll('.map-under').length, pad: !st.querySelector('.map-pad').hidden, far, k }); }; new ResizeObserver(f).observe(tick); const beat = () => { tick.style.width = tick.style.width === '1px' ? '2px' : '1px'; if (V.glided()) requestAnimationFrame(beat); }; requestAnimationFrame(beat); };
+    const take = (page) => page.evaluate(() => { const a = window.__g.splice(0); const on = a.filter((q) => q.on); const e = a[a.length - 1] || {}; return { n: on.length, moved: e.moved - a[0].moved, drew: on.length ? on[on.length - 1].drew - on[0].drew : 0, all: e.drew - a[0].drew, under: Math.max(0, ...on.map((q) => q.under)), pad: on.length > 0 && on.every((q) => q.pad), far: Math.max(0, ...on.map((q) => q.far)), end: { on: e.on, under: e.under, pad: e.pad, k: e.k } }; });
+    const span = (page) => page.evaluate(() => { const V = Tsuzuri.Views.map; const a = V.toScreen(0, 0); const b = V.toScreen(1000, 0); return b[0] - a[0]; });
+    const still = (e) => !e.on && !e.under && !e.pad && Math.abs(e.k - 1) < 1e-6;
+    for (const real of [false, true]) {
+      const t = await setup(browser, PHONE); const { page } = t; if (real) await t.make('c:JPN'); else { await page.evaluate(async () => { const p = Tsuzuri.Store.newProject('空想'); p.maps = [Tsuzuri.MapEngine.newMap('空想の国', { size: 'm', preset: 'continent', seed: 7, countries: 5, towns: 18, names: true })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map'); }); await drawn(page); }
+      const w = real ? '日本の地図' : '空想の地図'; await look(page); await page.evaluate(spy); await page.waitForTimeout(100); await take(page);
+      await t.pinch(195, 380, 2.4); await page.waitForTimeout(500); let g = await take(page); ok(g.moved >= 6 && g.drew <= 1 && g.under === 0 && g.far < 1, `${w}：広げている間は、のばすだけ（のばした ${g.moved}回・描き直した ${g.drew}回・下に敷いた絵 ${g.under}・ずれ ${g.far.toFixed(2)}）`); ok(g.all >= 1 && still(g.end), '指を離すと、その場所で描き直して、元の置き方に戻る');
+      await look(page); await take(page); await t.drag(195, 380, 95, 270); await page.waitForTimeout(300); g = await take(page); ok(g.moved >= 6 && g.drew <= 1 && g.under >= 1 && g.far < 1, `${w}：動かしている間は、ずらすだけ（ずらした ${g.moved}回・描き直した ${g.drew}回・下に敷いた絵 ${g.under}・ずれ ${g.far.toFixed(2)}）`); ok(still(g.end), '指を離すと、敷いた絵は片づく');
+      // 縮めている間：絵の外にあいた所にも、指を置ける
+      await look(page); await take(page); const z0 = await span(page); await t.touch('touchStart', [[75, 380]]); await t.touch('touchStart', [[75, 380], [315, 380]]); for (let i = 1; i <= 8; i++) { await t.touch('touchMove', [[75 + i * 9, 380], [315 - i * 9, 380]]); await page.waitForTimeout(16); } const z1 = await span(page); await t.touch('touchEnd', [[147, 380]]); await t.touch('touchStart', [[15, 180], [243, 380]]); const out = await page.evaluate(() => (document.elementFromPoint(15, 180) || {}).className); for (let i = 1; i <= 5; i++) { await t.touch('touchMove', [[15 + i * 16, 180 + i * 14], [243, 380]]); await page.waitForTimeout(16); } const z2 = await span(page); await t.touch('touchEnd', [[95, 250]]); await t.touch('touchEnd', []); await page.waitForTimeout(500);
+      g = await take(page); ok(z1 < z0 * 0.55 && g.pad && g.under >= 1 && g.far < 1.5, `${w}：縮めている間も、まわりに地図が見える（敷いた絵 ${g.under}・ずれ ${g.far.toFixed(2)}）`); ok(out === 'map-pad' && z2 < z1 * 0.8, `縮めた絵の外に置いた指でも、続けて縮められる（${(z2 / z1).toFixed(2)}倍）`); ok(still(g.end), '終わると、元の置き方に戻る');
+      await t.end();
+    }
+    const t = await setup(browser, PC); const { page } = t; await t.make('c:JPN'); await look(page); await page.evaluate(spy); await page.waitForTimeout(100); await take(page); await page.mouse.move(600, 420); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, i < 4 ? -120 : 120); await page.waitForTimeout(30); } await page.waitForTimeout(600); const g = await take(page); ok(g.moved >= 5 && g.far < 1.5 && still(g.end), `パソコンのホイールでも、同じ（ずらした ${g.moved}回・ずれ ${g.far.toFixed(2)}）`);
+    await page.mouse.move(640, 430); await page.mouse.down({ button: 'middle' }); for (let i = 1; i <= 6; i++) { await page.mouse.move(640 + i * 22, 430 + i * 9); await page.waitForTimeout(16); } await page.mouse.up({ button: 'middle' }); await page.waitForTimeout(500); const g2 = await take(page); ok(still(g2.end) && g2.far < 1.5, `真ん中のボタンで動かしたあとも、元の置き方に戻る（ずらした ${g2.moved}回）`); await t.end();
+  },
+
+  async again(browser) {
+    console.log('■ 閉じた地図を、もう一度開く');
+    const t = await setup(browser, PHONE); const { page } = t;
+    await page.evaluate(() => { window.__paint = 0; const L = Tsuzuri.MapLand; const p0 = L.paint; L.paint = function (...a) { window.__paint++; return p0.apply(L, a); }; });
+    await page.evaluate(async () => { const p = Tsuzuri.Store.newProject('行き来'); const E = Tsuzuri.MapEngine; p.maps = [E.newMap('一つ目', { size: 'm', preset: 'continent', seed: 7, countries: 5, towns: 18, names: true }), E.newMap('二つ目', { size: 'm', preset: 'archipelago', seed: 11, countries: 3, towns: 8, names: true })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); await Tsuzuri.App.openProject(p.id, 'map', { id: p.maps[0].id }); });
+    const go = async (id) => { await page.evaluate((q) => { const p = Tsuzuri.App.project; Tsuzuri.App.navigate('map', { id: p.maps[q].id }); }, id); await page.waitForSelector('.map-stage canvas'); }; const away = async () => { await page.evaluate(() => Tsuzuri.App.navigate('write')); await page.waitForSelector('.editor-input'); }; const paints = () => page.evaluate(() => window.__paint);
+    const far = (a, b) => a.reduce((q, v, i) => q + Math.abs(v - b[i]), 0) / a.length;
+    await go(0); await drawn(page); const a = await look(page); const n0 = await paints();
+    await away(); const quick = await page.evaluate(async () => { const p = Tsuzuri.App.project; const t0 = performance.now(); Tsuzuri.App.navigate('map', { id: p.maps[0].id }); for (let i = 0; i < 400; i++) { const q = document.querySelector('.map-progress'); if (q && q.hidden && document.querySelector('.map-stage canvas')) return performance.now() - t0; await new Promise((k) => requestAnimationFrame(k)); } return -1; }); ok(quick >= 0 && await paints() === n0, `すぐ出る（地形を描き直さない。${Math.round(quick)}ミリ秒）`); const b = await look(page); ok(far(a, b) < 1.2, `前と同じ絵になる（色のちがい 平均 ${far(a, b).toFixed(2)}）`);
+    // ほかの画面で名前を変えた：開き直すと、新しい名前になっている
+    const town = await page.evaluate(() => { const V = Tsuzuri.Views.map; const c = document.querySelector('.map-stage canvas').getBoundingClientRect(); const s = V.current().stamps.find((q) => { if (!q.name || q.entryId) return false; const r = V.stampRect(q.id); return r && r.cx > 80 && r.cx < c.right - 90 && r.cy > c.top + 60 && r.cy < c.bottom - 260; }); const r = V.stampRect(s.id); return { id: s.id, name: s.name, x: r.cx, y: r.cy }; }); await away(); await page.evaluate((q) => { Tsuzuri.App.project.maps[0].stamps.find((s) => s.id === q).name = 'あたらしい都の名前'; Tsuzuri.App.touch(); }, town.id); await go(0); const c = await look(page); ok(await paints() === n0 && far(b, c) > 0.02, `ほかの画面で名前を変えても、開き直すと直っている（${town.name} → あたらしい都の名前・絵のちがい ${far(b, c).toFixed(2)}）`);
+    // 地形が、ほかの所で変わった（バックアップを読み込んだなど）：描き直す
+    await away(); await page.evaluate(() => { const E = Tsuzuri.MapEngine; const m = Tsuzuri.App.project.maps[0]; const H = E.decodeHeights(m.height, m.gw * m.gh); for (let y = 0; y < m.gh; y++) for (let x = 0; x < m.gw; x++) if (Math.hypot(x - m.gw / 2, y - m.gh / 2) < m.gh / 3) H[y * m.gw + x] = -60; m.height = E.encodeHeights(H); }); await go(0); await drawn(page); const d = await look(page); ok(await paints() === n0 + 1 && far(c, d) > 1, `地形が変わっていたら、描き直す（描き直し ${await paints() - n0}回・絵のちがい ${far(c, d).toFixed(1)}）`);
+    // ほかの地図をはさむ：絵が混ざらない
+    await go(1); await drawn(page); const e = await look(page); ok(await paints() === n0 + 2 && far(d, e) > 2, 'ほかの地図を開くと、その地図の絵になる'); await go(0); await drawn(page); const f = await look(page); ok(await paints() === n0 + 3 && far(d, f) < 1.2, `戻ると、もとの地図の絵になる（色のちがい 平均 ${far(d, f).toFixed(2)}）`);
+    // ほかのアプリに移ったら、忘れる（メモリを空ける）
+    await away(); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await go(0); await drawn(page); const g = await look(page); ok(await paints() === n0 + 4 && far(d, g) < 1.2, `ほかのアプリに移ったあとは、描き直す（色のちがい 平均 ${far(d, g).toFixed(2)}）`); await t.end();
+  },
+
+  async during(browser) {
+    console.log('■ 地形を裏で描いてもらっている途中に、さわる・替える');
+    const t = await setup(browser, PHONE); const { page } = t; const far = (a, b) => a.reduce((q, v, i) => q + Math.abs(v - b[i]), 0) / a.length;
+    // 裏から届いた絵を、合図があるまで渡さない（遅い端末の代わり）
+    await page.evaluate(() => { const L = Tsuzuri.MapLand; const p0 = L.paint; const q = []; window.__hold = false; window.__held = () => q.length; L.paint = (o, on) => { let dead = false; const late = (f) => (...a) => { const run = () => { if (!dead) f(...a); }; if (window.__hold) q.push(run); else run(); }; const stop = p0.call(L, o, { band: late(on.band), done: late(on.done), fail: late(on.fail) }); return stop && (() => { dead = true; stop(); }); }; window.__go = () => { window.__hold = false; q.splice(0).forEach((f) => f()); }; });
+    await page.evaluate(async () => { const p = Tsuzuri.Store.newProject('途中'); const E = Tsuzuri.MapEngine; p.maps = [E.newMap('一つ目', { size: 'm', preset: 'continent', seed: 7, countries: 5, towns: 18, names: true }), E.newMap('二つ目', { size: 'm', preset: 'archipelago', seed: 11, countries: 3, towns: 8, names: true })]; Tsuzuri.Store.normalize(p); await Tsuzuri.Store.saveProject(p); window.__hold = true; await Tsuzuri.App.openProject(p.id, 'map', { id: p.maps[0].id }); });
+    const open = async (i, hold) => { await page.evaluate(([q, h]) => { window.__hold = h; const p = Tsuzuri.App.project; Tsuzuri.App.navigate('map', { id: p.maps[q].id }); }, [i, hold]); await page.waitForSelector('.map-stage canvas'); }; const go = () => page.evaluate(() => window.__go()); const held = async () => { for (let i = 0; i < 100; i++) { if (await page.evaluate(() => window.__held()) > 3) break; await page.waitForTimeout(50); } await page.waitForTimeout(400); };
+    /** 覚えている絵を忘れさせて、開き直した絵（はじめから描いた、正しい絵） */
+    const fresh = async (i) => { await page.evaluate(() => Tsuzuri.App.navigate('write')); await page.waitForSelector('.editor-input'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await open(i, false); await drawn(page); return look(page); };
+    await page.waitForSelector('.map-stage canvas'); await held(); const tool = async (k) => { await page.evaluate((q) => document.querySelector(`.map-tool[data-tool="${q}"]`).click(), k); await page.waitForTimeout(300); await page.evaluate(() => { const b = document.querySelector('.map-inspector button[title="パネルを閉じる"]'); if (b && b.getBoundingClientRect().height) b.click(); }); await page.waitForTimeout(300); };
+    ok(await page.evaluate(() => !document.querySelector('.map-progress').hidden), '描いている間は、そう知らせている'); await t.pinch(195, 380, 1.5); await t.drag(195, 380, 175, 360); ok(!t.errs.length, '描いている途中に、広げたり動かしたりできる');
+    await tool('water'); const h0 = await page.evaluate(() => Tsuzuri.Views.map.current().height); await t.drag(110, 330, 280, 330); await page.waitForTimeout(400); await go(); await drawn(page); await page.waitForTimeout(600); const h1 = await page.evaluate(() => Tsuzuri.Views.map.current().height);
+    ok(h0 !== h1, '途中で塗っても、地図に残る'); await t.press('.map-topbar button[title*="全体"]'); await page.waitForTimeout(500); const b1 = await look(page); const c = await fresh(0); ok(far(b1, c) < 1.2, `塗った所まで、正しい絵になる（開き直した絵とのちがい ${far(b1, c).toFixed(2)}）`);
+    // 途中で、別の地図に替える：前の地図の絵が、あとから混ざらない
+    const two = await fresh(1); await fresh(0); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await open(1, true); await held(); await open(0, true); await held(); await open(1, true); await held(); await go(); await drawn(page); const d = await look(page); ok(far(two, d) < 1.2, `途中で地図を替えても、混ざらない（ちがい ${far(two, d).toFixed(2)}）`);
+    // 途中で、見た目（色づかい）を変える：あとの見た目になる
+    const style = async (v) => page.evaluate(async (q) => { const V = Tsuzuri.Views.map; const s = [...document.querySelectorAll('.map-inspector select')].find((x) => [...x.options].some((o) => o.value === q)); if (!s) return false; s.value = q; s.dispatchEvent(new Event('change', { bubbles: true })); return !!V.current(); }, v);
+const c0 = await fresh(0); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await open(1, false); await drawn(page); await open(0, true); await held(); await t.press('.map-topbar button.map-set'); await page.waitForTimeout(400); const did = await style('atlas'); await held(); await page.evaluate(() => document.querySelector('.map-inspector button[title="パネルを閉じる"]').click()); await page.waitForTimeout(500); await go(); await drawn(page); await t.press('.map-topbar button[title*="全体"]'); await page.waitForTimeout(500); const e = await look(page); const f = await fresh(0); ok(did && far(c0, e) > 3 && far(e, f) < 1.2, `途中で配色を変えると、あとの配色になる（前とのちがい ${far(c0, e).toFixed(1)}・開き直した絵とのちがい ${far(e, f).toFixed(2)}）`); await t.end();
   },
 
   async fail(browser) {
