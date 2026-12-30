@@ -495,6 +495,9 @@ async function look(browser) {
   await page.locator('.popmenu-item', { hasText: '書いた日の証拠' }).focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.dp-lead');
   let on = false; for (let i = 0; i < 12 && !on; i++) { await page.keyboard.press('Tab'); on = await page.evaluate(() => /この作品で始める/.test(document.activeElement.textContent)); }
   await page.keyboard.press('Enter'); await page.waitForSelector('.dp-item');
+  await page.locator('.dp-pen').focus(); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.activeElement.matches('.pen-edit input[type=text]')); await page.keyboard.press('Control+A'); await page.keyboard.insertText('朝野すずめ'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.pen-edit') && document.querySelector('.dp-who strong').textContent === '朝野すずめ'); await page.waitForTimeout(100);
+  ok(await page.evaluate(() => document.activeElement.matches('.dp-pen')), 'キーボードだけで名前を変えて、元のボタンに戻る');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   ok(on && await page.locator('.modal').count() === 0, 'キーボードだけで、始めて、Esc で閉じられる');
   await ctx.close();

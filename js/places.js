@@ -94,7 +94,7 @@
     ai: { path: '設定の「AI」', go: settings('ai') },
     security: { path: '設定の「セキュリティ」', go: settings('security') },
     data: { path: '設定の「データ」', go: settings('data') },
-    penname: { path: '設定の「データ」の「ペンネーム」', go: () => {
+    penname: { path: '設定の「データ」の「ペンネーム」', label: '「ペンネーム」を開く', go: () => {
       A().openSettings('data');
       setTimeout(() => { const el = document.querySelector('.modal .pen-name'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); // 上の shape と同じ
     } },

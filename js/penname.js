@@ -97,18 +97,19 @@
 
   /** 設定の「データ」に出す */
   function section() {
-    const UI = NS.UI, { h, btn } = UI;
-    const box = h('div', { class: 'stack-sm pen-name', 'data-part': 'penname' });
+    const { h, btn } = NS.UI;
+    // 変わるのは中の文字だけ（ボタンを作り直すと、決めたあとに、キーボードの位置が戻れない）
+    const now = h('strong', { class: 'pen-now' }), only = h('p', { class: 'small' });
+    const go = btn('ペンネームを決める', { icon: 'pen', small: true, class: 'pen-go', onClick: () => edit(NS.App.project) });
+    const box = h('div', { class: 'stack-sm pen-name' },
+      h('h3', { class: 'form-section' }, 'ペンネーム'), h('div', { class: 'pen-row' }, now, go), only,
+      h('p', { class: 'small' }, '「書いた日の証拠」・電子書籍・Word・原稿用紙・新人賞の応募に、自動で入ります。この端末の中だけに置き、外へは送りません。'));
     const draw = () => {
-      const p = NS.App.project, mine = own(p), had = box.contains(document.activeElement);
-      UI.clear(box);
-      UI.append(box, [
-        h('h3', { class: 'form-section' }, 'ペンネーム'),
-        h('div', { class: 'pen-row' }, h('strong', { class: 'pen-now' }, name || 'まだ決めていません'),
-          btn(name ? '変える' : 'ペンネームを決める', { icon: 'pen', small: true, class: 'pen-go', onClick: () => edit(NS.App.project) })),
-        mine && mine !== name ? h('p', { class: 'small' }, `いま開いている「${p.title}」には、この作品だけの名前「${mine}」が入ります。`) : null,
-        h('p', { class: 'small' }, '「書いた日の証拠」・電子書籍・Word・原稿用紙・新人賞の応募に、自動で入ります。この端末の中だけに置き、外へは送りません。')]);
-      if (had) { const b = box.querySelector('.pen-go'); if (b) b.focus({ preventScroll: true }); }
+      const p = NS.App.project, mine = own(p);
+      now.textContent = name || 'まだ決めていません';
+      go.querySelector('span').textContent = name ? '変える' : 'ペンネームを決める';
+      only.hidden = !mine || mine === name;
+      only.textContent = only.hidden ? '' : `いま開いている「${p.title}」には、この作品だけの名前「${mine}」が入ります。`;
     };
     draw();
     // 画面から外れたら、知らせを受けるのをやめる（最初の1回は、画面に入る前に描く）

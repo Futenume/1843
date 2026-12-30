@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '2bc764148caa';
+const VERSION = '3204b6aa7c6f';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "19b0539810621bb9",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "cc3a569fe416540d",
-  "js/version.js": "a807af0f1511e564",
+  "js/version.js": "e5f7535588c17fe7",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -59,9 +59,9 @@ const FILES = {
   "js/cross.js": "86d8ad056df531f9",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
-  "js/places.js": "8909fff1daf44750",
+  "js/places.js": "66a80a954b44711e",
   "js/rights.js": "8b4eeda450c32f0e",
-  "js/penname.js": "69741e9c8409393a",
+  "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "2025cca086697655",
   "js/news.js": "2ac4d895d38bd73c",
@@ -88,7 +88,7 @@ const FILES = {
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "a97454b65d84061a",
   "js/views/publish-dialog.js": "d5549ee03371b2a6",
-  "js/views/dateproof-dialog.js": "084305a5717ed29b",
+  "js/views/dateproof-dialog.js": "7f34770c07fd1a72",
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "224d132a429875c2",
   "js/views/prize-dialog.js": "661ef63d1dd17de5",

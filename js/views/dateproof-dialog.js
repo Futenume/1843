@@ -302,9 +302,12 @@
       // 同じ画面を描き直すときは、見ている所を動かさない。説明の画面から一覧に変わったときは、いちばん上から見せる
       const body = box.closest('.modal-body'), top = body && next === view ? body.scrollTop : 0;
       const opened = [...box.querySelectorAll('details[open] > summary')].map((x) => x.textContent);
+      // キーボードの位置も、同じ種類の、同じ順番のボタンに戻す
+      const at = document.activeElement, same = () => [...box.querySelectorAll('button, input, summary, a')].filter((x) => x.className === at.className && x.tagName === at.tagName), nth = box.contains(at) ? same().indexOf(at) : -1;
       clear(box);
       UI.append(box, next()); view = next;
       box.querySelectorAll('details > summary').forEach((x) => { if (opened.includes(x.textContent)) x.parentNode.open = true; });
+      if (nth >= 0 && same()[nth]) same()[nth].focus({ preventScroll: true });
       if (body) body.scrollTop = top;
     }
     await draw();
