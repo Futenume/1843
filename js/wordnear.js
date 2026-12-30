@@ -9,7 +9,7 @@
 (function (NS) {
   'use strict';
   const DATA = 'data/words.bin';
-  let N = 0; let DIM = 0; let WORD = []; let RANK = null; let VEC = null; let LEN = null; let KEY = new Map(); let HEAD = new Map();
+  let N = 0; let DIM = 0; let WORD = []; let KIND = null; let RANK = null; let VEC = null; let LEN = null; let KEY = new Map(); let HEAD = new Map();
   const KAN = /[一-龠々]/; const KATA = /[ァ-ヴー]/; const HIRA = /^[ぁ-んー]+$/; const EDGE = /[^ぁ-ん]|[はがをにのともでへやだな]/;
   const COUNT = /[0-9０-９〇一二三四五六七八九十百千万数何半両]/; const TAIL = /[風的性者人用中家員長場室所物度力感化式型系面側内外上下前後際分代部品料費金級界国語師士手方目日年月時回店屋]/; // 数のあと（三本・十匹）と、漢字のすぐあとの「〜風」「〜的」などは、その1字の意味ではない
   /** 活用の種類（data/words.bin の番号）ごとの、語幹のすぐあとに来る字。これが続くときだけ、その語とみる（「開」のあとが「か・き・く…」なら「開く」） */
@@ -30,7 +30,7 @@
     }
     const v = new Int8Array(n * dim); const q = b.subarray(at + n * 2); const size = new Float32Array(n); for (let i = 0, j = 0; i < q.length; i++) { v[j++] = (q[i] & 15) - 8; v[j++] = (q[i] >> 4) - 8; } if (wait) await rest();
     for (let i = 0; i < n; i++) { let s = 0; for (let j = i * dim, e = j + dim; j < e; j++) s += v[j] * v[j]; size[i] = Math.sqrt(s) || 1; }
-    RANK = b.slice(at + n, at + n * 2); WORD = word; KEY = key; HEAD = head; VEC = v; LEN = size; DIM = dim; N = n;
+    KIND = b.slice(at, at + n); RANK = b.slice(at + n, at + n * 2); WORD = word; KEY = key; HEAD = head; VEC = v; LEN = size; DIM = dim; N = n;
   }
 
   // ───── 読み込む ─────
@@ -71,7 +71,9 @@
     return r;
   }
   const word = (i) => WORD[i];
+  /** 本文に s と書いてあった語 i を、言い切りの形にしたもの（「訊」いた → 訊く）。書き方は、本文のまま */
+  const form = (i, s) => (KIND[i] ? s + WORD[i].slice(-1) : s);
   const find = (w) => { const l = words(w); if (l.length === 3 && l[1] === 0 && l[2] >= w.length - 1) return l[0]; return WORD.indexOf(w); };
 
-  NS.WordNear = { DATA, open, load, ready, words, row, word, find, size: () => N, rank: (i) => RANK[i] };
+  NS.WordNear = { DATA, open, load, ready, words, row, word, form, find, size: () => N, rank: (i) => RANK[i] };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

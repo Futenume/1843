@@ -3,9 +3,10 @@
  *   bash tools/words/fetch.sh <集める先のフォルダ>
  *   node tools/words/build.mjs <集めたフォルダ>
  *
- * 1. chiVe（単語の意味を300この数で表したもの）のうち、よく使われる順に15万語までを見て、小説に向く語を2万6千語ほど選ぶ
- * 2. どの語にも共通する向きを引いて、300この数を64こに減らし（主成分分析）、1つを4ビットにする（約83万バイト）
+ * 1. chiVe（単語の意味を300この数で表したもの）のうち、よく使われる順に15万語までを見て、小説に向く語を3万語ほど選ぶ
+ * 2. どの語にも共通する向きを引いて、300この数を64こに減らし（主成分分析）、1つを4ビットにする
  * 3. 本文の中で語を見つけるための、活用の種類と、ほかの書き方（昇る・登る＝上る、きちょうめん＝几帳面）を付ける（SudachiDict）
+ * 4. gzip で縮めて、1MB ほどにする
  */
 import { readFileSync, writeFileSync, openSync, readSync, closeSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -21,7 +22,7 @@ const DROP = new Set('ます てる せる おる ない よる なる ある �
 // ───── 品詞・活用の種類・ほかの書き方（SudachiDict の small_lex.csv）─────
 // 1行：見出し,左,右,費用,見出し（表示）,品詞1〜4,活用型,活用形,読み,正規化した書き方,…　chiVe の語は、この「正規化した書き方」でそろえてある
 const kind = new Map(); const other = new Map(); const hira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96));
-const GODAN = 'わかがさたなばまら'; const ROW = { カ: 1, ガ: 2, サ: 3, タ: 4, ナ: 5, バ: 6, マ: 7, ラ: 8, ワア: 0 }; // 五段の行 → 2〜10
+const ROW = { カ: 1, ガ: 2, サ: 3, タ: 4, ナ: 5, バ: 6, マ: 7, ラ: 8, ワア: 0 }; // 五段の行 → 2〜10
 const classOf = (r) => {
   const [p1, p2, p3, , type, form] = r.slice(5, 11);
   if (p1 === '動詞') { if (!/^終止形/.test(form) || /文語/.test(type)) return null; if (/一段/.test(type)) return 1; const m = /^五段-(.+)行/.exec(type); return m && ROW[m[1]] != null ? 2 + ROW[m[1]] : null; }

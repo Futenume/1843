@@ -107,17 +107,17 @@
 
   /**
    * 全話を調べて、設定ひとつずつの様子をまとめる。途中でやめたら null。前に調べて、本文も設定も変わっていない話は、調べ直さない。
-   * opt.live … まだ続けてよいか　opt.tick({ no, title, part 0〜1, wait … 言葉の意味のデータを待っている }) … 途中の知らせ　opt.enabled … 設定チェックの項目のオン・オフ
+   * opt.live … まだ続けてよいか　opt.tick({ no, title, part 0〜1, wait … 言葉の意味のデータを待っている, near … 意味の近い文を探している }) … 途中の知らせ　opt.enabled … 設定チェックの項目のオン・オフ
    */
   async function sweep(p, opt) {
     const o = opt || {}; await load(); const words = meanings(); const list = p.chapters.slice(); const total = list.reduce((a, c) => a + (c.body || '').length + 200, 0) || 1; let done = 0; const got = [];
     for (let i = 0; i < list.length; i++) {
-      const c = list[i]; const size = (c.body || '').length + 200; const tell = (x) => { if (o.tick) o.tick({ no: i + 1, title: c.title || '', part: (done + x * size) / total }); }; tell(0);
+      const c = list[i]; const size = (c.body || '').length + 200; const tell = (x) => { if (o.tick) o.tick({ no: i + 1, title: c.title || '', part: 0.9 * (done + x * size) / total }); }; tell(0);
       const r = await read(p, c, c.body || '', { wide: true, live: o.live, tick: tell }); if (!r) return null; if (!r.part) { await rest(); if (o.live && !o.live()) return null; r.part = partOf(p, book, r); }
       got.push({ c, r }); done += size; if (i % 8 === 7) await rest(); if (o.live && !o.live()) return null;
     }
-    if (!nearReady()) { if (o.tick) o.tick({ no: list.length, title: '', part: 1, wait: true }); await words; }
-    if (!book || (o.live && !o.live())) return null; const b = book; const close = nearReady() ? await closest(b, got, o.live) : null; if (book !== b || (o.live && !o.live())) return null;
+    if (!nearReady()) { if (o.tick) o.tick({ no: list.length, title: '', part: 0.9, wait: true }); await words; }
+    if (!book || (o.live && !o.live())) return null; const b = book; const close = nearReady() ? await closest(b, got, o.live, (x) => { if (o.tick) o.tick({ no: list.length, title: '', part: 0.9 + 0.1 * x, near: true }); }) : null; if (book !== b || (o.live && !o.live())) return null;
     return gather(p, b, got, o.enabled || {}, close);
   }
 
@@ -134,16 +134,17 @@
    * 設定ごとに、同じ言葉を使っていなくても、言葉の意味が近い文を集める。途中でやめたら null。
    * 返すもの：設定の番号 → [{ g 話の順, l 文, n 近さ, mine 設定の言葉, word 文の言葉, s, e その場所 }]（近い順に12まで）
    */
-  async function closest(b, got, live) {
+  async function closest(b, got, live, tell) {
     const rs = got.map((x) => x.r); if (near && near.b === b && near.rs.length === rs.length && near.rs.every((r, i) => r === rs[i])) return near.map;
     const W = NS.WordNear; const F = NS.CrossFind; let t0 = now(); const go = async () => { if (now() - t0 < SLICE) return true; await rest(); t0 = now(); return book === b && (!live || live()); };
     const all = []; const from = []; const post = new Map(); // 文、その話の順、言葉 → 出てくる文の番号
     for (let g = 0; g < rs.length; g++) for (const l of rs[g].lines) { if (!l.w) { l.w = F.plain(l.str, l.names); if (!(all.length & 31) && !(await go())) return null; } for (let i = 0; i < l.w.length; i += 3) { const x = post.get(l.w[i]); if (x) x.push(all.length); else post.set(l.w[i], [all.length]); } all.push(l); from.push(g); }
     const used = [...post.keys()]; const at = new Int32Array(W.size()).fill(-1); used.forEach((v, i) => { at[v] = i; }); const max = Math.log(Math.max(2, all.length / 3)); const weight = Float32Array.from(used, (v) => 0.4 + 0.6 * Math.min(1, Math.log(all.length / post.get(v).length) / max)); // 本文によく出る言葉は、軽くする
     const memo = new Map(); const rowOf = (a) => { let x = memo.get(a); if (!x) { const r = W.row(a, used); const hot = []; for (let i = 0; i < r.length; i++) { r[i] *= weight[i]; if (r[i] >= LOOK.near) hot.push(i); } x = { a, r, hot }; if (memo.size > 120) memo.clear(); memo.set(a, x); } return x; };
-    const map = Object.create(null); const stamp = new Int32Array(all.length); let turn = 0; const before = (x, y) => y.n - x.n || x.i - y.i;
-    for (const it of listOf(b).items) {
-      if (EXACT.test(it.field) || (!it.owner && EXACT_WORLD.test(it.label))) continue; const s = wordsIn(b, it); if (!s.length) continue; const rows = []; for (const a of s) { rows.push(rowOf(a)); if (!(await go())) return null; } turn++; const top = [];
+    const map = Object.create(null); const stamp = new Int32Array(all.length); let turn = 0; const before = (x, y) => y.n - x.n || x.i - y.i; const items = listOf(b).items; let no = 0;
+    for (const it of items) {
+      if (!(++no & 15)) tell(no / items.length);
+      if (EXACT.test(it.field) || (!it.owner && EXACT_WORLD.test(it.label))) continue; const { w: s, as } = wordsIn(b, it); if (!s.length) continue; const rows = []; for (const a of s) { rows.push(rowOf(a)); if (!(await go())) return null; } turn++; const top = [];
       // 年表の出来事は、それにかかわる人の出てくる文だけを見る（だれも出てこない出来事は、世界の決まりと同じに見る）
       const ev = it.field === 'timeline' ? b.K.events.find((e) => e.i === it.at) : null; const whose = it.owner ? [it.owner] : ev && ev.ents.length ? ev.ents : null; const line = it.owner ? LOOK.near : LOOK.world;
       // いちばん近い言葉が LOOK.near より遠い文は、文としても届かない。だから、近い言葉の出てくる文だけを見ればよい
@@ -152,14 +153,14 @@
         let hi = 0; let sum = 0; let k = 0; let mine = 0; for (const { a, r } of rows) { let m = 0; for (let j = 0; j < l.w.length; j += 3) { const y = r[at[l.w[j]]]; if (y > m) { m = y; if (y > hi) { hi = y; k = j; mine = a; } } } sum += m; }
         const z = { i, n: (hi + 0.5 * sum / rows.length) / 1.5 * SHARE[who], k, mine }; if (z.n < line || (top.length === 12 && before(z, top[11]) > 0)) return; top.push(z); top.sort(before); if (top.length > 12) top.length = 12;
       })));
-      if (top.length) map[it.id] = top.map(({ i, n, k, mine }) => { const l = all[i]; const g = from[i]; const [s1, e1] = rs[g].back(l.base + l.w[k + 1], l.base + l.w[k + 2]); return { g, l, n, mine: W.word(mine), word: W.word(l.w[k]), s: s1, e: e1 }; }); if (!(await go())) return null;
+      if (top.length) map[it.id] = top.map(({ i, n, k, mine }) => { const l = all[i]; const g = from[i]; const [s1, e1] = rs[g].back(l.base + l.w[k + 1], l.base + l.w[k + 2]); return { g, l, n, mine: as[s.indexOf(mine)], word: W.form(l.w[k], l.str.slice(l.w[k + 1], l.w[k + 2])), s: s1, e: e1 }; }); if (!(await go())) return null;
     }
     near = { b, rs, map }; return map;
   }
-  /** 設定の文の、中身の言葉（持ち主の名前は除く） */
+  /** 設定の文の、中身の言葉（持ち主の名前は除く）。w … 語の番号　as … 設定に書いてある書き方で、言い切りの形にしたもの */
   function wordsIn(b, it) {
     const m = b.words || (b.words = new Map()); let l = m.get(it.id); if (l) return l; let t = it.text.replace(/（呼び方：[^）]*）/g, ''); [it.owner, it.to].forEach((id) => { if (id) b.K.names(id).forEach((n) => { if (n) t = t.split(n).join('＿'); }); });
-    const w = NS.CrossFind.plain(t); l = []; for (let i = 0; i < w.length; i += 3) l.push(w[i]); m.set(it.id, l); return l;
+    const w = NS.CrossFind.plain(t); l = { w: [], as: [] }; for (let i = 0; i < w.length; i += 3) { l.w.push(w[i]); l.as.push(NS.WordNear.form(w[i], t.slice(w[i + 1], w[i + 2]))); } m.set(it.id, l); return l;
   }
 
   /** 一覧にする設定（人物などの名前そのものも、1つの設定とみなす）と、その引き方 */
