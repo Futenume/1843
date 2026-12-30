@@ -2334,6 +2334,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .pen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .pen-now { font-size: 16px; }
 .pen-edit .bk-notes { line-height: 1.7; }
+@media (pointer: coarse) { .pen-go, .pen-edit :is(.input, label.check) { min-height: 44px; } }
 .dp-from { padding-top: 12px; border-top: 1px solid var(--line); }
 .dp-from p { margin: 0; color: var(--ink-2); line-height: 1.7; }
 @media (pointer: coarse) {
