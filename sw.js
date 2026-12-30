@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '1e703186dd18';
+const VERSION = 'a60adb456dbe';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "d58a99df448515be",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "15e355ea175ccc7c",
-  "js/version.js": "ec54b48e2c647314",
+  "js/version.js": "1bd0b857b51d3118",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -85,7 +85,7 @@ const FILES = {
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
   "js/views/map-far.js": "efbe5d03856b2a19",
-  "js/views/map-zoom.js": "cbbbff6e0040955b",
+  "js/views/map-zoom.js": "ca9fec7751cb27bc",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
   "js/views/map.js": "908f8a9a62c76613",
@@ -121,9 +121,9 @@ const FILES = {
   "js/crosslife.js": "4b50db6931b3ee05",
   "js/crosscheck.js": "cdd842f26147dd44",
   "js/crossfind.js": "26ce87f5d898edae",
-  "js/realmap.js": "0c2843244817e4fb",
-  "js/realzoom.js": "8231d206c0246a73",
-  "js/realwork.js": "03204215efb51c99",
+  "js/realmap.js": "0225580faa021877",
+  "js/realzoom.js": "2560d9098769216c",
+  "js/realwork.js": "030a0115bd599ca6",
   "privacy.html": "7a25a901e10a14e3",
   "js/vendor/THIRD_PARTY_LICENSES.txt": "1ced9e30482bc855",
   "icons/icon-192.png": "f607e8c4b492587a",
