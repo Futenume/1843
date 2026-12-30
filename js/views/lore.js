@@ -1486,7 +1486,7 @@
         globe ? h('div', null, `大きさ：直径 約${UI.fmtNum(pl.diameter)}km・一周 約${UI.fmtNum(pl.circumference)}km・表面積 約${pl.areaText}（地球の${pl.areaRatio}倍）`) : null,
         globe ? h('div', null, `地平線まで：約${pl.horizon}km（地球は約4.5km）・星の重さの密度：地球の${pl.densityRatio}倍（約${pl.density}g/cm³）`) : null,
         h('div', null, `空気：${W.airText(s)}`),
-        h('div', null, `一年＝${UI.fmtNum(Math.round(s.yearDays * 10) / 10)}日 × ${Math.round(s.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${s.gravity}倍（体重60kgの人が${Math.round(60 * s.gravity)}kgぶんの重さに感じる）`)]);
+        h('div', null, `一年＝${UI.fmtNum(Math.round(s.yearDays * 10) / 10)}日 × ${Math.round(s.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は${s.gravity === 1 ? '地球と同じ' : `地球の${s.gravity}倍（体重60kgの人が${Math.round(60 * s.gravity)}kgぶんの重さに感じる）`}`)]);
     };
     // 主人公（どこから来たか）。人物の「出自」の欄と同じもの
     const heroBox = () => {
@@ -1509,19 +1509,28 @@
     };
     const renderIssues = () => {
       clear(issuesBox);
-      const list = W.settingIssues(p);
-      if (!W.isOtherWorld(st) && !list.length) return;
-      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : '設定の確かめ：食い違いは見つかりません'));
-      if (!list.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
-      issuesBox.appendChild(h('ul', { class: 'stage-issue-list' }, list.map((it) => {
+      const all = W.settingIssues(p, { all: true });
+      const list = all.filter((it) => !it.fine);
+      const done = all.length - list.length; // 「これでよい」にした知らせ
+      if (!W.isOtherWorld(st) && !all.length) return;
+      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : done ? '設定の確かめ：ほかに、食い違いは見つかりません' : '設定の確かめ：食い違いは見つかりません'));
+      if (!all.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
+      const setFine = (keys) => { if (keys.length) st.fine = keys.slice(-200); else delete st.fine; touch(); renderIssues(); };
+      const focusOn = (i) => { const l = issuesBox.querySelectorAll('.stage-ok'); const b = l[Math.min(i, l.length - 1)] || issuesBox.querySelector('.stage-fine .btn'); if (b) b.focus({ preventScroll: true }); };
+      issuesBox.appendChild(h('ul', { class: 'stage-issue-list' }, list.map((it, i) => {
         const e = it.entryId ? p.entries.find((x) => x.id === it.entryId) : null;
         const mp = it.mapId ? (p.maps || []).find((x) => x.id === it.mapId) : null;
         return h('li', { class: 'stage-issue lv-' + it.level },
           h('span', { class: 'stage-lv' }, { error: '矛盾', warning: '注意', info: '参考' }[it.level]),
           h('span', null, it.message),
           e ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('lore', { id: e.id }) }, `${e.name}を開く`) : null,
-          mp ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('map', { id: mp.id }) }, `地図「${mp.name}」を開く`) : null);
+          mp ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('map', { id: mp.id }) }, `地図「${mp.name}」を開く`) : null,
+          btn('これでよい', { small: true, ghost: true, icon: 'check', class: 'stage-ok', title: 'この知らせを消す（あとで、もう一度出せます）', onClick: () => { const was = st.fine || []; setFine(was.concat(it.key)); focusOn(i); undoToast('知らせを消しました', () => { setFine(was); if (issuesBox.isConnected) focusOn(i); }); } }));
       })));
+      if (done) {
+        issuesBox.appendChild(h('div', { class: 'stage-fine' }, h('span', null, `「これでよい」にした知らせ：${done}件`),
+          btn('もう一度出す', { small: true, ghost: true, icon: 'undo', onClick: () => { setFine([]); focusOn(0); } })));
+      }
     };
     const render = () => {
       clear(body);

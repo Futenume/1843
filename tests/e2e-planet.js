@@ -1,8 +1,8 @@
 // 舞台（別の惑星など）の数字と、「設定の確かめ」の画面
 //   python3 -m http.server 8765 &   （リポジトリ直下で） のあとに  node tests/e2e-planet.js
-//   E2E_ONLY=edit,kinds で、その組だけを動かす（edit, kinds, people, look, file）
+//   E2E_ONLY=edit,kinds で、その組だけを動かす（edit, fine, kinds, people, look, file）
 // ・気圧・大きさ・重力・気温を変えると、すぐ下のまとめ（酸素・標高・水が沸く温度）と知らせが、その数字に合わせて変わる
-// ・知らせが勧める言葉を「舞台のメモ」に書くと、その知らせが消える
+// ・知らせが勧める言葉を「舞台のメモ」に書くと、その知らせが消える。「これでよい」を押しても消えて、あとで、もう一度出せる
 // ・「数字のめやす」「計算のもと」で、「質問する」の答えが開き、閉じると元の所に戻る
 // 計算そのものは tests/planet.test.js
 const { chromium } = require('playwright');
@@ -60,6 +60,7 @@ async function edit(browser) {
     const { ctx, page, errs } = await open(browser, dev); await work(page);
     ok(/酸素は地球の平地と同じ・水は約100℃で沸く/.test(await sum(page)), 'はじめは、地球と同じ空気と出る');
     ok(/食い違いは見つかりません/.test(await head(page)), 'はじめは、知らせがない');
+    ok(/重力は地球と同じ/.test(await sum(page)), '重力が1倍のときは、「地球と同じ」とだけ出る');
     await put(page, '気圧', 0.5);
     ok(/酸素は地球の平地の約50%ぶん（標高 約5,500mと同じくらい）・水は約82℃で沸く/.test(await sum(page)), '気圧を0.5倍にすると、酸素の量・標高・水が沸く温度が出る');
     let l = await list(page); ok(has(l, /^注意：この星の酸素は、地球の平地の約50%ぶん/) && has(l, /^注意：.*ユウトは、慣れても/), '酸素が足りないことを、星の人と、地球から来た人物に分けて知らせる');
@@ -70,10 +71,38 @@ async function edit(browser) {
     await put(page, '気圧', 1); await put(page, '大きさ', 0.5); l = await list(page);
     ok(has(l, /^注意：大きさ（地球の0\.5倍）に対して、重力（1倍）が強すぎます。.*約0\.82倍まで/), '小さい星に、強すぎる重力を知らせる');
     await put(page, '重力', 0.43); l = await list(page); ok(!has(l, /強すぎ|鉄でできた/), '勧めたくらいの重力にすると、その知らせが消える');
+    ok(/重力は地球の0\.43倍（体重60kgの人が26kgぶんの重さに感じる）/.test(await sum(page)), '重力を変えると、体の重さの感じ方が出る');
     await put(page, '大きさ', 1); await put(page, '重力', 1); await put(page, '平均気温', -15);
     ok(has(await list(page), /^注意：この星の平均気温は−15℃ですが、液体の水の海があります/), '−15℃で、海が凍ることを知らせる');
     await put(page, '平均気温', 15); ok(/食い違いは見つかりません/.test(await head(page)), '元の数字に戻すと、知らせがなくなる');
     ok(await page.evaluate(() => { const s = Tsuzuri.App.project.rules.setting; return s.pressure === 1 && s.size === 1 && s.gravity === 1 && s.tempC === 15; }), '入れた数字は、そのまま作品に入る');
+    ok(!errs.length, 'エラーなし ' + errs.join(' / ')); await ctx.close();
+  }
+}
+
+// ───────────────────────── 「これでよい」で消す ─────────────────────────
+async function fine(browser) {
+  for (const [name, dev] of [['スマートフォン', PHONE], ['パソコン', PC]]) {
+    console.log(`「これでよい」で、知らせを消す・もう一度出す（${name}）`);
+    const { ctx, page, errs } = await open(browser, dev); await work(page, { pressure: 0.5, gravity: 2.2, size: 1.5 });
+    const n0 = (await list(page)).length; const okBtn = (i) => page.locator('.stage-ok').nth(i); const back = page.locator('.stage-fine .btn'); const first = (await list(page))[0];
+    ok(n0 === 5 && await page.locator('.stage-ok').count() === n0, `どの知らせにも「これでよい」がある（${n0}件）`);
+    await okBtn(0).scrollIntoViewIfNeeded(); await press(page, okBtn(0)); await page.waitForTimeout(250);
+    let l = await list(page); ok(l.length === n0 - 1 && !l.includes(first) && new RegExp(`設定の確かめ：${n0 - 1}件`).test(await head(page)), '押すと、その知らせだけが消える');
+    ok(await page.evaluate(() => document.activeElement.matches('.stage-ok')), '次の知らせのボタンに移る');
+    ok(/「これでよい」にした知らせ：1件/.test(await page.locator('.stage-fine').innerText()), 'いくつ消したかが、下に出る');
+    await press(page, page.locator('#toast .toast-action')); await page.waitForTimeout(250); ok((await list(page)).includes(first) && !(await page.locator('.stage-fine').count()), '「元に戻す」で戻る');
+    for (let i = 0; i < n0; i++) { await okBtn(0).scrollIntoViewIfNeeded(); await press(page, okBtn(0)); await page.waitForTimeout(150); }
+    ok(!(await list(page)).length && /ほかに、食い違いは見つかりません/.test(await head(page)), '全部消すと、「ほかに、食い違いは見つかりません」と出る');
+    ok(await page.evaluate(() => document.activeElement.matches('.stage-fine .btn')), '最後は「もう一度出す」に移る');
+    await page.evaluate(() => Tsuzuri.App.saveNow()); await page.waitForTimeout(300); await page.reload(); await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.project && document.querySelector('#view > *') && !document.getElementById('boot'), null, { timeout: 30000 });
+    await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'rules' })); await page.waitForSelector('.stage-fine'); await page.waitForTimeout(250);
+    ok(!(await list(page)).length, '開き直しても、消えたまま');
+    await page.evaluate(() => { const p = Tsuzuri.App.project; Tsuzuri.App.navigate('lore', { id: p.entries.find((e) => e.name === 'ユウト').id }); }); await page.waitForSelector('.entry-name-input'); await page.waitForTimeout(300);
+    ok(!(await page.locator('.stage-warn').count()), '人物の画面にも出ない');
+    await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'rules' })); await page.waitForSelector('.stage-fine'); await page.waitForTimeout(250);
+    await put(page, '気圧', 0.4); ok(has(await list(page), /約40%ぶん/), '数字を変えると、また確かめて知らせる'); await put(page, '気圧', 0.5); ok(!(await list(page)).length, '元の数字に戻すと、消したまま');
+    await back.scrollIntoViewIfNeeded(); await press(page, back); await page.waitForTimeout(250); ok((await list(page)).length === n0 && !(await page.locator('.stage-fine').count()), '「もう一度出す」で、全部戻る');
     ok(!errs.length, 'エラーなし ' + errs.join(' / ')); await ctx.close();
   }
 }
@@ -113,16 +142,17 @@ async function look(browser) {
   for (const [w, h, theme] of [[412, 860, 'light'], [360, 640, 'dark'], [320, 568, 'sepia'], [780, 360, 'light'], [1280, 820, 'dark']]) {
     const touch = w < 1000; console.log(`見やすさ：${w}×${h}・${theme}`);
     const { ctx, page, errs } = await open(browser, { viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch }, { theme }); await work(page, { pressure: 0.5, size: 2, tempC: -15 });
+    await press(page, page.locator('.stage-ok').first()); await page.waitForTimeout(250);
     await page.locator('.stage-help').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
     const r = await page.evaluate(() => {
       const L = (c) => { const v = (c.match(/[\d.]+/g) || []).map(Number); const f = v.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
       const back = (e) => { for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
       const ratio = (e) => { const a = L(getComputedStyle(e).color); const b = L(back(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
-      const all = [...document.querySelectorAll('.stage-summary > div, .stage-issue > span:nth-child(2), .stage-help .btn')];
-      return { low: Math.min(...all.map(ratio)), small: Math.min(...all.map((e) => parseFloat(getComputedStyle(e).fontSize))), wide: document.documentElement.scrollWidth - innerWidth, out: all.filter((e) => { const q = e.getBoundingClientRect(); return q.width && (q.left < -1 || q.right > innerWidth + 1); }).length, btn: [...document.querySelectorAll('.stage-help .btn')].map((e) => Math.round(e.getBoundingClientRect().height)) };
+      const all = [...document.querySelectorAll('.stage-summary > div, .stage-issue > span:nth-child(2), .stage-help .btn, .stage-ok, .stage-fine > span, .stage-fine .btn')];
+      return { low: Math.min(...all.map(ratio)), small: Math.min(...all.map((e) => parseFloat(getComputedStyle(e).fontSize))), wide: document.documentElement.scrollWidth - innerWidth, out: all.filter((e) => { const q = e.getBoundingClientRect(); return q.width && (q.left < -1 || q.right > innerWidth + 1); }).length, btn: [...document.querySelectorAll('.stage-help .btn, .stage-ok, .stage-fine .btn')].map((e) => Math.round(e.getBoundingClientRect().height)) };
     });
     ok(r.low >= 4.5 && r.small >= 12.5, `文字が読める（いちばん低い濃さの差 ${r.low.toFixed(1)}・いちばん小さい字 ${r.small}px）`);
-    ok(r.wide <= 0 && !r.out, '横にはみ出さない'); ok(r.btn.length === 2 && r.btn.every((x) => x >= (touch ? 44 : 26)), `ボタンの高さ ${r.btn}`);
+    ok(r.wide <= 0 && !r.out, '横にはみ出さない'); ok(r.btn.length > 4 && r.btn.every((x) => x >= (touch ? 44 : 26)), `ボタンの高さ ${r.btn}`);
     for (const [label, re] of [['数字のめやす', /星の大きさと重力は、どのくらいに/], ['計算のもと', /何をもとに計算していますか/]]) {
       const b = page.locator('.stage-help .btn', { hasText: label }); await press(page, b); await page.waitForSelector('.modal .ask-main'); await page.waitForTimeout(250);
       ok(re.test(await page.locator('.modal .ask-main').innerText()), `「${label}」で、その答えが開く`);
@@ -144,7 +174,7 @@ async function file(browser) {
   ok(/水は約82℃で沸く/.test(await sum(page)) && has(await list(page), /約50%ぶん/), '1ファイル版でも、同じ計算が出る'); ok(!errs.length, 'エラーなし ' + errs.join(' / ')); await ctx.close();
 }
 
-const ALL = { edit, kinds, people, look, file };
+const ALL = { edit, fine, kinds, people, look, file };
 (async () => {
   const browser = await chromium.launch();
   try { for (const k of Object.keys(ALL)) if (!ONLY.length || ONLY.includes(k)) await ALL[k](browser); } catch (e) { ng++; console.log('  ✗ 途中で止まりました：' + e.stack); }
