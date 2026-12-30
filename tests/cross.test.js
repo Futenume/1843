@@ -58,6 +58,11 @@ test('「確かめた」：同じ所はもう出さず、新しく出てきた�
   p.entries[0].fields.background = '南の村ノルデの生まれ。'; assert.equal(row(await sweep(p), '経歴', 'rio').state, 'look', '設定を直したら、また見てもらう'); X.confirm(p, Object.assign(row(await sweep(p), '経歴', 'rio')), true); const again = JSON.parse(JSON.stringify(p)); NS.Store.normalize(again); assert.deepEqual(again.crossOk, p.crossOk, '保存しても、残る');
   X.confirm(p, row(await sweep(p), '経歴', 'rio'), false); assert.equal(row(await sweep(p), '経歴', 'rio').state, 'look', '取り消せる');
 });
+test('ほかの所で合っていた設定でも、決められない所が残っていれば、「見てほしい」にも並べる', async () => {
+  const p = work(['「甘いものは苦手だ」とリオは言った。\n　リオは、甘いものだけは断れないと言って笑った。']); p.entries[0].fields.personality = '甘いものが苦手'; const get = async () => { const R = await sweep(p); return [row(R, '性格', 'rio'), R]; };
+  let [q, R] = await get(); assert.equal(q.state, 'same', say(R)); assert.ok(q.also); assert.deepEqual(q.looks.map((x) => x.raw), ['リオは、甘いものだけは断れないと言って笑った。']); assert.equal(R.also, R.rows.filter((x) => x.also).length); assert.ok(R.rows.every((x) => x.state === 'look' ? !x.also : x.also ? x.looks.length : !x.looks.length)); assert.ok(X.askable(R.rows).includes(q));
+  X.confirm(p, q, true); [q, R] = await get(); assert.ok(q.state === 'same' && q.ok && !q.also && !q.looks.length); p.chapters[0].body += '\n　リオは、甘いものの話になると目をそらす。'; [q] = await get(); assert.ok(q.also && q.again && q.looks.length === 1, '新しく出てきた所だけを、また並べる');
+});
 test('AI に渡すのは、決められなかった設定と、関係のありそうな文と、その前後だけ', async () => {
   const p = work([TALK, '　パン屋の朝は早い。\n　窓の外では、雨が降っている。']); const R = await sweep(p); const list = X.askable(R.rows); assert.deepEqual(list.map((q) => q.state).filter((s) => s !== 'look'), []); const ask = X.askFor(p, list);
   assert.match(ask.text, /S\d+ リオ・アルベイン（人物。別の呼び方：リオ）／性格：人見知り　→ 見る文：P\d+/); assert.match(ask.text, /P\d+［第1話］.*【村の祭りで、リオは初めて会う人たちに次々と話しかけた。】/); ['空は高い', 'パン屋', '雨が降って', '栗色', '試し'].forEach((w) => assert.ok(!ask.text.includes(w), `送らない：${w}\n${ask.text}`));

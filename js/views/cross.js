@@ -35,7 +35,7 @@
 
   const kindOf = (it) => (it.owner ? it.type : /^(?:timeline|pace|weekday)$/.test(it.field) ? 'time' : 'world');
   const placesOf = (q, state) => (state === 'hidden' ? q.hid : state === 'bad' ? q.bad.concat(q.maybe) : state === 'maybe' ? q.maybe : state === 'look' ? q.looks : state === 'same' ? q.same : []);
-  const inState = (q, state) => (state === 'hidden' ? q.hid.length > 0 : q.state === state);
+  const inState = (q, state) => (state === 'hidden' ? q.hid.length > 0 : q.state === state || (state === 'look' && q.also));
 
   // ───── 本文の所 ─────
   /** 本文の、その言葉の所へ。書き直して場所がずれていたら、近くから探す */
@@ -108,7 +108,7 @@
       open && n ? h('div', { class: 'cross-ats' }, all.slice(0, max).map((x) => placeBox(q, x, st)),
         all.length > max ? btn(`もっと見る（あと${all.length - max}）`, { small: true, ghost: true, onClick: () => { keep.more.add(id); draw(id); } }) : null,
         (all.length <= max && n > all.length) ? h('p', { class: 'note-sub' }, `ほかに${UI.fmtNum(n - all.length)}か所あります。`) : null) : null,
-      st === 'look' && open ? h('div', { class: 'row wrap cross-foot' }, q.again ? h('span', { class: 'note-sub' }, '前に確かめたあとに、新しく出てきた所です。') : q.ai && q.ai.v === 'q' ? h('span', { class: 'note-sub' }, 'AI にも、決められませんでした。') : null, btn('確かめた', { icon: 'check', small: true, title: '読んで、設定どおりだと確かめた（設定を書き直すと、また出ます）', onClick: () => confirmRow(q, true) })) : null,
+      st === 'look' && open ? h('div', { class: 'row wrap cross-foot' }, q.again ? h('span', { class: 'note-sub' }, '前に確かめたあとに、新しく出てきた所です。') : q.ai && q.ai.v === 'q' ? h('span', { class: 'note-sub' }, 'AI にも、決められませんでした。') : q.also ? h('span', { class: 'note-sub' }, q.state === 'same' ? 'ほかの所は、設定どおりでした。' : 'ほかの所に、食い違いがありそうです。') : null, btn('確かめた', { icon: 'check', small: true, title: '読んで、設定どおりだと確かめた（設定を書き直すと、また出ます）', onClick: () => confirmRow(q, true) })) : null,
       st === 'same' && q.ok ? h('div', { class: 'row wrap cross-foot' }, h('span', { class: 'note-sub' }, '自分で確かめた'), btn('取り消す', { small: true, ghost: true, onClick: () => confirmRow(q, false) })) : st === 'same' && q.ai && q.ai.v === 'o' && !q.same.length ? h('div', { class: 'row wrap cross-foot' }, h('span', { class: 'note-sub cross-why' }, `AI の見立て：${q.ai.why}`), btn('取り消す', { small: true, ghost: true, onClick: () => dropAi(q) })) : null);
   }
   /** 人物などの1人分（世界観ルールと年表は、それぞれ1つにまとめる） */
@@ -131,7 +131,7 @@
       R.off.length ? `オフにしている項目（${R.off.map((id) => (NS.Consistency.RULE_MAP[id] || {}).name || id).join('・')}）は、知らせていません。` : '')]);
   }
   function drawChips(rows) {
-    clear(V.chips); clear(V.kinds); const R = keep.res; if (!R) return; const hid = rows.filter((q) => q.hid.length).length; const n = Object.assign({ hidden: hid }, R.counts);
+    clear(V.chips); clear(V.kinds); const R = keep.res; if (!R) return; const hid = rows.filter((q) => q.hid.length).length; const n = Object.assign({ hidden: hid }, R.counts); n.look += R.also;
     if (!keep.state || (keep.state === 'hidden' && !hid)) keep.state = X.STATES.find((s) => n[s]) || 'none';
     const pick = (k, v) => { if (keep[k] === v && k === 'state') return; keep[k] = keep[k] === v ? '' : v; keep.page = PAGE; draw(); };
     X.STATES.concat(hid ? ['hidden'] : []).forEach((s) => V.chips.appendChild(h('button', { type: 'button', class: `chip cross-chip is-${s}` + (keep.state === s ? ' active' : ''), 'aria-pressed': String(keep.state === s), dataset: { state: s }, onclick: () => pick('state', s) }, h('i', { 'aria-hidden': 'true' }), STATE[s][0], h('b', null, UI.fmtNum(n[s])))));
@@ -142,7 +142,8 @@
   }
   function drawList(rows) {
     clear(V.list); if (!keep.res) return; const now = rows.filter((q) => inState(q, keep.state) && (!keep.type || kindOf(q.it) === keep.type));
-    // 「見てほしい」は、関係がはっきりしているものから
+    // 「見てほしい」は、まだどこも決まっていない設定から（ほかの所で分かった設定は、そのあと）
+    if (keep.state === 'look') now.sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0));
     const show = now.slice(0, keep.page); const groups = new Map(); show.forEach((q) => { const k = q.it.owner || kindOf(q.it); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
     V.list.appendChild(h('p', { class: 'note-say cross-about' }, now.length ? STATE[keep.state][1] : `「${STATE[keep.state][0]}」の設定は、ありません。`));
     if (keep.state === 'look' || job) { const a = aiBox(rows); if (a) V.list.appendChild(a); }
