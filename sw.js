@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '3e5b55966247';
-const DATE = '2026-12-30';
+const VERSION = '5f2bb2927e3c';
+const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "10e734e0456d87b6",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "47de6c5977b71044",
-  "js/version.js": "37c4ca772e49fb1f",
+  "js/version.js": "fdc97220cd8b137e",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -120,7 +120,7 @@ const FILES = {
   "js/crosslife.js": "4b50db6931b3ee05",
   "js/crosscheck.js": "cdd842f26147dd44",
   "js/crossfind.js": "26ce87f5d898edae",
-  "js/realmap.js": "881c8f6932c46d0d",
+  "js/realmap.js": "0c2843244817e4fb",
   "js/realzoom.js": "8231d206c0246a73",
   "js/realwork.js": "03204215efb51c99",
   "privacy.html": "7a25a901e10a14e3",
