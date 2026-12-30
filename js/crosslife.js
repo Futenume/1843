@@ -17,6 +17,7 @@
     /** その文の話題（「湖竜は、…」「村には、…」）が、その設定のものか */
     const topic = (S, f, pos) => {
       if (mine(S, f, pos, true)) return true; if (!f.owner) { near(S, f, 1); return true; }
+      { const o = J.owner(S, chunkAt(S.C, pos), { types: f.types }); if (o && o.id && o.id !== f.owner && /^(?:pos|rel|adn)$/.test(o.how)) return false; } // 「素手で切符をつかんだ湊を、駅長が」：湊のこと
       const c = S.C.find((q) => q.ent === f.owner && /^(?:は|が|も|には|では|にも|でも)/.test(q.t || q.p)); if (!c || S.C.some((q) => q.ent && q.ent !== f.owner && /^(?:は|が|も)/.test(q.p))) return false;
       const n = S.C.filter((q) => q.kind === 'n' && !q.ent && q.s > c.s && q.ce <= pos && /^(?:は|が)/.test(q.p) && folk(q)).pop(); if (n) return false;
       near(S, f, 0.7); return true;
