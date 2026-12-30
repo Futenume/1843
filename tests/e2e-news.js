@@ -154,6 +154,7 @@ const AT = {
   ask: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /質問する/.test(x.textContent)) && !!document.querySelector('.ask-input'),
   prize: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^新人賞に応募する$/.test(x.textContent)) && document.querySelectorAll('.prize-item').length > 40,
   publish: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /投稿サイト用/.test(x.textContent)),
+  dateproof: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^書いた日の証拠$/.test(x.textContent)),
   map: () => Tsuzuri.App.route === 'map',
   check: () => Tsuzuri.App.route === 'lore' && /食い違い/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
   rename: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /夢筆|名前/.test(x.textContent)),
