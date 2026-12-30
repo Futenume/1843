@@ -972,7 +972,7 @@
     // 1こま目は、地図の枠と紙だけを先に見せる（開いた直後の待ちを短く）。地形は次のこまから描く
     const here = () => requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
     const H0 = M.H.slice(); const B0 = M.B.slice(); let n = 0; let last = null;
-    job.stop = NS.MapLand.paint({ map: M.map, H: H0, B: B0, res: M.res, w: iw, h: ih }, {
+    job.stop = NS.MapLand.paint({ key: ZOOM.landKey(M), map: M.map, H: H0, B: B0, res: M.res, w: iw, h: ih, mask: true, raw: true, fields: true }, {
       band: (y0, y1, img, mask) => {
         if (job.cancel || !M) return;
         M.img.data.set(img, y0 * iw * 4); M.maskImg.data.set(mask, y0 * iw * 4); n += y1 - y0;

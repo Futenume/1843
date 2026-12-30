@@ -117,7 +117,7 @@
       } else free(take(m));
       give(m, d); const s = m.sheet = d.sheet;
       m.zoom = b.zoom / s.f; m.ox = b.ox + s.X0 * CELL * m.zoom; m.oy = b.oy + s.Y0 * CELL * m.zoom;
-      m.sel = sel; fresh(m); if (Q.spare !== d) forget(); Q.spare = null; Q.fine = null;
+      m.sel = sel; fresh(m); if (Q.spare !== d) forget(); Q.spare = null; quit(Q);
       kit.draw(true);
       if (had || found) kit.renderInspector();
       kit.updateHint();
@@ -208,8 +208,8 @@
       if (!Q) return; if (Q.asked && Q.worker) Q.worker.postMessage({ t: 'stop' });
       if (Q.job) { cancelAnimationFrame(Q.job.raf); free(Q.job.doc); Q.job.canvas.width = 0; Q.job = null; kit.freeLayer('sheet'); }
       if (Q.done) { free(Q.done); Q.done = null; }
-      if (Q.asked && M() && !M().low) { Q.asked = null; kit.draw(true); } // もとの地図のまま：待たせていた、細かい絵を描く
-      Q.asked = null; note('');
+      if (Q.asked && M()) { unask(); kit.draw(true); } // いまの地図のまま：待たせていた、細かい絵を描く
+      unask(); note('');
     }
     /** 描き終えた紙 Q.done を、よいときに画面に出す */
     function swap(m, w) {
@@ -228,8 +228,8 @@
       try {
         const w = NS.MapLand.crew(); const q = Q;
         w.onmessage = (e) => { if (Q === q) got(e.data); };
-        w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); if (Q !== q) return; w.terminate(); q.worker = null; q.slow = true; q.sent = ''; q.asked = null; L.gen = null; L.ask = null; again(0); };
-        Q.worker = w; Q.sent = ''; if (L.own) { L.own.terminate(); L.own = null; } L.gen = null; L.ask = null;
+        w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); if (Q !== q) return; w.terminate(); q.worker = null; q.slow = true; q.sent = ''; unask(); again(0); };
+        Q.worker = w; Q.sent = '';
       } catch (e) { Q.slow = true; }
       return Q.worker || null;
     }
@@ -238,9 +238,9 @@
       Q.worker.postMessage({ t: 'map', rev: r, map: Object.assign({}, d.map, { height: null, biome: null }), H, B }, [H.buffer, B.buffer]); Q.sent = r; return r;
     }
     function ask(m, w) {
-      const no = Q.no = ++count; L.ask = null; if (Q.job || Q.done) drop(); const plan = planOf(w); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…');
+      const no = Q.no = ++count; if (Q.job || Q.done) drop(); unask(); const plan = planOf(w); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…');
       const hide = kit.hidden(m.low || m); const res = kit.coarse() ? 1.25 : 1.5;
-      if (helper()) Q.worker.postMessage({ t: 'sheet', no, rev: send(m), plan, hide, res }); else slowly(m, no, plan, hide, res);
+      if (helper()) Q.worker.postMessage({ t: 'sheet', no, rev: send(m), plan, hide }); else slowly(m, no, plan, hide, res);
     }
     /** 画面の中で計算する（1段ごとに、画面を描く間をあける） */
     async function slowly(m, no, plan, hide, res) {
@@ -269,16 +269,17 @@
       if (root(m).real.own && helper()) { send(m); q.worker.postMessage({ t: 'warm' }); }
     }
     let count = 0; // 紙の番号（地図を替えても、重ならないように）
+    /** 頼んでいた紙は、もう待たない */
+    function unask() { const a = Q.asked; Q.asked = null; if (a && a.stop) a.stop(); }
 
     function got(d) {
       const m = M(); if (!m || !m.map || Q.map !== root(m)) return;
       if (d.t === 'say') return;
-      if (!d.sheet && (d.t === 'detail' || d.of === 'detail')) { landed(d); return; }
       if (d.t === 'error') {
         // データが取り寄せられなかった（通信のない所で、はじめて拡大した）など。少しおいて、もう一度やってみる
         console.warn('くわしい地図：' + d.message);
-        if (d.of === 'detail' || (d.of === 'sheet' && (!Q.asked || Q.asked.no !== d.no))) return;
-        Q.adopting = false; Q.asked = null; Q.bad = (Q.bad || 0) + 1; if (!m.low) kit.draw(true); note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
+        if (d.of === 'sheet' && (!Q.asked || Q.asked.no !== d.no)) return;
+        Q.adopting = false; unask(); Q.bad = (Q.bad || 0) + 1; if (!m.low) kit.draw(true); note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
         if (Q.bad >= 4) { Q.off = true; return; } // 何度やっても作れない：もとの地図を大きくした絵のまま（通信が戻ったら、また試す）
         Q.wait = performance.now() + 5000 * Q.bad; again(5000 * Q.bad + 100); return;
       }
@@ -289,10 +290,21 @@
         ['stamps', 'lines', 'areas', 'labels'].forEach((k) => r[k].forEach((o) => { if (ids.has(o.id)) o.id = ids.get(o.id); })); m.sel.forEach((q) => { if (ids.has(q.id)) q.id = ids.get(q.id); });
         NS.App.touch(); Q.sent = ''; if (m.sel.length) kit.renderInspector(); again(0); return;
       }
-      if (d.t === 'detail') { const f = Q.fine; if (!f || f.no !== d.no || !m.low || m.sheet.no !== d.sheet) return; m.detail = { canvas: picture(d.img, d.pw, d.ph), x: d.x, y: d.y, w: d.w, h: d.h, res: d.res, ready: true }; f.done = true; kit.draw(true); return; }
       if (d.t !== 'sheet' || !Q.asked || Q.asked.no !== d.no) return;
-      if (d.rev !== rev(m)) { Q.asked = null; again(0); return; }
-      Q.bad = 0; draw(m, d);
+      if (d.rev !== rev(m)) { unask(); again(0); return; }
+      Q.bad = 0; if (d.img) draw(m, d); else land(d);
+    }
+    const blank = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    /** 紙の地形の絵を、画面の裏で、手分けして描いてもらう（js/views/map-land.js）。できたら、紙の絵へ */
+    function land(d) {
+      const q = Q; const a = q.asked; const s = d.sheet; d.res = kit.coarse() ? 1.25 : 1.5; d.w = Math.round(s.gw * CELL * d.res); d.h = Math.round(s.gh * CELL * d.res);
+      d.img = blank(d.w, d.h); d.mask = blank(d.w, d.h); const g = d.img.getContext('2d'); const k = d.mask.getContext('2d'); const mine = () => Q === q && q.asked === a;
+      const fail = () => { if (!mine()) return; if (q.worker) q.worker.terminate(); q.worker = null; q.slow = true; q.sent = ''; unask(); again(0); }; // 画面の側で、計算からやり直す
+      a.stop = NS.MapLand.paint({ key: 's' + d.no, map: s, H: d.H, B: d.B, res: d.res, w: d.w, h: d.h, mask: true }, {
+        band: (y0, y1, img, mask) => { NS.MapLand.put(g, img, y0, d.w, y1 - y0); NS.MapLand.put(k, mask, y0, d.w, y1 - y0); },
+        done: () => { const m = M(); if (mine() && m) { a.stop = null; draw(m, d); } }, fail,
+      });
+      if (!a.stop) fail();
     }
     /** 裏で作った絵（画素の列か、そのまま貼れる画像）→ 貼れる画像 */
     function picture(img, w, hh) {
@@ -318,7 +330,7 @@
     function step(J) {
       const m = M(); if (!Q || Q.job !== J || !m) return; const later = () => { J.raf = requestAnimationFrame(() => step(J)); };
       if (J.doc.sheet.rev !== rev(m)) { drop(); again(0); return; }
-      if (m.navigating || (m.drag && m.drag.kind !== 'pan') || m.pinch || m.job || kit.handOn(200)) { later(); return; }
+      if (m.navigating || (m.drag && m.drag.kind !== 'pan') || m.pinch || m.job || kit.handOn(80)) { later(); return; }
       const budget = kit.budget(12); if (budget <= 0) { later(); return; }
       const t0 = performance.now(); let done = false;
       while (J.shoot && performance.now() - t0 < budget) if (J.shoot.next().done) J.shoot = null;
@@ -347,52 +359,43 @@
 
     /** 紙の一部の地形を、もっとこまかく（計算は、裏で）。頼めないときは false */
     function detail(x0, y0, x1, y1, res) {
-      const m = M(); if (!Q || !m.low || !Q.worker) return false;
+      const m = M(); if (!Q || !m.low || !Q.worker || !NS.MapLand.usable()) return false; if (coming()) return true; // もうすぐ、もっとくわしい紙に替わる
       const px = (x1 - x0) * 0.25; const py = (y1 - y0) * 0.25; const rx = Math.max(0, Math.floor(x0 - px)); const ry = Math.max(0, Math.floor(y0 - py)); const rw = Math.min(m.W, Math.ceil(x1 + px)) - rx; const rh = Math.min(m.Hpx, Math.ceil(y1 + py)) - ry;
       if (rw <= 0 || rh <= 0) return true; const k = Math.min(res, Math.sqrt(5e6 / (rw * rh))); if (k < m.res * 1.15) return true;
       const f = Q.fine; if (f && f.sheet === m.sheet.no && f.res >= k * 0.85 && f.x0 <= Math.max(0, x0) && f.y0 <= Math.max(0, y0) && f.x1 >= Math.min(m.W, x1) && f.y1 >= Math.min(m.Hpx, y1)) return true;
-      const no = ++count; const sheet = m.sheet.no; Q.fine = { no, sheet, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh }; clearTimeout(Q.fineTimer); const q = Q;
-      q.fineTimer = setTimeout(() => { if (Q === q && q.worker && q.fine && q.fine.no === no) q.worker.postMessage({ t: 'detail', no, sheet, x0: rx, y0: ry, w: rw, h: rh, res: k }); }, 160); return true;
+      quit(Q); const f2 = Q.fine = { sheet: m.sheet.no, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, timer: 0, stop: null }; const q = Q;
+      f2.timer = setTimeout(() => {
+        const n = M(); if (Q !== q || q.fine !== f2 || !n || !n.low || n.sheet.no !== f2.sheet) return;
+        f2.stop = grain('s' + f2.sheet, n, f2, (pic) => { const t = M(); if (Q !== q || q.fine !== f2 || !t || !t.low || t.sheet.no !== f2.sheet) return; f2.stop = null; f2.done = true; t.detail = pic; kit.draw(true); });
+      }, 160); return true;
     }
 
     // ───── もとの地図の、細かい地形（空想の地図も） ─────
-    /**
-     * own … この地図だけの作業場（くわしい地図のある地図では、そちらの作業場 Q.worker を使う）、gen … 渡してある地形の版、
-     * ask … 頼んでいる所、map … どの地図の控えか、off … 使えない
-     */
-    const L = { own: null, gen: null, ask: null, map: null, off: false };
-    function landClear() { if (L.own) L.own.terminate(); L.own = null; L.gen = null; L.ask = null; L.map = null; }
-    function landCrew() {
-      if (Q && Q.worker) return Q.worker; if (L.own || L.off) return L.own;
-      try {
-        const w = NS.MapLand.crew();
-        w.onmessage = (e) => { if (L.own === w) landed(e.data); };
-        w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); if (L.own !== w) return; landClear(); L.off = true; kit.draw(true); };
-        L.own = w; L.gen = null;
-      } catch (e) { L.off = true; }
-      return L.own;
+    /** こまかい地形を頼むのを、やめる。a … { fine } を持つ物 */
+    function quit(a) { const f = a.fine; a.fine = null; if (!f) return; clearTimeout(f.timer); if (f.stop) f.stop(); }
+    /** 地図 d の、f（x0, y0, x1, y1）の地形を、こまかさ f.res で描いてもらい、1枚の絵にして ok に渡す。返り値：とりやめる関数 */
+    function grain(key, d, f, ok) {
+      const w = Math.ceil((f.x1 - f.x0) * f.res); const hh = Math.ceil((f.y1 - f.y0) * f.res); const c = blank(w, hh); const g = c.getContext('2d');
+      return NS.MapLand.paint({ key, map: d.map, H: d.H, B: d.B, res: f.res, x: f.x0, y: f.y0, w, h: hh }, {
+        band: (y0, y1, img) => NS.MapLand.put(g, img, y0, w, y1 - y0),
+        done: () => ok({ canvas: c, x: f.x0, y: f.y0, w: w / f.res, h: hh / f.res, res: f.res, ready: true }), fail: () => kit.draw(true), // 次からは、画面の側で
+      });
     }
+    const L = { fine: null, map: null }; // もとの地図の分：fine … 頼んでいる所、map … どの地図の控えか
+    function landClear() { quit(L); L.map = null; }
     /** もとの地図の (x0, y0)〜(x1, y1) の地形を、こまかさ res で、画面の裏で描いてもらう。頼めないときは false（画面の側で、少しずつ描く） */
     function fine(x0, y0, x1, y1, res) {
-      const m = M(); if (m.low) return false; if (L.map !== m.map) { if (L.map) landClear(); L.map = m.map; }
-      const w = landCrew(); if (!w) return false; const gen = m.terrainGen || 0;
+      const m = M(); if (m.low || !NS.MapLand.usable()) return false; if (L.map !== m.map) { landClear(); L.map = m.map; } const gen = m.terrainGen || 0;
       const px = (x1 - x0) * 0.25; const py = (y1 - y0) * 0.25; const rx = Math.max(0, Math.floor(x0 - px)); const ry = Math.max(0, Math.floor(y0 - py)); const rw = Math.min(m.W, Math.ceil(x1 + px)) - rx; const rh = Math.min(m.Hpx, Math.ceil(y1 + py)) - ry;
       if (rw <= 0 || rh <= 0) return true; const k = Math.min(res, Math.sqrt(5e6 / (rw * rh))); if (k < m.res * 1.15) return true;
-      const a = L.ask; if (a && a.gen === gen && a.res >= k * 0.85 && a.x0 <= Math.max(0, x0) && a.y0 <= Math.max(0, y0) && a.x1 >= Math.min(m.W, x1) && a.y1 >= Math.min(m.Hpx, y1)) return true;
-      const no = ++count; const q = L.ask = { no, gen, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, w };
-      setTimeout(() => {
-        const n = M(); if (L.ask !== q || !n || n.low || n.map !== L.map) return; if ((n.terrainGen || 0) !== gen) { L.ask = null; kit.draw(true); return; }
-        if (L.gen !== gen) { const H = n.H.slice(); const B = n.B.slice(); const { gw, gh, cell, seed, style, region } = n.map; w.postMessage({ t: 'land', gen, map: { gw, gh, cell, seed, style, region }, H, B }, [H.buffer, B.buffer]); L.gen = gen; }
-        w.postMessage({ t: 'detail', no, sheet: 0, x0: rx, y0: ry, w: rw, h: rh, res: k });
-      }, 160);
+      const a = L.fine; if (a && a.gen === gen && a.res >= k * 0.85 && a.x0 <= Math.max(0, x0) && a.y0 <= Math.max(0, y0) && a.x1 >= Math.min(m.W, x1) && a.y1 >= Math.min(m.Hpx, y1)) return true;
+      quit(L); const f = L.fine = { gen, res: k, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, timer: 0, stop: null };
+      const live = () => { const n = M(); if (L.fine !== f || !n || n.low || n.map !== L.map) return null; if ((n.terrainGen || 0) !== gen) { quit(L); kit.draw(true); return null; } return n; };
+      f.timer = setTimeout(() => { const n = live(); if (n) f.stop = grain(landKey(n), n, f, (pic) => { const t = live(); if (!t) return; f.stop = null; t.detail = pic; kit.draw(true); }); }, 160);
       return true;
     }
-    /** もとの地図の、細かい地形ができた */
-    function landed(d) {
-      const m = M(); const a = L.ask; if (!m || !a || a.no !== d.no) return; if (d.t === 'error') { L.ask = null; L.off = true; kit.draw(true); return; }
-      if (d.t !== 'detail' || m.low || m.map !== L.map) return; if ((m.terrainGen || 0) !== a.gen) { L.ask = null; kit.draw(true); return; }
-      m.detail = { canvas: picture(d.img, d.pw, d.ph), x: d.x, y: d.y, w: d.w, h: d.h, res: d.res, ready: true }; kit.draw(true);
-    }
+    /** もとの地図の、いまの地形の版（同じなら、裏の作業場に、もう渡してある） */
+    const landKey = (m) => 'b' + m.map.id + ':' + (m.terrainGen || 0);
 
     // ───── 紙のまわり：もとの地図の絵を、同じ場所に同じ大きさで敷く ─────
     /** g … 画面の画素のままの向きで（呼ぶ側が、あとで元に戻す） */
@@ -507,7 +510,7 @@
       }, 300);
     }
     function close() {
-      landClear(); L.off = false; if (!Q) return; const m = M(); const q = Q; clearTimeout(q.timer); clearTimeout(q.fineTimer); clearTimeout(q.noteTimer); if (q.worker) q.worker.terminate();
+      landClear(); if (!Q) return; const m = M(); const q = Q; clearTimeout(q.timer); clearTimeout(q.noteTimer); quit(q); unask(); if (q.worker) q.worker.terminate();
       if (q.job) { cancelAnimationFrame(q.job.raf); kit.freeLayer('sheet'); }
       q.ears.forEach((off) => off()); Q = null;
       if (m && m.low) { kit.halt(); give(m, m.low); m.low = null; m.sheet = null; }
@@ -532,7 +535,7 @@
     /** 数え方 a（place() で控えたもの）の座標 → いま見せている地図の座標 */
     function mover(a) { return (x, y) => toSheet(...(a ? [(x + a.X0 * CELL) / a.f, (y + a.Y0 * CELL) / a.f] : [x, y])); }
 
-    return { open, close, wish, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, fine, drawing, coming, wanted, tool, away, limits, toSheet, place, mover, fixed, inside, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming() || !!Q.adopting, busy: M() ? busy(M()) : '', sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
+    return { open, close, landKey, wish, tick, wheel, look: () => { if (Q) again(0); }, leave, withBase, pane, bar, backdrop, commit, snap, restore, detail, fine, drawing, coming, wanted, tool, away, limits, toSheet, place, mover, fixed, inside, isDeep, deepRow, ground: earth, base: () => { const m = M(); return m && m.low ? m.low.map : (m && m.map) || null; }, state: () => (Q ? { ready: Q.ready, off: !!Q.off, slow: !!Q.slow, waiting: coming() || !!Q.adopting, busy: M() ? busy(M()) : '', sheet: M() && M().low ? { no: M().sheet.no, k: M().sheet.k, X0: M().sheet.X0, Y0: M().sheet.Y0, gw: M().sheet.gw, gh: M().sheet.gh } : null } : null) };
   }
 
   NS.MapZoom = { make, load, stampsOf, TOOLS };
