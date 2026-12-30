@@ -2195,12 +2195,12 @@
     const meIs = (w, me, dlg) => { if (!me) return null; if (w === '自分') return mine1(me, '自分') || me === I && word1 === '自分' ? me : null; return !dlg && me === I || !str(K.byId[me].fields.firstPerson) || mine1(me, w) ? me : null; };
     const pronoun = (w, me, dlg) => (J.ME.test(w) ? meIs(w, me, dlg) : w === '彼女' ? lastF && lastF.id : w === '彼' ? lastM && lastM.id : null);
 
-    /** 台詞をひとつ */
-    const dialogue = (d) => {
+    /** 台詞をひとつ（tag … 台詞の外の「と、宗太は千代をからかった」に出てくる人。話し手か、話の相手） */
+    const dialogue = (d, tag) => {
       const who = sp.get(d.start) || null; let t = null; const list = T.innerSentences(m, d); const scold = /^[」』]?(?:と|って)(?:、)?[^。「」『』]{0,24}?(?:を(?:、)?(?:[^、。]{0,4})?(?:怒鳴|叱|しか[りっ]|たしなめ|からか|褒め|ほめ|なだめ|励ま|慰め|責め|罵|なじ|冷やか|おだて|諭|気遣|いたわ|急か|せか)|に(?:、)?(?:[^、。]{0,4})?(?:注意|文句|説教|言い聞か|怒鳴|意見し|小言|言って聞か))/.test(m.slice(d.innerEnd, d.innerEnd + 44)); let ask = false; const was = asked;
       list.forEach((q, i) => {
         const S = base(q.start, q.end, q.text, { dlg: true, speaker: who && who.sure >= 0.6 ? who.id : null, asked: i === 0 && was, carry: t ? { id: t.id, sure: 0.75 } : who && who.sure >= 0.9 && !scold && !/[？?]|(?:か|かい|かな|かしら)$|でしょう?$|だろう?$|よね$|あなた|君|きみ|お前|おまえ|あんた|てめえ|貴様|おぬし|そなた|[あこそ]の(?:子|人|方|男|女|娘|御方|お方|者|やつ|奴)|彼|あいつ|こいつ|そいつ/.test(q.text.trim()) ? { id: who.id, sure: 0.6 } : null }); if (!S.str) return;
-        S.pron = (w) => pronoun(w, S.speaker, true); if (flash) { S.flash = true; }
+        S.pron = (w) => pronoun(w, S.speaker, true); S.tag = tag; if (flash) { S.flash = true; }
         run(S); const g = topicOf(S); if (g) t = g.id ? { id: g.id } : null; if (/いくつ|何歳|おいくつ|お?歳は|お年|年齢/.test(S.str)) ask = 'age'; else if (/血液型/.test(S.str)) ask = 'blood'; else if (/(?:誕生日|生まれ(?:た日|月)).{0,4}(?:いつ|何月|は？|は$)/.test(S.str)) ask = 'birthday'; S.M.forEach((x) => { if (x.entryId) { recent[recent.length - 1] && recent[recent.length - 1].add(x.entryId); if (x.entryId !== S.speaker) note(x.entryId); } }); crowd++;
       });
       asked = ask; if (who) { note(who.id); recent[recent.length - 1] && recent[recent.length - 1].add(who.id); }
@@ -2214,9 +2214,10 @@
         if (topic) topic.sure *= 0.75; things = things.filter((x) => (x.sure *= 0.75) > 0.3); para = q.para;
       }
       const inside = []; while (di < speech.length && speech[di].start < q.end) { if (speech[di].start >= q.start) inside.push(speech[di]); di++; }
-      if (q.kind === 'dialogue' && inside.length) { inside.forEach(dialogue); return; }
+      const tag = inside.length ? new Set(at(q.start, q.end).filter((x) => x.entryId && !inside.some((d) => x.start < d.innerEnd && x.end > d.innerStart)).map((x) => x.entryId)) : null;
+      if (q.kind === 'dialogue' && inside.length) { inside.forEach((d) => dialogue(d, tag)); return; }
       let s0 = m.slice(q.start, q.end); inside.forEach((d) => { const n = d.innerEnd - d.innerStart; s0 = s0.slice(0, d.innerStart - q.start) + DOTS.repeat(n) + s0.slice(d.innerEnd - q.start); });
-      inside.forEach(dialogue);
+      inside.forEach((d) => dialogue(d, tag));
       const S = base(q.start, q.end, s0, { carry: topic ? { id: topic.id, sure: topic.sure } : null, carries: things.map((x) => ({ id: x.id, sure: x.sure })), head, asked: false, after: m.slice(q.end, q.end + 60) }); if (!S.str) return; S.pron = (w) => pronoun(w, I);
       if (I && !S.carry && nar.kind === 'first') S.carry = { id: I, sure: 0.6 };
       // 回想の場面

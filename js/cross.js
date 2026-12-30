@@ -102,7 +102,7 @@
    * 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score。low … はっきり近い所が少ないときだけ並べる、うすい所。だれか・何かの設定だけで、手がかりの言葉があるもの）と、設定ひとつに、はじめに出す数・出せる数。
    * near … 言葉の意味の近さ（closest。world … 世界観ルールと年表は、どの文にもかかわるので、もっと近いものだけ。sure … ほかの所で「合っている」「食い違い」と分かった設定も、同じ）と、設定ひとつに出す数
    */
-  const LOOK = { score: 0.8, low: 0.5, first: 3, most: 7, near: 0.4, world: 0.5, sure: 0.5, nears: 3 };
+  const LOOK = { score: 0.8, low: 0.5, first: 3, most: 7, near: 0.32, world: 0.45, sure: 0.45, nears: 5 };
   const RULES = ['appearance', 'age', 'size', 'timeline', 'first-person', 'calls', 'name-variant', 'ng-word', 'world', 'cross-person', 'cross-thing', 'cross-world', 'cross-time'];
 
   /**
@@ -127,7 +127,7 @@
   const meanings = () => new Promise((done) => { if (!NS.WordNear || nearReady()) { done(); return; } const t = setTimeout(done, WAIT); const end = () => { clearTimeout(t); done(); }; NS.WordNear.load().then(end, end); });
   let near = null; // { b, rs, map } … 前に探した結果（設定も本文も同じ間だけ使う。「確かめた」を押すたびに、探し直さないように）
   /** 名前・数・決まった呼び方が、そのまま答えになる設定。言葉の意味の近さでは、比べられない */
-  const EXACT = /^(?:name|age|birthday|gender|firstPerson|appear|arrival|height|length|wingspan|weight|nation|parent|base|leader|members|population|kind|eyes|hair)$/;
+  const EXACT = /^(?:name|age|birthday|gender|firstPerson|appear|arrival|height|length|wingspan|weight|nation|parent|base|leader|members|population|kind)$/;
   const EXACT_WORLD = /^(?:お金|物の値段|月の名前|日付と曜日|年号|単位|(?:月|太陽)の(?:数|色)|一[日年]の長さ|一年のメモ|平均気温|重力|身長くらべ|地図の位置関係|時刻の言い方|時間の進み方|舞台の時代|使わない言葉|世界の言葉)/;
   const SHARE = [0, 0.6, 0.85, 1]; // 1 … 近くに名前がある　2 … 前の文から続いて、その人のこと　3 … 名前がその文にある
   /**
@@ -157,9 +157,11 @@
     }
     near = { b, rs, map }; return map;
   }
-  /** 設定の文の、中身の言葉（持ち主の名前は除く）。w … 語の番号　as … 設定に書いてある書き方で、言い切りの形にしたもの */
+  /** 設定資料にある名前（長い順）。言葉として読まないように、伏せるため */
+  const namesOf = (b) => b.names || (b.names = [...new Set(b.K.entries.reduce((l, e) => l.concat(b.K.names(e.id)), []))].filter((n) => n && n.length > 1).sort((x, y) => y.length - x.length));
+  /** 設定の文の、中身の言葉（名前は除く）。w … 語の番号　as … 設定に書いてある書き方で、言い切りの形にしたもの */
   function wordsIn(b, it) {
-    const m = b.words || (b.words = new Map()); let l = m.get(it.id); if (l) return l; let t = it.text.replace(/（呼び方：[^）]*）/g, ''); [it.owner, it.to].forEach((id) => { if (id) b.K.names(id).forEach((n) => { if (n) t = t.split(n).join('＿'); }); });
+    const m = b.words || (b.words = new Map()); let l = m.get(it.id); if (l) return l; let t = it.text.replace(/（呼び方：[^）]*）/g, ''); namesOf(b).forEach((n) => { t = t.split(n).join('＿'); });
     const w = NS.CrossFind.plain(t); l = { w: [], as: [] }; for (let i = 0; i < w.length; i += 3) { l.w.push(w[i]); l.as.push(NS.WordNear.form(w[i], t.slice(w[i + 1], w[i + 2]))); } m.set(it.id, l); return l;
   }
 

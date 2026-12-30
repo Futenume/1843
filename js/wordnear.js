@@ -56,7 +56,7 @@
       let end = 0;
       for (let n = Math.min(HEAD.get(s[i]) || 0, s.length - i); n > 0; n--) {
         const k = s.substr(i, n); const l = KEY.get(k); if (!l) continue; const nx = s[i + n] || ''; const x = l.find((y) => !(y & 15) || (nx && NEXT[y & 15].includes(nx))); if (x === undefined) continue; const pv = s[i - 1] || '';
-        if (!(x & 15)) { if (n === 1 && (COUNT.test(pv) || (KAN.test(pv) && TAIL.test(k)))) continue; if (HIRA.test(k) && (KAN.test(pv) || (n === 3 && nx && !EDGE.test(nx)))) continue; } // 「高いところ」の「いとこ」は拾わない
+        if (!(x & 15)) { if (n === 1 && (COUNT.test(pv) || (KAN.test(pv) && TAIL.test(k)))) continue; if (HIRA.test(k) && (KAN.test(pv) || (n < 5 && nx && !EDGE.test(nx)) || (n < 5 && /[いしっん]$/.test(k) && /[てでただ]/.test(nx)))) continue; } // 「高いところ」の「いとこ」、「ふさいで」の「夫妻」は拾わない
         if ((KATA.test(k[n - 1]) && KATA.test(nx)) || (KATA.test(k[0]) && KATA.test(pv))) continue;
         out.push(x >> 4, i, i + n); end = i + n; break;
       }

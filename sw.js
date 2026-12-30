@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'e5ffeb8662e3';
+const VERSION = '4ba473c88672';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e95780de7b89420b",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "a683601f1e04e427",
-  "js/version.js": "77516022433d1422",
+  "js/version.js": "e5031cb0b66d8265",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -55,7 +55,7 @@ const FILES = {
   "js/keepawake.js": "19e5f3eb6bcca6ef",
   "js/store.js": "d9a7112803fa0ff9",
   "js/notes.js": "1d8447b0e7af1807",
-  "js/cross.js": "67c9700e25122186",
+  "js/cross.js": "081300baabd9c110",
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "2036082c60b31311",
@@ -106,11 +106,11 @@ const FILES = {
   "js/crossact.js": "4599ca8381f765dc",
   "js/crossmore.js": "8ddef4c7ebe00d0d",
   "js/crosslife.js": "be515b49273aeeb0",
-  "js/crosscheck.js": "ebfd4da7f287c791",
-  "js/crossfind.js": "2aa901aea71d339a",
-  "js/wordnear.js": "7125b2b683bb8c07",
+  "js/crosscheck.js": "878d0f731af5dc6c",
+  "js/crossfind.js": "9bdabf4d48d6acd8",
+  "js/wordnear.js": "6061fa280500df3b",
   "privacy.html": "c35c552a2e05a028",
-  "js/vendor/THIRD_PARTY_LICENSES.txt": "2db84f25f3a7f946",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "ff0c5815b4c5789c",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -123,7 +123,7 @@ const FILES = {
  * （オフラインでも使える）。版が変わっても、中身が同じなら、取り寄せ直さない
  */
 const LATER = {
-  "data/words.bin": "c584bcb71c41ae83"
+  "data/words.bin": "6c14de045e73a64a"
 };
 const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */

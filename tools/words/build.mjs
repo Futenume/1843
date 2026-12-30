@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url)); const dir = process.argv[2
 const DIM = 64; const NOUN = 40000; // 名詞・副詞は、よく使われる順に、この順位まで（動詞・形容詞は、15万語の中のぜんぶ）
 const KAN = /[一-龠々]/; const JP = /^[一-龠々〆ヶぁ-んァ-ヴー]+$/;
 /** 近さを比べても意味のない、文を組み立てるための語 */
-const DROP = new Set('ます てる せる おる ない よる なる ある する いる 有る 為る 居る 成る 事 物 者 所 其れ 此れ 其の 此の 此処 そんな 出来る 下さる 頂く 致す 御座る 遣る 呉れる 仕舞う 貰う 無い 今 何 誰 私 僕 俺 貴方 彼 彼女 人 方 為 様 訳 筈 他 等 達 皆 ところ こと もの とき そう こう どう また 又 まだ もう とても ちょっと すごく 非常 よう つく 付く おく 掛かる 以下 以上 際 性 的 度 回 点 分 円 易い 良い 良く 是非 くらい 少し 全て 本当 簡単 可能 場合 必要'.split(' '));
+const DROP = new Set('ます てる せる おる ない よる なる ある する いる 有る 為る 居る 成る 事 物 者 所 其れ 此れ 其の 此の 此処 そんな 出来る 下さる 頂く 致す 御座る 遣る 呉れる 仕舞う 貰う 無い 今 何 誰 私 僕 俺 貴方 彼 彼女 人 方 為 様 訳 筈 他 等 達 皆 ところ こと もの とき そう こう どう また 又 まだ もう とても ちょっと すごく 非常 よう つく 付く おく 掛かる 以下 以上 際 性 的 度 回 点 分 円 易い 良い 良く 是非 くらい 少し 全て 本当 簡単 可能 場合 必要 しょう かさん ちゃん あっと かしら さして なくなる まるで 丸で そのまま いずれ かつ いらっしゃる'.split(' '));
 
 // ───── 品詞・活用の種類・ほかの書き方（SudachiDict の small_lex.csv）─────
 // 1行：見出し,左,右,費用,見出し（表示）,品詞1〜4,活用型,活用形,読み,正規化した書き方,…　chiVe の語は、この「正規化した書き方」でそろえてある
@@ -33,6 +33,8 @@ for (const l of readFileSync(join(dir, 'small_lex.csv'), 'utf8').split('\n')) {
   if (l[0] === '"') continue; const r = l.split(','); if (r.length < 13 || r[0] !== r[4]) continue; const k = classOf(r); if (k == null) continue; const base = r[12];
   if (r[4] === base && !kind.has(base)) kind.set(base, k); if (!other.has(base)) other.set(base, []); other.get(base).push([r[4], k, +r[3], hira(r[11])]);
 }
+// SudachiDict の small は「自転車」を「自転」と「車」に分けるので、ひとまとまりの名詞は、IPA辞書からも足す（文字の並びだけ）
+const whole = new Set(['Noun', 'Noun.verbal', 'Noun.adjv', 'Noun.adverbal'].flatMap((f) => new TextDecoder('euc-jp').decode(readFileSync(join(dir, 'ipadic', f + '.csv'))).split('\n').map((l) => l.slice(0, l.indexOf(','))))); const MIX = /^(?=.*[一-龠々])(?=.*[ぁ-ん])[一-龠々ぁ-んー]{3,}$/;
 const more = new Set(readFileSync(join(here, 'more.txt'), 'utf8').split('\n').filter((l) => l[0] !== '#').join(' ').split(/\s+/).filter(Boolean));
 
 // ───── chiVe を、前から順に読む（1行に、語と300この数）─────
@@ -43,7 +45,7 @@ const list = []; const rows = []; {
     while ((e = b.indexOf(10, s)) >= 0) {
       if (rank >= 0) {
         const sp = b.indexOf(32, s); const w = b.toString('utf8', s, sp); const k = kind.get(w);
-        const ok = JP.test(w) && !DROP.has(w) && !(w.length === 1 && !KAN.test(w)) && !(!k && /^[ぁ-ん]{1,2}$/.test(w)) && (k > 0 || (k === 0 && rank < NOUN) || more.has(w));
+        const ok = JP.test(w) && !DROP.has(w) && !(w.length === 1 && !KAN.test(w)) && !(!k && /^[ぁ-ん]{1,2}$/.test(w)) && (k > 0 || (rank < NOUN && (k === 0 || whole.has(w) || MIX.test(w))) || more.has(w));
         if (ok) { const v = Float32Array.from(b.toString('latin1', sp + 1, e).trim().split(' '), Number); if (v.length === 300) { list.push({ w, k: k || 0, rank }); rows.push(v); } }
       }
       rank++; s = e + 1;
@@ -85,15 +87,20 @@ const order = list.map((_, i) => i).sort((a, b) => (list[a].w < list[b].w ? -1 :
 const taken = new Set(list.map((x) => x.w)); let forms = 0; const euc = new TextDecoder('euc-jp'); const END = 'うくぐすつぬぶむる';
 // ほかの書き方は、いまの小説に出てきそうなものだけ：よく使われる漢字だけのものと、もとの書き方と同じくらいよく使われるもの（合わせて4つまで）・カタカナだけのもの・ひらがなだけのもの（短すぎるものは、ほかの言葉と見分けられないので除く）
 const usual = new Set(); for (let i = 0xb0; i <= 0xcf; i++) for (let j = 0xa1; j <= 0xfe; j++) usual.add(euc.decode(Uint8Array.of(i, j))); list.forEach((x) => { if (x.rank < 30000) [...x.w].forEach((c) => usual.add(c)); }); // JIS 第一水準の漢字と、よく使われる語の漢字
+// ひらがなだけの書き方は、助詞や活用の並びとも読めるもの（「しない」＝竹刀・「ないと」＝ナイト・「たばか」り＝謀る）を除く
+const BITS = 'し ない なく なか なけ よう ろう しょう か た たり たら たばかり だ だっ だろ から い いる いた いて いな いく いか き く け こ こう そう どう が を は も の と に へ や で で も て ても つけ つか つき っ っと って な なら なり ば ばかり れ れる られ せ せる させ ん ず ぬ さ する すれ すん すか まし ます ません ある あっ あり あろ たい たく たがる ほう ほど まで だけ くらい さえ しか より など ね よ ぞ わ え お おり おる み みる みた みて しま うち うえ う つ る り ら'.split(' ').sort((a, b) => b.length - a.length);
+const bits = (s) => { const ok = [true]; for (let i = 0; i < s.length; i++) if (ok[i]) BITS.forEach((b) => { if (s.startsWith(b, i)) ok[i + b.length] = true; }); return !!ok[s.length]; };
+const CLEAR = new Set(readFileSync(join(here, 'more.txt'), 'utf8').split('\n').filter((l) => /^#ひらがな/.test(l)).join(' ').split(/[\s：]+/)); let unclear = 0;
 const lines = order.map((i) => {
   const { w, k } = list[i]; const l = { kan: [], kata: [], hira: [] }; const own = (other.get(w) || []).filter((x) => x[1] === k && x[0] === w && x[2] > 0).map((x) => x[2]); const near = /^[ァ-ヴー]+$/.test(w) ? 99999 : own.length ? Math.min(...own) + 700 : 0;
   (other.get(w) || []).filter((x) => x[1] === k && x[0] !== w && x[2] > 0 && !taken.has(x[0])).sort((a, b) => a[2] - b[2]).forEach(([v, , cost]) => {
     if (k && v[v.length - 1] !== (k === 11 ? 'い' : k === 1 ? 'る' : END[k - 2])) return; const t = /^[ァ-ヴー]{2,}$/.test(v) ? 'kata' : /^[ぁ-んー]+$/.test(v) ? (v.length >= (k ? 4 : 3) ? 'hira' : '') : /^[一-龠々〆ヶぁ-ん]+$/.test(v) && (cost <= near || [...v].every((c) => !KAN.test(c) || usual.has(c))) ? 'kan' : '';
+    if (t === 'hira' && !CLEAR.has(v) && bits(k ? v.slice(0, -1) : v)) { unclear++; return; }
     if (t && l[t].length < (t === 'kan' ? 4 : 1) && !l[t].includes(v)) l[t].push(v);
   });
   const all = [...l.kan, ...l.kata, ...l.hira]; forms += all.length; return [w].concat(all).join('\t');
 });
-const names = Buffer.from(lines.join('\n'), 'utf8'); console.log(`　ほかの書き方 ${forms}`); const head = Buffer.alloc(16); head.write('YWN1', 0, 'latin1'); head.writeUInt32LE(n, 4); head.writeUInt32LE(DIM, 8); head.writeUInt32LE(names.length, 12);
+const names = Buffer.from(lines.join('\n'), 'utf8'); console.log(`　ほかの書き方 ${forms}（まぎらわしいひらがな ${unclear} は除いた）`); const head = Buffer.alloc(16); head.write('YWN1', 0, 'latin1'); head.writeUInt32LE(n, 4); head.writeUInt32LE(DIM, 8); head.writeUInt32LE(names.length, 12);
 const vec = Buffer.alloc(n * DIM / 2); order.forEach((i, k) => { const r = small[i]; for (let j = 0; j < DIM; j += 2) { const q = (x) => Math.round(Math.max(-lim, Math.min(lim, x)) / lim * 7) + 8; vec[k * DIM / 2 + j / 2] = q(r[j]) | (q(r[j + 1]) << 4); } });
 const out = Buffer.concat([head, names, Buffer.from(order.map((i) => list[i].k)), Buffer.from(order.map((i) => Math.min(255, Math.round(2 * 7 * Math.log2(list[i].rank + 2))))), vec]); const zip = gzipSync(out, { level: 9 }); writeFileSync(join(here, '..', '..', 'data', 'words.bin'), zip);
 console.log(`data/words.bin を作りました（${n}語・${(zip.length / 1024).toFixed(0)}KB。縮める前は、見出し ${(names.length / 1024).toFixed(0)}KB・意味 ${(vec.length / 1024).toFixed(0)}KB）`);
