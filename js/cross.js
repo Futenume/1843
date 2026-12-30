@@ -98,8 +98,8 @@
   // ───── 全話を調べる ─────
   /** 設定の様子：bad … 食い違い　maybe … 食い違いかも　look … 機械では決められない（見てほしい）　same … 合っている　none … まだ本文に出てこない */
   const STATES = ['bad', 'maybe', 'look', 'same', 'none'];
-  /** 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score）と、設定ひとつに、はじめに出す数・出せる数 */
-  const LOOK = { score: 0.8, first: 3, most: 10 };
+  /** 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score。low … はっきり近い所が少ないときだけ並べる、うすい所。だれか・何かの設定だけで、手がかりの言葉があるもの）と、設定ひとつに、はじめに出す数・出せる数 */
+  const LOOK = { score: 0.8, low: 0.5, first: 3, most: 10 };
   const RULES = ['appearance', 'age', 'size', 'timeline', 'first-person', 'calls', 'name-variant', 'ng-word', 'world', 'cross-person', 'cross-thing', 'cross-world', 'cross-time'];
 
   /**
@@ -167,7 +167,7 @@
       });
       // 機械では決められない、関係のありそうな所（もう答えの出た文は除く）
       Object.keys(r.touches).forEach((id) => {
-        const q = row[id]; if (!q) return; const l = []; r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score) l.push(at(t.start, t.end, { score: n })); });
+        const q = row[id]; if (!q) return; const l = []; r.touches[id].forEach((t) => { if ((busy[id] || []).some((x) => x.s < t.end && x.e > t.start)) return; const n = F.score(q.it, t, K, seen, count); if (n >= LOOK.score || (q.it.owner && n >= LOOK.low && t.keys.some((k) => k !== 'f:'))) l.push(at(t.start, t.end, { score: n })); });
         // 台詞と、その台詞をふくむ文のように重なる所は、関係のはっきりしている方だけにする（長い作品でも、ならべて1回見るだけで済むように）
         l.sort((x, y) => x.s - y.s || y.e - x.e); let z = null; l.forEach((x) => { if (z && x.s < z.e) { if (x.score > z.score) z = x; return; } if (z) q.looks.push(z); z = x; }); if (z) q.looks.push(z);
       });
@@ -175,7 +175,9 @@
     const ok = new Map((p.crossOk || []).map((x) => { const [k, h] = x.split(' '); return [k, h || '']; })); const ai = new Map((p.crossAi || []).map((x) => [x.k, x])); const text = new Map(got.map(({ c, r }) => [c.id, [r, new Set(c.ignored || [])]]));
     const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 };
     rows.forEach((q) => {
-      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s); q.saw = q.looks.slice(0, SAW).map((x) => hash(x.raw)).join('.'); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
+      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s);
+      // はっきり近い所（score 以上）が少ないときは、うすい所も、近い順に first 件まで並べる（黙って落とさない）
+      q.looks = q.looks.slice(0, Math.max(q.looks.filter((x) => x.score >= LOOK.score).length, LOOK.first)); q.saw = q.looks.slice(0, SAW).map((x) => hash(x.raw)).join('.'); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
       // AI の見立て。もとにした文が、もう本文に無ければ、使わない
       const a = ai.get(q.key); const [r, skip] = (a && text.get(a.c)) || []; const i = r && a.t ? r.text.indexOf(a.t) : -1; q.ai = a && (a.v === 'q' || i >= 0) ? { v: a.v, why: a.w } : null;
       if (q.ai && a.v === 'x' && q.ok) q.ai = null; else if (q.ai && a.v === 'x') { const x = { c: a.c, no: r.no, s: i, e: i + a.t.length, raw: a.t, rule: 'ai', ai: true, key: `ai|${q.key}|${hash(a.t)}`, say: `AI の見立て：${a.w}`, fix: '' }; if (skip.has(x.key)) { q.hid.push(x); q.ai.v = 'q'; } else q.maybe.push(x); } // 「無視」にした見立ては、無かったことにする
