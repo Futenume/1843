@@ -637,12 +637,13 @@ test('同じ語の繰り返し：名前の一部（黒霧の森 → 黒霧）も
   assert.equal(rules(t).filter((i) => i.ruleId === 'word-repeat').length, 1);
 });
 
-test('世界地図：いくつもの大陸・極地は海（氷は描画）・経緯線と地球規模の縮尺', () => {
+test('世界地図：いくつもの大陸・極地は海（氷は描画）・地球規模の縮尺。緯度と経度の線は、はじめは出さない', () => {
   for (const seed of [11, 42, 7]) {
     const m = MapEngine.newMap('世界', { preset: 'world', seed });
     assert.equal(m.gw, 420);
     assert.equal(m.gh, 210);
-    assert.equal(m.style.grid, 'latlon');
+    assert.equal(m.style.grid, 'none');
+    assert.equal(m.style.world, true);
     assert.ok(m.style.ice);
     assert.ok(m.style.kmPerCell > 50, '一周およそ4万kmの縮尺');
     const H = MapEngine.decodeHeights(m.height, m.gw * m.gh);
@@ -2557,6 +2558,9 @@ test('世界地図から切り出した地図：経緯の範囲・真ん中の�
   const lonOf = (x) => x / W * 360 - 180;
   const latOf = (y) => 90 - y / Hh * 180;
   const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}：${a} ≈ ${b}`);
+  // 線を出していない世界地図から切り出した地図にも、線は出さない
+  assert.equal(E.regionMap(w, Hs, Bs, { x0: 700, y0: 70, x1: 1100, y1: 230 }, { seed: 3 }).map.style.grid, 'none');
+  w.style.grid = 'latlon';
   // 世界地図そのものは星全体
   const gw0 = E.mapGeo(w);
   assert.deepEqual([gw0.lon0, gw0.lat0, gw0.lon1, gw0.lat1, gw0.whole], [-180, 90, 180, -90, true]);
@@ -2606,6 +2610,14 @@ test('世界地図から切り出した地図：経緯の範囲・真ん中の�
   near(g2.lon0, lonA, 1e-3, '孫の地図の西の端'); near(g2.lat0, latA, 1e-3, '孫の地図の北の端'); near(g2.lon1, lonB, 1e-3, '孫の地図の東の端');
   near(g2.ts, latB, 1e-3, '孫の地図の縮尺の正しい緯度');
   assert.equal(m2.style.grid, 'geo');
+  // 線の形：まっすぐで、きりのよい度数の所。地図の縁ぎりぎりには引かない
+  const lines = E.graticule(m, g); const mW = m.gw * m.cell; const mH = m.gh * m.cell;
+  assert.ok(lines.lines.length >= 6 && !lines.bent);
+  lines.lines.forEach((l) => {
+    assert.equal(l.runs.length, 1); const [[a, b], [c2, d]] = l.runs[0]; const [lo, la] = E.geoAt(m, g, a, b);
+    if (l.axis === 'lat') { assert.deepEqual([a, c2], [0, mW]); assert.equal(b, d); near(la, l.v, 1e-6, '緯度'); assert.ok(b > 3 && b < mH - 3); } else { assert.deepEqual([b, d], [0, mH]); assert.equal(a, c2); near(lo, l.v, 1e-6, '経度'); assert.ok(a > 3 && a < mW - 3); }
+  });
+  assert.deepEqual(lines.marks.map((l) => l.v), [66.56], '北緯60°あたりの地図に入るのは、北極圏の線だけ');
   near(m2.gw / m2.gh, ((g2.lon1 - g2.lon0) * Math.cos(g2.ts * Math.PI / 180)) / (g2.lat0 - g2.lat1), 0.02, '孫の地図の縦横比');
   near(E.geoRadius(m2, E.mapGeo(m2)), R, R * 0.003, '孫の地図も同じ星の大きさ');
   // 経緯線の間隔と度数の書き方
