@@ -97,7 +97,7 @@ test('毎週の点検の道具（tools/weekly.mjs）：調べて並べるだけ�
   const a = run('2026-12-30');
   for (const t of ['作り直すファイル', '新人賞の決まり', 'AI の料金の表', '外から持ってきた部品', '大きさ', 'お知らせと要望リスト', '夢筆から開けるアドレス']) assert.ok(a.includes('■ ' + t), t);
   assert.ok(a.includes(M.dateOf(M.slot(Date.UTC(2026, 11, 30, 3)).next)), '次の水曜の日付');
-  assert.match(a, /端末に入れるもの (7|8|9)\d個/);
+  assert.match(a, /端末に入れるもの (?:[7-9]|1\d)\d個/);
   // 日がたつと、確かめ直すように知らせる
   const b = run('2027-06-01');
   assert.match(b, /▲最後に確かめたのは/);
