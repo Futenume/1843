@@ -32,7 +32,7 @@
 
     /** 力の弱い端末では、作らない（地形だけの下絵で間に合わせる） */
     const weak = () => (navigator.deviceMemory || 4) < 2 || (navigator.hardwareConcurrency || 4) < 3;
-    const free = (c) => { if (!c) return; if (c.close) c.close(); else { c.width = 0; c.height = 0; } };
+    const free = (c) => { if (c) { c.width = 0; c.height = 0; } };
 
     /** 見えている所 w のまわりに用意する範囲。広すぎると時間がかかるので、マスの数が most までに収まるように縮める */
     function planOf(w) {
@@ -95,7 +95,9 @@
     function draw(j) {
       const m = M(); if (J !== j || !m || !m.map) return; const later = () => { j.raf = requestAnimationFrame(() => draw(j)); };
       if (j.rev !== z.rev(m)) { halt(); return; }
-      if (z.coming() || z.busy(m) || m.job || m.sceneJob || m.viewJob || m.tpart || kit.handOn(160)) { later(); return; }
+      // 次の紙を頼んでいる間も、その絵を描き始めるまでは続ける（計算は画面の裏なので、じゃまにならない。先にできれば、待つ間に見せられる）
+      if (z.drawing() || z.busy(m) || m.job || m.sceneJob || m.viewJob || m.tpart || kit.handOn(160)) { later(); return; }
+      if (!m.low) { if (z.coming()) later(); else halt(); return; } // 紙が出る前に、もとの地図の大きさまで縮めた
       const budget = kit.budget(12); if (budget <= 0) { later(); return; } const t0 = performance.now(); let done = false;
       if (!L || L.look !== lookOf(m.low) || (kit.fill() && L.rev !== j.rev)) { bare(true); kit.used(t0); later(); return; }
       z.withDoc(j.doc, () => {
@@ -107,7 +109,7 @@
       });
       kit.used(t0); if (!done) { later(); return; }
       const p = j.plan; soften(j, j.canvas, j.scale); soften(j, j.land, RES); drop(); F = { canvas: j.canvas, scale: j.scale, land: j.land, k: p.k, f: 2 ** p.k, X0: p.X0, Y0: p.Y0, gw: p.gw, gh: p.gh, rev: j.rev, room: j.room };
-      free(j.doc.base); free(j.doc.mask); kit.freeLayer('far'); J = null; edited = false;
+      z.free(j.doc); kit.freeLayer('far'); J = null; edited = false;
       if (m.low && !z.covered()) kit.draw(true); // もう外へ動かしていて、次の紙を待っている：すぐに見せる
     }
     /** ふちを、下の絵に溶けこませる（地図のはしは、そのまま） */
@@ -122,7 +124,7 @@
     /** 作りかけを、やめる。sum … まだ計算の途中のときだけ（くわしい地図を頼むと、計算する所は、そちらへ移る） */
     function halt(sum) {
       const j = J; if (!j || (sum && j.step !== 'sum')) return; J = null; if (j.raf) cancelAnimationFrame(j.raf); if (j.stop) j.stop();
-      if (j.doc) { free(j.doc.base); free(j.doc.mask); } free(j.canvas); free(j.land); if (j.it) kit.freeLayer('far');
+      if (j.doc) z.free(j.doc); free(j.canvas); free(j.land); if (j.it) kit.freeLayer('far');
     }
     function drop() { if (F) { free(F.canvas); free(F.land); } F = null; }
     /** もとの地図に戻った（大きな絵は手放す。地形だけの下絵は小さいので、残しておく） */

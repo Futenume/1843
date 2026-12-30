@@ -73,6 +73,12 @@ test('同じ所は、いつも同じに見える：もう一度作っても、�
   assert.ok(A1.size > 60, '山と木 ' + A1.size); const hit = D1.filter((q) => A1.has(q)).length; assert.ok(hit > D1.length * 0.85, `となりの紙と同じ山や木 ${hit}/${D1.length}`);
 });
 
+test('緯度・経度の線は、同じ段なら、紙の広さがちがっても同じ間隔（となりの紙や、まわりの下絵と、線がずれない）', () => {
+  const b = base('world'); const seen = [];
+  for (const k of [1, 2, 3, 4]) { const st = [[80, 104], [152, 200], [400, 472]].map(([gw, gh]) => E.geoStep(E.mapGeo(sheet(b, -9, 12, k, { gw, gh })))); assert.strictEqual(new Set(st).size, 1, `${k}段目：${st.join('・')}`); seen.push(st[0]); }
+  assert.ok(seen.every((v, i) => !i || v <= seen[i - 1]) && seen[3] < seen[0], `くわしい段ほど、線はこまかく：${seen.join('・')}`);
+});
+
 test('本人が直した町と名前：拡大しても、直したまま。消した町は、拡大しても出てこない', () => {
   const b = base('c:JPN'); const tokyo = named(b.map.stamps, '東京'); tokyo.name = '竜の都'; tokyo.color = '#aa0000'; const chiba = named(b.map.stamps, '水戸'); const cname = chiba.name; chiba.x += 30; chiba.y += 8; const gone = named(b.map.stamps, '宇都宮'); b.map.stamps = b.map.stamps.filter((s) => s !== gone);
   for (const k of [1, 3]) { const s = sheet(b, 139.6, 35.9, k, { gw: 260, gh: 260 }); assert.ok(!named(s.stamps, '東京'), '東京に戻らない'); const t = s.stamps.find((q) => q.id === tokyo.id); assert.ok(t && t.name === '竜の都' && t.color === '#aa0000'); const c = s.stamps.filter((q) => q.name === cname); assert.strictEqual(c.length, 1, cname + ' は1つだけ'); assert.ok(near(down(s, c[0].x, c[0].y), [chiba.x, chiba.y], 0.2), cname + ' は、動かした所に'); assert.ok(!named(s.stamps, gone.name), gone.name + ' は、消したまま'); }

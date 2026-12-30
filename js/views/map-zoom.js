@@ -412,7 +412,7 @@
     const landKey = (m) => 'b' + m.map.id + ':' + (m.terrainGen || 0);
 
     // ───── 紙のまわり：下絵を、同じ場所に同じ大きさで敷く（js/views/map-far.js） ─────
-    const FAR = NS.MapFar.make({ kit, m: M, q: () => Q, rev, root, baseView, withDoc, withBase, docOf, blank, send, busy, coming, covered, next: () => ++count });
+    const FAR = NS.MapFar.make({ kit, m: M, q: () => Q, rev, root, baseView, withDoc, withBase, docOf, free, blank, send, busy, coming, covered, drawing: () => !!(Q && (Q.job || Q.done)), next: () => ++count });
     /** g … 画面の画素のままの向きで（呼ぶ側が、あとで元に戻す） */
     function backdrop(g, view) {
       const m = M(); const low = m.low; const s = m.sheet; const S = view.scale;

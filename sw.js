@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'd52eec4c4ffd';
+const VERSION = 'ef55f0f237e0';
 const DATE = '2026-12-30';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "e80dc1459e1a25fa",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "8a6476ec4ccd1819",
-  "js/version.js": "caf7b577936baf52",
+  "js/version.js": "6adc1555e432762f",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -80,8 +80,8 @@ const FILES = {
   "js/views/cross.js": "450820b14fd4e659",
   "js/views/map-real.js": "98e30bf0bdd4007c",
   "js/views/map-nation.js": "f2523166e24b2613",
-  "js/views/map-far.js": "53d082abbcf1b816",
-  "js/views/map-zoom.js": "3851c39b8a3d7980",
+  "js/views/map-far.js": "01eaf6c718ac5c0a",
+  "js/views/map-zoom.js": "9ff5cf31a2c94988",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
   "js/views/map.js": "578ed1285b7429f3",
