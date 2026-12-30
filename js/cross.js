@@ -173,7 +173,7 @@
       });
     });
     const ok = new Map((p.crossOk || []).map((x) => { const [k, h] = x.split(' '); return [k, h || '']; })); const ai = new Map((p.crossAi || []).map((x) => [x.k, x])); const text = new Map(got.map(({ c, r }) => [c.id, [r, new Set(c.ignored || [])]]));
-    const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 };
+    const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 }; let also = 0;
     rows.forEach((q) => {
       q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s);
       // はっきり近い所（score 以上）が少ないときは、うすい所も、近い順に first 件まで並べる（黙って落とさない）
@@ -186,8 +186,10 @@
       if (seen1 != null) { const s = new Set(seen1.split('.')); const l = q.looks.slice(0, SAW).filter((x) => !s.has(hash(x.raw))); q.fresh = l.length > 0; if (q.ok || q.ai.v !== 'q') { q.looks = l; q.again = q.fresh; } }
       q.more = Math.max(0, q.looks.length - LOOK.most); q.looks = q.looks.slice(0, LOOK.most); const sure = (q.ok || (q.ai && q.ai.v === 'o')) && !q.looks.length;
       q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : sure || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
+      // ほかの所で「合っている」「食い違い」と分かった設定でも、はっきり近いのに決められない所が残っていれば、「見てほしい」にも並べる（黙って落とさない）
+      if (q.state !== 'look') { q.looks = q.looks.filter((x) => x.score >= LOOK.score); q.also = q.looks.length > 0; if (q.also) also++; else q.more = 0; }
     });
-    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
+    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, also, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
   }
   const offOf = (enabled) => RULES.filter((id) => enabled && enabled[id] === false);
   /** 「無視」「確かめた」の印と、オフにしている項目（ほかの画面で変えたとき、一覧も作り直すため） */
@@ -208,7 +210,7 @@
   const ASK = { rows: 40, places: 8, chars: 16000 };
   const TYPE = { character: '人物', place: '場所', term: '用語', org: '組織', creature: '生物' };
   /** まだ AI に見てもらっていない（または、見てもらったあとに新しい文が出てきた）「見てほしい」の設定 */
-  const askable = (rows) => rows.filter((q) => q.state === 'look' && (!q.ai || q.fresh));
+  const askable = (rows) => rows.filter((q) => (q.state === 'look' || q.also) && (!q.ai || q.fresh));
   /** その文と、前後の1文ずつ（だれの・何の話かが分かるように） */
   function around(t, s, e) {
     const end = /[。！？」』\n]/; let a = s; while (a > 0 && s - a < 80 && !(end.test(t[a - 1]) && t.slice(a, s).trim())) a--; let b = e; while (b < t.length && b - e < 80 && !(end.test(t[b]) && t.slice(e, b).trim())) b++; if (b < t.length && t[b] !== '\n') b++;
