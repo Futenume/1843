@@ -129,7 +129,7 @@
     function leave(quiet) {
       const m = M(); if (!Q || !m || !m.low) return false;
       const b = baseView(m); const had = m.sel.length; const sel = down(m); const s = m.sheet;
-      kit.halt(); const d = take(m); d.sheet = s; d.vcache = null; d.detail = null; d.sel = []; d.nat = null;
+      FAR.leave(); kit.halt(); const d = take(m); d.sheet = s; d.vcache = null; d.detail = null; d.sel = []; d.nat = null;
       give(m, m.low); m.low = null; m.sheet = null; m.zoom = b.zoom; m.ox = b.ox; m.oy = b.oy; m.sel = sel; fresh(m);
       forget(); if (s.rev === rev(m) && !d.sceneDirty) Q.spare = d; else free(d); // 中身が同じ間は、すぐ戻れるように残しておく
       kit.draw(true);
@@ -192,7 +192,7 @@
       if (Q.spare && Q.spare.sheet.rev !== rev(m)) forget();
       if (!on) { drop(); if (m.low) { if (idle(m)) leave(); else again(200); } return; }
       const same = m.low && m.sheet.rev === rev(m);
-      if (same && covers(m.sheet, w, 1)) { drop(); if (FAR.short(w)) { if (idle(m) && !kit.handOn(350) && !m.viewJob && !m.sceneJob) FAR.ask(w); else again(300); } return; }
+      if (same && covers(m.sheet, w, 1)) { drop(); if (FAR.short(w)) { if (idle(m) && performance.now() - (m.lastInput || 0) > FAR.calm() && !m.viewJob && !m.sceneJob) FAR.ask(w); else again(300); } return; }
       if (Q.spare && !m.low) { if (Q.spare.sheet.rev === rev(m) && covers(Q.spare.sheet, w, 1)) { if (idle(m)) { drop(); enter(Q.spare); } else again(120); return; } }
       if (Q.done) { swap(m, w); return; }
       const a = Q.asked; if (a && a.rev === rev(m) && covers(a.plan, w, 1)) return; // もう頼んである
@@ -240,7 +240,7 @@
       Q.worker.postMessage({ t: 'map', rev: r, map: Object.assign({}, d.map, { height: null, biome: null }), H, B }, [H.buffer, B.buffer]); Q.sent = r; return r;
     }
     function ask(m, w) {
-      const no = Q.no = ++count; if (Q.job || Q.done) drop(); unask(); FAR.halt(true); const plan = planOf(w); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…');
+      const no = Q.no = ++count; if (Q.job || Q.done) drop(); unask(); FAR.halt(true); const plan = planOf(w); Q.asked = { no, plan, rev: rev(m), k: w.k }; note('くわしい地図を作っています…', 0, FAR.fits(w) ? 1500 : 0);
       const hide = kit.hidden(m.low || m); const res = kit.coarse() ? 1.25 : 1.5;
       if (helper()) Q.worker.postMessage({ t: 'sheet', no, rev: send(m), plan, hide }); else slowly(m, no, plan, hide, res);
     }
@@ -412,7 +412,7 @@
     const landKey = (m) => 'b' + m.map.id + ':' + (m.terrainGen || 0);
 
     // ───── 紙のまわり：下絵を、同じ場所に同じ大きさで敷く（js/views/map-far.js） ─────
-    const FAR = NS.MapFar.make({ kit, m: M, q: () => Q, rev, root, baseView, withDoc, docOf, blank, send, busy, coming, covered, next: () => ++count });
+    const FAR = NS.MapFar.make({ kit, m: M, q: () => Q, rev, root, baseView, withDoc, withBase, docOf, blank, send, busy, coming, covered, next: () => ++count });
     /** g … 画面の画素のままの向きで（呼ぶ側が、あとで元に戻す） */
     function backdrop(g, view) {
       const m = M(); const low = m.low; const s = m.sheet; const S = view.scale;
@@ -499,8 +499,9 @@
       const line = h('span', { class: 'zoom-line' }); const len = h('span', { class: 'zoom-len' }); const say = h('span', { class: 'zoom-say', role: 'status' });
       const el = h('div', { class: 'map-zoombar', hidden: true }, say, h('span', { class: 'zoom-rule', hidden: true }, len, line)); el._ = { line, len, say, rule: el.lastChild }; return el;
     }
-    function note(text, ms) {
-      const m = M(); const el = m && m.zoomBar; if (!el) return; clearTimeout(Q && Q.noteTimer);
+    /** 知らせ text を出す（'' なら消す）。ms … 出しておく時間（0 なら、消すまで）、wait … 出すまで待つ時間（すぐ済むなら、出さずに終わる） */
+    function note(text, ms, wait) {
+      const m = M(); const el = m && m.zoomBar; if (!el) return; clearTimeout(Q && Q.noteTimer); if (text && wait && Q) { Q.noteTimer = setTimeout(() => note(text, ms), wait); return; }
       const put = (v) => { if (el._.say.textContent !== v) el._.say.textContent = v; el._.say.hidden = !v; el.hidden = !v && !el._.text; };
       put(text); if (text && ms && Q) Q.noteTimer = setTimeout(() => put(''), ms);
     }

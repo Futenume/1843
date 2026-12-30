@@ -103,7 +103,7 @@
     draw: (v) => draw(v), renderInspector: () => renderInspector(), updateHint: () => updateHint(), viewCenter: () => viewCenter(), halt: () => haltJobs(),
     hidden: (d) => { const at = eraAt(); return at ? d.map.areas.filter((a) => !aliveAt(a, at)).map((a) => a.id) : []; },
     steps: (ctx, view, opts) => renderSteps(ctx, view, opts), cap: (W, Hpx, low) => capOf(W, Hpx, low), budget: (n) => sliceBudget(n), used: (t0) => sliceUsed(t0), handOn: (ms) => handOn(ms), flush: (c) => flushCanvas(c), freeLayer: (n) => freeSliceLayer(n), sceneEnv: () => sceneEnv(),
-    boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; },
+    boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; }, fill: () => (M.map.style.areaStyle || pal().areaStyle || 'fill') === 'fill',
   });
   // ───── 指で動かしている間・広げている間は、描いてある絵をずらす・のばすだけにする：js/views/map-glide.js ─────
   const GLIDE = NS.MapGlide.make({ m: () => M, under: (m) => ZOOM.under(m) });
@@ -4622,7 +4622,8 @@
    *   'all'＝全部（書き出し・場面の画像） / 'mid'＝地形より上で、紙の質感より下 / 'top'＝縮尺・凡例・題名・経緯線の度数・枠 /
    *   'objects'＝opts.only の素材・文字・道・領域だけ（動かしている物を、取っておいた絵に重ねるとき） /
    *   'under'＝下の層だけ（陸の領域の塗り・方位線・川・航路や国境・山や木。'mid' の最初に描く物）。
-   * opts.underCache（'scene'＝場面の画像 / 'view'＝画面の大きさ）を渡すと、下の層は取っておいた画像を貼る
+   * opts.underCache（'scene'＝場面の画像 / 'view'＝画面の大きさ）を渡すと、下の層は取っておいた画像を貼る。
+   * opts.plain：文字も目盛りの線も描かない（くわしい地図の下に敷く、地形だけの絵。js/views/map-far.js）
    */
   function renderMap(ctx, view, opts) {
     const it = renderSteps(ctx, view, opts);
@@ -4743,13 +4744,13 @@
       setWorld();
       yield ctx.canvas;
     }
-    if (MID && st.grid && st.grid !== 'none' && !layerHidden('deco')) drawGrid(ctx, st, pl);
+    if (MID && st.grid && st.grid !== 'none' && !opts.plain && !layerHidden('deco')) drawGrid(ctx, st, pl);
     // 到達圏の区切りの線は、森や山の絵の上に（文字の下）
     if (reach) drawReach(ctx, pl, reach, 'lines');
     if (TRIPS && st.journey && !layerHidden('paths')) drawJourney(ctx, pl);
     yield ctx.canvas;
     const textRects = [];
-    if ((MID || OBJ) && !layerHidden('labels')) {
+    if ((MID || OBJ) && !opts.plain && !layerHidden('labels')) {
       const shown = new Set(); let words = 0; // 字は、縁取りと中身で2回描くので重い。少しずつ区切る
       for (const ar of m.areas) {
         const title = layerHidden('areas') ? '' : areaTitle(ar);
@@ -4809,7 +4810,7 @@
     if (TRIPS && st.history && !layerHidden('labels')) drawHistory(ctx, pl, avoid);
     if (TRIPS && st.journey && !layerHidden('paths')) drawJourneyBadges(ctx, pl, avoid);
     // 地名の場所は、縁の度数の置き場所を決めるのに使う（'top' だけ描くときのために取っておく）
-    if (MID && view.editing) M.lastTextRects = textRects;
+    if (MID && view.editing && !opts.plain) M.lastTextRects = textRects;
     if (!layerHidden('deco')) {
       if (ALL) { yield* banded(() => drawFinish(ctx, st)); yield ctx.canvas; }
       if (TOP && !M.low) {
