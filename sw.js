@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '82e55756770f';
+const VERSION = 'b46e241a3e61';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "d58a99df448515be",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4d705332273e85ec",
-  "js/version.js": "0ce83192e2ac866a",
+  "css/app.css": "8afa72a3461ad99b",
+  "js/version.js": "3a93efd7e84a615d",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -43,9 +43,9 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "5b4650291f74e2eb",
-  "js/scoring-works.js": "73c30d65d0acc4a0",
+  "js/scoring-works.js": "057f51a32e520624",
   "js/scoring-voices.js": "6612382862acca79",
-  "js/scoring.js": "f43c3bf61bd8325a",
+  "js/scoring.js": "36f5acf7758a5da0",
   "js/mapengine.js": "9b5121a9ac57e9a5",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
@@ -65,9 +65,9 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "205d26ad936d9f63",
-  "js/askdata.js": "f1948353751f0640",
-  "js/askwords.js": "171a2190adb06b36",
+  "js/news.js": "f7d8f70af2d40de8",
+  "js/askdata.js": "8d05e23639de2961",
+  "js/askwords.js": "d4f209df0d8b04ed",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
@@ -96,7 +96,7 @@ const FILES = {
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "224d132a429875c2",
   "js/views/prize-dialog.js": "661ef63d1dd17de5",
-  "js/views/score.js": "95574d5d3da53fd4",
+  "js/views/score.js": "190e528f1fc34eb4",
   "js/views/ask.js": "cd55d0c28de12c3e",
   "js/aicost.js": "e173200317f69184",
   "js/ai.js": "cb4fa6977cc018dd",

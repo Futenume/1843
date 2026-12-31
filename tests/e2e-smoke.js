@@ -696,6 +696,29 @@ function assert(cond, msg) {
   // 細かい項目の内訳（配点のうち取れた点・減点）と、伸ばすとよい所のいまの値
   const subs = await page.evaluate(() => ({ rows: document.querySelectorAll('.sc-parts .sc-subrow').length, neg: document.querySelectorAll('.sc-parts .sc-subrow.neg').length, summary: document.querySelector('.sc-parts > summary').textContent, pts: [...document.querySelectorAll('.sc-parts .sc-subrow:not(.neg):not(.alt):not(.base) .sc-sub-pts')].every((e) => /^\d+／\d+$/.test(e.textContent)), now: [...document.querySelectorAll('.sc-quick .sc-list li')].some((li) => li.textContent.includes('いま：')) }));
   assert(subs.rows >= 80 && subs.neg >= 10 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');
+  // 参考になりそうな作家（題材が近い人・点の低い項目が強い人・幅を広げる人）
+  const picks = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.sc-authors .sc-author')];
+    return {
+      n: cards.length,
+      names: cards.map((c) => (c.querySelector('strong') || {}).textContent || ''),
+      whys: cards.map((c) => (c.querySelector('.sc-axis') || {}).textContent || ''),
+      works: cards.map((c) => c.querySelectorAll('.sc-author-work').length),
+      opened: document.querySelectorAll('.sc-authors .sc-more-body').length,
+      note: [...document.querySelectorAll('.sc-block p')].some((p) => /どこを見せ場にしているか/.test(p.textContent)),
+    };
+  });
+  assert(picks.n >= 4 && picks.names.every(Boolean) && picks.whys.every(Boolean) && picks.works.every((n) => n >= 1)
+    && picks.opened === 0 && picks.note,
+    '採点：参考になりそうな作家（' + picks.n + '人：' + picks.whys.join('・') + '）を、理由と作品つきで出す');
+  // 作品を押すと、その作品のカード（あらすじ・売れた理由・感想）が開く
+  await page.locator('.sc-authors .sc-author-work').first().evaluate((d) => { d.open = true; });
+  const pickWork = await page.evaluate(() => ({
+    bodies: document.querySelectorAll('.sc-authors .sc-more-body').length,
+    card: document.querySelectorAll('.sc-authors .sc-work').length,
+  }));
+  assert(pickWork.bodies >= 1 && pickWork.card >= 1, '採点：作家の作品を押すと、作品のカードが開く');
+
   // 基準の人気作を、種類と題材でしぼる
   await page.locator('.sc-ref details').first().evaluate((d) => { d.open = true; });
   await page.locator('.sc-ref-kind .chip', { hasText: 'ライトノベル・Web' }).click();
