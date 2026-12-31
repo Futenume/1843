@@ -145,7 +145,7 @@
 
   // ───── ここから下は、画面のある所だけで動く（AI の本体を読み込んで、声にする） ─────
 
-  const state = { step: 'none', error: '', voices: [], mod: null, loading: null };
+  const state = { step: 'none', error: '', voices: [], mod: null, loading: null, gpu: null, gpuWhy: '' };
   /** 作った音を、少しだけ覚えておく（同じ文は作り直さない） */
   const CACHE_MAX = 60;
   const cache = new Map();
@@ -162,7 +162,26 @@
     if (!can()) return '';
     if (window.location && window.location.protocol === 'file:') return '1ファイル版では、AI の声は使えません。アプリや、サイトから開いたときに使えます。';
     if (!navigator.gpu) return 'この端末のブラウザは、AI の声に対応していません（WebGPU がありません）。Chrome を新しくすると、使えることがあります。';
-    return '';
+    return state.gpuWhy;
+  }
+
+  /**
+   * この端末の画面の部品（GPU）が、本当に使えるかを確かめる。
+   * 約1GB を受け取る前に確かめるので、使えない端末で、むだな読み込みをしない。
+   */
+  async function check() {
+    if (!can() || state.gpu !== null) return whyNot();
+    const why = whyNot();
+    if (why) return why;
+    try {
+      const ad = await navigator.gpu.requestAdapter();
+      state.gpu = !!ad;
+      if (!ad) state.gpuWhy = 'この端末の画面の部品（GPU）が、まだ対応していないようです。端末の声で読み上げます。';
+    } catch (e) {
+      state.gpu = false;
+      state.gpuWhy = jp(e);
+    }
+    return state.gpuWhy;
   }
 
   /** 読み込みの失敗を、日本語にする */
@@ -187,6 +206,8 @@
     state.step = 'loading';
     state.error = '';
     state.loading = (async () => {
+      const bad = await check();
+      if (bad) throw new Error(bad);
       const base = (opt && opt.base) || BASE;
       // 読み上げの部品（engine.js）。worker.js と codec-worker.js は、engine.js が隣から読み込む
       const url = new URL(ENGINE, location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : '');
@@ -249,7 +270,7 @@
   NS.VoiceAI = {
     BASE, SIZE, ENGINE, CATALOG, SAMPLE,
     match, assign, voiceFor, why, pools, jp,
-    usable, whyNot, load, say, clear,
+    usable, whyNot, check, load, say, clear,
     state,
     get step() { return state.step; },
     get error() { return state.error; },

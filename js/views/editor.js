@@ -865,7 +865,7 @@
    */
   function speakAi(sp, s, say) {
     const V = NS.VoiceAI;
-    const v = V.voiceFor(s, sp.ai) || {};
+    const v = (sp.cast ? V.voiceFor(s, sp.ai) : sp.ai.narration) || {};
     const token = {};
     sp.token = token;
     sp.making = true;
@@ -899,7 +899,7 @@
     if (!nx || !sp.ai || !NS.VoiceAI) return;
     const say = speakableText(S.textarea.value.slice(nx.start, nx.end));
     if (!/[^\s　…・「」『』（）()、。！？!?]/.test(say)) return;
-    const v = NS.VoiceAI.voiceFor(nx, sp.ai) || {};
+    const v = (sp.cast ? NS.VoiceAI.voiceFor(nx, sp.ai) : sp.ai.narration) || {};
     NS.VoiceAI.say(say, v.id).catch(() => { /* あとで作り直す */ });
   }
 
@@ -984,7 +984,7 @@
       const v = (castNow())[id];
       if (!v) return;
       try { window.speechSynthesis.cancel(); } catch (e) { /* 何もしない */ }
-      const name = id === 'narration' ? '地の文は、この声で読みます。' : id === 'unknown' ? 'だれの台詞か分からないときは、この声です。' : 'この声で、台詞を読みます。';
+      const name = id === 'narration' ? '地の文は、この声で読みます。' : id === 'unknown' ? 'だれの台詞か分からないときは、この声です。' : 'こんにちは。' + v.name + 'です。';
       const u = new window.SpeechSynthesisUtterance(name);
       u.lang = 'ja-JP';
       u.rate = Math.min(3, Math.max(0.3, (PREF.speakRate || 1) * (v.rate || 1)));
@@ -1130,6 +1130,8 @@
       });
     };
     draw();
+    // 画面の部品（GPU）が使えるかを、受け取る前に確かめる（分かったら、案内を書き直す）
+    if (V && V.usable() && V.step !== 'ready') V.check().then((why) => { if (why) drawBox(); });
     UI.modal({
       title: '声の割りあて',
       wide: true,
@@ -1152,7 +1154,7 @@
     if (!sp) return;
     const rate = h('select', {
       class: 'input', 'aria-label': '読み上げの速さ',
-      onchange: (e) => { PREF.speakRate = +e.target.value; savePref(); },
+      onchange: (e) => { PREF.speakRate = +e.target.value; savePref(); if (sp.audio) sp.audio.playbackRate = Math.min(3, Math.max(0.5, PREF.speakRate || 1)); },
     }, [0.8, 1, 1.2, 1.5, 2].map((r) => h('option', { value: r, selected: (PREF.speakRate || 1) === r }, `${r}倍`)));
     const voices = jaVoices();
     const voiceSel = !sp.cast && voices.length > 1 ? h('select', {
