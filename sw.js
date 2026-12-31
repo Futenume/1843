@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '29d8961de9be';
+const VERSION = 'bed81e35bccc';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "606db17e4ba6b4fd",
+  "index.html": "129f8cc8770ca178",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "0a05c2055d28d5d4",
-  "js/version.js": "4824dd23278c3443",
+  "js/version.js": "1fdb8ec8c23a7712",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -44,6 +44,7 @@ const FILES = {
   "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "5b4650291f74e2eb",
   "js/voice.js": "bf5b3fd41142c1db",
+  "js/voiceai.js": "a143cd8b7bc5d1a7",
   "js/scoring-works.js": "dc34c835ba2ee482",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "972c44b127f78c86",
@@ -62,20 +63,20 @@ const FILES = {
   "js/lock.js": "29e657e0019154f2",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "66a80a954b44711e",
-  "js/rights.js": "8b4eeda450c32f0e",
+  "js/rights.js": "d17fcb4451b782e4",
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "716705725693e978",
-  "js/askdata.js": "f1d241fa847b67b5",
-  "js/askwords.js": "e6da53b84887fc24",
+  "js/askdata.js": "272d8771959a49aa",
+  "js/askwords.js": "b4a23b1a16b3bf5d",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
-  "js/views/editor.js": "8d88737a3a96b6fb",
+  "js/views/editor.js": "8b6e8d5cc85e3223",
   "js/views/lore.js": "16904b2d91fa6bdd",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
@@ -127,7 +128,7 @@ const FILES = {
   "js/realzoom.js": "2560d9098769216c",
   "js/realwork.js": "030a0115bd599ca6",
   "privacy.html": "7a25a901e10a14e3",
-  "js/vendor/THIRD_PARTY_LICENSES.txt": "9aad61a926775678",
+  "js/vendor/THIRD_PARTY_LICENSES.txt": "5a6e4a33bc7433ce",
   "icons/icon-192.png": "f607e8c4b492587a",
   "icons/icon-288.png": "5e30f2f28dcc97f0",
   "icons/icon-512.png": "0e0f13f282555297",
@@ -141,7 +142,10 @@ const FILES = {
  */
 const LATER = {
   "data/realmap.bin": "2e9f5f3734c8ccaf",
-  "data/words.bin": "6c14de045e73a64a"
+  "data/words.bin": "6c14de045e73a64a",
+  "js/vendor/zonos/engine.js": "c412183bd7c86b13",
+  "js/vendor/zonos/worker.js": "fd9c2a0530b7d689",
+  "js/vendor/zonos/codec-worker.js": "20f39823214985fd"
 };
 const DATA_CACHE = 'tsuzuri-data';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */

@@ -28,7 +28,9 @@ const REAL_ZOOM = 'js/realzoom.js'; // 拡大したときの、くわしい地�
 const REAL_WORK = 'js/realwork.js'; // その計算を、画面とは別の所で行う（Web Worker）。1ファイル版では使えないので、画面の中で計算する
 const REAL_DATA = 'data/realmap.bin';
 const WORDS_DATA = 'data/words.bin'; // 言葉の意味の近さ（js/wordnear.js）。これも、はじめて使ったときに保存する
-const LATER = [REAL_DATA, WORDS_DATA];
+// 読み上げの AI（js/voiceai.js が、押したときだけ読み込む）。1MB ほどあるので、入れるときには取り寄せない
+const ZONOS = ['js/vendor/zonos/engine.js', 'js/vendor/zonos/worker.js', 'js/vendor/zonos/codec-worker.js'];
+const LATER = [REAL_DATA, WORDS_DATA, ...ZONOS];
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
