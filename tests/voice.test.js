@@ -45,6 +45,21 @@ test('声の割りあて：同じ性別の人が続いても、同じ高さと�
   });
 });
 
+test('声の割りあて：人物が30人いても、声の数字が壊れず、全員ちがう声になる', () => {
+  const people = [];
+  for (let i = 0; i < 30; i++) people.push(person('p' + i, '人' + i, i % 2 ? '女' : '男', String(20 + (i % 3))));
+  const C = V.cast(people, VOICES, {});
+  const seen = new Set();
+  people.forEach((g) => {
+    const v = C[g.id];
+    assert.ok(Number.isFinite(v.pitch) && Number.isFinite(v.rate), g.name + ' の高さと速さが数字になっている');
+    assert.ok(v.pitch >= V.PITCH_MIN && v.pitch <= V.PITCH_MAX, g.name + ' の高さが、決めた幅の中にある');
+    const key = v.voice + '/' + v.pitch.toFixed(3) + '/' + v.rate.toFixed(3);
+    assert.ok(!seen.has(key), g.name + ' の声が、ほかの人と同じになっていない');
+    seen.add(key);
+  });
+});
+
 test('声の割りあて：手で選んだ分が優先される', () => {
   const C = V.cast([person('a', '太郎', '男', '17')], VOICES, { a: { pitch: 1.3, rate: 1.1, voice: 'ja-B' } });
   assert.equal(C.a.pitch, 1.3);
