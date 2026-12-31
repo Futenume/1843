@@ -220,7 +220,7 @@ person-pic｜キャラの絵を貼りたい
 person-pic｜立ち絵を登録できる？
 race｜種族を設定したい
 race｜エルフとかの寿命を決めたい
-race｜国籍を選びたい
+person-nation/race｜国籍を選びたい
 gift｜スキルを設定したい
 gift｜チート能力を書く欄ある？
 gift｜魔法の適性を書きたい
@@ -376,7 +376,7 @@ prize-rules｜応募要項をまとめて見たい
 prize-rules｜賞の長さに足りてるか調べられる？
 prize-web｜なろうで公開中でも新人賞に出せますか
 prize-web｜AIに手伝ってもらった小説は応募していいの？
-prize-web｜同じ作品を二つの賞に送るのはあり？
+prize-web/prize-double｜同じ作品を二つの賞に送るのはあり？
 prize-web｜落選した作品をまた応募したい
 prize-akutagawa｜芥川賞に出すにはどうすればいい？
 prize-akutagawa｜直木賞って応募できるの
