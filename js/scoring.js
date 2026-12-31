@@ -1381,6 +1381,86 @@
     return best || (fallback ? WORK_BY_ID.get(fallback) : null) || null;
   }
 
+  /**
+   * 参考になりそうな作家：端末の中の人気作の一覧（WORKS）だけから選ぶ（通信はしない）。
+   *   near：いま書いている題材と傾向が近い人（3人まで）
+   *   gap ：いま点の低い項目が強い人（2人まで）
+   *   wide：同じ傾向で、いまとは違う題材の人（1人）
+   * 同じ作家は一度だけ。作家ごとに、一覧に入っているその人の作品を2作まで添える。
+   */
+  function authorPicks(m, tips, limit) {
+    const lim = Number.isFinite(limit) ? Math.max(1, limit) : 6;
+    const st = m.tagStrength || {};
+    const strong = (m.tags || []).filter((t) => t.strength >= 0.3).map((t) => t.id);
+    const byAuthor = new Map();
+    WORKS.forEach((w) => {
+      let a = byAuthor.get(w.author);
+      if (!a) { a = { author: w.author, works: [], kinds: [], tags: [] }; byAuthor.set(w.author, a); }
+      a.works.push(w);
+      if (a.kinds.indexOf(w.kind) < 0) a.kinds.push(w.kind);
+      (w.tags || []).forEach((t) => { if (a.tags.indexOf(t) < 0) a.tags.push(t); });
+    });
+    const authors = Array.from(byAuthor.values());
+    const label = (t) => (TAGS[t] ? TAGS[t].label : t);
+    // その作家の作品のうち、いまの傾向・題材・（あれば）項目に合うものから2作
+    const pickWorks = (a, keys) => {
+      const sc = (w) => ((keys || []).length ? (w.good || []).filter((g) => keys.indexOf(g) >= 0).length * 3 : 0)
+        + (w.kind === m.kind ? 1 : 0)
+        + ((w.tags || []).some((t) => strong.indexOf(t) >= 0) ? 2 : 0)
+        + (w.anchor ? 0.5 : 0) + w.year / 100000;
+      return a.works.slice().sort((x, y) => sc(y) - sc(x)).slice(0, 2)
+        .map((w) => ({ id: w.id, title: w.title, author: w.author, year: w.year, label: w.label, kind: w.kind }));
+    };
+    const out = [];
+    const used = new Set();
+    const add = (a, reason, why, keys, tagIds) => {
+      if (!a || used.has(a.author) || out.length >= lim) return;
+      used.add(a.author);
+      out.push({ author: a.author, reason, why, tags: (tagIds || []).map(label), works: pickWorks(a, keys) });
+    };
+    // ① 題材と傾向が近い人
+    const near = authors.map((a) => {
+      const shared = a.tags.filter((t) => strong.indexOf(t) >= 0);
+      return {
+        a,
+        shared,
+        s: shared.reduce((x, t) => x + (st[t] || 0), 0) + (a.kinds.indexOf(m.kind) >= 0 ? 0.4 : 0)
+          + Math.min(0.3, 0.15 * (a.works.length - 1)),
+      };
+    }).filter((x) => x.shared.length).sort((x, y) => y.s - x.s);
+    near.slice(0, 3).forEach((x) => {
+      const names = x.shared.slice(0, 2).map(label).join('・');
+      add(x.a, 'near', `いま書いている題材（${names}）に近い作品を書いている人です。同じ題材で、どこを見せ場にしているかを読み取れます。`,
+        null, x.shared.slice(0, 3));
+    });
+    // ② いま点の低い項目が強い人
+    const keys = [];
+    (tips || []).forEach((t) => { if (t.key && keys.indexOf(t.key) < 0) keys.push(t.key); });
+    keys.slice(0, 3).forEach((key) => {
+      if (out.filter((x) => x.reason === 'gap').length >= 2) return;
+      const tip = (tips || []).filter((t) => t.key === key)[0] || {};
+      const cand = authors.map((a) => {
+        const hit = a.works.filter((w) => (w.good || []).indexOf(key) >= 0);
+        return {
+          a,
+          hit,
+          s: hit.length + (a.kinds.indexOf(m.kind) >= 0 ? 0.5 : 0)
+            + (hit.some((w) => (w.tags || []).some((t) => strong.indexOf(t) >= 0)) ? 1 : 0),
+        };
+      }).filter((x) => x.hit.length && !used.has(x.a.author)).sort((x, y) => y.s - x.s)[0];
+      if (cand) add(cand.a, 'gap', `いま点の低い「${tip.label || ''}」が強い人です。その作り方を見ると、同じ所を直しやすくなります。`, [key]);
+    });
+    // ③ 同じ傾向で、いまとは違う題材の人
+    const wide = authors.filter((a) => !used.has(a.author) && a.kinds.indexOf(m.kind) >= 0
+      && !a.tags.some((t) => strong.indexOf(t) >= 0))
+      .sort((x, y) => y.works.length - x.works.length || y.works[0].year - x.works[0].year)[0];
+    if (wide) {
+      add(wide, 'wide', `同じ傾向（${KIND_LABEL[m.kind]}）で、いまとは違う題材を書いている人です。書き方の幅を広げたいときの参考に。`,
+        null, wide.tags.slice(0, 2));
+    }
+    return out;
+  }
+
   /** 「項目：細かい項目」の名前（項目名のかっこ書きは省く。同じ名前なら一つだけ） */
   function subLabel(p, s) {
     const head = p.label.replace(/（[^（）]*）$/, '');
@@ -1454,6 +1534,7 @@
       tropes: m.tropes,
       similar: similarWorks(m).map((x) => ({ id: x.work.id, title: x.work.title, author: x.work.author, year: x.work.year, label: x.work.label, shared: x.shared, near: x.near, kind: x.work.kind, why: x.work.why, facts: x.work.facts, src: x.work.src })),
       tips,
+      authors: authorPicks(m, tips, 6),
       strengths,
       notes,
       metrics: m,
@@ -1518,5 +1599,5 @@
     });
   }
 
-  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, REASON_GROUPS, score, measure, verdict, round1, sanitizeAi, aiWorks, splitFacts, reasonsOf, KIND_LABEL };
+  NS.Scoring = { WORKS, TAGS, TROPES, THRESHOLD, FULL_CHARS, CURVE, AXES, REASON_GROUPS, score, measure, verdict, round1, sanitizeAi, aiWorks, splitFacts, reasonsOf, authorPicks, KIND_LABEL };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

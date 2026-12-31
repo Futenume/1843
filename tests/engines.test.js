@@ -2829,16 +2829,22 @@ test('採点：基準にした人気作は120作以上（ライトノベルと�
   });
 });
 
-test('採点：人気作の読者の感想（要旨）は全作に、ほめる声と批判的な声を、感想ページの出典つきで', () => {
+test('採点：人気作の読者の感想（要旨）は、ほめる声と批判的な声を、感想ページの出典つきで（感想を読めた作品に）', () => {
   const V = globalThis.Tsuzuri.ScoringVoices;
   const ids = new Set(SC.WORKS.map((w) => w.id));
   Object.keys(V.VOICES).forEach((id) => assert.ok(ids.has(id), '感想の ' + id + ' は基準の作品'));
   Object.keys(V.FACTS).forEach((id) => assert.ok(ids.has(id), '追加の事実の ' + id + ' は基準の作品'));
   let praise = 0;
   let critique = 0;
+  let voiced = 0;
   SC.WORKS.forEach((w) => {
     const v = w.voices;
-    assert.ok(v, w.id + ' の感想');
+    // 感想ページを読めなかった作品（あとから足した作品）は、受賞などの事実と出典だけ
+    if (!v) {
+      assert.ok(w.facts && w.src.length >= 1, w.id + ' は感想がなくても、事実と出典がある');
+      return;
+    }
+    voiced++;
     assert.ok(v.pages.length >= 1 && v.pages.every((x) => x.t && /^https:\/\/(bookmeter\.com|booklog\.jp)\/[^\s]+$/.test(x.u)), w.id + ' の感想ページ（読書メーター・ブクログ）');
     if (v.none) assert.ok(typeof v.none === 'string' && v.none.length >= 10, w.id + ' の読み取れなかった理由');
     else assert.ok(v.praise.length >= 2 && v.critique.length >= 1, w.id + ' は、ほめる声2つ以上・批判的な声1つ以上');
@@ -2850,7 +2856,8 @@ test('採点：人気作の読者の感想（要旨）は全作に、ほめる�
     critique += v.critique.length;
   });
   assert.ok(praise >= 400 && critique >= 250, `ほめる声${praise}・批判的な声${critique}`);
-  assert.ok(SC.WORKS.filter((w) => w.voices.none).length <= 2, '読み取れなかった作品は少ない');
+  assert.ok(voiced >= 134, `感想を読めた作品は134作以上（いまは${voiced}作）`);
+  assert.ok(SC.WORKS.filter((w) => w.voices && w.voices.none).length <= 2, '読み取れなかった作品は少ない');
 });
 
 test('採点：売れた理由の追加の事実は、1つずつ読んだページを出典に、種類（受賞・順位・部数・映像化など）つき', () => {
@@ -3199,6 +3206,54 @@ test('採点：細かい項目を100にしたときに足した項目（奇抜�
   assert.equal(len.subs.length, 4);
   assert.equal(len.subs.find((x) => x.key === 'count').v, 1, '10話以上で満点');
   assert.ok(len.subs.find((x) => x.key === 'chaplen').v >= 0.5);
+});
+
+test('採点：参考になりそうな作家は、題材が近い人・点の低い項目が強い人・幅を広げる人から選ぶ', () => {
+  const SCHOOL = ('　春の校庭に、桜が散っていた。彼女は、わたしの名前を呼んだ。\n'
+    + '「ねえ、放課後、屋上に来て」\n　わたしは、うなずくしかなかった。胸の奥が、熱くなる。\n'
+    + '　放課後の屋上には、まだ誰もいなかった。風が、強く吹いている。\n').repeat(12);
+  const r = scoreProject(SCHOOL, { title: '放課後、屋上で', synopsis: '高校2年の春、わたしは彼女に呼び出された。' }, 6);
+  const a = r.authors;
+  assert.ok(a.length >= 4 && a.length <= 6, `作家は4〜6人（いまは${a.length}人）`);
+  const names = new Set();
+  const byId = new Map(SC.WORKS.map((w) => [w.id, w]));
+  a.forEach((x) => {
+    assert.ok(x.author && !names.has(x.author), '同じ作家は一度だけ：' + x.author);
+    names.add(x.author);
+    assert.ok(['near', 'gap', 'wide'].includes(x.reason), x.author + ' の理由：' + x.reason);
+    assert.ok(typeof x.why === 'string' && x.why.length >= 20, x.author + ' の説明');
+    assert.ok(x.works.length >= 1 && x.works.length <= 2, x.author + ' の作品数');
+    x.works.forEach((w) => {
+      const full = byId.get(w.id);
+      assert.ok(full, w.id + ' は基準の一覧の作品');
+      assert.equal(full.author, x.author, w.title + ' は ' + x.author + ' の作品');
+      assert.ok(w.title && w.label && w.year, w.id);
+    });
+  });
+  assert.ok(a.filter((x) => x.reason === 'near').length >= 2, '題材が近い人を2人以上');
+  assert.ok(a.filter((x) => x.reason === 'gap').length >= 1, '点の低い項目が強い人を1人以上');
+  assert.ok(a.filter((x) => x.reason === 'gap').length <= 2, '点の低い項目が強い人は2人まで');
+  // 学園ものには、学園の題材を書いている人が出る
+  assert.ok(a.some((x) => (x.tags || []).includes('学園')), '題材の札に「学園」');
+  // 点の低い項目が強い人は、その項目が good に入っている作品を持っている
+  const GOOD = new Set();
+  r.tips.forEach((t) => GOOD.add(t.key));
+  a.filter((x) => x.reason === 'gap').forEach((x) => {
+    assert.ok(x.works.some((w) => (byId.get(w.id).good || []).some((g) => GOOD.has(g))), x.author + ' の作品は、その項目が強い');
+  });
+
+  // ライトノベルの原稿には、ライトノベル・Web 発の作家を先に出す
+  const LN = ['　ステータスオープン、と俺はつぶやいた。', '「レベルが上がりましたね」', '「ああ」',
+    '　異世界に転生した俺は、ギルドの冒険者としてダンジョンに潜る。', '「次の魔物、来ます！」', '「任せろ」'].join('\n') + '\n';
+  const ln = scoreProject(LN.repeat(12), { title: '異世界に転生した俺は冒険者ギルドで最強になる' }, 6);
+  assert.equal(ln.kind, 'light', `傾向＝${ln.kind}`);
+  const lnLight = ln.authors.filter((x) => x.works.some((w) => w.kind === 'light'));
+  assert.ok(lnLight.length >= 3, `ラノベの作家が3人以上（いまは${lnLight.length}人）`);
+  assert.ok(ln.authors.every((x) => x.author !== ''), '作家名が空でない');
+
+  // 本文がないときは、無理に出さない
+  const empty = SC.score({ title: '', synopsis: '', chapters: [], entries: [], rules: {} });
+  assert.ok(Array.isArray(empty.authors), '本文がなくても配列');
 });
 
 test('採点：題材が近い人気作は6作まで、同じ傾向を先に、少ない題材では「近い題材」からも出す', () => {

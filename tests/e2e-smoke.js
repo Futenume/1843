@@ -698,6 +698,29 @@ function assert(cond, msg) {
   // 細かい項目の内訳（配点のうち取れた点・減点）と、伸ばすとよい所のいまの値
   const subs = await page.evaluate(() => ({ rows: document.querySelectorAll('.sc-parts .sc-subrow').length, neg: document.querySelectorAll('.sc-parts .sc-subrow.neg').length, summary: document.querySelector('.sc-parts > summary').textContent, pts: [...document.querySelectorAll('.sc-parts .sc-subrow:not(.neg):not(.alt):not(.base) .sc-sub-pts')].every((e) => /^\d+／\d+$/.test(e.textContent)), now: [...document.querySelectorAll('.sc-quick .sc-list li')].some((li) => li.textContent.includes('いま：')) }));
   assert(subs.rows >= 80 && subs.neg >= 10 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');
+  // 参考になりそうな作家（題材が近い人・点の低い項目が強い人・幅を広げる人）
+  const picks = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.sc-authors .sc-author')];
+    return {
+      n: cards.length,
+      names: cards.map((c) => (c.querySelector('strong') || {}).textContent || ''),
+      whys: cards.map((c) => (c.querySelector('.sc-axis') || {}).textContent || ''),
+      works: cards.map((c) => c.querySelectorAll('.sc-author-work').length),
+      opened: document.querySelectorAll('.sc-authors .sc-more-body').length,
+      note: [...document.querySelectorAll('.sc-block p')].some((p) => /どこを見せ場にしているか/.test(p.textContent)),
+    };
+  });
+  assert(picks.n >= 4 && picks.names.every(Boolean) && picks.whys.every(Boolean) && picks.works.every((n) => n >= 1)
+    && picks.opened === 0 && picks.note,
+    '採点：参考になりそうな作家（' + picks.n + '人：' + picks.whys.join('・') + '）を、理由と作品つきで出す');
+  // 作品を押すと、その作品のカード（あらすじ・売れた理由・感想）が開く
+  await page.locator('.sc-authors .sc-author-work').first().evaluate((d) => { d.open = true; });
+  const pickWork = await page.evaluate(() => ({
+    bodies: document.querySelectorAll('.sc-authors .sc-more-body').length,
+    card: document.querySelectorAll('.sc-authors .sc-work').length,
+  }));
+  assert(pickWork.bodies >= 1 && pickWork.card >= 1, '採点：作家の作品を押すと、作品のカードが開く');
+
   // 基準の人気作を、種類と題材でしぼる
   await page.locator('.sc-ref details').first().evaluate((d) => { d.open = true; });
   await page.locator('.sc-ref-kind .chip', { hasText: 'ライトノベル・Web' }).click();
@@ -709,9 +732,9 @@ function assert(cond, msg) {
   assert(nLight === want.light && nLight >= 30 && nSports === want.sports && nSports >= 3 && want.line.includes(nSports + '作を表示'), '採点：基準の人気作を種類と題材でしぼれる（ライトノベル・Web ' + nLight + '作、スポーツ ' + nSports + '作）');
   // 参考作品のカード：「売れた理由」（事実を種類ごとに出典つきで・分析は推測として分ける）と「読者の感想（要旨）」（ほめる声と批判的な声）。中身は開いたときに作る
   await page.locator('.sc-ref-tag').selectOption('');
-  const before = await page.evaluate(() => ({ bodies: document.querySelectorAll('.sc-ref .sc-more-body').length, reasons: document.querySelectorAll('.sc-ref .sc-work > .sc-reasons').length, voices: document.querySelectorAll('.sc-ref .sc-work > .sc-voices').length, works: document.querySelectorAll('.sc-ref .sc-work').length, sim: [...document.querySelectorAll('.sc-quick .sc-work')].map((e) => !!e.querySelector('.sc-reasons') && !!e.querySelector('.sc-voices')) }));
-  assert(before.works >= 120 && before.bodies === 0 && before.reasons === before.works && before.voices === before.works, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」と「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
-  assert(before.sim.length >= 1 && before.sim.every(Boolean), '採点：題材の近い人気作（' + before.sim.length + '作）にも、売れた理由と読者の感想の欄がある');
+  const before = await page.evaluate(() => ({ bodies: document.querySelectorAll('.sc-ref .sc-more-body').length, reasons: document.querySelectorAll('.sc-ref .sc-work > .sc-reasons').length, voices: document.querySelectorAll('.sc-ref .sc-work > .sc-voices').length, works: document.querySelectorAll('.sc-ref .sc-work').length, sim: [...document.querySelectorAll('.sc-quick .sc-work')].map((e) => !!e.querySelector('.sc-reasons')), voiced: Tsuzuri.Scoring.WORKS.filter((w) => w.voices).length }));
+  assert(before.works >= 120 && before.bodies === 0 && before.reasons === before.works && before.voices === before.voiced && before.voiced >= 134, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」の欄、感想を読めた' + before.voiced + '作に「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
+  assert(before.sim.length >= 1 && before.sim.every(Boolean), '採点：題材の近い人気作（' + before.sim.length + '作）にも、売れた理由の欄がある');
   const hakase = page.locator('.sc-ref .sc-work[data-work="hakase"]');
   // （中身は開いたあとの toggle の知らせで作るので、できるまで待ってから読む）
   await hakase.locator('.sc-reasons > summary').click();
@@ -792,7 +815,8 @@ function assert(cond, msg) {
   await mp.waitForSelector('.sc-quick .sc-cards');
   // 内訳（細かい項目）と人気作の一覧も開いて、はみ出さないか確かめる
   await mp.evaluate(() => document.querySelectorAll('.score details').forEach((d) => { d.open = true; }));
-  await mp.waitForFunction(() => document.querySelectorAll('.sc-ref .sc-more-body').length >= 2 * Tsuzuri.Scoring.WORKS.length, null, { timeout: 15000 });
+  // 「売れた理由」は全作、「読者の感想（要旨）」は感想を読めた作品の分だけ開く
+  await mp.waitForFunction(() => document.querySelectorAll('.sc-ref .sc-more-body').length >= Tsuzuri.Scoring.WORKS.length + Tsuzuri.Scoring.WORKS.filter((w) => w.voices).length, null, { timeout: 15000 });
   await mp.waitForTimeout(150);
   assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth && [...document.querySelectorAll('.sc-subrow, .sc-work, .sc-ref-filter, .sc-more-body li, .sc-more-src')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)), 'スマートフォンの採点：細かい項目と人気作の一覧（売れた理由・読者の感想も）を開いても、画面からはみ出さない');
   await mp.screenshot({ path: path.join(OUT, 'mobile-score.png') });
