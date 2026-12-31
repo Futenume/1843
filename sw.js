@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '3c446b0cda82';
+const VERSION = '5a522edab497';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "06d76aa1391a0673",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "295a9343cbd6646d",
-  "js/version.js": "b6758e78a7a1d187",
+  "js/version.js": "6c369f8d368c8c33",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -60,7 +60,7 @@ const FILES = {
   "js/notes.js": "1d8447b0e7af1807",
   "js/cross.js": "12cfb58cc0baddaf",
   "js/passkey.js": "0ab8365a9731827b",
-  "js/lock.js": "9cbc952ceb61919d",
+  "js/lock.js": "dd05635e56ae7391",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "66a80a954b44711e",
   "js/rights.js": "8b4eeda450c32f0e",

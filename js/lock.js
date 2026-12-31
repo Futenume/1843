@@ -621,7 +621,8 @@
 
   /** この端末で、指紋・顔が使えるかを調べる（登録はしない）。{ ok, why } */
   async function bioCheck() {
-    if (trialMode()) return { ok: false, why: 'お試し版では、指紋・顔の登録はできません（本番の夢筆でお試しください）。' };
+    // お試し版でも、説明と2度目の確認は読めるようにする（本番と同じ所にパスキーを作らないよう、登録の直前で止める）
+    if (trialMode()) return { ok: true, trial: true };
     if (!PK() || !PK().supported()) return { ok: false, why: 'このブラウザでは、指紋・顔で開く仕組みを使えません。' };
     try { return await PK().ready(); } catch (e) { return { ok: false, why: '調べられませんでした：' + errText(e) }; }
   }
@@ -689,6 +690,12 @@
     if (!await UI.confirm('指紋・顔・画面ロックの番号でも、夢筆を開けるようにします。この端末のロックを外せる人は、夢筆も開けるようになります。本当にしてもいいですか？', {
       title: 'もう一度、確認します', okLabel: 'はい、設定します',
     })) return false;
+    if (trialMode()) {
+      await UI.confirm('お試し版では、ここまでです。指紋・顔の登録だけは、本番の夢筆でしてください（お試し版は本番と同じアドレスにあるので、ここでパスキーを作ると、本番の夢筆に残ってしまいます）。説明と確認の出かたは、いま見ていただいたとおりです。', {
+        title: 'お試し版では、登録しません', okLabel: '分かりました',
+      });
+      return false;
+    }
     const cred = await askCurrent({
       title: 'いまのパスワード',
       message: '指紋・顔を登録する前に、いまのパスワードを確かめます（この端末の持ち主だけが登録できるようにするためです）。',
