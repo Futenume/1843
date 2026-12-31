@@ -518,16 +518,17 @@ APIキーはその端末のブラウザにだけ保存され、作品のバッ�
 
 使った分の目安は、AI の返事に付いてくる量（トークン）に、公式の料金を掛け、1ドル160円として円にしたものです（`js/aicost.js`。正しい金額は [Claude Console の Cost](https://platform.claude.com/cost) で見られます）。途中でやめた回は金額が分からないので、「金額は不明」と書きます。料金の決まりは、2026-12-25 に Anthropic の公式の資料で確かめました：[料金の表](https://platform.claude.com/docs/en/about-claude/pricing)・[断られたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing)・[ほかの AI が代わりに答えたとき](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing)・[払い方](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage)・[チャットの有料プランとの違い](https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console)・[有料プランの人のクレジット](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)。円の目安は、[日本銀行の外国為替市況](https://www.boj.or.jp/en/statistics/market/forex/fxdaily/fxlist/fx261216.pdf)（2026-12-16 は1ドル162円ほど）を見て決めました。
 
-使う AI は、次の4つから選べます（はじめの設定は Opus 5.5。[AI の一覧](https://platform.claude.com/docs/en/about-claude/models/overview)）。
+使う AI は、次の5つから選べます（はじめの設定は Opus 5.5。[AI の一覧](https://platform.claude.com/docs/en/about-claude/models/overview)）。
 
 | AI | 向いている所 | 料金（100万トークン：送る分／答え） | 送った文章 |
 |---|---|---|---|
 | Claude Opus 5.6 | いちばん新しい Opus。Anthropic が「迷ったら、まずこれ」としている | 4ドル／20ドル | Anthropic に**30日間保存**（許可しないかぎり、学習には使われない） |
 | Claude Opus 5.5（はじめの設定） | 細かい添削・むずかしい相談 | 4ドル／20ドル | ふつうは保存されない |
+| Claude Sonnet 5.6 | いちばん新しい Sonnet。速さと賢さのつり合いが良く、ふだんの作業向き | 2ドル／10ドル | ふつうは保存されない |
 | Claude Sonnet 5.5 | 速くて、Opus の半分の料金 | 2ドル／10ドル | ふつうは保存されない |
 | Claude Haiku 5.5 | いちばん安い。かんたんな確かめ | 0.1ドル／0.5ドル（送る分が10万トークンを超えると 0.5ドル／2.5ドル） | ふつうは保存されない |
 
-送った文章がどう扱われるかは、[Anthropic のデータの保存の決まり](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)で確かめました。Opus 5.6 へ送る形は、[5.6 への移り方](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide)に合わせています。
+送った文章がどう扱われるかは、[Anthropic のデータの保存の決まり](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)で確かめました。Opus 5.6 へ送る形は、[5.6 への移り方](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide)に合わせています。Sonnet 5.6 は 2027-01-01 に足しました（[Sonnet のページ](https://www.anthropic.com/claude/sonnet)・[料金の表](https://platform.claude.com/docs/en/about-claude/pricing)・[5.6 への移り方](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide)で、名前・料金・送ってよい指定を確かめました。30日間保存される AI の一覧には入っていません）。
 
 **APIキーは、人に見せないでください。** キーを知っている人は、だれでも AI を使え、料金はキーの持ち主にかかります。キーを入れる画面（設定 → AI）の、欄のすぐ前に、次の3つを書いています。
 

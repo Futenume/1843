@@ -218,14 +218,16 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   assert(broken.includes('答えの形がくずれていました') && String(await spent()) === String([n1 + 2, 1]), '答えの形がくずれたとき（Opus 5.6 で加わった止まり方）：知らせて、料金も数える');
   // 使う AI：5.6 を足した。はじめの設定（5.5）は変えない。選ぶ前に、料金と、送った文章がどうなるかを読める
   const cards = page.locator('.modal .ai-model');
-  assert(await cards.count() === 4 && (await page.locator('.modal .ai-model input:checked').inputValue()) === 'claude-opus-5-5', '使う AI は4つ。選んであるのは、これまでと同じ Opus 5.5');
+  assert(await cards.count() === 5 && (await page.locator('.modal .ai-model input:checked').inputValue()) === 'claude-opus-5-5', '使う AI は5つ。選んであるのは、これまでと同じ Opus 5.5');
+  const s56 = await cards.filter({ hasText: 'Claude Sonnet 5.6' }).textContent();
+  assert(s56.includes('Opus の半分') && !s56.includes('30日間保存'), 'Sonnet 5.6：料金が読める。送った文章は保存されないので、保存の注意は出さない');
   const c56 = await cards.filter({ hasText: 'Claude Opus 5.6' }).textContent();
   assert(c56.includes('Opus 5.5 と同じ') && c56.includes('Anthropic に30日間保存されます') && (await cards.filter({ hasText: '30日間保存' }).count()) === 1, 'Opus 5.6：料金と、送った文章が30日間保存されることを、選ぶ前に読める');
   // 選ぶ所のすぐ上：動くのはボタンを押したときだけ（本人の要望：2026-12-25「APIキーを入れなければ使うAIは機能しないんですよね？」「それをちゃんと書いてください」）
   const idle = page.locator('.modal .ai-idle');
   assert(/AI が動くのは、「AI」と書いてあるボタンを押したときだけです.*選んだだけでは、何も送られません。料金もかかりません.*キーを消すと、AI は動かなくなります/.test(await idle.textContent()), 'キーがあるとき：使う AI の所に、押したときだけ動くこと・選んだだけでは何も起きないことを書く');
   const before = [(await page.evaluate(() => window.__aiCalls)).length, String(await spent())];
-  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Opus 5.6']) await cards.filter({ hasText: name }).first().click();
+  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Sonnet 5.6', 'Claude Opus 5.5', 'Claude Opus 5.6']) await cards.filter({ hasText: name }).first().click();
   await page.waitForTimeout(300);
   assert((await page.evaluate(() => window.__aiCalls)).length === before[0] && String(await spent()) === before[1], 'キーがあるとき：AI を選び直しただけでは、何も送らず、回数も増えない');
   assert(await page.evaluate(() => JSON.parse(localStorage.getItem('tsuzuri.settings')).aiModel) === 'claude-opus-5-6', 'Opus 5.6 を選ぶと、覚える');
@@ -260,7 +262,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   });
   assert(note.first && note.next && /^APIキーを入れなければ、ここの AI は動きません/.test(note.text), 'キーがないとき：「使う AI」の題のすぐ下・選ぶ所のすぐ上に、「APIキーを入れなければ、ここの AI は動きません」と書く');
   assert(note.text.includes('選んだだけでは、何も送られません。料金もかかりません') && note.text.includes('AI を使わない「添削」「設定チェック」は、キーがなくても使えます') && /AI は動きません。料金もかかりません/.test(note.top), 'キーがないとき：選んだだけでは何も起きないこと・キーなしで使えるものも書く。いちばん上にも書く');
-  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Opus 5.6', 'Claude Opus 5.5']) await page.locator('.modal .ai-model').filter({ hasText: name }).first().click();
+  for (const name of ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'Claude Sonnet 5.6', 'Claude Opus 5.6', 'Claude Opus 5.5']) await page.locator('.modal .ai-model').filter({ hasText: name }).first().click();
   assert(await page.locator('.modal').getByRole('button', { name: 'AIの接続テスト' }).isDisabled(), 'キーがないとき：接続テストは押せない');
   await page.keyboard.press('Escape');
   const no = await page.evaluate(async () => {

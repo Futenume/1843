@@ -11,10 +11,11 @@ const C = Tsuzuri.AICost;
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m || ''} ${a} ≒ ${b}`);
 const msg = (usage, more) => Object.assign({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [], usage }, more);
 
-test('選べる AI：Opus 5.6 を足した。はじめに選んである AI は、前と同じ Opus 5.5', () => {
-  assert.deepEqual(C.MODELS.map((m) => m.id), ['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+test('選べる AI：Opus 5.6・Sonnet 5.6 を足した。はじめに選んである AI は、前と同じ Opus 5.5', () => {
+  assert.deepEqual(C.MODELS.map((m) => m.id), ['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
   assert.equal(C.FIRST, 'claude-opus-5-5');
   assert.equal(C.modelOf('claude-opus-5-6').name, 'Claude Opus 5.6');
+  assert.equal(C.modelOf('claude-sonnet-5-6').name, 'Claude Sonnet 5.6');
   ['', undefined, null, 'claude-3-opus', '__proto__', { toString: 1 }].forEach((x) => assert.equal(C.modelOf(x).id, C.FIRST, '一覧に無いものは、はじめの設定にする'));
   assert.deepEqual(C.MODELS.filter((m) => m.keep).map((m) => [m.id, m.keep]), [['claude-opus-5-6', 30]], '送った文章が30日間保存されるのは、Opus 5.6 だけ');
   C.MODELS.forEach((m) => { assert.ok(C.PRICE[m.id], `${m.id} の料金がある`); assert.ok(m.what.endsWith('。')); assert.ok(m.price); });
@@ -25,6 +26,8 @@ test('料金：1回ぶんは、送る分・答え・キャッシュの数から�
   near(C.priceOf('claude-opus-5-6', { input_tokens: 0, output_tokens: 1e6 }), 20);
   near(C.priceOf('claude-opus-5-5', { input_tokens: 6200, output_tokens: 1450 }), 0.0248 + 0.029);
   near(C.priceOf('claude-sonnet-5-5', { input_tokens: 6200, output_tokens: 1450 }), 0.0124 + 0.0145);
+  near(C.priceOf('claude-sonnet-5-6', { input_tokens: 6200, output_tokens: 1450 }), 0.0124 + 0.0145, 'Sonnet 5.6 は Sonnet 5.5 と同じ料金');
+  near(C.priceOf('claude-sonnet-5-6', { input_tokens: 2e5, output_tokens: 0 }), 0.4, 'Sonnet 5.6 には、長い文章で高くなる決まりが無い');
   near(C.priceOf('claude-opus-5-5', { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 5e4, cache_creation_input_tokens: 2e4 }), 0.0004 + 0.0002 + 0.01 + 0.1);
   assert.equal(C.priceOf('claude-unknown', { input_tokens: 1 }), null, '料金を知らない AI は、でたらめな数を出さない');
   near(C.priceOf('claude-opus-5-5', { input_tokens: 'x', output_tokens: -5 }), 0, 'こわれた数は 0 として扱う');
@@ -34,9 +37,9 @@ test('料金：画面に書いた「半分」「40分の1」「8分の1」が、
   const P = C.PRICE; const o = P['claude-opus-5-5'];
   ['in', 'out'].forEach((k) => {
     assert.equal(P['claude-opus-5-6'][k], o[k], 'Opus 5.6 は Opus 5.5 と同じ');
-    near(P['claude-sonnet-5-5'][k] * 2, o[k], 'Sonnet は Opus の半分'); near(P['claude-haiku-5-5'][k] * 40, o[k], 'Haiku は Opus の40分の1'); near(P['claude-haiku-5-5'].long[k] * 8, o[k], '長い文章の Haiku は Opus の8分の1');
+    near(P['claude-sonnet-5-5'][k] * 2, o[k], 'Sonnet は Opus の半分'); assert.equal(P['claude-sonnet-5-6'][k], P['claude-sonnet-5-5'][k], 'Sonnet 5.6 は Sonnet 5.5 と同じ'); near(P['claude-haiku-5-5'][k] * 40, o[k], 'Haiku は Opus の40分の1'); near(P['claude-haiku-5-5'].long[k] * 8, o[k], '長い文章の Haiku は Opus の8分の1');
   });
-  assert.match(C.modelOf('claude-sonnet-5-5').price, /半分/); assert.match(C.modelOf('claude-haiku-5-5').price, /40分の1.*8分の1/);
+  assert.match(C.modelOf('claude-sonnet-5-5').price, /半分/); assert.match(C.modelOf('claude-sonnet-5-6').price, /半分/); assert.match(C.modelOf('claude-haiku-5-5').price, /40分の1.*8分の1/);
 });
 
 test('料金：Haiku 5.5 は、送る分（キャッシュも数える）が10万を超えたときだけ、高いほうの料金', () => {
