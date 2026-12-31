@@ -166,7 +166,7 @@ post-direct｜ボタン一発でなろうに投稿できる？
 txt｜ただの文字だけのファイルにして取り出したい
 word｜docxで出力したい
 epub｜電子書籍リーダーで読める形にしたい
-genko｜PDFで原稿を出したい
+genko/pdf-in｜PDFで原稿を出したい
 synopsis｜あらすじを自動で書いてほしい
 prize｜新人賞の応募の仕方
 where-saved｜原稿のデータってどこにあるんですか
