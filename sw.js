@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '764bf756f3ac';
+const VERSION = '3c446b0cda82';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "4b3125907da21746",
+  "index.html": "06d76aa1391a0673",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "5d24d478a1bfe9ac",
-  "js/version.js": "35ef0a3fce4b094b",
+  "css/app.css": "295a9343cbd6646d",
+  "js/version.js": "b6758e78a7a1d187",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -53,24 +53,25 @@ const FILES = {
   "js/util.js": "264bea1d79da49c8",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
-  "js/secure.js": "ce23590c3c30d8ad",
+  "js/secure.js": "ed9d5b19ccaf0736",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "fa27b8ff2c67405c",
+  "js/store.js": "56446da10a149431",
   "js/notes.js": "1d8447b0e7af1807",
   "js/cross.js": "12cfb58cc0baddaf",
-  "js/lock.js": "29e657e0019154f2",
+  "js/passkey.js": "0ab8365a9731827b",
+  "js/lock.js": "9cbc952ceb61919d",
   "js/backupguide.js": "120a497450d91660",
   "js/places.js": "66a80a954b44711e",
   "js/rights.js": "8b4eeda450c32f0e",
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "c070af91b7563bdb",
-  "js/askdata.js": "f3eeba2483463da5",
-  "js/askwords.js": "3db019e47565b8fb",
+  "js/news.js": "d92a8f0dfd901c88",
+  "js/askdata.js": "89fb5e6cafe13fe0",
+  "js/askwords.js": "4e6472326f8315bc",
   "js/ask.js": "886726436cc122a5",
-  "js/app.js": "d44b7fa332669321",
+  "js/app.js": "8a2dcb5f7a78e9c0",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
