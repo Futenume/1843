@@ -1,11 +1,12 @@
 // 見えるはずの物が見えるか・送れるはずの所が送れるかの確認（任意）。Playwright が必要です。
 //   node tools/build.mjs のあとで python3 -m http.server 8765 &   （リポジトリ直下で）
-//   node tests/e2e-visible.js            （環境変数 E2E_ONLY=outline,colors,write,rows,steady,kbd で、その組だけ）
+//   node tests/e2e-visible.js            （環境変数 E2E_ONLY=outline,colors,write,rows,steady,stray,kbd で、その組だけ）
 // ・プロットの「構成表」は、話が多くても、最後の話まで動かせる（パソコン・スマートフォン）
 // ・構成表の話の題・作品の一覧の締切のペース・「照合」のリンクの字が、どのテーマでも読める（地と同じ色にならない）
 // ・執筆：話の一覧を隠しても、隠したまま窓を広げても・端末を回しても、本文が見える
 // ・新しい魔法陣の、選ぶ行の字が重ならない。採点の一覧の行の頭がそろう
 // ・「作品の採点」を開いた瞬間から、「閉じる」が同じ場所にある（結果が出たときに動かない）
+// ・採点の画面に、「null」などの余計な文字が出ない（題材を読み取れない短い作品でも）
 // ・設定資料・アイデア・構成表などの欄を押すと、打っている行が、画面のキーボードに隠れない
 const { chromium } = require('playwright');
 const path = require('path');
@@ -169,6 +170,49 @@ const long = (page) => page.evaluate(async () => {
       ok(one.length === 1 && two.length === 1 && !errs.length, `${name}：開いた瞬間から結果が出るまで・範囲を変えても、「閉じる」は同じ場所`, [one, two, errs]);
       await ctx.close();
     }
+  }
+
+  if (run('stray')) {
+    console.log('採点の画面に、「null」などの余計な文字が出ない（題材を読み取れない短い作品）');
+    const { ctx, page, errs } = await open(browser, desk(1280, 800));
+    // 題材を読み取れない、短い作品を作る（「題材が近い人気作」の欄が出ない形）
+    await page.evaluate(async () => {
+      const S = window.Tsuzuri.Store;
+      const p = S.newProject('灯台守のリツ（確認用）');
+      p.chapters = [
+        'リツは灯台の階段をのぼった。今日も海は静かだ。灯りをともすと、夜の色が少しだけやわらぐ。',
+        '朝、戸をあけると潮のにおいがした。階段を下り、港まで歩く。船はまだ戻っていない。',
+        '夜は長い。灯りを見つめながら、リツは父の言葉を思い出していた。海は待つものだ、と。',
+      ].map((t, i) => S.newChapter('第' + (i + 1) + '話', t));
+      await S.saveProject(p);
+      await window.Tsuzuri.App.openProject(p.id);
+    });
+    await page.waitForSelector('.editor-input');
+    await page.waitForTimeout(300);
+    await page.locator('.score-btn').first().click();
+    await page.waitForSelector('.sc-quick .sc-cards', { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const box = document.querySelector('.modal') || document.body;
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const bad = [];
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const t = n.nodeValue.trim();
+        if (t === 'null' || t === 'undefined' || t === 'NaN' || t === 'false' || t === '[object Object]') {
+          bad.push(t + '（' + (n.parentElement ? n.parentElement.className || n.parentElement.tagName : '?') + '）');
+        }
+      }
+      return {
+        bad,
+        heads: [...document.querySelectorAll('.sc-quick h4')].map((h) => h.textContent),
+        cards: document.querySelectorAll('.sc-quick .sc-card').length,
+      };
+    });
+    ok(!r.bad.length, '採点の画面に、余計な文字（null など）が出ない', r.bad.slice(0, 4));
+    ok(!r.heads.includes('題材が近い人気作') && r.heads.includes('参考になりそうな作家'),
+      '題材を読み取れないときは「題材が近い人気作」を出さず、「参考になりそうな作家」は出す', r.heads);
+    ok(r.cards >= 3 && !errs.length, '点の札は出ていて、エラーも出ない', [r.cards, errs.slice(0, 2)]);
+    await ctx.close();
   }
 
   if (run('kbd')) {
