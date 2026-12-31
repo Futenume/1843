@@ -83,7 +83,7 @@ async function read(browser) {
   const { page } = t;
   const all = await NEWS(page);
   s = await strip(page);
-  ok(s.top && s.isNew && s.tag && s.text.includes(all[0].title) && /^お知らせ新着\d+月\d+日/.test(s.text), `いちばん上に「新着」と、新しいものの題が出る（${s.text}）`);
+  ok(s.top && s.isNew && s.tag && s.text.includes(all[0].title) && /^お知らせ新着(\d+年)?\d+月\d+日/.test(s.text), `いちばん上に「新着」と、新しいものの題が出る（${s.text}）`);
   ok(s.h >= 44 && s.y >= 0 && s.y + s.h < 740 && s.wide, `開いてすぐ見える所にあり、指で押せる大きさ（高さ${s.h}px）`);
   ok(await dialogs(page) === 0, '勝手には開かない');
   await work(page); await page.waitForSelector('.editor-input'); await page.evaluate(() => Tsuzuri.App.saveNow());
