@@ -40,8 +40,6 @@ const BAD = /\bnull\b|\bundefined\b|\bNaN\b|\[object Object\]/;
       const box = await mk.boundingBox();
       if (box) { await page.mouse.click(box.x + 3, box.y + box.height / 2); await page.waitForTimeout(150); await scan('issuebar-phone'); }
     }
-    await page.locator('button[title^="読み上げ"]').click(); await page.waitForTimeout(150); await scan('speak');
-    await page.getByRole('button', { name: '止める' }).click();
     await page.evaluate(() => Tsuzuri.Preview.open({})); await page.waitForTimeout(300); await scan('preview');
     await page.keyboard.press('Escape');
     await page.evaluate(() => Tsuzuri.PublishDialog.open({})); await page.waitForTimeout(200); await scan('publish');

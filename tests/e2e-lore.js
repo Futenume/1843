@@ -456,6 +456,40 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
   ok(dupInfo.names[2] === 'セレナ・ヴァルト（複製）' && dupInfo.fresh && dupInfo.focus, `複製は元のすぐ下に置き、名前の欄を選んで開く（${dupInfo.names.join('・')}）`);
   await trashCurrent(page);
 
+  console.log('名前の付け方のヒント');
+  await tab(page, '人物');
+  await page.getByRole('button', { name: '名前を考える' }).first().click();
+  await page.waitForSelector('.names-dlg');
+  await page.waitForTimeout(200);
+  const hintWrap = page.locator('.name-hint-wrap');
+  ok(await hintWrap.count() === 1, '「名前を考える」の中に「名前の付け方のヒント」がある');
+  ok(!(await page.locator('.name-hint').first().isVisible()), 'はじめは閉じていて、候補のじゃまをしない');
+  await hintWrap.locator('summary').click();
+  await page.waitForTimeout(150);
+  ok(await page.locator('.name-hint-now').isVisible(), '開くと、いま選んでいる作り方のヒントが出る');
+  const hint1 = (await page.locator('.name-hint-now li').first().textContent()).trim();
+  await page.locator('.names-dlg .chip', { hasText: '優美（エルフ風）' }).first().click();
+  await page.waitForTimeout(250);
+  ok(await page.locator('.name-hint-now').isVisible(), '作り方を変えても、開いたまま');
+  const hint2 = (await page.locator('.name-hint-now li').first().textContent()).trim();
+  ok(hint1 !== hint2, `作り方に合わせて、ヒントが変わる（${hint1.slice(0, 10)}… → ${hint2.slice(0, 10)}…）`);
+  ok(await page.locator('.name-hint h4').count() >= 6, 'どの名前にも当てはまるヒントも、まとめて読める');
+  ok(await page.locator('.name-hint .bk-chip').count() >= 3, '画面のボタンは、絵と名前で見せる');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+
+  await page.evaluate(() => Tsuzuri.App.navigate('lore', { tab: 'rules' }));
+  await page.waitForTimeout(500);
+  await page.locator('button', { hasText: '造語のお金を考える' }).first().click();
+  await page.waitForTimeout(300);
+  const moneyHint = page.locator('.modal .name-hint-wrap');
+  ok(await moneyHint.count() === 1, '「造語のお金を考える」にも、名前の付け方のヒントがある');
+  await moneyHint.locator('summary').click();
+  await page.waitForTimeout(150);
+  ok(/お金の名前のヒント/.test(await page.locator('.modal .name-hint-now').textContent()), 'お金の名前に合わせたヒントが出る');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+
   console.log('PC：見た目');
   await openItem(page, '人物', 'リオ');
   const al = await page.evaluate(() => {

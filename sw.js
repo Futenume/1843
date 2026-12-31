@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'eb74b0339b4e';
+const VERSION = '43a33b0460ce';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "d58a99df448515be",
+  "index.html": "4b3125907da21746",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4d705332273e85ec",
-  "js/version.js": "8657d940abb0e199",
+  "css/app.css": "5d24d478a1bfe9ac",
+  "js/version.js": "f9efbb47b44b2981",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,6 +34,7 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
+  "js/namehint.js": "a1c10564a07251bc",
   "js/planet.js": "19cbc50077f7d9a9",
   "js/worldrules.js": "e68d9e920e59034f",
   "js/timeline.js": "261c89eec4504bd2",
@@ -43,9 +44,9 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "5b4650291f74e2eb",
-  "js/scoring-works.js": "dc34c835ba2ee482",
+  "js/scoring-works.js": "057f51a32e520624",
   "js/scoring-voices.js": "6612382862acca79",
-  "js/scoring.js": "972c44b127f78c86",
+  "js/scoring.js": "36f5acf7758a5da0",
   "js/mapengine.js": "9b5121a9ac57e9a5",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
@@ -65,21 +66,21 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "716705725693e978",
-  "js/askdata.js": "f1948353751f0640",
-  "js/askwords.js": "171a2190adb06b36",
-  "js/ask.js": "c265467cd712ba77",
+  "js/news.js": "664ceac969d43b85",
+  "js/askdata.js": "f3eeba2483463da5",
+  "js/askwords.js": "3db019e47565b8fb",
+  "js/ask.js": "886726436cc122a5",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
-  "js/views/editor.js": "52a4f22f4178177a",
-  "js/views/lore.js": "16904b2d91fa6bdd",
+  "js/views/editor.js": "584f3112ec104dc4",
+  "js/views/lore.js": "27d5a6cf40d6c9e0",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
-  "js/views/ideas.js": "c9eac2eaf759abf8",
+  "js/views/ideas.js": "46e0559d87fccf85",
   "js/views/notes.js": "4a1307b37cb00633",
   "js/views/cross.js": "3db06281dae1cf02",
   "js/views/map-real.js": "98e30bf0bdd4007c",
@@ -96,7 +97,7 @@ const FILES = {
   "js/views/import-dialog.js": "d9a1812998af1fa5",
   "js/views/manuscript.js": "224d132a429875c2",
   "js/views/prize-dialog.js": "661ef63d1dd17de5",
-  "js/views/score.js": "4a23d360ca42f8a6",
+  "js/views/score.js": "190e528f1fc34eb4",
   "js/views/ask.js": "cd55d0c28de12c3e",
   "js/aicost.js": "e173200317f69184",
   "js/ai.js": "cb4fa6977cc018dd",

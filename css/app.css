@@ -1881,16 +1881,6 @@ html.kbd-up .rm { min-height: 0; }
 }
 
 /* ───── 読み上げ ───── */
-.editor-backdrop mark.mk-speak { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; text-decoration: none; }
-.speak-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--surface); }
-.speak-bar[hidden] { display: none; }
-.speak-state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-.speak-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: speakPulse 1.2s ease-in-out infinite; }
-.speak-dot.paused { animation: none; opacity: 0.4; }
-@keyframes speakPulse { 50% { opacity: 0.35; transform: scale(0.8); } }
-@media (prefers-reduced-motion: reduce) { .speak-dot { animation: none; } }
-.speak-opt { display: inline-flex; align-items: center; gap: 6px; }
-.speak-opt .input { width: auto; padding-top: 3px; padding-bottom: 3px; }
 
 /* ───── 伏線 ───── */
 .fs-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -2369,6 +2359,21 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .name-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .name-main strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-note { white-space: nowrap; }
+
+/* 名前の付け方のヒント（js/namehint.js）。ふだんは閉じておき、押したときだけ開く */
+.name-hint-wrap { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--surface)); }
+.name-hint-wrap > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font-weight: 700; font-size: 14px; cursor: pointer; }
+.name-hint-wrap > summary::-webkit-details-marker { display: none; }
+.name-hint-wrap > summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(-45deg); }
+.name-hint-wrap[open] > summary::before { transform: rotate(45deg); }
+.name-hint-wrap > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.name-hint { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 14px; }
+.name-hint h4 { margin: 0 0 4px; font-size: 13.5px; }
+.name-hint ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 3px; }
+.name-hint li { font-size: 13.5px; line-height: 1.75; color: var(--ink-2); word-break: auto-phrase; }
+.name-hint-now { padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.name-hint-now h4, .name-hint-now li { color: var(--ink); }
+.skill-hint { margin-top: 2px; }
 @media (max-width: 599px) { .name-list { grid-template-columns: minmax(0, 1fr); } .name-note { display: none; } }
 
 /* ほかのサイトに埋め込まれたとき */
@@ -3093,6 +3098,14 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-work p { margin: 0; line-height: 1.65; }
 .sc-src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .sc-src a { color: var(--accent); }
+/* 参考になりそうな作家（採点の結果。js/views/score.js の authorPicks） */
+.sc-authors { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.sc-author { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--surface-2); min-width: 0; }
+.sc-author p { margin: 4px 0 6px; line-height: 1.65; }
+.sc-author-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sc-author-head strong { font-size: 15px; }
+.sc-author-works { display: grid; gap: 0; margin-top: 4px; }
+.sc-author-work > summary { font-weight: 600; }
 /* 参考作品の「売れた理由（事実と分析）」「読者の感想（要旨）」の折りたたみ（開いたときに中身を作る） */
 .sc-more { border-top: 1px dashed var(--line); min-width: 0; }
 .sc-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-2); padding: 8px 0 7px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -3153,6 +3166,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sc-card .sc-bar, .sc-card .sc-card-desc { grid-column: 1 / -1; }
   .sc-big { font-size: 26px; }
   .sc-works { grid-template-columns: minmax(0, 1fr); }
+  .sc-authors { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ───── アプリのロック（js/lock.js）─────

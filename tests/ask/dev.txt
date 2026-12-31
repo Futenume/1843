@@ -147,9 +147,6 @@ count｜今何文字書いた？
 count｜原稿用紙何枚分か知りたい
 stats｜会話文の割合が知りたい
 stats｜読むのに何分かかるか分かる？
-tts｜読み上げてほしい
-tts｜音声で聞きたい
-tts｜自分の小説を耳で聴ける？
 voice-input｜声で入力したい
 voice-input｜音声入力できますか
 history｜前の状態に戻したい
@@ -223,7 +220,7 @@ person-pic｜キャラの絵を貼りたい
 person-pic｜立ち絵を登録できる？
 race｜種族を設定したい
 race｜エルフとかの寿命を決めたい
-race｜国籍を選びたい
+person-nation/race｜国籍を選びたい
 gift｜スキルを設定したい
 gift｜チート能力を書く欄ある？
 gift｜魔法の適性を書きたい
@@ -379,7 +376,7 @@ prize-rules｜応募要項をまとめて見たい
 prize-rules｜賞の長さに足りてるか調べられる？
 prize-web｜なろうで公開中でも新人賞に出せますか
 prize-web｜AIに手伝ってもらった小説は応募していいの？
-prize-web｜同じ作品を二つの賞に送るのはあり？
+prize-web/prize-double｜同じ作品を二つの賞に送るのはあり？
 prize-web｜落選した作品をまた応募したい
 prize-akutagawa｜芥川賞に出すにはどうすればいい？
 prize-akutagawa｜直木賞って応募できるの
@@ -424,7 +421,6 @@ heavy｜カクカクする
 cant-save｜保存できない
 cant-save｜容量が足りないって出る
 no-install｜インストールボタンが出ない
-no-sound｜読み上げの音が出ない
 no-btn｜ボタンが見当たらない
 cant-open｜ファイルが読み込めない
 -｜今日の天気は？
