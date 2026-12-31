@@ -3001,7 +3001,7 @@ test('採点：項目は細かい項目に分かれ、項目の値は「はじ�
       }
     }));
     assert.equal(r.items, n, '細かい項目の数');
-    assert.ok(n >= 45 && withSubs >= 10, `${n}項目・${withSubs}`);
+    assert.ok(n >= 100 && withSubs >= 15, `${n}項目・${withSubs}`);
   });
   // 減点の項目：定番の型が多いほど「定番の型の少なさ」が下がる
   const bad = scoreProject(TROPE_TEXT, {}, 12);
@@ -3051,8 +3051,8 @@ test('採点：文末の偏り・長すぎる地の文の続き・新しい題�
   const wall = ('　' + '長い地の文がどこまでも続いていく。'.repeat(25) + '\n').repeat(12) + '「ねえ」\n「なに」\n';
   const w = scoreProject(wall, {}, 2);
   const tempo = w.parts.fun.find((p) => p.key === 'tempo');
-  assert.ok(w.metrics.narrRunLens.length >= 2 && tempo.subs.find((x) => x.key === 'runs').v > 0.3, '地の文が長く続く所を減点する');
-  assert.equal(scoreProject(CRAFT_TEXT, {}, 12).parts.fun.find((p) => p.key === 'tempo').subs.find((x) => x.key === 'runs').v, 0);
+  assert.ok(w.metrics.narrRunLens.length >= 2 && tempo.subs.find((x) => x.key === 'narrrun').v > 0.3, '地の文が長く続く所を減点する');
+  assert.equal(scoreProject(CRAFT_TEXT, {}, 12).parts.fun.find((p) => p.key === 'tempo').subs.find((x) => x.key === 'narrrun').v, 0);
   const tagOf = (text) => scoreProject(text, {}, 2).tags.map((t) => t.id);
   assert.ok(tagOf(('　駅伝の大会まで、あと三日。陸上部の部員たちは、監督の声を聞きながらグラウンドを走った。\n').repeat(20)).includes('sports'));
   assert.ok(tagOf(('　救急の患者が運ばれてきた。研修医の私は、カルテを手に外科の医師を呼んだ。\n').repeat(20)).includes('medical'));
@@ -3093,6 +3093,112 @@ test('採点：新しい細かい項目（冒頭の名前の多さ・場面の�
   const uneven = scoreProject('', chs([600, 60, 300, 40]), 1);
   assert.ok(sub(even, 'market', 'length', 'even').v > sub(uneven, 'market', 'length', 'even').v, 'そろっている方が高い');
   assert.equal(sub(scoreProject(CRAFT_TEXT, {}, 2), 'market', 'length', 'even').detail.includes('3話以上'), true, '3話未満は見ない');
+});
+
+test('採点：細かい項目を100にしたときに足した項目（面白さ）', () => {
+  const sub = (r, ax, pk, sk) => r.parts[ax].find((p) => p.key === pk).subs.find((x) => x.key === sk);
+  // いつ・どこの話か（冒頭に時と場所の言葉）
+  const when = (text) => sub(scoreProject(text, {}, 3), 'fun', 'opening', 'when').v;
+  assert.equal(when('　朝の工房で、私は時計を直していた。\n' + CRAFT_TEXT), 1, '時と場所の両方');
+  assert.ok(when('　私は考えていた。\n'.repeat(40)) < 0.6, '時も場所もない');
+  // 主人公の望み
+  assert.equal(sub(scoreProject('　妹の時間を取り戻したい。\n' + CRAFT_TEXT, {}, 3), 'fun', 'opening', 'desire').v, 1);
+  // 冒頭の説明の固まり（長い段落は減点）
+  const wall = '　' + 'この世界には三つの大陸があり、それぞれに王がいて、王たちは長いあいだ争ってきた。'.repeat(6) + '\n' + CRAFT_TEXT;
+  assert.equal(sub(scoreProject(wall, {}, 3), 'fun', 'opening', 'headpara').v, 1, '200字を超える固まりは満額の減点');
+  assert.equal(sub(scoreProject(CRAFT_TEXT, {}, 3), 'fun', 'opening', 'headpara').v, 0);
+
+  // 会話が続きすぎる所・いちばん長い段落・空行の使い方
+  const talk = ('「ねえ」\n「なに」\n「あのね」\n「うん」\n「やっぱりいい」\n「そう」\n').repeat(8);
+  assert.ok(sub(scoreProject(talk, {}, 3), 'fun', 'tempo', 'dlgrun').v > 0.3, '会話だけが続く所を減点する');
+  const longPara = ('　' + 'そこから先のことを、私はうまく思い出せない。'.repeat(30) + '\n').repeat(6);
+  assert.ok(sub(scoreProject(longPara, {}, 3), 'fun', 'tempo', 'paramax').v > 0, 'とても長い段落を減点する');
+  const airy = ('　朝だった。\n\n　雨だった。\n\n　静かだった。\n\n').repeat(40);
+  assert.ok(sub(scoreProject(airy, {}, 3), 'fun', 'tempo', 'blank').v < 0.6, `空行が多すぎると下がる`);
+
+  // 読点の打ち方・カタカナ語・字下げ・記号の形
+  const noComma = ('　' + '長い文をここまで読点をひとつも打たずに書き続けていくとどこで息をついてよいのか分からなくなってしまう。' + '\n').repeat(20);
+  assert.ok(sub(scoreProject(noComma, {}, 3), 'fun', 'read', 'comma').v < 0.6, '読点のない長い文は下がる');
+  const kata = ('　ステータスウィンドウのスキルポイントをアイテムボックスのポーションに、コンバートした。\n').repeat(20);
+  assert.ok(sub(scoreProject(kata, {}, 3), 'fun', 'read', 'kata').v > 0, 'カタカナ語が多いと減点');
+  const noIndent = ('朝の工房に、油の匂いが満ちている。\n').repeat(20);
+  assert.ok(sub(scoreProject(noIndent, {}, 3), 'fun', 'read', 'indent').v < 0.3, '字下げなしは下がる');
+  const odd = ('　待って…　行かないで。そして彼は―消えた。\n').repeat(20);
+  assert.ok(sub(scoreProject(odd, {}, 3), 'fun', 'read', 'marks').v < 0.5, '「…」「―」が1つずつだと下がる');
+  assert.equal(sub(scoreProject(('　待って……　行かないで。そして彼は――消えた。\n').repeat(20), {}, 3), 'fun', 'read', 'marks').v, 1);
+
+  // 五感の種類・しぐさ・静かな場面
+  const senses = scoreProject('　甘い香りがした。冷たい指先。遠くで鐘の音。白い光。苦い薬の味。\n'.repeat(20), {}, 3);
+  assert.equal(sub(senses, 'fun', 'vivid', 'sensekind').v, 1, '4種類以上で満点');
+  assert.ok(senses.metrics.senseKinds.length >= 4);
+  assert.ok(sub(scoreProject('　彼は肩を落とし、目を伏せ、息をのんだ。うなずいて、立ち上がった。\n'.repeat(20), {}, 3), 'fun', 'vivid', 'body').v > 0.8);
+
+  // 話の終わりの引き：5つの細かい項目を足すと、もとの値と同じになる
+  const ends = scoreProject('　朝の工房に、油の匂いが満ちている。\n'.repeat(30) + '　だれかが、戸をたたいた。だれだ。\n', {}, 6);
+  const hooks = ends.parts.fun.find((p) => p.key === 'hooks');
+  assert.equal(hooks.subs.length, 5);
+  const sum = hooks.subs.reduce((x, s) => x + s.w * s.v, 0);
+  assert.ok(Math.abs(sum - hooks.raw) < 1e-9, `${sum} = ${hooks.raw}`);
+
+  // 人物：見た目・台詞のある人物・立場や年ごろ
+  const who = (fields) => [{ type: 'character', name: '時枝', fields }];
+  const look = (f) => sub(scoreProject('「おはよう」と時枝が言った。\n' + CRAFT_TEXT, { entries: who(f) }, 3), 'fun', 'chara', 'look').v;
+  assert.ok(look({ looks: '白髪まじりの時計師' }) > look({}), '見た目を書くと上がる');
+  assert.ok(sub(scoreProject('「おはよう」と時枝が言った。\n' + CRAFT_TEXT, { entries: who({}) }, 3), 'fun', 'chara', 'voice').v > 0,
+    '本文で台詞のそばに名前が出る人物を数える');
+  const role = (f) => sub(scoreProject(CRAFT_TEXT, { entries: who(f) }, 3), 'fun', 'chara', 'role').v;
+  assert.ok(role({ role: '主人公' }) > role({}), '立場を書くと上がる');
+});
+
+test('採点：細かい項目を100にしたときに足した項目（奇抜さ・売りやすさ）', () => {
+  const sub = (r, ax, pk, sk) => r.parts[ax].find((p) => p.key === pk).subs.find((x) => x.key === sk);
+  const term = [{ type: 'term', name: '逆さ時計', fields: { desc: '針が左に回る時計。持ち主の記憶を一日だけ巻き戻せるが、代償として、巻き戻した分の記憶を失う。' } },
+    { type: 'place', name: '霧ノ町', fields: { desc: '工房のある町。坂ばかりで、霧が晴れない。朝と夕にだけ、鐘が鳴る。' } }];
+  // その作品だけの言葉（題名やあらすじに、設定資料の名前）
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { title: '逆さ時計の工房', entries: term }, 3), 'novelty', 'concept', 'own').v, 1);
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { title: 'ある工房の話', entries: term }, 3), 'novelty', 'concept', 'own').v, 0);
+  // 設定の種類の広さ・説明の濃さ・本文にも出てくる設定
+  const w = scoreProject('　逆さ時計を持って、霧ノ町へ帰った。\n'.repeat(20), { entries: term }, 3);
+  assert.ok(sub(w, 'novelty', 'world', 'kinds').v > 0 && sub(w, 'novelty', 'world', 'desc').v > 0 && sub(w, 'novelty', 'world', 'intext').v > 0);
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { entries: term }, 3), 'novelty', 'world', 'intext').v, 0, '本文に出てこなければ0');
+  // 題名の形・ずらしの工夫・定番の肩書き
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { title: '追放されたら最強になった件' }, 3), 'novelty', 'trope', 'shape').v, 1);
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { title: '逆さ時計の工房' }, 3), 'novelty', 'trope', 'shape').v, 0);
+  const hero = [{ type: 'character', name: '時枝', fields: { role: '勇者' } }];
+  assert.equal(sub(scoreProject(CRAFT_TEXT, { entries: hero }, 3), 'novelty', 'trope', 'hero').v, 1);
+  assert.ok(sub(scoreProject(CRAFT_TEXT, { entries: term }, 3), 'novelty', 'trope', 'twist').v > 0, '代償のある決まりがあると上がる');
+  // 言葉の幅：同じ語のくり返し・擬音・短い一文
+  const rep = ('　時計が止まった。時計は止まったままだ。時計の針が止まっている。\n').repeat(20);
+  assert.ok(sub(scoreProject(rep, {}, 3), 'novelty', 'expr', 'repeat').v > 0, '同じ語の近い繰り返しを減点');
+  assert.ok(sub(scoreProject('　ざわざわと木がゆれ、どきどきと胸が鳴った。\n'.repeat(20), {}, 3), 'novelty', 'expr', 'onoma').v > 0.8);
+  // 語り方：話の分け方・先の予告・始まりと終わりの呼応
+  const many = scoreProject('　朝の工房に、油の匂いが満ちている。\n'.repeat(30), {}, 8);
+  assert.equal(sub(many, 'novelty', 'struct', 'chapters').v, 1, '5話以上で満点');
+  assert.ok(sub(scoreProject('　このとき私はまだ知らなかった。\n' + '　朝の工房に、油の匂いが満ちている。\n'.repeat(30), {}, 3), 'novelty', 'struct', 'foreshadow').v > 0);
+  const ring = scoreProject('　止まった時計の前に、私は立っていた。\n' + '　朝だった。\n'.repeat(20) + '　やはり時計は、止まっていた。\n', {}, 2);
+  assert.equal(sub(ring, 'novelty', 'struct', 'ring').v, 1, '最初と最後に同じ言葉');
+
+  // 売りやすさ：各話の題名・題名の長さ・あらすじの1行目
+  const titled = SC.score({ title: '逆さ時計の工房', synopsis: '止まった時計の工房で、少年と時計師が出会う。', entries: [], rules: {},
+    chapters: [{ id: 'a', title: '雨の日の客', body: CRAFT_TEXT }, { id: 'b', title: '針を止める', body: CRAFT_TEXT }] });
+  assert.equal(sub(titled, 'market', 'hook', 'chaptitle').v, 1, '題名を付けた話が8割以上');
+  assert.equal(sub(scoreProject(CRAFT_TEXT, {}, 3), 'market', 'hook', 'chaptitle').v, 0.2, '「第1話」だけなら数えない');
+  assert.equal(sub(titled, 'market', 'hook', 'titlelen').v, 1);
+  assert.ok(sub(scoreProject(CRAFT_TEXT, { title: 'あ'.repeat(70) }, 3), 'market', 'hook', 'titlelen').v < 0.5, '長すぎる題名は下がる');
+  assert.equal(sub(titled, 'market', 'hook', 'synfirst').v, 1);
+  // 需要：近年も出ている題材・書き方と題材の相性
+  const d = scoreProject('　後宮の薬師として、妃の毒を調べた。\n'.repeat(30), {}, 3).parts.market.find((p) => p.key === 'demand');
+  assert.equal(d.subs.length, 4);
+  assert.ok(d.subs.every((x) => x.v >= 0 && x.v <= 1));
+  // 新しさの程よさ：なじみのある入口
+  const sw = scoreProject(CRAFT_TEXT, {}, 3).parts.market.find((p) => p.key === 'sweet');
+  assert.equal(sw.subs.length, 2);
+  assert.ok(Math.abs(sw.subs.reduce((x, s) => x + s.w * s.v, 0) - sw.raw) < 1e-9);
+  // 分量：1話の長さ・話数
+  const len = scoreProject('　朝の工房に、油の匂いが満ちている。\n'.repeat(60), {}, 12).parts.market.find((p) => p.key === 'length');
+  assert.equal(len.subs.length, 4);
+  assert.equal(len.subs.find((x) => x.key === 'count').v, 1, '10話以上で満点');
+  assert.ok(len.subs.find((x) => x.key === 'chaplen').v >= 0.5);
 });
 
 test('採点：題材が近い人気作は6作まで、同じ傾向を先に、少ない題材では「近い題材」からも出す', () => {

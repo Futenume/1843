@@ -695,7 +695,7 @@ function assert(cond, msg) {
   assert(!!scNote && scNote.first && scNote.text.includes('必ずしも、この採点が正しいとは限りません') && scNote.text.includes('それが一番です') && scNote.text.includes('参考程度に留めておく'), '採点：「採点のしかた」のいちばん上に、採点は参考程度に、という注意書きがある');
   // 細かい項目の内訳（配点のうち取れた点・減点）と、伸ばすとよい所のいまの値
   const subs = await page.evaluate(() => ({ rows: document.querySelectorAll('.sc-parts .sc-subrow').length, neg: document.querySelectorAll('.sc-parts .sc-subrow.neg').length, summary: document.querySelector('.sc-parts > summary').textContent, pts: [...document.querySelectorAll('.sc-parts .sc-subrow:not(.neg):not(.alt):not(.base) .sc-sub-pts')].every((e) => /^\d+／\d+$/.test(e.textContent)), now: [...document.querySelectorAll('.sc-quick .sc-list li')].some((li) => li.textContent.includes('いま：')) }));
-  assert(subs.rows >= 40 && subs.neg >= 4 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');
+  assert(subs.rows >= 80 && subs.neg >= 10 && /細かい項目 \d+/.test(subs.summary) && subs.pts && subs.now, '採点：項目ごとの内訳に細かい項目（' + subs.rows + '行・減点' + subs.neg + '）を出す');
   // 基準の人気作を、種類と題材でしぼる
   await page.locator('.sc-ref details').first().evaluate((d) => { d.open = true; });
   await page.locator('.sc-ref-kind .chip', { hasText: 'ライトノベル・Web' }).click();
