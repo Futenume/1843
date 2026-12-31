@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'b86ad1536a3b';
+const VERSION = '6d32b1394204';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "d58a99df448515be",
+  "index.html": "606db17e4ba6b4fd",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4d705332273e85ec",
-  "js/version.js": "a17ada2a1cb50c66",
+  "css/app.css": "0a05c2055d28d5d4",
+  "js/version.js": "5c3c8079c63422dc",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -43,6 +43,7 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "5b4650291f74e2eb",
+  "js/voice.js": "bf5b3fd41142c1db",
   "js/scoring-works.js": "73c30d65d0acc4a0",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "0f0708510098e3be",
@@ -74,7 +75,7 @@ const FILES = {
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
-  "js/views/editor.js": "52a4f22f4178177a",
+  "js/views/editor.js": "2253443712450432",
   "js/views/lore.js": "16904b2d91fa6bdd",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
