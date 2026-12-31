@@ -316,6 +316,8 @@ function assert(cond, msg) {
   const skillAt = (label) => page.locator('.quick-add .idea-line', { hasText: label }).locator('input');
   assert(await page.locator('.quick-add .idea-line:visible').count() === 0, '技名：ほかの種類のときは、名前の欄を出さない');
   await kindBox.selectOption('技名');
+  assert(await page.locator('.skill-hint .name-hint-wrap').isVisible(), '技名：名前の付け方のヒントを出す');
+  assert(/技名のヒント/.test(await page.locator('.skill-hint .name-hint').textContent()), '技名：技名に合わせたヒントが入っている');
   assert(await page.locator('.quick-add .idea-line:visible').count() === 3 && await page.evaluate(() => document.activeElement.closest('.idea-line').textContent) === '技の名前', '技名：名前・読み・使う人の欄が出て、名前から書ける');
   assert(await page.evaluate(() => { const dl = document.getElementById(document.querySelectorAll('.quick-add .idea-line input')[2].getAttribute('list')); return [...dl.options].map((o) => o.value).includes('リオ・アルベイン'); }), '技名：使う人は、設定資料の人物から選べる');
   await page.getByRole('button', { name: 'メモする' }).click();
