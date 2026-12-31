@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'eb74b0339b4e';
+const VERSION = 'c98ddb81e67d';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "d58a99df448515be",
+  "index.html": "4b3125907da21746",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4d705332273e85ec",
-  "js/version.js": "8657d940abb0e199",
+  "css/app.css": "704d9ba59f298fc1",
+  "js/version.js": "f19d64046b53f6f2",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -34,6 +34,7 @@ const FILES = {
   "js/genko.js": "41fdc12fc631aed1",
   "js/prizes.js": "dd4674edac1ff82d",
   "js/names.js": "cbac57c0572a5167",
+  "js/namehint.js": "a1c10564a07251bc",
   "js/planet.js": "19cbc50077f7d9a9",
   "js/worldrules.js": "e68d9e920e59034f",
   "js/timeline.js": "261c89eec4504bd2",
@@ -65,9 +66,9 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "716705725693e978",
-  "js/askdata.js": "f1948353751f0640",
-  "js/askwords.js": "171a2190adb06b36",
+  "js/news.js": "da8830f6768f0683",
+  "js/askdata.js": "55d6edafcc7fb51e",
+  "js/askwords.js": "cbe9e343bd8b2174",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
@@ -75,11 +76,11 @@ const FILES = {
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
   "js/views/editor.js": "52a4f22f4178177a",
-  "js/views/lore.js": "16904b2d91fa6bdd",
+  "js/views/lore.js": "27d5a6cf40d6c9e0",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",
   "js/views/sigil.js": "7d5ad58d70b12a79",
-  "js/views/ideas.js": "c9eac2eaf759abf8",
+  "js/views/ideas.js": "46e0559d87fccf85",
   "js/views/notes.js": "4a1307b37cb00633",
   "js/views/cross.js": "3db06281dae1cf02",
   "js/views/map-real.js": "98e30bf0bdd4007c",
