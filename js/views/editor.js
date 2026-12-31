@@ -969,10 +969,15 @@
     });
     const seg = sp.list[Math.min(sp.i, sp.list.length - 1)];
     const who = speakWho(sp, seg);
-    const cast = castPeople().length ? btn(sp.cast ? '人物ごとの声' : 'ひとつの声', {
-      small: true, ghost: !sp.cast, title: '台詞を人物ごとの声で読むかどうか',
-      onClick: () => { PREF.speakCast = !sp.cast; savePref(); respeak(); },
-    }) : null;
+    let cast = null;
+    if (castPeople().length) {
+      cast = btn(sp.cast ? '人物ごとの声' : 'ひとつの声', {
+        small: true, ghost: !sp.cast,
+        title: sp.cast ? 'いまは、人物ごとの声です。押すと、ひとつの声で読みます' : 'いまは、ひとつの声です。押すと、人物ごとの声で読みます',
+        onClick: () => { PREF.speakCast = !sp.cast; savePref(); respeak(); },
+      });
+      cast.setAttribute('aria-pressed', sp.cast ? 'true' : 'false');
+    }
     bar.append(...[
       h('span', { class: 'speak-state' }, h('span', { class: 'speak-dot' + (sp.paused ? ' paused' : '') }), `読み上げ中　${Math.min(sp.i + 1, sp.list.length)} / ${sp.list.length}`),
       who ? h('span', { class: 'speak-who' + (seg && seg.kind === 'line' ? ' line' : '') }, who) : null,
