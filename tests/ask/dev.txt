@@ -223,7 +223,7 @@ person-pic｜キャラの絵を貼りたい
 person-pic｜立ち絵を登録できる？
 race｜種族を設定したい
 race｜エルフとかの寿命を決めたい
-race｜国籍を選びたい
+person-nation/race｜国籍を選びたい
 gift｜スキルを設定したい
 gift｜チート能力を書く欄ある？
 gift｜魔法の適性を書きたい
