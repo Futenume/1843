@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '73a19c2aa54d';
+const VERSION = '80e740db6d81';
 const DATE = '2026-12-31';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "606db17e4ba6b4fd",
+  "index.html": "d58a99df448515be",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "0a05c2055d28d5d4",
-  "js/version.js": "1443ee6f30c97a6d",
+  "css/app.css": "89b843a5ce37299a",
+  "js/version.js": "2d5a822d1223b963",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -43,7 +43,6 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "859a75951b403dc0",
   "js/consistency.js": "5b4650291f74e2eb",
-  "js/voice.js": "bf5b3fd41142c1db",
   "js/scoring-works.js": "73c30d65d0acc4a0",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "0f0708510098e3be",
@@ -66,16 +65,16 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "cd619a002951c402",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "716705725693e978",
-  "js/askdata.js": "67341231280b27a0",
-  "js/askwords.js": "ce131d2e1e679514",
+  "js/news.js": "afe75c6397e1a18c",
+  "js/askdata.js": "abfbbb1f9a6917f8",
+  "js/askwords.js": "84ef6b823b799206",
   "js/ask.js": "c265467cd712ba77",
   "js/app.js": "d44b7fa332669321",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "be49cba1418c389a",
   "js/maintenance.js": "42d879e7efb78189",
   "js/autobackup.js": "4f8705487add2648",
-  "js/views/editor.js": "8d88737a3a96b6fb",
+  "js/views/editor.js": "584f3112ec104dc4",
   "js/views/lore.js": "16904b2d91fa6bdd",
   "js/views/people.js": "c17d8bcdeb4e72cb",
   "js/views/relmap.js": "cb0122aed0395490",

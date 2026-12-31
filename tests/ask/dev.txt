@@ -147,9 +147,6 @@ count｜今何文字書いた？
 count｜原稿用紙何枚分か知りたい
 stats｜会話文の割合が知りたい
 stats｜読むのに何分かかるか分かる？
-tts｜読み上げてほしい
-tts｜音声で聞きたい
-tts｜自分の小説を耳で聴ける？
 voice-input｜声で入力したい
 voice-input｜音声入力できますか
 history｜前の状態に戻したい
@@ -424,7 +421,6 @@ heavy｜カクカクする
 cant-save｜保存できない
 cant-save｜容量が足りないって出る
 no-install｜インストールボタンが出ない
-no-sound｜読み上げの音が出ない
 no-btn｜ボタンが見当たらない
 cant-open｜ファイルが読み込めない
 -｜今日の天気は？
