@@ -47,6 +47,72 @@ test('2通りに読める所に、おすすめを出す', () => {
   assert.deepEqual(kinds('黒い、目の大きな少女が門の前に立っていた。'), []);
 });
 
+test('知らせる所が、言葉の途中で切れない', () => {
+  // 本人の指摘（2027-01-01）：「黒い目の大きな少女が立」のように、動詞の途中まで知らせていた
+  const r = one('黒い目の大きな少女が立っていた。');
+  const text = '黒い目の大きな少女が立っていた。';
+  assert.equal(text.slice(r.from, r.to), '黒い目の大きな');
+  assert.equal(text.slice(r.from, r.at) + '、' + text.slice(r.at, r.to), '黒い、目の大きな');
+  assert.ok(r.why.includes('「大きな少女」'), r.why);
+  assert.ok(!r.why.includes('立'), r.why);
+});
+
+test('うしろの名詞が切れそうなときは、その名前を出さない', () => {
+  // 「子ども」は漢字の所までしか分からないので、「大きな子」とは書かない
+  const r = one('黒い目の大きな子どもが泣いていた。');
+  assert.equal('黒い目の大きな子どもが泣いていた。'.slice(r.from, r.to), '黒い目の大きな');
+  assert.ok(r.why.includes('「大きな」のほう'), r.why);
+  assert.ok(!r.why.includes('大きな子'), r.why);
+});
+
+test('形容詞でない所を、形容詞と取りちがえない', () => {
+  // 「乗りこみ遠い」は言葉ではない。「遠い町の古い宿」から知らせる
+  const text = 'その日のうちに荷物をまとめて夜の汽車に乗りこみ遠い町の古い宿へ向かうことにしたのだった。';
+  const r = one(text);
+  assert.equal(text.slice(r.from, r.to), '遠い町の古い');
+  assert.ok(r.why.includes('「遠い」'), r.why);
+});
+
+test('言葉の途中の「が」「は」を、主語の切れ目としない', () => {
+  // 「思い出してが」「できあがり」の「が」は主語の印ではない
+  assert.deepEqual(kinds('昨日の夜に見た夢のことを思い出してがっかりしたまま学校へ行った。'), []);
+  // この文はひらがなが続くので kana は出るが、主語の切れ目とは言わない
+  assert.ok(!kinds('照合の部品を直すときには見ないでできあがりだけをくらべてください。').includes('subject'));
+  // 名詞で終わる主語には、ちゃんと出す
+  const r = one('町のはずれにある古い塔に住んでいた少年はいつも空をながめていた。');
+  assert.equal(r.kind, 'subject');
+  assert.ok(r.why.includes('少年は'), r.why);
+});
+
+test('ひらがなの続く所は、その前の漢字から知らせる', () => {
+  const text = '海のむこうからやってきたおんなのこはわらっていた。';
+  const r = one(text);
+  assert.equal(r.kind, 'kana');
+  assert.ok(text.slice(r.from, r.to).startsWith('海の'), text.slice(r.from, r.to));
+});
+
+test('読点を置く所が、言葉の途中にならない', () => {
+  const SMALL = /[っゃゅょぁぃぅぇぉーん]/;
+  const KANJI = /[一-龥]/;
+  const LINES = [
+    'すてきな本をたくさん読んでから図書館を出て家に帰りそのまま夕飯の支度にとりかかって夜おそくまで台所に立っていた。',
+    '家のところで待っていた友だちに声をかけてからふたりで坂をくだって川のほうへ歩いていき夕方まで石を投げてあそんだ。',
+    'リオは大きなからだをゆらしながら森の奥へと進んでいきやがて見えなくなってしまい村の人たちはずいぶん心配したのだ。',
+    '朝早く目をさました少年は顔をあらってから台所へ行き母のつくった朝ごはんを食べて学校へ向かったのだった。',
+    '窓の外にひろがる町のあかりをながめていた彼女はふとむかしの記憶を思い出してしばらく動けなくなってしまったのだった。',
+  ];
+  let n = 0;
+  LINES.forEach((L) => {
+    M.commaSpots(L).forEach((s) => {
+      if (s.at == null) return;
+      n++;
+      assert.ok(!SMALL.test(L[s.at]), L.slice(Math.max(0, s.at - 6), s.at) + '／' + L.slice(s.at, s.at + 6));
+      assert.ok(!(KANJI.test(L[s.at - 1]) && KANJI.test(L[s.at])), L.slice(Math.max(0, s.at - 6), s.at) + '／' + L.slice(s.at, s.at + 6));
+    });
+  });
+  assert.ok(n >= 3, '読点の場所を ' + n + ' 個しか試せていない');
+});
+
 test('主語が長いときだけ、そのあとを知らせる', () => {
   assert.equal(one('ずっと昔から川のそばに立っていた一本の大きな木は去年の嵐で倒れてしまった。').kind, 'subject');
   // 短い主語には出さない
