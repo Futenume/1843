@@ -704,7 +704,7 @@
         if (S.turning) return want && want !== now ? `${NAME[want]}に変えています…` : `いまは${NAME[now]}です。`;
         const why = !want ? '端末の向きに合わせています'
           : want !== now ? `画面に触れて全画面になると、${NAME[want]}になります`
-            : S.held ? (S.turned ? '年表の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
+            : S.held ? (S.turned ? '年表や地図の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
               : I.wanted() ? '画面に触れて全画面になると、本体を回しても縦画面のままです' : '端末の自動回転が入っていると、本体を横にしたとき、横になります';
         return `いまは${NAME[now]}です（${why}）。`;
       };
