@@ -185,6 +185,32 @@ async function run(browser, label, dev) {
   ok(/画像を出す/.test(part), '出す・隠すを選べる');
   ok(/入れ替える/.test(part) && /取りはずす/.test(part), '入れ替えと取りはずしがある');
 
+  // 「どういうときに使う？」（本人の言葉：「この画像の濃さとはどういう時に使うもの？」2027-01-02）
+  const why = await page.evaluate(() => {
+    const d = [...document.querySelectorAll('.map-photo-part details')].find((x) => /どういうときに使う/.test(x.textContent));
+    if (!d) return null;
+    const sum = d.querySelector('summary');
+    const li = [...d.querySelectorAll('li')].map((x) => x.textContent);
+    const r = sum.getBoundingClientRect();
+    return { open: d.open, sum: sum.textContent, li, tall: Math.round(d.getBoundingClientRect().height), sumTall: Math.round(r.height) };
+  });
+  ok(!!why, '「画像の濃さ」に「どういうときに使う？」がある');
+  if (why) {
+    ok(why.open === false && why.tall <= why.sumTall + 8, `ふだんは見出しの高さだけで、場所を取らない（${why.tall}px）`);
+    ok(why.li.length >= 3, `中に、使いどころが書いてある（${why.li.length}行）`);
+    ok(why.li.some((t) => /100%/.test(t) && /そのまま地図として使う/.test(t)), '濃いままは、絵をそのまま地図として使うとき');
+    ok(why.li.some((t) => /下絵/.test(t) && /陸/.test(t) && /海・湖/.test(t)), '薄くするのは、絵を下絵にしてなぞって塗るとき');
+    ok(why.li.some((t) => /画像を出す/.test(t) && /残り/.test(t)), '塗り終わったら「画像を出す」を外すと、絵だけ消えることも書いてある');
+  }
+  await page.evaluate(() => { const d = [...document.querySelectorAll('.map-photo-part details')].find((x) => /どういうときに使う/.test(x.textContent)); d.open = true; });
+  await page.waitForTimeout(250);
+  const openTall = await page.evaluate(() => {
+    const d = [...document.querySelectorAll('.map-photo-part details')].find((x) => /どういうときに使う/.test(x.textContent));
+    return Math.round(d.getBoundingClientRect().height);
+  });
+  ok(why && openTall > why.tall + 40, `押すと、中の説明が出る（${why && why.tall}px→${openTall}px）`);
+
+
   // 濃さ
   await page.evaluate(() => {
     const r = document.querySelector('.map-photo-part input[type="range"]');
