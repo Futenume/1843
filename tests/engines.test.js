@@ -2802,9 +2802,9 @@ const scoreProject = (body, extra, n = 1) => {
   return SC.score(Object.assign({ title: '逆さ時計の工房', synopsis: '', chapters, entries: [], rules: {} }, extra || {}));
 };
 
-test('採点：基準にした人気作は120作以上（ライトノベルと様々な題材）で、出典がそろっている', () => {
+test('採点：基準にした人気作は500作以上（ライトノベルと様々な題材）で、出典がそろっている', () => {
   const W = SC.WORKS;
-  assert.ok(W.length >= 120, String(W.length));
+  assert.ok(W.length >= 500, String(W.length));
   const ids = new Set();
   const titles = new Set();
   const GOOD = new Set(['opening', 'tempo', 'read', 'vivid', 'hooks', 'chara', 'concept', 'world', 'trope', 'expr', 'struct', 'hook', 'demand', 'sweet']);
@@ -2821,8 +2821,19 @@ test('採点：基準にした人気作は120作以上（ライトノベルと�
     assert.ok(Array.isArray(w.good) && w.good.length >= 1 && w.good.every((g) => GOOD.has(g)), w.id + ' good');
   });
   assert.equal(W.filter((w) => w.anchor).length, 27, '物差しの作品（はじめの27作）');
-  assert.ok(W.filter((w) => w.kind === 'light').length >= 30, 'ライトノベル・Web 発');
-  assert.ok(W.filter((w) => w.kind === 'general').length >= 60, '一般文芸');
+  assert.ok(W.filter((w) => w.kind === 'light').length >= 200, 'ライトノベル・Web 発');
+  assert.ok(W.filter((w) => w.kind === 'general').length >= 300, '一般文芸');
+  // 作品が増えても、同じ著者の同じ作品が二重に入っていないこと（題名だけでなく、著者と年でも見る）
+  const seen = new Set();
+  W.forEach((w) => {
+    const key = `${w.author}／${w.title}`;
+    assert.ok(!seen.has(key), `同じ作品が2つある：${key}`);
+    seen.add(key);
+  });
+  // 少なかった題材も、それぞれ9作以上にした（2027-01-02 に420作を足したとき）
+  ['game', 'court', 'nation', 'deathgame', 'loop', 'ability', 'crime', 'food', 'medical', 'sports', 'isekai', 'horror'].forEach((t) => {
+    assert.ok(W.filter((w) => w.tags.includes(t)).length >= 9, `${t}：${W.filter((w) => w.tags.includes(t)).length}作`);
+  });
   // 様々な題材：どの題材にも作品がある（スポーツ・医療・犯罪・ホラー・SF・歴史なども）
   ['sports', 'medical', 'crime', 'horror', 'sf', 'history', 'mystery', 'romance', 'fantasy', 'isekai', 'music', 'war', 'school', 'family', 'society', 'work'].forEach((t) => {
     assert.ok(W.filter((w) => w.tags.includes(t)).length >= 3, t);
@@ -3155,6 +3166,26 @@ test('採点：細かい項目を100にしたときに足した項目（面白�
     '本文で台詞のそばに名前が出る人物を数える');
   const role = (f) => sub(scoreProject(CRAFT_TEXT, { entries: who(f) }, 3), 'fun', 'chara', 'role').v;
   assert.ok(role({ role: '主人公' }) > role({}), '立場を書くと上がる');
+});
+
+test('採点：「珍しい組み合わせ」は、あるかないかではなく、基準の人気作に何作あるかで数える', () => {
+  const sub = (r, ax, pk, sk) => r.parts[ax].find((p) => p.key === pk).subs.find((x) => x.key === sk);
+  const W = SC.WORKS;
+  const pair = (a, b) => W.filter((w) => w.tags.includes(a) && w.tags.includes(b)).length;
+  const thin = Math.max(1, W.length / 100);
+  // 後宮×医療は、基準の人気作にもあるが、ごく少ない（1%未満）ので「珍しい」と数える
+  assert.ok(pair('court', 'medical') >= 1 && pair('court', 'medical') < thin, `後宮×医療：${pair('court', 'medical')}作`);
+  const kusuri = scoreProject('　後宮の薬庫は、朝いちばんに鍵が開く。侍女は妃の脈をとり、毒の匂いを嗅ぎ分けた。女官の噂では、皇帝の膳に触れた宦官が姿を消したという。薬草をすりつぶしながら、診察の記録を読み返す。「この症状は、薬のせいです」と告げると、貴妃の顔色が変わった。宮廷の医師は首を振る。処方の量が書かれていない。\n'.repeat(20), {}, 3);
+  const combo = sub(kusuri, 'novelty', 'concept', 'combo');
+  assert.ok(combo.v > 0, `珍しい組み合わせとして数える（${combo.detail}）`);
+  assert.match(combo.detail, /宮廷・後宮×医療（\d+作）/, combo.detail);
+  assert.match(combo.detail, new RegExp(`基準の人気作${W.length}作`), combo.detail);
+  // 学園×恋愛は、基準の人気作にいくつもあるので数えない
+  assert.ok(pair('school', 'romance') > thin, `学園×恋愛：${pair('school', 'romance')}作`);
+  const gakuen = scoreProject('　放課後の教室で、私は告白の返事を待っていた。クラスメイトの声が廊下から聞こえる。文化祭の準備で、生徒会の仕事が残っている。先輩とのデートの約束を思い出して、胸が高鳴った。担任が来る前に、机の上の手紙を隠した。恋の話は、誰にも言えない。\n'.repeat(20), {}, 3);
+  const combo2 = sub(gakuen, 'novelty', 'concept', 'combo');
+  assert.equal(combo2.v, 0, combo2.detail);
+  assert.match(combo2.detail, /何作もあります|よく見る型/, combo2.detail);
 });
 
 test('採点：細かい項目を100にしたときに足した項目（奇抜さ・売りやすさ）', () => {

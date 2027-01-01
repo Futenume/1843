@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '8f46e127f10b';
+const VERSION = 'dd981a18d3ba';
 const DATE = '2027-01-02';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "c05f6b7029c4d51a",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "955b48c72120f9ed",
-  "js/version.js": "8adca03da2862131",
+  "css/app.css": "cfefdd1003274f4c",
+  "js/version.js": "8cdbc37815b7cc28",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -47,9 +47,9 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "2fabc72017465925",
   "js/consistency.js": "5b4650291f74e2eb",
-  "js/scoring-works.js": "057f51a32e520624",
+  "js/scoring-works.js": "e4f2c7fbacf3ccdb",
   "js/scoring-voices.js": "6612382862acca79",
-  "js/scoring.js": "10ce65782d71a616",
+  "js/scoring.js": "6bc15dac3a65c8a4",
   "js/mapengine.js": "9b58885e89adb22e",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
@@ -73,8 +73,8 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "970c02afba1abfbe",
-  "js/askdata.js": "21faffe7290b0bd8",
+  "js/news.js": "eb9b51e356524c22",
+  "js/askdata.js": "cacfe5a485814134",
   "js/askwords.js": "76900941f6473523",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "ca6bddc98636767e",
@@ -106,7 +106,7 @@ const FILES = {
   "js/views/import-dialog.js": "e3bbd75e0c39a15b",
   "js/views/manuscript.js": "224d132a429875c2",
   "js/views/prize-dialog.js": "58c439fefcfe77e7",
-  "js/views/score.js": "9f7868341dcce047",
+  "js/views/score.js": "b13804fac372dc09",
   "js/views/ask.js": "09167dee66f3eeeb",
   "js/aicost.js": "70130076e5874a45",
   "js/ai.js": "a64c55e365f90d87",

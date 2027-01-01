@@ -683,10 +683,10 @@ function assert(cond, msg) {
   console.log('作品の採点');
   await page.locator('.score-btn').click();
   await page.waitForSelector('.sc-quick .sc-cards');
-  const sc = await page.evaluate(() => ({ nums: [...document.querySelectorAll('.sc-quick .sc-big')].map((e) => e.textContent), verdict: document.querySelector('.sc-quick .sc-verdict').textContent, works: document.querySelectorAll('.sc-ref .sc-work').length, links: [...document.querySelectorAll('.sc-ref .sc-src a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href)), log: Tsuzuri.App.project.scoreLog.length }));
+  const sc = await page.evaluate(() => ({ nums: [...document.querySelectorAll('.sc-quick .sc-big')].map((e) => e.textContent), verdict: document.querySelector('.sc-quick .sc-verdict').textContent, works: document.querySelectorAll('.sc-ref .sc-work').length, refTitle: (document.querySelector('.sc-ref summary') || {}).textContent || '', links: [...document.querySelectorAll('.sc-ref .sc-src a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href)), log: Tsuzuri.App.project.scoreLog.length }));
   assert(sc.nums.length === 3 && sc.nums.every((t) => /^\d{1,2}\.\d$/.test(t)), '採点：面白さ・奇抜さ・売れるかを10点満点・小数1けたで出す（' + sc.nums.join('／') + '）');
   assert(/売れる可能性あり/.test(sc.verdict) && /5\.0点以上/.test(sc.verdict), '採点：5.0点の線と判定を出す');
-  assert(sc.works >= 120 && sc.links, '採点：基準にした人気作（' + sc.works + '作）を出典つきで見られる');
+  assert(sc.works === 0 && /基準にした人気作（\d{3}作）/.test(sc.refTitle), '採点：画面を開いただけでは、基準の人気作の札を作らない（' + sc.refTitle + '）');
   assert(sc.log >= 1, '採点：記録が作品に残る');
   // 「採点のしかた」のいちばん上に、点は参考程度に、という注意書き
   const scNote = await page.evaluate(() => {
@@ -721,19 +721,32 @@ function assert(cond, msg) {
   }));
   assert(pickWork.bodies >= 1 && pickWork.card >= 1, '採点：作家の作品を押すと、作品のカードが開く');
 
-  // 基準の人気作を、種類と題材でしぼる
+  // 基準の人気作：開いたときに札を作り、40作ずつ出す（残りは「もっと見る」「すべて見る」）
   await page.locator('.sc-ref details').first().evaluate((d) => { d.open = true; });
+  await page.locator('.sc-ref .sc-work').first().waitFor();
+  const p1 = await page.evaluate(() => ({ cards: document.querySelectorAll('.sc-ref .sc-work').length, line: document.querySelector('.sc-ref-count').textContent, more: !document.querySelector('.sc-ref-more').hidden,
+    links: [...document.querySelectorAll('.sc-ref .sc-src a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https:/.test(a.href)) }));
+  assert(p1.cards === 40 && p1.more && /あと\d+作/.test(p1.line) && p1.links, '採点：基準の人気作は、開いたときに40作ずつ出す（' + p1.line + '・出典は別のタブで開く）');
+  await page.locator('.sc-ref-more .btn', { hasText: 'もっと見る' }).click();
+  const p2 = await page.locator('.sc-ref .sc-work').count();
+  assert(p2 === 80, '採点：「もっと見る」で40作ずつ増える（' + p2 + '作）');
+  await page.locator('.sc-ref-more .btn', { hasText: 'すべて見る' }).click();
+  const pAll = await page.evaluate(() => ({ cards: document.querySelectorAll('.sc-ref .sc-work').length, total: Tsuzuri.Scoring.WORKS.length, hidden: document.querySelector('.sc-ref-more').hidden }));
+  assert(pAll.cards === pAll.total && pAll.total >= 500 && pAll.hidden, '採点：「すべて見る」で全部（' + pAll.cards + '作）出て、ボタンが消える');
+  // 種類と題材でしぼる
   await page.locator('.sc-ref-kind .chip', { hasText: 'ライトノベル・Web' }).click();
+  await page.locator('.sc-ref-more .btn', { hasText: 'すべて見る' }).click();
   const nLight = await page.locator('.sc-ref .sc-work').count();
   await page.locator('.sc-ref-kind .chip', { hasText: 'すべて' }).click();
   await page.locator('.sc-ref-tag').selectOption('sports');
   const nSports = await page.locator('.sc-ref .sc-work').count();
   const want = await page.evaluate(() => ({ light: Tsuzuri.Scoring.WORKS.filter((w) => w.kind === 'light').length, sports: Tsuzuri.Scoring.WORKS.filter((w) => w.tags.includes('sports')).length, line: document.querySelector('.sc-ref-count').textContent }));
-  assert(nLight === want.light && nLight >= 30 && nSports === want.sports && nSports >= 3 && want.line.includes(nSports + '作を表示'), '採点：基準の人気作を種類と題材でしぼれる（ライトノベル・Web ' + nLight + '作、スポーツ ' + nSports + '作）');
+  assert(nLight === want.light && nLight >= 200 && nSports === want.sports && nSports >= 3 && want.line.includes(nSports + '作を表示'), '採点：基準の人気作を種類と題材でしぼれる（ライトノベル・Web ' + nLight + '作、スポーツ ' + nSports + '作）');
   // 参考作品のカード：「売れた理由」（事実を種類ごとに出典つきで・分析は推測として分ける）と「読者の感想（要旨）」（ほめる声と批判的な声）。中身は開いたときに作る
   await page.locator('.sc-ref-tag').selectOption('');
+  await page.locator('.sc-ref-more .btn', { hasText: 'すべて見る' }).click();
   const before = await page.evaluate(() => ({ bodies: document.querySelectorAll('.sc-ref .sc-more-body').length, reasons: document.querySelectorAll('.sc-ref .sc-work > .sc-reasons').length, voices: document.querySelectorAll('.sc-ref .sc-work > .sc-voices').length, works: document.querySelectorAll('.sc-ref .sc-work').length, sim: [...document.querySelectorAll('.sc-quick .sc-work')].map((e) => !!e.querySelector('.sc-reasons')), voiced: Tsuzuri.Scoring.WORKS.filter((w) => w.voices).length }));
-  assert(before.works >= 120 && before.bodies === 0 && before.reasons === before.works && before.voices === before.voiced && before.voiced >= 134, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」の欄、感想を読めた' + before.voiced + '作に「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
+  assert(before.works >= 500 && before.bodies === 0 && before.reasons === before.works && before.voices === before.voiced && before.voiced >= 134, '採点：参考作品の全作（' + before.works + '作）に「売れた理由」の欄、感想を読めた' + before.voiced + '作に「読者の感想（要旨）」の欄があり、開くまで中身は作らない');
   assert(before.sim.length >= 1 && before.sim.every(Boolean), '採点：題材の近い人気作（' + before.sim.length + '作）にも、売れた理由の欄がある');
   const hakase = page.locator('.sc-ref .sc-work[data-work="hakase"]');
   // （中身は開いたあとの toggle の知らせで作るので、できるまで待ってから読む）
@@ -815,8 +828,15 @@ function assert(cond, msg) {
   await mp.waitForSelector('.sc-quick .sc-cards');
   // 内訳（細かい項目）と人気作の一覧も開いて、はみ出さないか確かめる
   await mp.evaluate(() => document.querySelectorAll('.score details').forEach((d) => { d.open = true; }));
-  // 「売れた理由」は全作、「読者の感想（要旨）」は感想を読めた作品の分だけ開く
-  await mp.waitForFunction(() => document.querySelectorAll('.sc-ref .sc-more-body').length >= Tsuzuri.Scoring.WORKS.length + Tsuzuri.Scoring.WORKS.filter((w) => w.voices).length, null, { timeout: 15000 });
+  // 一覧を開くと札ができるので、もう一度すべての欄を開く（札の中の欄は、札ができたあとにある）
+  await mp.locator('.sc-ref .sc-work').first().waitFor();
+  await mp.evaluate(() => document.querySelectorAll('.score details').forEach((d) => { d.open = true; }));
+  // 出ている札（40作ずつ）の「売れた理由」と、感想を読めた作品の「読者の感想（要旨）」が開く
+  await mp.waitForFunction(() => {
+    const cards = [...document.querySelectorAll('.sc-ref .sc-work')];
+    const want = cards.filter((c) => c.querySelector(':scope > .sc-reasons')).length + cards.filter((c) => c.querySelector(':scope > .sc-voices')).length;
+    return cards.length >= 40 && want > 0 && document.querySelectorAll('.sc-ref .sc-more-body').length >= want;
+  }, null, { timeout: 15000 });
   await mp.waitForTimeout(150);
   assert(await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.modal').getBoundingClientRect().right <= window.innerWidth && [...document.querySelectorAll('.sc-subrow, .sc-work, .sc-ref-filter, .sc-more-body li, .sc-more-src')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)), 'スマートフォンの採点：細かい項目と人気作の一覧（売れた理由・読者の感想も）を開いても、画面からはみ出さない');
   await mp.screenshot({ path: path.join(OUT, 'mobile-score.png') });
