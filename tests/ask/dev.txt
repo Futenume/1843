@@ -309,7 +309,7 @@ map-dist｜町から町まで何日かかるか知りたい
 map-dist｜距離を測りたい
 map-journey｜主人公の旅のルートを地図に出したい
 map-era｜時代ごとに地図を変えたい
-map-own｜自分で描いた地図を使いたい
+map-photo/map-own｜自分で描いた地図を使いたい
 map-detail｜地図の一部を拡大して別の地図にしたい
 map-export｜地図を画像で保存したい
 map-color｜地図の色を変えたい
