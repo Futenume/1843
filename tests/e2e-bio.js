@@ -208,7 +208,7 @@ const dumpIdb = (page) => page.evaluate(async () => {
 
   console.log('やめる');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));
-  await page.getByText('指紋・顔で開けるのを、やめる').click();
+  await page.getByText('指紋・顔で開けるのをやめる').click();
   await dlg().getByRole('button', { name: 'やめる', exact: true }).click();
   await waitToast(page, /指紋・顔で開けるのをやめました/);
   ok((await dumpIdb(page)).every((x) => x.k !== 'vaultBio'), '指紋の包み紙は、保存からも消える');
@@ -222,7 +222,7 @@ const dumpIdb = (page) => page.evaluate(async () => {
   ok(await page.locator('.lock-ways .btn').count() === 0 && await page.locator('.lock-ways .link-btn').count() === 0, 'やめたあとは、ロックの画面から入口が消える');
   await unlock(page, PW3);
   await page.waitForSelector('.editor-input', { timeout: 30000 });
-  ok(true, 'パスワードでは、今までどおり開ける');
+  ok(true, 'パスワードでは今までどおり開ける');
 
   console.log('ロックをやめると、包み紙も残らない');
   await page.evaluate(() => Tsuzuri.App.openSettings('security'));

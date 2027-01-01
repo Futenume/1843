@@ -281,7 +281,7 @@ async function waitErr(page, re) {
   await dlg().locator('input[autocomplete="current-password"]').fill(PW);
   await clearToast(page);
   await dlg().locator('button[type=submit]').click();
-  await waitToast(page, /これからは、パスワードだけで開きます/);
+  await waitToast(page, /これからはパスワードだけで開きます/);
   dump = await dumpAll(page);
   const metaOff = dump.idb.find((x) => x.meta);
   ok(metaOff && !metaOff.v.login && !/t•••|e•••/.test(dump.all) && !/taro|example\.com/.test(dump.all), 'メールアドレスの一部も、端末から消える');

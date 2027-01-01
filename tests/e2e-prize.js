@@ -79,7 +79,7 @@ async function list(browser, name, dev) {
   await page.waitForSelector('.prize-list');
   let s = await page.evaluate(() => ({ title: document.querySelector('.modal-header h2').textContent, lead: document.querySelector('.prize-lead').textContent, focus: document.activeElement.className, top: document.querySelector('.modal-body').scrollTop }));
   await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('prize-lead'));
-  ok(s.title === '新人賞に応募する' && /送るのは、賞の公式ページから、自分で行います。夢筆からは、どこにも送りません。/.test(s.lead) && s.top === 0, '書き出しのメニューから開く。はじめに「どこにも送らない」と書いてある', s);
+  ok(s.title === '新人賞に応募する' && /送るのは賞の公式ページから、自分で行います。夢筆からはどこにも送りません。/.test(s.lead) && s.top === 0, '書き出しのメニューから開く。はじめに「どこにも送らない」と書いてある', s);
   const data = await page.evaluate(() => Object.fromEntries(Tsuzuri.Prizes.LIST.map((z) => [z.id, Object.assign({ g: z.g }, Tsuzuri.Prizes.state(z, '2026-12-26'))])));
   let g = await rows(page);
   const now = g[0].ids; const due = now.map((id) => data[id].due || '9999');
@@ -116,7 +116,7 @@ async function list(browser, name, dev) {
   const top = await page.evaluate(() => document.querySelector('.modal-body').scrollTop);
   await press(row); await page.waitForSelector('.prize-one[data-id="rampo"]');
   s = await page.evaluate(() => { const o = [...document.querySelectorAll('.modal-overlay')]; return { n: o.length, title: o[1].querySelector('h2').textContent, top: o[1].querySelector('.modal-body').scrollTop, steps: [...o[1].querySelectorAll('.prize-step > h3')].map((x) => x.textContent) }; });
-  ok(s.n === 2 && s.title === '江戸川乱歩賞' && s.top === 0 && s.steps.join('／') === '1公式ページで、決まりを確かめる／2この賞の形のファイルを作る／3公式ページから、自分で送る', '賞を押すと、3つの手順の画面が重なって出る', s);
+  ok(s.n === 2 && s.title === '江戸川乱歩賞' && s.top === 0 && s.steps.join('／') === '1公式ページで決まりを確かめる／2この賞の形のファイルを作る／3公式ページから、自分で送る', '賞を押すと、3つの手順の画面が重なって出る', s);
   await page.evaluate(() => { const o = [...document.querySelectorAll('.modal-overlay')].pop(); if (o._closeWatcher) o._closeWatcher.requestClose(); else o.querySelector('.modal-header button[title="閉じる"]').click(); });
   await page.waitForFunction(() => document.querySelectorAll('.modal-overlay').length === 1);
   s = await page.evaluate(() => ({ top: document.querySelector('.modal-body').scrollTop, focus: document.activeElement && document.activeElement.dataset.id }));
@@ -274,7 +274,7 @@ async function send(browser, name, dev) {
   // 投稿サイトから応募する賞
   await openList(page, 'hj');
   let s = await page.evaluate(() => [...document.querySelectorAll('.prize-one .prize-step > h3')].map((x) => x.textContent).join('／'));
-  ok(s === '1公式ページで、決まりを確かめる／2ノベルアップ＋に公開して、応募する' && (await page.locator('.prize-one .prize-make').count()) === 0, '投稿サイトから応募する賞には、ファイルを作る手順を出さない', s);
+  ok(s === '1公式ページで決まりを確かめる／2ノベルアップ＋に公開して、応募する' && (await page.locator('.prize-one .prize-make').count()) === 0, '投稿サイトから応募する賞には、ファイルを作る手順を出さない', s);
   await press(page.locator('.prize-one .prize-word'));
   ok((await clip(page)) === (await page.evaluate(() => Tsuzuri.Prizes.byId('hj').word)), '付けることばを、コピーできる');
   await press(page.locator('.prize-one .prize-publish')); await page.waitForSelector('.publish-out');

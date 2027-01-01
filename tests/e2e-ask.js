@@ -300,7 +300,7 @@ async function ai(browser, options, name) {
   ok(v.ai && v.aiFold === false && /AI にも聞けます（キーを入れた人だけ。お金がかかります）/.test(await page.locator('.ask-ai > summary').textContent()), 'キーがないときは、題だけにたたんでおく');
   await t.press(page.locator('.ask-ai > summary'));
   let s = await text();
-  ok(/いまは、AI は動きません。0円です。/.test(s) && /キーを入れた人が、Anthropic（AI の会社）に払います/.test(s) && await page.locator('.ask-ai-go').count() === 0, '開くと「いまは、AI は動きません。0円です。」。「AIに聞く」のボタンは出さない');
+  ok(/いまはAI は動きません。0円です。/.test(s) && /キーを入れた人が、Anthropic（AI の会社）に払います/.test(s) && await page.locator('.ask-ai-go').count() === 0, '開くと「いまはAI は動きません。0円です。」。「AIに聞く」のボタンは出さない');
   await t.press(page.locator('.ask-ai .place-go'));
   ok(await page.evaluate(AT.ai) && !t.sdk, '設定の「AI」を開くボタンがある');
   await t.ctx.close();
@@ -312,7 +312,7 @@ async function ai(browser, options, name) {
   s = await text();
   const row = await page.evaluate(() => { const g = document.querySelector('.ask-ai-go').getBoundingClientRect(); const f = document.querySelector('.ask-ai-fee').getBoundingClientRect(); return { above: f.bottom <= g.top, gap: Math.round(g.top - f.top) }; });
   ok(/押すと、お金がかかります。1回で、多くても約\d+円です。/.test(s) && row.above, `ボタンの上に「${(s.match(/押すと、お金がかかります。[^。]+。/) || [''])[0]}」と書いてある`);
-  ok(/払うのは、APIキーを入れた人（あなた）です。/.test(s) && /押さなければ、0円です。/.test(s) && /作品や設定資料は送りません。/.test(s) && /AI の答えは、まちがうことがあります。/.test(s) && /使う AI は Claude Opus 5\.5 です/.test(s) && /今月 0円（まだ使っていません）/.test(s), 'だれが払うか・押さなければ0円・何を送るか・まちがうこと・使う AI・今月の分も、押す前に読める');
+  ok(/払うのはAPIキーを入れた人（あなた）です。/.test(s) && /押さなければ、0円です。/.test(s) && /作品や設定資料は送りません。/.test(s) && /AI の答えは、まちがうことがあります。/.test(s) && /使う AI は Claude Opus 5\.5 です/.test(s) && /今月 0円（まだ使っていません）/.test(s), 'だれが払うか・押さなければ0円・何を送るか・まちがうこと・使う AI・今月の分も、押す前に読める');
   ok(!t.sdk && !(await page.evaluate(() => window.__aiCalls)), '押すまでは、何も送らない（AI の部品も読み込まない）');
   await t.ask('ルビの付け方は？');
   v = await t.view(); ok(v.aiFold === false, '答えが見つかったときは、AI のことはたたんでおく');

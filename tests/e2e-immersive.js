@@ -161,7 +161,7 @@ function fakeMedia(ctx, answers) {
     await page.getByRole('button', { name: 'サンプル作品を開く' }).tap();
     await waitFs(page, true);
     await page.waitForTimeout(1200);
-    ok(await isFs(page), '次に触れると、また全画面になる');
+    ok(await isFs(page), '次に触れるとまた全画面になる');
     ok(await page.locator('.editor-input').count() === 1, '触れたボタンの働き（サンプル作品を開く）も、そのまま動く');
     // 画面の大きさが変わっても、下のメニューと上のバーが画面の中に収まる
     const fit = await page.evaluate(() => {

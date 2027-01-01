@@ -208,7 +208,7 @@ function assert(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  �
   const [n1, b1] = await spent();
   assert(n1 === calls1 - 8 && b1 === 0, `今月の回数：答えが返った${n1}回だけを数える（Anthropic がエラーを返した8回は、料金がかからないので数えない）`);
   const say1 = await bill.textContent();
-  assert(say1.includes('AI のボタンを押したときだけ、料金がかかります') && say1.includes('払うのは、キーを入れた人（あなた）です') && say1.includes(`約${Math.round(n1 * 0.0538 * 160)}円（${n1}回）`), `設定の「AI」のいちばん上：押したときだけかかること・払う人・今月の目安（約${Math.round(n1 * 0.0538 * 160)}円・${n1}回）`);
+  assert(say1.includes('AI のボタンを押したときだけ、料金がかかります') && say1.includes('払うのはキーを入れた人（あなた）です') && say1.includes(`約${Math.round(n1 * 0.0538 * 160)}円（${n1}回）`), `設定の「AI」のいちばん上：押したときだけかかること・払う人・今月の目安（約${Math.round(n1 * 0.0538 * 160)}円・${n1}回）`);
   const quiet = await test({ status: 0, message: 'Connection error.' });
   assert(quiet.includes('接続できませんでした') && String(await spent()) === String([n1, 0]), 'はじめからつながらなかったときは、数えない');
   const lost = await press('__aiCut', true);

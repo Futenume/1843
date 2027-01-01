@@ -575,7 +575,7 @@
     };
     async function run() {
       if (busy) return;
-      if (running) { state.textContent = 'いま、裏で点検しています。少し待ってから、もう一度押してください。'; return; }
+      if (running) { state.textContent = 'いま裏で点検しています。少し待ってから、もう一度押してください。'; return; }
       busy = running = true;
       acts.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       state.textContent = '点検しています…';
