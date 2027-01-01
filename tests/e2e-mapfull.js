@@ -218,6 +218,36 @@ async function run(name, dev) {
   await page.waitForTimeout(800);
   await page.locator('.map-big').click();
   await page.waitForTimeout(500);
+  // 札が1段に収まっているか（本人の言葉：「縦画面にした場合、おかしくなってますね」2027-01-02）。
+  // 細い縦画面では、文字まで出すと札が2段に折り返し、画面の幅いっぱいに広がってしまっていた
+  const row = await page.evaluate(() => {
+    const bar = document.querySelector('.mapfull-bar'); const b = bar.getBoundingClientRect();
+    const st = document.querySelector('.map-stage').getBoundingClientRect();
+    const kids = [...bar.children].filter((e) => e.getClientRects().length);
+    const mid = kids.map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; });
+    const out = kids.find((e) => e.classList.contains('mapfull-out'));
+    const name = (e) => (e.textContent.trim() || e.getAttribute('aria-label') || e.title || '');
+    return {
+      w: Math.round(b.width), h: Math.round(b.height), stw: Math.round(st.width),
+      oneRow: Math.max(...mid) - Math.min(...mid) < 14,
+      inside: b.x >= st.x - 1 && b.x + b.width <= st.x + st.width + 1,
+      outWord: out ? out.textContent.trim() : '', outSeen: !!(out && out.getClientRects().length),
+      names: kids.filter((e) => e.tagName === 'BUTTON').map(name), narrow: innerWidth <= 420,
+    };
+  });
+  ok(row.oneRow, `札は1段に収まる（高さ ${row.h}px）`);
+  ok(row.w <= row.stw - 20, `札は、中身の幅だけ（${row.w}px ／ 地図の幅 ${row.stw}px）`);
+  ok(row.inside, '札は、画面の中に収まっている');
+  ok(row.outWord === 'もとの画面' && row.outSeen, '「もとの画面」は、どの画面でも文字のまま出す（戻り方が分かるように）');
+  ok(row.names.every((n) => n.length > 0), `札のボタンは、すべて読み上げの名前がある（${row.names.join('・')}）`);
+  const word = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.mapfull-bar .btn')].find((e) => /全体/.test(e.textContent));
+    const sp = b && b.querySelector('span');
+    return { seen: !!(sp && sp.getClientRects().length), name: b ? (b.title || b.getAttribute('aria-label') || '') : '', narrow: innerWidth <= 420 };
+  });
+  ok(row.narrow ? !word.seen : word.seen, row.narrow ? '細い画面では、「全体」は絵だけにする' : '広い画面では、「全体」の文字も出す');
+  ok(/全体/.test(word.name), `「全体」は、長押しと読み上げで名前が分かる（${word.name}）`);
+
   const f0 = await foldPeek(page);
   ok(f0.bar && f0.foldBtn, '札の中に、たたむボタンがある');
   ok(f0.first === true, 'たたむボタンは、札のいちばん前（内側の端）にある');

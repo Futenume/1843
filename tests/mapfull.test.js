@@ -380,3 +380,21 @@ test('たたむボタンが、地図の画面にある', () => {
   assert.ok(src.includes("FULL.toggleFold(M.fullBar)"), '押すと、たたむ・開くが切り替わる');
   assert.ok(src.includes("classList.contains('hand-left')"), '「持つ手」で左に寄るときは、矢印も左右逆にする');
 });
+
+test('細い画面では、札のボタンを絵だけにする（「もとの画面」は文字のまま）', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  const m = css.match(/@media \(max-width: 420px\) \{[\s\S]*?\n\}/g) || [];
+  const hit = m.find((b) => /mapfull-bar/.test(b));
+  assert.ok(hit, '420px 以下の決まりに、札の行がある');
+  assert.match(hit, /\.mapfull-bar \.btn:not\(\.mapfull-out\) > span \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 345px\) \{[\s\S]*?\.mapfull-bar/);
+});
+
+test('札の「全体」には絵があり、「もとの画面」には目印の名前が付いている', () => {
+  const js = fs.readFileSync(path.join(ROOT, 'js/views/map.js'), 'utf8');
+  const bar = js.slice(js.indexOf("M.fullBar = h('div', { class: 'mapfull-bar'"), js.indexOf('M.stage = h('));
+  assert.match(bar, /btn\('全体', \{ icon: 'expand'/);
+  const make = js.slice(js.indexOf("M.fullTurn = btn("), js.indexOf("M.fullFold = btn("));
+  assert.match(make, /class: 'mapfull-out'/);
+  assert.match(make, /title: '地図だけを横画面にします'/); // 文字を隠しても読み上げで名前が分かるように
+});
