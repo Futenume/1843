@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '30804ef34b4e';
+const VERSION = 'ad39f4cb15d8';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "ea4e031b5be17595",
+  "index.html": "cd7149ff077080c4",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "2736c3ff97908b0a",
-  "js/version.js": "887d7305d998f496",
+  "css/app.css": "b67ead96b91a7431",
+  "js/version.js": "b5522525d2450469",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -54,6 +54,7 @@ const FILES = {
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/mapphoto.js": "9c069c7adaed8540",
   "js/mapshape.js": "5e19c4cd3aacccd6",
+  "js/mapfull.js": "6a3b14aa18fb6a40",
   "js/util.js": "264bea1d79da49c8",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
@@ -72,8 +73,8 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "970c02afba1abfbe",
-  "js/askdata.js": "69823a7aeb814ee1",
-  "js/askwords.js": "7473fc5cdc4e7435",
+  "js/askdata.js": "35b3f4e1406ff07a",
+  "js/askwords.js": "330711405f2739ca",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "6c00e1acf88a11d0",
   "js/update.js": "2b49457c5848e379",
@@ -96,7 +97,7 @@ const FILES = {
   "js/views/map-zoom.js": "676b87017b2492f4",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
-  "js/views/map.js": "5ab840a4f85b0c60",
+  "js/views/map.js": "57d60d7fdd47fed7",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "6dc6f835183fe1e4",
   "js/views/publish-dialog.js": "24e0ecf3665aa85d",
