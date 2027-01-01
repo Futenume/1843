@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '108eed424e1c';
+const VERSION = '6e727102f2f4';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "06d76aa1391a0673",
+  "index.html": "6c95f68d0e0c51f8",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "bbacf9311ebe3b90",
-  "js/version.js": "9cf2ca5d20be206e",
+  "css/app.css": "1af6fea356a3068a",
+  "js/version.js": "3ccf26ba7b0e8800",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -41,8 +41,9 @@ const FILES = {
   "js/people.js": "c3731fa8df687fed",
   "js/creature.js": "68e09da111b5ddc3",
   "js/sigil.js": "cf685ccbebe3995a",
+  "js/marks.js": "2bd39a2c7a018009",
   "js/tidy.js": "a37638692f44e2c6",
-  "js/proofread.js": "859a75951b403dc0",
+  "js/proofread.js": "2fabc72017465925",
   "js/consistency.js": "5b4650291f74e2eb",
   "js/scoring-works.js": "057f51a32e520624",
   "js/scoring-voices.js": "6612382862acca79",
@@ -62,16 +63,16 @@ const FILES = {
   "js/passkey.js": "3d90f7f26db1be59",
   "js/lock.js": "15413465a2b4bbf7",
   "js/backupguide.js": "fbaaf38c33e08483",
-  "js/places.js": "66a80a954b44711e",
+  "js/places.js": "e8a5460ae96d37fa",
   "js/rights.js": "fdf9ac7dd82a0d24",
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "4104adfc753e7517",
-  "js/askdata.js": "3a08e779c0836eb0",
-  "js/askwords.js": "4e6472326f8315bc",
+  "js/askdata.js": "5e23bcf089c97528",
+  "js/askwords.js": "e8c7d8ad94f26139",
   "js/ask.js": "886726436cc122a5",
-  "js/app.js": "34c11d5cce5feeed",
+  "js/app.js": "6c00e1acf88a11d0",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "232d953d91462d7d",
   "js/maintenance.js": "f009319cd58f5e99",
@@ -104,7 +105,7 @@ const FILES = {
   "js/ai.js": "a64c55e365f90d87",
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
-  "js/tour.js": "cc3b58c61e7ecc6c",
+  "js/tour.js": "2fd15593beccdeae",
   "js/tips.js": "75a7c551d8b8ffb9",
   "js/vendor/anthropic-sdk.js": "0f8149c41fa562f0",
   "js/vendor/ja-names.js": "f390c03a11cce87c",
