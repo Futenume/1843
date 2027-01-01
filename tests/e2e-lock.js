@@ -121,7 +121,7 @@ async function waitLock(page) { await page.waitForSelector('.lock-screen input[a
   ok(/5回間違えた/.test(waitMsg) && /待って/.test(waitMsg) && await page.locator('.lock-screen button[type=submit]').isDisabled(), '5回続けて間違えると、しばらく入れられない：' + waitMsg);
   await page.reload();
   await waitLock(page);
-  ok(await page.locator('.lock-screen button[type=submit]').isDisabled() && /待って/.test(await page.locator('.lock-screen .error-text').textContent()), '開き直しても、待ち時間は消えない');
+  ok(await page.locator('.lock-screen button[type=submit]').isDisabled() && /待って/.test(await page.locator('.lock-screen .error-text').textContent()), '開き直しても待ち時間は消えない');
   await page.clock.fastForward('00:31');
   await page.waitForFunction(() => !document.querySelector('.lock-screen button[type=submit]').disabled);
   await unlock(page, PW);

@@ -144,7 +144,7 @@ T.launch = async () => {
   ok(end && s.title === 'メンテナンスが終わりました', '終わったと書く');
   ok(same(await page.evaluate(() => window.__bare), [false]), '読み込み画面が消えたとき、下の画面をちらっと見せない');
   ok(s.steps.every((x) => x[1] === 'done') && s.steps[0][2] === '最新です' && s.steps[1][2] === '3作' && /^\d+個$/.test(s.steps[2][2]), `したことと数が書いてある（${s.steps.map((x) => x[2]).join('・')}）`);
-  ok(s.lead === '直す所は、ありませんでした。', '結果を、ひとことで書く');
+  ok(s.lead === '直す所はありませんでした。', '結果を、ひとことで書く');
   ok(await page.evaluate(() => document.querySelector('.mt-actions').inert), '出た直後のボタンは、押し間違えないように、少しの間は効かない');
   await pass(page, 1000);
   ok(await page.evaluate(() => !document.querySelector('.mt-actions').inert), 'すぐに押せるようになる');
@@ -156,7 +156,7 @@ T.launch = async () => {
   await pass(page, 600);
   ok(await page.evaluate(usable), '下の画面を、いつもどおり使える');
   const y1 = await page.evaluate(() => Math.round(document.querySelector('.home .section-title').getBoundingClientRect().top));
-  ok(/水曜の点検/.test(await strip(page)) && /直す所は、ありませんでした/.test(await strip(page)), '作品の一覧の上に、結果が残る');
+  ok(/水曜の点検/.test(await strip(page)) && /直す所はありませんでした/.test(await strip(page)), '作品の一覧の上に、結果が残る');
   ok(Math.abs(y1 - y0) < 80 && y1 === await page.evaluate(() => Math.round(document.querySelector('.home .section-title').getBoundingClientRect().top)), '閉じたあとに、一覧がずれない');
   ok(same(await contents(page), before), '作品の中身は、1文字も変わらない');
   const r = await report(page);
@@ -312,9 +312,9 @@ T.later = async () => {
   ok(!started, '書いている間（1分）は、始めない');
   const text = await page.evaluate(() => document.querySelector('.editor-input').value);
   ok(await until(page, async () => { const r = await Tsuzuri.Store.get('checkup'); return !!r; }, null, { max: 30000 }), '手を止めると、始まって終わる');
-  const said = await until(page, () => { const t = document.getElementById('toast'); return t && t.classList.contains('show') && /今週の点検が終わりました。直す所は、ありませんでした/.test(t.textContent) ? t.textContent : null; }, null, { max: 3000 });
-  ok(said, '下に、短く知らせる');
-  ok(await page.evaluate(() => document.querySelector('.editor-input').value) === text && await page.evaluate(noScreen), '書いている画面は、そのまま');
+  const said = await until(page, () => { const t = document.getElementById('toast'); return t && t.classList.contains('show') && /今週の点検が終わりました。直す所はありませんでした/.test(t.textContent) ? t.textContent : null; }, null, { max: 3000 });
+  ok(said, '下に短く知らせる');
+  ok(await page.evaluate(() => document.querySelector('.editor-input').value) === text && await page.evaluate(noScreen), '書いている画面はそのまま');
   await page.locator('.toast-action').click();
   await pass(page, 300);
   const dlg = await page.evaluate(() => (document.querySelector('.modal') || {}).textContent || '');
@@ -335,7 +335,7 @@ T.later = async () => {
   const res = { v: 1, how: 'later', works: 3, chars: 9000, trash: 0, files: 0, fixed: [], todo: [] };
   await page.evaluate(async (r) => { localStorage.setItem('tsuzuri.checkupKey', JSON.stringify(Tsuzuri.Maintenance.slot(Date.now()).key)); await Tsuzuri.Store.set('checkup', Object.assign({ at: Date.now() }, r)); }, res);
   await go(page, FROM + 7 * DAY + 4 * HOUR);
-  ok(/直す所は、ありませんでした/.test(await strip(page)), '結果が出る');
+  ok(/直す所はありませんでした/.test(await strip(page)), '結果が出る');
   await go(page, FROM + 9 * DAY + 5 * HOUR);
   ok(!(await strip(page)), '何もなかった結果は、2日たつと出なくなる');
   await page.evaluate(async (r) => { await Tsuzuri.Store.set('checkup', Object.assign({ at: Date.now() - 3 * 86400000 }, r, { todo: [{ c: 'backup', n: 2 }] })); }, res);
@@ -373,7 +373,7 @@ T.hand = async () => {
   await page.evaluate(() => document.querySelectorAll('.modal-overlay').forEach((x) => x.remove()));
   await page.evaluate(() => Tsuzuri.App.openSettings('data')); await pass(page, 300);
   await page.locator('.mt-now').click();
-  ok(await until(page, () => { const all = document.querySelectorAll('.modal'); return /直す所は、ありませんでした/.test(all[all.length - 1].textContent); }), 'バックアップしたあとは、お願いが出ない');
+  ok(await until(page, () => { const all = document.querySelectorAll('.modal'); return /直す所はありませんでした/.test(all[all.length - 1].textContent); }), 'バックアップしたあとは、お願いが出ない');
   ok(await page.locator('.mt-prev').count() === 1, '前の結果を、あとから見られる');
   await ctx.close();
 };
@@ -512,7 +512,7 @@ T.lost = async () => {
     await p.goto(BASE);
     ok(await until(p, isOver), '水曜の点検も、最後まで進む');
     const s = await p.evaluate(screen);
-    ok(s.result.some((x) => /「長い話」を読めません/.test(x)) && !/直す所は、ありませんでした/.test(s.lead), 'お願いとして、知らせる');
+    ok(s.result.some((x) => /「長い話」を読めません/.test(x)) && !/直す所はありませんでした/.test(s.lead), 'お願いとして知らせる');
     await pass(p, 700);
     const pick = p.waitForEvent('filechooser');
     await p.locator('.mt-screen .mt-do', { hasText: 'バックアップから読み込む' }).click();

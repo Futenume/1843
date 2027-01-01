@@ -1228,7 +1228,7 @@ async function renewedV3(browser) {
   });
   assert(w.title === '使い方の案内を、わかりやすくしました' && /はじめに大きな説明/.test(w.text) && /左の端に小さく残ります/.test(w.text) && /書く言葉を決めました/.test(w.text),
     '前の版で案内を使っていた端末には、何が変わったか（やってみる間は、説明が左の端に小さく残る・できたら大きな説明に戻る・書く言葉を決めた）を知らせる');
-  assert(w.legend === 5 && w.chips.length >= 3 && /やってみる/.test(w.chips.join()) && /やめるときは、大きな説明の右上の × を押します/.test(w.text), '「案内の見方」で、大きな説明・小さな説明・できたとき・困ったとき・やめ方を、はじめに見せる（' + w.chips.join('・') + '）');
+  assert(w.legend === 5 && w.chips.length >= 3 && /やってみる/.test(w.chips.join()) && /やめるときは大きな説明の右上の × を押します/.test(w.text), '「案内の見方」で、大きな説明・小さな説明・できたとき・困ったとき・やめ方を、はじめに見せる（' + w.chips.join('・') + '）');
   assert(w.full && w.main && w.over === 'auto' && (w.tall < 12 || w.more), '「ようこそ」は画面いっぱいに出て、ボタンはいつも見えている（説明が長いときは、続きがある印が出て、動かして読める）');
   assert(w.ver === '4' && w.done === JSON.stringify(['first', 'basics', 'lore']), '終えたレッスンの記録は消さない（' + w.done + '）');
   await page.locator('.tour-welcome-pop .tour-later').tap();

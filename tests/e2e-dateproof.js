@@ -20,7 +20,7 @@ const DIST = 'file://' + join(__dirname, '..', 'dist', 'tsuzuri.html');
 const ONLY = (process.env.E2E_ONLY || '').split(',').filter(Boolean);
 const PHONE = { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true };
 const PC = { viewport: { width: 1280, height: 820 } };
-const LIMIT = 'この日に、この文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
+const LIMIT = 'この日にこの文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
 const MINE = '夢筆のサンプル作品では、使わないでください。自分で書いた作品で使ってください。';
 const HOUR = 3600000;
 let ng = 0;
@@ -232,7 +232,7 @@ async function keep(browser, name, dev) {
   ok(/いつもいっしょに取っておきます/.test(g) && /上書き保存はしないでください/.test(g) && /公証役場/.test(g) && /1件700円/.test(g), '使い方に、いっしょに取っておくこと・上書きしないこと・公証役場のことが書いてある'); await shut(page);
   // 消す
   await press(page, page.locator('.dp-item').first().locator('button[title="この証拠を消す"]'));
-  ok(/元に戻せません/.test(await top(page).innerText()) && /作品は、そのままです/.test(await top(page).innerText()), '消す前に、元に戻せないこと・作品はそのままなことを知らせる');
+  ok(/元に戻せません/.test(await top(page).innerText()) && /作品はそのままです/.test(await top(page).innerText()), '消す前に、元に戻せないこと・作品はそのままなことを知らせる');
   await press(page, top(page).locator('.modal-footer .btn', { hasText: '消す' })); await page.waitForFunction(() => document.querySelectorAll('.dp-item').length === 1);
   ok((await raw(page)).filter((x) => x.k.startsWith('dateproofText:')).length === 2, '消した証拠だけが使っていた本文も、いっしょに片づく');
   await press(page, page.locator('.dp details summary', { hasText: '全部消す' }));

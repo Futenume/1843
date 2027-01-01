@@ -439,9 +439,9 @@ const frameSeen = (page) => page.evaluate(() => {
     ok((await paneNow()).on === '書き順', 'End キーで最後へ');
     await openPane(page, 'tidy');
     ok(await page.locator('.sg-levels').isVisible() && await pressed('.sg-levels button') === '元のまま', '強さ（元のまま・弱め・ふつう・強め）は、はじめから出ている（まだ整えていないので「元のまま」）');
-    ok(/先に、枠の中に文字を描いてください/.test(await page.locator('.sg-help').textContent()), '線がないときは、先に描くように書いてある');
+    ok(/先に枠の中に文字を描いてください/.test(await page.locator('.sg-help').textContent()), '線がないときは、先に描くように書いてある');
     await page.locator('.sg-tidy-go').click();
-    ok(/先に、枠の中に文字を描いてください/.test(await page.locator('#toast').textContent()), '線がないときに押すと、そう知らせる');
+    ok(/先に枠の中に文字を描いてください/.test(await page.locator('#toast').textContent()), '線がないときに押すと、そう知らせる');
     // 手ぶれのある横線・そのすぐ下から始まる縦線・ゆがんだ丸
     await mouseStroke(page, '.sg-pad', [180, 300, 300, 316, 430, 292, 560, 312, 690, 290, 820, 308]);
     await mouseStroke(page, '.sg-pad', [404, 326, 416, 450, 396, 560, 414, 680, 400, 820]);

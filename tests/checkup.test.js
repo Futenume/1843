@@ -69,7 +69,7 @@ test('おかしな所がなければ、何も書き換えない（試し書き�
   assert.deepEqual([r.works, r.trash, r.fixed, r.todo], [3, 1, [], []]);
   assert.ok(r.chars > 60);
   assert.deepEqual([...shot()], [...before], '1文字も変わらない');
-  assert.equal(NS.Checkup.words(r).head, '直す所は、ありませんでした');
+  assert.equal(NS.Checkup.words(r).head, '直す所はありませんでした');
 });
 
 test('一覧から抜けた作品を戻す・題や字数を中身に合わせる・2つ並んだ行を1つにする。作品には触れない', async () => {
@@ -390,7 +390,7 @@ test('空き・バックアップ・フォルダ・夢筆のファイルの知�
   NS.App = { backupDue: (r) => (r.title === '海の底' ? { days: 9 } : null) }; NS.AutoBackup = { state: 'need-permission', folder: '原稿' };
   const r = await NS.Checkup.run();
   assert.deepEqual(r.todo, [{ c: 'backup', n: 1 }, { c: 'folder', t: '原稿' }]);
-  assert.equal(NS.Checkup.words(r).head, '直す所は、ありませんでした。お願いが2つあります');
+  assert.equal(NS.Checkup.words(r).head, '直す所はありませんでした。お願いが2つあります');
   NS.App = NS.AutoBackup = undefined;
   const f = async (v) => { const x = await NS.Checkup.run({ files: async () => v }); return [x.files, x.fixed, x.todo]; };
   assert.deepEqual(await f({ total: 85, fixed: 0, failed: 0 }), [85, [], []]);
@@ -407,7 +407,7 @@ test('結果の文：どの記録も言葉になり、知らない記録やこ�
   Object.keys(C.FIXED).forEach((c) => { const s = C.words({ fixed: [Object.assign({ c }, x, c === 'twins' ? { n: [['話', 2]] } : {})] }).fixed; assert.equal(s.length, 1, c); assert.match(s[0], /。$/); assert.ok(!/undefined|null|NaN|\[object/.test(s[0]), s[0]); });
   Object.keys(C.TODO).forEach((c) => { const s = C.words({ todo: [Object.assign({ c }, x)] }).todo; assert.equal(s.length, 1, c); assert.match(s[0].text, /。$/); assert.ok(!/undefined|null|NaN|\[object/.test(s[0].text), s[0].text); });
   ['resaved', 'twins', 'row-lost', 'trash-lost'].forEach((c) => assert.match(C.words({ fixed: [{ c, n: [] }] }).fixed[0], /題の分からない作品/));
-  [null, undefined, 5, 'x', [], {}, { fixed: 'x', todo: 3 }, { fixed: [null, 5, { c: 'なし' }, { c: 'constructor' }, { c: '__proto__' }], todo: [null, { c: 'toString' }] }].forEach((v) => assert.deepEqual(C.words(v), { head: '直す所は、ありませんでした', fixed: [], todo: [] }));
+  [null, undefined, 5, 'x', [], {}, { fixed: 'x', todo: 3 }, { fixed: [null, 5, { c: 'なし' }, { c: 'constructor' }, { c: '__proto__' }], todo: [null, { c: 'toString' }] }].forEach((v) => assert.deepEqual(C.words(v), { head: '直す所はありませんでした', fixed: [], todo: [] }));
 });
 
 test('2つのタブで同時に保存しても、作品の一覧の行は消えない', async () => {

@@ -382,7 +382,7 @@ async function run(browser, name, dev) {
   // 飛びぬけて長い間：途中を切って、しるしを付ける。ほかの間の長さは、そのまま比べられる
   await page.evaluate(() => { Tsuzuri.App.project.timeline.push({ id: 'm9', row: 'r1', when: '王国暦1130年', title: '八百年のあと', desc: '' }); }); await comeBack();
   v = await ruler(); { const at = (t) => v.flatMap((r) => r.cards).find((c) => c[0].includes(t))[1]; const y16 = at('2026年') - at('2010年'); const y15 = at('312年') - at('297年'); const y800 = at('1130年') - at('3日後'); const legend = await page.locator('.tlb-legend').textContent();
-    ok(v[1].cuts === 2 && y800 > y16 && y800 < y16 * 2.4 && near2(y15 / 15, y16 - y15, 0.4) && /波の形の所は、長い間を縮めてあります/.test(legend), '800年の間は、途中を切って、波の形のしるしを付ける（わけも書く）。15年と16年の長さは、そのまま比べられる', { cuts: v[1].cuts, y800, y16, y15, legend }); }
+    ok(v[1].cuts === 2 && y800 > y16 && y800 < y16 * 2.4 && near2(y15 / 15, y16 - y15, 0.4) && /波の形の所は長い間を縮めてあります/.test(legend), '800年の間は、途中を切って、波の形のしるしを付ける（わけも書く）。15年と16年の長さは、そのまま比べられる', { cuts: v[1].cuts, y800, y16, y15, legend }); }
   await page.evaluate(async () => { await Tsuzuri.App.openProject(window.__was, 'lore'); Tsuzuri.App.navigate('lore', { tab: 'timeline' }); }); await page.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 10); await page.waitForTimeout(250);
 
   // ── 大きさを変える ──（ボタンで・指2本で・Ctrl＋ホイールで・キーで。どの大きさでも、出来事と並びは変わらない）

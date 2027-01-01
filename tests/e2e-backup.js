@@ -1,7 +1,7 @@
 // バックアップの説明（どこに入るか・どこへも送らないこと・見つけ方・戻し方）の確認（任意）。Playwright が必要です。
 //   node tools/build.mjs のあとで python3 -m http.server 8765 &   （リポジトリ直下で）
 //   node tests/e2e-backup.js
-// ・書き出す前の画面と、書き出したあとの画面に、「入る所」「夢筆からは、どこにも送りません」「見つけ方」が出る
+// ・書き出す前の画面と、書き出したあとの画面に、「入る所」「夢筆からはどこにも送りません」「見つけ方」が出る
 // ・その言葉が本当か：書き出す間に、ブラウザが外へ何も送らないこと（通信が1つも無いこと）を確かめる
 // ・端末に合わせて見つけ方が変わる（スマートフォンの Chrome・アプリとして開いたとき・iPhone・パソコン）
 // ・設定の「データ」・作品の一覧のお知らせ・「使い方」のよくある質問でも読める
@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs');
 function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) process.exitCode = 1; }
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8765/index.html';
-const NOWHERE = '夢筆からは、どこにも送';
+const NOWHERE = '夢筆からはどこにも送';
 
 async function open(browser, options, more) {
   const ctx = await browser.newContext(Object.assign({ acceptDownloads: true, serviceWorkers: 'block' }, options));

@@ -234,7 +234,7 @@ test('証拠：間引き。自分で残したもの・はじめ・いちばん�
   const kept = T.thin(all, texts, now); const ids = new Set(kept.map((x) => x.id));
   assert.ok(mine.every((x) => ids.has(x.id))); assert.ok(ids.has(all.slice().sort((a, b) => a.at - b.at)[0].id)); assert.equal(kept[0].at, Math.max(...all.map((x) => x.at)));
   assert.ok(kept.length >= 30 + 47 + 14 && kept.length <= 31 + 49 + 17 + 3, String(kept.length));
-  const near = kept.filter((x) => now - x.at <= 30 * D && x.auto); assert.equal(new Set(near.map((x) => T.dayOf(x.at))).size, near.length, '30日以内は、1日に1つ');
+  const near = kept.filter((x) => now - x.at <= 30 * D && x.auto); assert.equal(new Set(near.map((x) => T.dayOf(x.at))).size, near.length, '30日以内は1日に1つ');
   assert.deepEqual(T.thin(kept, texts, now).map((x) => x.id), kept.map((x) => x.id), '2度かけても変わらない');
   // 確定を待っている間は、前のものも取っておく。送ってから3日たっても確定しなければ、新しいほうだけにする
   const t0 = new Date(2027, 5, 29, 9).getTime(); const w = [0, 1, 2, 3].map((k) => mk(t0 + k * 3600000, { block: 0 })); const tx = {};
