@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'ad77b6401117';
+const VERSION = 'c98c368b147a';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,12 +17,13 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "cd7149ff077080c4",
+  "index.html": "c05f6b7029c4d51a",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "b67ead96b91a7431",
-  "js/version.js": "bc117a2474bb1738",
+  "css/app.css": "56500636bfbfa4d0",
+  "js/version.js": "7d2592aa9d1ec9ac",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
+  "js/hand.js": "06ef00a01e3ff749",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
@@ -73,10 +74,10 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "970c02afba1abfbe",
-  "js/askdata.js": "35b3f4e1406ff07a",
-  "js/askwords.js": "330711405f2739ca",
+  "js/askdata.js": "06d6a3851122e2f0",
+  "js/askwords.js": "b4987194eeb839de",
   "js/ask.js": "886726436cc122a5",
-  "js/app.js": "ffc741bc4e45f8e3",
+  "js/app.js": "ca6bddc98636767e",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "232d953d91462d7d",
   "js/maintenance.js": "f009319cd58f5e99",

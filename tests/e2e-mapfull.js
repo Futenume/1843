@@ -186,6 +186,31 @@ async function run(name, dev) {
     console.log('  － この端末では、ボタンで向きを決められないので、横画面の確かめは行わない');
   }
 
+  // ── 知らせの帯が、地図の上に重なっても、タップを食べない ──
+  // （「元に戻す」が付いた知らせは押せる帯なので、前は帯の下の地図をタップできなかった）
+  await page.evaluate(() => Tsuzuri.App.navigate('map'));
+  await page.waitForTimeout(800);
+  await page.evaluate(() => Tsuzuri.UI.toast('試しの知らせです', '', { label: '元に戻す', onClick: () => { window.__undid = true; } }));
+  await page.waitForTimeout(400);
+  const over = await page.evaluate(() => {
+    const el = document.getElementById('toast'); const r = el.getBoundingClientRect();
+    const st = document.querySelector('.map-stage'); const sr = st.getBoundingClientRect();
+    const hit = document.elementFromPoint(Math.round(r.left + 12), Math.round(r.top + r.height / 2));
+    const act = el.querySelector('.toast-action');
+    return {
+      onMap: r.top < sr.bottom && r.bottom > sr.top, // 地図の上に重なっているか
+      hit: hit ? hit.className : 'なし',
+      actOn: act ? getComputedStyle(act).pointerEvents : 'なし',
+      barOff: getComputedStyle(el).pointerEvents,
+    };
+  });
+  ok(over.barOff === 'none', '知らせの帯そのものは、押しても素通し');
+  ok(over.actOn === 'auto', '知らせの中の「元に戻す」は、押せるまま');
+  if (over.onMap) ok(/map-canvas|map-stage/.test(over.hit), `帯の下の地図を、指で押せる（${over.hit}）`);
+  await page.locator('#toast .toast-action').click();
+  await page.waitForTimeout(200);
+  ok(await page.evaluate(() => window.__undid === true), '「元に戻す」を押すと、ちゃんと効く');
+
   // ── 作品と設定資料は、そのまま ──
   const safe = await page.evaluate(async () => {
     const p = await Tsuzuri.Store.loadProject(Tsuzuri.App.project.id);

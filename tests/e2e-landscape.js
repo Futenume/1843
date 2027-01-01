@@ -450,7 +450,7 @@ const contrast = (page, sel) => page.evaluate((s) => {
       await settings(page); v = await now(page); ok(v.on.endsWith('端末に合わせる') && !v.set.orient, `${name}：設定の印も、「端末に合わせる」に戻っている`, v); await shut(page);
       // 年表のボタンで変えたとき
       await nav2(page); await page.locator('.tl-turn').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
-      ok(v.wide && v.full && v.on.endsWith('横画面') && v.say === 'いまは横画面です（年表の「横画面」のボタンで、横にしています）。', `${name}：年表の「横画面」で横にすると、設定の印も「横画面」になる`, v);
+      ok(v.wide && v.full && v.on.endsWith('横画面') && v.say === 'いまは横画面です（年表や地図の「横画面」のボタンで、横にしています）。', `${name}：年表の「横画面」で横にすると、設定の印も「横画面」になる`, v);
       v = (await choose(page, '縦画面')).then; ok(!v.wide && !v.full && v.on.endsWith('縦画面'), `${name}：年表のボタンで横にしたあと、設定の「縦画面」で、縦に戻る（全画面も終わる）`, v); await shut(page);
       await page.locator('.tl-turn').tap(); await page.waitForTimeout(900); u = await now(page); await page.locator('.tlb-back').tap(); await page.waitForTimeout(900); await settings(page); v = await now(page);
       ok(u.wide && u.full && !v.wide && !v.full && v.on.endsWith('端末に合わせる'), `${name}：年表の「縦に戻す」で、縦に戻り、全画面も終わる。設定の印も合っている`, [u, v]);
