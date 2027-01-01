@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '9ecf3a1d65e7';
+const VERSION = '30804ef34b4e';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "77b2567752aa04a2",
+  "index.html": "ea4e031b5be17595",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "a5d875e373e735aa",
-  "js/version.js": "7f1564ddc3dd844f",
+  "css/app.css": "2736c3ff97908b0a",
+  "js/version.js": "887d7305d998f496",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
@@ -49,10 +49,11 @@ const FILES = {
   "js/scoring-works.js": "057f51a32e520624",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "10ce65782d71a616",
-  "js/mapengine.js": "745cf50fcc870852",
+  "js/mapengine.js": "9b58885e89adb22e",
   "js/areas.js": "2be390ccbbfaf9a7",
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/mapphoto.js": "9c069c7adaed8540",
+  "js/mapshape.js": "5e19c4cd3aacccd6",
   "js/util.js": "264bea1d79da49c8",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
@@ -71,8 +72,8 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "970c02afba1abfbe",
-  "js/askdata.js": "1c3e4e60b1c4c077",
-  "js/askwords.js": "ff7b9e7097e718ab",
+  "js/askdata.js": "69823a7aeb814ee1",
+  "js/askwords.js": "7473fc5cdc4e7435",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "6c00e1acf88a11d0",
   "js/update.js": "2b49457c5848e379",
@@ -88,13 +89,14 @@ const FILES = {
   "js/views/notes.js": "55c0addae676aa0d",
   "js/views/cross.js": "2142b3f683686c98",
   "js/views/map-real.js": "58261a910aeae36a",
-  "js/views/map-photo.js": "c50a450259264b05",
+  "js/views/map-photo.js": "de218840fcdd2a22",
+  "js/views/map-shape.js": "4e3d1b29d438bbd5",
   "js/views/map-nation.js": "ead05817242f365e",
   "js/views/map-far.js": "efbe5d03856b2a19",
   "js/views/map-zoom.js": "676b87017b2492f4",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
-  "js/views/map.js": "b739146d82ad4019",
+  "js/views/map.js": "5ab840a4f85b0c60",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "6dc6f835183fe1e4",
   "js/views/publish-dialog.js": "24e0ecf3665aa85d",
