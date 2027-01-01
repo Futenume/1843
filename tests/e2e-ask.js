@@ -171,6 +171,7 @@ const PANEL = (id) => `Tsuzuri.App.route === 'write' && (() => { const x = docum
 const LORE = (re) => `Tsuzuri.App.route === 'lore' && ${re}.test((document.querySelector('.lore-tabs .active') || {}).textContent || '')`;
 const SEEN = (sel) => `(() => { const x = document.querySelector('${sel}'); if (!x) return false; const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -1 && r.left < innerWidth && r.top < innerHeight; })()`;
 const AT = {
+  marks: H2('/^かっこ・記号と読点の使い方$/'), commaspot: H2('/^かっこ・記号と読点の使い方$/'),
   home: `Tsuzuri.App.route === 'home'`, news: `!!document.querySelector('.news')`, help: H2('/^使い方$/'), rights: `${H2('/^権利と、使うときの決まり$/')} && !!document.querySelector('.rights-list')`, rename: H2('/夢筆|名前/'), import: H2('/テキストを取り込む/'),
   write: `Tsuzuri.App.route === 'write' && ${SEEN('.editor-input')}`, chapters: `Tsuzuri.App.route === 'write' && ${SEEN('.chapters .chapter-item')}`, find: `Tsuzuri.App.route === 'write' && ${SEEN('.findbar input')}`, history: `Tsuzuri.App.route === 'write' && ${H2('/版/')}`,
   proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.pv-overlay'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
