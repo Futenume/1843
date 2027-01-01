@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '2ddecc5ace45';
+const VERSION = '9849678ecafa';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,13 +20,13 @@ const FILES = {
   "index.html": "5d6ec0a8890465b6",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "7ce746bb7f9e4b01",
-  "js/version.js": "c1a8101e81e83b21",
+  "js/version.js": "8f5deb79f8e9ffee",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
-  "js/dictpacks.js": "42e3fb652c05760f",
+  "js/dictpacks.js": "691b2ab94f7bff59",
   "js/publish.js": "53c1ce9875a455d5",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
@@ -70,8 +70,8 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "42ce3200658c2235",
-  "js/askdata.js": "5e23bcf089c97528",
-  "js/askwords.js": "e8c7d8ad94f26139",
+  "js/askdata.js": "4caef2bf6c7dac3a",
+  "js/askwords.js": "8dc3d7a56da85cbe",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "6c00e1acf88a11d0",
   "js/update.js": "2b49457c5848e379",
@@ -145,9 +145,9 @@ const FILES = {
 const LATER = {
   "data/realmap.bin": "2e9f5f3734c8ccaf",
   "data/words.bin": "6c14de045e73a64a",
-  "dict/history.json": "65e046b9bf6e7b60",
-  "dict/legends.json": "62aec95c64047262",
-  "dict/origins.json": "99ab2c05027278cf"
+  "dict/history.json": "3b11eee5dffaf047",
+  "dict/legends.json": "39b7305c5b4e55e1",
+  "dict/origins.json": "3fb180b1870064ab"
 };
 const DATA_CACHE = 'tsuzuri-data';
 // 辞書のネット辞書の答え（js/dictpacks.js が出し入れする）。ここでは消さない

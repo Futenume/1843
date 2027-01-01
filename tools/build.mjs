@@ -1,6 +1,6 @@
 // index.html と css/js をひとつの HTML（dist/tsuzuri.html）にまとめる。依存パッケージなし。
 //   node tools/build.mjs
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,8 @@ const REAL_WORK = 'js/realwork.js'; // その計算を、画面とは別の所�
 const REAL_DATA = 'data/realmap.bin';
 const WORDS_DATA = 'data/words.bin'; // 言葉の意味の近さ（js/wordnear.js）。これも、はじめて使ったときに保存する
 // 創作辞典の「あとから読み込む辞典」（js/dictpacks.js）。辞典を開いたときだけ取ってくる
-const DICT_PACKS = readdirSync(join(root, 'dict')).filter((f) => f.endsWith('.json')).sort().map((f) => 'dict/' + f);
+const DICT_DIR = join(root, 'dict');
+const DICT_PACKS = existsSync(DICT_DIR) ? readdirSync(DICT_DIR).filter((f) => f.endsWith('.json')).sort().map((f) => 'dict/' + f) : [];
 const LATER = [REAL_DATA, WORDS_DATA, ...DICT_PACKS];
 {
   const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map((m) => m[1]);

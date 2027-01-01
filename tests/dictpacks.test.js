@@ -190,3 +190,22 @@ test('読み込みずみの辞典から探せる', async () => {
   assert.deepEqual(PK.search('   '), []);
   delete globalThis.fetch;
 });
+
+test('sw.js は、辞書のデータを先読みせず、ネット辞書の保存を消さない', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const later = JSON.parse(sw.match(/const LATER = (\{[\s\S]*?\});/)[1]);
+  PK.PACKS.forEach((p) => {
+    assert.ok(Object.prototype.hasOwnProperty.call(later, p.file), p.file + ' が、あとから読み込む方に入っていません');
+  });
+  // 版を入れ替えるときの片づけで、ネット辞書の保存を消さない
+  assert.match(sw, /DICT_NET_CACHE = 'tsuzuri-dict-net'/);
+  const tidy = sw.match(/keys\.filter\(\(k\) => k\.startsWith\('tsuzuri-'\)[^)]*\)/);
+  assert.ok(tidy && tidy[0].includes('DICT_NET_CACHE'), '版の入れ替えで tsuzuri-dict-net を消さないようにしてください');
+});
+
+test('index.html から js/dictpacks.js を読み込んでいる（sw.js の照合に入る）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /<script src="js\/dictpacks\.js"><\/script>/);
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.match(sw, /"js\/dictpacks\.js"/);
+});

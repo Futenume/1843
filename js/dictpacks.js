@@ -50,9 +50,23 @@
   const items = (id) => loaded[id] || [];
   const loadedIds = () => PACKS.filter((p) => isLoaded(p.id)).map((p) => p.id);
 
+  /**
+   * 辞典のアドレス。版の番号は付けない。
+   * 夢筆を入れている人は、取ってくる所を sw.js が受け持ち、中身の照合もしたうえで
+   * tsuzuri-data に入れる（アドレスには中身の印が付く）。入れていない人のために、
+   * 下の keep() でこちらからも同じ保存に入れる。どちらの場合も、保存に入るのは1つだけ。
+   */
   function url(pack) {
-    const v = NS.VERSION && NS.VERSION.id ? '?v=' + NS.VERSION.id : '';
-    return new URL(pack.file, location.href).href + v;
+    return new URL(pack.file, location.href).href;
+  }
+
+  /** 夢筆が sw.js に任されていないときは、取ってきた中身をこちらで保存する（数えられて、消せるように） */
+  function keep(pack, res) {
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) return Promise.resolve(false);
+      if (!self.caches) return Promise.resolve(false);
+      return caches.open(DATA_CACHE).then((c) => c.put(url(pack), res).then(() => true)).catch(() => false);
+    } catch (e) { return Promise.resolve(false); }
   }
 
   /** 中身の形を確かめる。おかしなものは入れない（取ってきたものを、そのまま信じない） */
@@ -93,7 +107,11 @@
       return Promise.reject(new Error('1ファイル版をそのまま開いたときは、この辞典は読み込めません。ネットの夢筆で開いてください。'));
     }
     busy[id] = fetch(url(pack), { headers: { Accept: 'application/json' } })
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const copy = typeof r.clone === 'function' ? r.clone() : null;
+        return r.json().then((raw) => (copy ? keep(pack, copy).then(() => raw, () => raw) : raw));
+      })
       .then((raw) => { loaded[id] = clean(raw); return loaded[id]; })
       .finally(() => { delete busy[id]; });
     return busy[id];
