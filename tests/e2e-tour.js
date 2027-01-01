@@ -520,8 +520,8 @@ async function fullRun(browser, name, label, ctxOpts, opts) {
   await pageUp(page, 'first', 0);
   assert(await page.evaluate((t) => Tsuzuri.App.project.title === t && Tsuzuri.Tour.isPractice(Tsuzuri.App.project) && Tsuzuri.Tour.state().n === 3, PTITLE), '「1分で試す」で練習帳が開き、3つの手順の短い練習が始まる');
 
-  const order = await page.evaluate(() => Tsuzuri.Tour.ORDER);
-  const titles = await page.evaluate(() => Object.fromEntries(Tsuzuri.Tour.ORDER.map((k) => [k, Tsuzuri.Tour.LESSONS[k].title])));
+  const order = await page.evaluate(() => Tsuzuri.Tour.orderNow());
+  const titles = await page.evaluate(() => Object.fromEntries(Tsuzuri.Tour.orderNow().map((k) => [k, Tsuzuri.Tour.LESSONS[k].title])));
   env.before = { 'map:1': async (pg, e) => { e.stampIds = await pg.evaluate(() => Tsuzuri.Views.map.current().stamps.map((x) => x.id)); } }; // 素材を置く前からある物
   env.during = { 'map:2:0': overlapLabel };
   if (!env.phone) {
@@ -541,8 +541,8 @@ async function fullRun(browser, name, label, ctxOpts, opts) {
     return { recap: p.querySelectorAll('.tour-recap li').length, btns: Array.from(p.querySelectorAll('.tour-page-foot .btn')).map((b) => b.textContent.trim()), text: p.textContent, done: Tsuzuri.Tour.done().includes('first') };
   });
   assert(didFirst.length === 3 && firstEnd.done && firstEnd.recap === 3, `1分の練習：3つの手順が、画面の指示のとおりにするだけで「できました」になり、覚えたこと3つが並ぶ（${((Date.now() - t1first) / 1000).toFixed(0)}秒）`);
-  assert(firstEnd.btns.includes('自分の作品を書く') && firstEnd.btns.includes('ほかのレッスンを見る') && firstEnd.btns.includes('閉じる') && !firstEnd.btns.some((b) => /^次：/.test(b)) && /これで書き始められます/.test(firstEnd.text),
-    '1分の練習の終わりは「これで書き始められます」。続けてレッスンを押しつけず、「自分の作品を書く」「ほかのレッスンを見る」「閉じる」から選べる');
+  assert(firstEnd.btns.includes('自分の作品を書く') && firstEnd.btns.includes('全部を順番に見る') && firstEnd.btns.some((b) => /^簡単に/.test(b)) && firstEnd.btns.includes('ほかのレッスンを見る') && firstEnd.btns.includes('閉じる') && !firstEnd.btns.some((b) => /^次：/.test(b)) && /これで書き始められます/.test(firstEnd.text),
+    '1分の練習の終わりは「これで書き始められます」。続けてレッスンを押しつけず、「自分の作品を書く」「全部を順番に見る」「簡単に（迷ったらこちら）」「ほかのレッスンを見る」「閉じる」から選べる');
   // 「ほかのレッスンを見る」→ 使い方の一覧 → くわしいレッスン
   await press(env, page.locator('.tour-end .tour-more'));
   const menu1 = modalOf(page, '使い方');
@@ -640,7 +640,8 @@ async function menuCheck(page, menu) {
     faqSteps: el.querySelectorAll('.tour-faq .tour-steps li, .tour-faq .tour-bullets li').length,
     long: [...el.querySelectorAll('.tour-faq-a p, .tour-faq-a li, .tour-glossary dd, .tour-screen dd, .tour-legend li')].flatMap((x) => x.textContent.split(/(?<=[。！？])/)).map((t) => t.trim()).filter((t) => t && (t.length > 100 || (t.match(/、/g) || []).length > 3)),
   }));
-  assert(/7 \/ 7/.test(m.progress) && m.lessons === 11 && m.doneN === 8 && m.faq >= 9, `「使い方」に、1分の練習・体験レッスン7つ（全部に終えた印）・見学ツアー3つ・よくある質問が並ぶ（${m.progress}）`);
+  const cnt = await menu.evaluate(() => ({ order: Tsuzuri.Tour.orderNow().length, tours: Tsuzuri.Tour.toursNow().length }));
+  assert(m.progress.includes(`${cnt.order} / ${cnt.order}`) && m.lessons === cnt.order + cnt.tours + 1 && m.doneN === cnt.order + 1 && m.faq >= 9, `「使い方」に、1分の練習・体験レッスン${cnt.order}つ（全部に終えた印）・見学ツアー${cnt.tours}つ・よくある質問が並ぶ（${m.progress.trim()}・並ぶのは ${m.lessons} つ・印は ${m.doneN} つ）`);
   assert(m.screens === 7 && m.legend === 5 && m.words >= m.allWords - 1 && m.words >= 20 && !m.auto, `「使い方」に、このアプリでできること（画面ごとに7つ）・案内の見方・ことばの説明（${m.words}語）がある`);
   assert(m.faqSteps >= 15 && !m.long.length, `よくある質問の答えは、手順に番号・並べるものに「・」を付け（${m.faqSteps}か所）、1文は100字まで・読点は3つまで` + list(m.long));
   const s = await menu.evaluate((el) => {
@@ -1058,7 +1059,7 @@ async function demos(browser, label, ctxOpts, kbd) {
   const env = newEnv('demos', !!ctxOpts.hasTouch, kbd, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   await page.goto(BASE);
   await ready(page);
-  const ids = await page.evaluate(() => [Tsuzuri.Tour.FIRST].concat(Tsuzuri.Tour.ORDER));
+  const ids = await page.evaluate(() => [Tsuzuri.Tour.FIRST].concat(Tsuzuri.Tour.orderNow()));
   const bad = [];
   let n = 0; let ops = 0;
   for (const id of ids) {
@@ -1248,7 +1249,7 @@ async function sampleTours(browser, label, ctxOpts) {
   const env = newEnv('samples', !!ctxOpts.hasTouch, false, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
   await page.goto(BASE);
   await page.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route);
-  const ids = await page.evaluate(() => Tsuzuri.Tour.TOURS_ORDER);
+  const ids = await page.evaluate(() => Tsuzuri.Tour.toursNow());
   let n = 0;
   for (const id of ids) {
     await page.evaluate((x) => Tsuzuri.Tour.start(x), id);
@@ -1590,6 +1591,74 @@ async function tipsRun(browser, label, ctxOpts, kbd) {
 }
 
 
+
+// ───── 「簡単に」か「全部を順番に見る」か（要望：最初に選んでもらう・続きから・設定からも） ─────
+async function runAll(browser, label, ctxOpts) {
+  console.log(label);
+  const { ctx, page, errors } = await open(browser, ctxOpts, QUIET);
+  const env = newEnv('runall', !!ctxOpts.hasTouch, false, ctxOpts.viewport.width >= 760, ctxOpts.viewport);
+  await page.goto(BASE);
+  await ready(page);
+  // 順番：機能ごとに「見せる（見学ツアー）」と「やってみる（体験レッスン）」が交互に来る
+  const info = await page.evaluate(() => {
+    const T = Tsuzuri.Tour;
+    const list = T.runList();
+    return {
+      list,
+      unknown: list.filter((k) => !T.LESSONS[k]),
+      lessons: list.filter((k) => T.LESSONS[k].mode !== 'sample').length,
+      tours: list.filter((k) => T.LESSONS[k].mode === 'sample').length,
+      phoneOnly: list.includes('handy'),
+      first: T.runNext(null),
+    };
+  });
+  assert(info.list.length >= 15 && !info.unknown.length && info.lessons >= 8 && info.tours >= 7,
+    `「全部を順番に見る」の順番（${info.list.length} 個：やってみる ${info.lessons}・見せる ${info.tours}）は、どれもあるレッスン` + list(info.unknown));
+  assert(info.phoneOnly === !!ctxOpts.hasTouch, `その機器で使えるものだけを並べる（スマートフォンだけのレッスン：${info.phoneOnly ? '入れる' : '入れない'}）`);
+  assert(info.first === info.list[0], `はじめは1つ目（${info.first}）から始める`);
+  // 途中まで終えていたら、続きから
+  const next = await page.evaluate(() => {
+    const T = Tsuzuri.Tour;
+    const list = T.runList();
+    localStorage.setItem('tsuzuri.toursDone', JSON.stringify(list.slice(0, 3)));
+    return { after: T.runNext(list[2]), fresh: T.runNext(null), left: T.runLeft(), all: list.length, id4: list[3] };
+  });
+  assert(next.after === next.id4 && next.fresh === next.id4 && next.left === next.all - 3,
+    `終えた分は飛ばして、続きから進む（残り ${next.left} / ${next.all} 個）`);
+  // 「使い方」の一覧にボタンがあり、押すと続きから始まる
+  await page.evaluate(() => { Tsuzuri.Tour.menu(); });
+  await page.waitForSelector('.tour-run');
+  const runBtn = await page.evaluate(() => document.querySelector('.tour-run').textContent.trim());
+  assert(/順番に見る/.test(runBtn) && /\d/.test(runBtn), `「使い方」に「${runBtn}」のボタンがある`);
+  await press(env, page.locator('.tour-run'));
+  await page.waitForTimeout(800);
+  const started = await settled(page);
+  assert(started && started.id === next.id4, `押すと、続きの「${next.id4}」から始まる（${started ? started.id : 'はじまらない'}）`);
+  // 見学ツアーを1つ終えると、次の1つへ進める（見せる → やってみる → 次へ）
+  const tourId = info.list.find((k) => /^tour-/.test(k));
+  await page.evaluate(() => { Tsuzuri.Tour.stop(true); localStorage.setItem('tsuzuri.toursDone', JSON.stringify([])); });
+  await page.evaluate((x) => Tsuzuri.Tour.start(x), tourId);
+  for (let guard = 0; guard < 20; guard++) {
+    const st = await settled(page);
+    if (!st || st.kind === 'end') break;
+    if (!(await page.locator('.tour-pop .tour-next').count())) break;
+    await press(env, page.locator('.tour-pop .tour-next'));
+    await page.waitForTimeout(150);
+  }
+  const end = await page.evaluate(() => {
+    const pop = document.querySelector('.tour-pop.tour-end');
+    const nx = pop && pop.querySelector('.tour-next');
+    return { end: !!pop, next: nx ? nx.textContent.trim() : null };
+  });
+  const afterTour = await page.evaluate((x) => { const T = Tsuzuri.Tour; const nid = T.runNext(x); return nid ? T.LESSONS[nid].title : null; }, tourId);
+  assert(end.end && end.next === `次：${afterTour}`, `見学を終えると、次の「${afterTour}」へ進める（${end.next}）`);
+  // 「簡単に」：その場のヒントを出して、案内は閉じる
+  const easy = await page.evaluate(() => { Tsuzuri.Tour.runEasy(); return { on: Tsuzuri.Tour.runOn(), tips: Tsuzuri.Tips ? Tsuzuri.Tips.enabled() : true, open: !!document.querySelector('.tour-page') }; });
+  assert(!easy.on && easy.tips && !easy.open, '「簡単に」を選ぶと、順番に見るのをやめて、その場のヒントを出す');
+  assert(errors.length === 0, 'エラーなし ' + errors.join(' / '));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   const only = (process.env.E2E_ONLY || '').split(',').filter(Boolean);
@@ -1616,6 +1685,8 @@ async function tipsRun(browser, label, ctxOpts, kbd) {
     if (run('later')) await later(browser);
     if (run('tips')) await tipsRun(browser, 'その場のヒント（パソコン）', PC);
     if (run('tips')) await tipsRun(browser, 'その場のヒント（スマートフォン・画面のキーボードあり）', phone('iPhone 13'), true);
+    if (run('runall')) await runAll(browser, '「簡単に」か「全部を順番に見る」か（パソコン）', PC);
+    if (run('runall')) await runAll(browser, '「簡単に」か「全部を順番に見る」か（スマートフォン）', phone('Pixel 7'));
     if (run('samples')) await sampleTours(browser, '見学ツアー（パソコン）', PC);
     if (run('samples')) await sampleTours(browser, '見学ツアー（スマートフォン）', phone('Pixel 7'));
     console.log('すべて成功');
