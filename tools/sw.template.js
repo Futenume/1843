@@ -23,6 +23,8 @@ const FILES = __FILES__;
  */
 const LATER = __LATER__;
 const DATA_CACHE = 'tsuzuri-data';
+// 辞書のネット辞書の答え（js/dictpacks.js が出し入れする）。ここでは消さない
+const DICT_NET_CACHE = 'tsuzuri-dict-net';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
 const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
@@ -202,7 +204,7 @@ self.addEventListener('activate', (e) => {
   // （web.dev「The service worker lifecycle」）。古い版の保存を消すのに時間がかかっても、3秒で先へ進む（消すのは続く）
   e.waitUntil((async () => {
     const cleanup = caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
+      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE && k !== DICT_NET_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
     await within(cleanup, 3000);
     await within(self.clients.claim(), 3000);
   })());
