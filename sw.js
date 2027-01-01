@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'a45b372d2e03';
+const VERSION = 'd19d10d17a22';
 const DATE = '2027-01-01';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,15 +17,16 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "6c95f68d0e0c51f8",
+  "index.html": "5d6ec0a8890465b6",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "1af6fea356a3068a",
-  "js/version.js": "82a7eef38d51c75c",
+  "css/app.css": "7ce746bb7f9e4b01",
+  "js/version.js": "1d42c191a30cab25",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/textstats.js": "58a2aab7ef175f39",
   "js/readings.js": "5007565fc6aa9c49",
   "js/dictdata.js": "2dda057a7e0660d9",
+  "js/dictpacks.js": "691b2ab94f7bff59",
   "js/publish.js": "53c1ce9875a455d5",
   "js/diff.js": "36a1149263cecf03",
   "js/importtext.js": "b432d4a49796b50e",
@@ -69,8 +70,8 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "42ce3200658c2235",
-  "js/askdata.js": "5e23bcf089c97528",
-  "js/askwords.js": "e8c7d8ad94f26139",
+  "js/askdata.js": "4caef2bf6c7dac3a",
+  "js/askwords.js": "8dc3d7a56da85cbe",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "6c00e1acf88a11d0",
   "js/update.js": "2b49457c5848e379",
@@ -93,7 +94,7 @@ const FILES = {
   "js/views/map-land.js": "150dfa4053377d55",
   "js/views/map.js": "26f109904111b31e",
   "js/views/preview.js": "f2198c5e427c8622",
-  "js/views/dict.js": "a97454b65d84061a",
+  "js/views/dict.js": "6dc6f835183fe1e4",
   "js/views/publish-dialog.js": "24e0ecf3665aa85d",
   "js/views/dateproof-dialog.js": "181e359d1be9b519",
   "js/views/import-dialog.js": "e3bbd75e0c39a15b",
@@ -143,9 +144,14 @@ const FILES = {
  */
 const LATER = {
   "data/realmap.bin": "2e9f5f3734c8ccaf",
-  "data/words.bin": "6c14de045e73a64a"
+  "data/words.bin": "6c14de045e73a64a",
+  "dict/history.json": "3b11eee5dffaf047",
+  "dict/legends.json": "39b7305c5b4e55e1",
+  "dict/origins.json": "3fb180b1870064ab"
 };
 const DATA_CACHE = 'tsuzuri-data';
+// 辞書のネット辞書の答え（js/dictpacks.js が出し入れする）。ここでは消さない
+const DICT_NET_CACHE = 'tsuzuri-dict-net';
 /** この版のファイルの一覧（次の版が、変わっていないファイルを見分けるのに使う） */
 const LIST = '__files__.json';
 const BASE = new URL('./', self.location.href).href;
@@ -325,7 +331,7 @@ self.addEventListener('activate', (e) => {
   // （web.dev「The service worker lifecycle」）。古い版の保存を消すのに時間がかかっても、3秒で先へ進む（消すのは続く）
   e.waitUntil((async () => {
     const cleanup = caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
+      Promise.all(keys.filter((k) => k.startsWith('tsuzuri-') && k !== CACHE && k !== FONT_CACHE && k !== DATA_CACHE && k !== DICT_NET_CACHE).map((k) => caches.delete(k)))).then(tidyLater);
     await within(cleanup, 3000);
     await within(self.clients.claim(), 3000);
   })());
