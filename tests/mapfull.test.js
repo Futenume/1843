@@ -310,3 +310,73 @@ test('画面いっぱいの見た目が、css にある', () => {
   assert.ok(css.includes('.mapfull-bar'), '戻す札の見た目');
   assert.ok(!/html\.map-full[^{]*\.map-tools[^{]*\{[^}]*display:\s*none/.test(css), '道具の列は隠さない（選ぶ・動かす・拡大が使えるように）');
 });
+
+// ───── 札をたたむ（本人の言葉：「この時に、押したら折りたたまれるみたいな機能を作ってください」2027-01-01） ─────
+test('札は、たたむ・開くを繰り返せる', () => {
+  const bar = { classList: { list: new Set(), toggle(c, on) { if (on) this.list.add(c); else this.list.delete(c); }, remove(c) { this.list.delete(c); }, contains(c) { return this.list.has(c); } } };
+  NS.MapFull.setFolded(false, bar);
+  assert.equal(NS.MapFull.folded, false, 'はじめは開いている');
+  NS.MapFull.toggleFold(bar);
+  assert.equal(NS.MapFull.folded, true, '1 回押すと、たたまれる');
+  assert.ok(bar.classList.contains('folded'), '札に folded が付く');
+  NS.MapFull.toggleFold(bar);
+  assert.equal(NS.MapFull.folded, false, 'もう一度押すと、元に戻る');
+  assert.ok(!bar.classList.contains('folded'), 'folded が外れる');
+  // 同じ値をもう一度入れても、札の見た目はその値に合う
+  NS.MapFull.setFolded(false, bar);
+  assert.ok(!bar.classList.contains('folded'), '開いたままにできる');
+  NS.MapFull.setFolded(true, bar);
+  NS.MapFull.setFolded(true, bar);
+  assert.ok(bar.classList.contains('folded'), 'たたんだままにできる');
+  NS.MapFull.setFolded(false, bar);
+});
+
+test('たたむボタンの矢印は、たたむ向きを指す（持つ手で左に寄るときは逆）', () => {
+  NS.MapFull.setFolded(false);
+  const openRight = NS.MapFull.foldLook(false);
+  const openLeft = NS.MapFull.foldLook(true);
+  assert.equal(openRight.icon, 'right', '右に寄った札は「>」でたたむ');
+  assert.equal(openLeft.icon, 'left', '左に寄った札は「<」でたたむ');
+  assert.equal(openRight.label, '札をたたむ');
+  assert.equal(openRight.folded, false);
+  NS.MapFull.setFolded(true);
+  const shutRight = NS.MapFull.foldLook(false);
+  const shutLeft = NS.MapFull.foldLook(true);
+  assert.equal(shutRight.icon, 'left', 'たたんだ札は「<」で開く');
+  assert.equal(shutLeft.icon, 'right', '左に寄った札は「>」で開く');
+  assert.equal(shutRight.label, '札を開く');
+  assert.equal(shutRight.folded, true);
+  for (const l of [openRight, openLeft, shutRight, shutLeft]) {
+    assert.ok(l.title && l.title.length > 6, '読み上げと長押しのための説明がある');
+  }
+  assert.notEqual(openRight.title, shutRight.title, 'たたむときと開くときで、説明が違う');
+  NS.MapFull.setFolded(false);
+});
+
+test('画面いっぱいをやめると、札は開いた形に戻る', () => {
+  const bar = { classList: { list: new Set(['folded']), toggle(c, on) { if (on) this.list.add(c); else this.list.delete(c); }, remove(c) { this.list.delete(c); }, contains(c) { return this.list.has(c); } } };
+  NS.MapFull.setFull(true, bar);
+  NS.MapFull.setFolded(true, bar);
+  assert.equal(NS.MapFull.folded, true);
+  NS.MapFull.setFull(false, bar);
+  assert.equal(NS.MapFull.folded, false, '次に入ったとき、戻し方がすぐ目に入るように');
+  assert.ok(!bar.classList.contains('folded'), '札の見た目も、開いた形に戻る');
+});
+
+test('たたんだ札の見た目が、css にある', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'css/app.css'), 'utf8');
+  assert.ok(css.includes('.mapfull-bar.folded'), 'たたんだ札の形');
+  assert.ok(/\.mapfull-bar\.folded > \*:not\(\.mapfull-fold\)\s*\{[^}]*display:\s*none/.test(css), 'たたむと、たたむボタン以外は消える');
+  assert.ok(/@media \(any-pointer: coarse\) \{[^}]*\.mapfull-fold[^}]*min-height:\s*40px/.test(css), '指で押す端末では、大きめにする');
+});
+
+test('たたむボタンが、地図の画面にある', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'js/views/map.js'), 'utf8');
+  assert.ok(src.includes("class: 'mapfull-fold'"), 'たたむボタンを作っている');
+  const bar = src.indexOf("M.fullBar = h('div', { class: 'mapfull-bar'");
+  assert.ok(bar > 0);
+  const after = src.slice(bar, bar + 400);
+  assert.ok(after.indexOf('M.fullFold') < after.indexOf('mapfull-note'), 'たたむボタンは、札のいちばん前（内側の端）に置く');
+  assert.ok(src.includes("FULL.toggleFold(M.fullBar)"), '押すと、たたむ・開くが切り替わる');
+  assert.ok(src.includes("classList.contains('hand-left')"), '「持つ手」で左に寄るときは、矢印も左右逆にする');
+});

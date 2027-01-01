@@ -9,8 +9,8 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'c98c368b147a';
-const DATE = '2027-01-01';
+const VERSION = 'd2a182d73c8a';
+const DATE = '2027-01-02';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
 /** 前の作りのサービスワーカーの保存の名前（ファイルの一覧を持たない） */
@@ -19,8 +19,8 @@ const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 const FILES = {
   "index.html": "c05f6b7029c4d51a",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "56500636bfbfa4d0",
-  "js/version.js": "7d2592aa9d1ec9ac",
+  "css/app.css": "0409cd83aa4bef92",
+  "js/version.js": "0520858f9532e26f",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -55,7 +55,7 @@ const FILES = {
   "js/mapassets.js": "767deaef8a0f7da7",
   "js/mapphoto.js": "9c069c7adaed8540",
   "js/mapshape.js": "5e19c4cd3aacccd6",
-  "js/mapfull.js": "6a3b14aa18fb6a40",
+  "js/mapfull.js": "ba8ba3578dfe291e",
   "js/util.js": "264bea1d79da49c8",
   "js/keyboard.js": "b66c2c7948457b61",
   "js/vendor/common-passwords.js": "b6838f8bd0ca050b",
@@ -74,8 +74,8 @@ const FILES = {
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
   "js/news.js": "970c02afba1abfbe",
-  "js/askdata.js": "06d6a3851122e2f0",
-  "js/askwords.js": "b4987194eeb839de",
+  "js/askdata.js": "f4ec3ebf5e50e505",
+  "js/askwords.js": "3b1e72ff1bb09abc",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "ca6bddc98636767e",
   "js/update.js": "2b49457c5848e379",
@@ -98,7 +98,7 @@ const FILES = {
   "js/views/map-zoom.js": "676b87017b2492f4",
   "js/views/map-glide.js": "2f130d03989c7e8b",
   "js/views/map-land.js": "150dfa4053377d55",
-  "js/views/map.js": "57d60d7fdd47fed7",
+  "js/views/map.js": "4f317ab2beb6545e",
   "js/views/preview.js": "f2198c5e427c8622",
   "js/views/dict.js": "6dc6f835183fe1e4",
   "js/views/publish-dialog.js": "24e0ecf3665aa85d",

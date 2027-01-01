@@ -45,6 +45,31 @@ const peek = (page) => page.evaluate(() => {
   };
 });
 
+// 札（.mapfull-bar）と、たたむボタンの今のようす
+const foldPeek = (page) => page.evaluate(() => {
+  const bar = document.querySelector('.mapfull-bar');
+  const f = bar && bar.querySelector('.mapfull-fold');
+  if (!bar || !f) return { bar: !!bar, foldBtn: !!f };
+  const r = bar.getBoundingClientRect();
+  const fr = f.getBoundingClientRect();
+  const d = f.querySelector('path') ? f.querySelector('path').getAttribute('d') : '';
+  const mid = document.elementFromPoint(Math.round(fr.x + fr.width / 2), Math.round(fr.y + fr.height / 2));
+  return {
+    bar: true, foldBtn: true, first: bar.children[0] === f,
+    arrow: d === 'M9 18l6-6-6-6' ? '>' : (d === 'M15 18l-6-6 6-6' ? '<' : d),
+    label: f.getAttribute('aria-label'), expanded: f.getAttribute('aria-expanded'),
+    folded: bar.classList.contains('folded'),
+    shown: [...bar.children].filter((e) => e.getClientRects().length).length,
+    x: Math.round(r.x), w: Math.round(r.width), h: Math.round(r.height),
+    sx: Math.round(r.x - document.querySelector('.map-stage').getBoundingClientRect().x), // 地図の出る所の左端から、札の左端まで
+
+    bw: Math.round(fr.width), bh: Math.round(fr.height),
+    round: parseInt(getComputedStyle(bar).borderTopLeftRadius, 10) >= 16,
+    hitsSelf: !!mid && (mid === f || f.contains(mid)),
+    back: [...bar.querySelectorAll('.btn')].some((b) => b.getClientRects().length && /もとの画面/.test(b.textContent)),
+  };
+});
+
 async function run(name, dev) {
   console.log(`\n== ${name} ==`);
   const browser = await chromium.launch();
@@ -185,6 +210,73 @@ async function run(name, dev) {
   } else {
     console.log('  － この端末では、ボタンで向きを決められないので、横画面の確かめは行わない');
   }
+
+  // ── 札をたたむ ──
+  // 本人の言葉：「この時に、押したら折りたたまれるみたいな機能を作ってください」（2027-01-01）。
+  // 横画面にすると、札が地図の題名に重なって読めなかった
+  await page.evaluate(() => Tsuzuri.App.navigate('map'));
+  await page.waitForTimeout(800);
+  await page.locator('.map-big').click();
+  await page.waitForTimeout(500);
+  const f0 = await foldPeek(page);
+  ok(f0.bar && f0.foldBtn, '札の中に、たたむボタンがある');
+  ok(f0.first === true, 'たたむボタンは、札のいちばん前（内側の端）にある');
+  ok(f0.arrow === '>', `開いているときの矢印は「>」＝たたむ向き（${f0.arrow}）`);
+  ok(f0.label === '札をたたむ', '読み上げの名前が「札をたたむ」');
+  ok(f0.expanded === 'true', '読み上げに「開いている」と伝わる');
+  ok(f0.shown >= 5, `たたむ前は、ボタンがぜんぶ出ている（${f0.shown}）`);
+  ok(f0.back === true, 'たたむ前は「もとの画面」が見えている');
+
+  await page.locator('.mapfull-fold').click();
+  await page.waitForTimeout(350);
+  const f1 = await foldPeek(page);
+  ok(f1.folded === true, '押すと、札がたたまれる');
+  ok(f1.shown === 1, `たたむと、たたむボタンだけになる（${f1.shown}）`);
+  ok(f1.w <= 60 && f1.h <= 60, `小さな丸いボタンになる（${f1.w}×${f1.h}）`);
+  ok(f1.w < f0.w - 100, `札の幅がぐんと小さくなる（${f0.w} → ${f1.w}）`);
+  ok(f1.round === true, '角が丸い');
+  ok(f1.arrow === '<', `たたんだときの矢印は「<」＝開く向き（${f1.arrow}）`);
+  ok(f1.label === '札を開く', '読み上げの名前が「札を開く」に変わる');
+  ok(f1.expanded === 'false', '読み上げに「たたんでいる」と伝わる');
+  ok(f1.hitsSelf === true, '小さくなっても、ちゃんと押せる');
+  if (dev.hasTouch) ok(f1.bw >= 40 && f1.bh >= 40, `指で押す端末では 40px 以上（${f1.bw}×${f1.bh}）`);
+  const seeMap = await page.evaluate(() => {
+    const st = document.querySelector('.map-stage').getBoundingClientRect();
+    const el = document.elementFromPoint(Math.round(st.x + st.width / 2), Math.round(st.y + 30));
+    return el ? (el.className.baseVal || el.className || el.tagName) : 'なし';
+  });
+  ok(/map-canvas|map-stage/.test(seeMap), `たたむと、札があった所の地図が見える（${seeMap}）`);
+
+  await page.locator('.mapfull-fold').click();
+  await page.waitForTimeout(350);
+  const f2 = await foldPeek(page);
+  ok(f2.folded === false && f2.shown === f0.shown, 'もう一度押すと、札が元に戻る');
+  ok(f2.arrow === '>' && f2.back === true, '「もとの画面」のボタンが、また出ている');
+
+  // たたんだまま画面いっぱいをやめても、次に入ったときは開いた形（戻し方がすぐ目に入るように）
+  await page.locator('.mapfull-fold').click();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => Tsuzuri.MapFull.setFull(false, document.querySelector('.mapfull-bar')));
+  await page.waitForTimeout(400);
+  await page.locator('.map-big').click();
+  await page.waitForTimeout(500);
+  const f3 = await foldPeek(page);
+  ok(f3.folded === false && f3.shown === f0.shown, '入り直すと、札は開いた形に戻っている');
+
+  // 「持つ手」で札が左に寄るときは、矢印もたたむ向きも左右逆に
+  await page.evaluate(() => Tsuzuri.Hand.set('left'));
+  await page.waitForTimeout(350);
+  const h0 = await foldPeek(page);
+  ok(h0.arrow === '<', `左に寄った札は「<」でたたむ（${h0.arrow}）`);
+  await page.locator('.mapfull-fold').click();
+  await page.waitForTimeout(350);
+  const h1 = await foldPeek(page);
+  ok(h1.arrow === '>', `左に寄った札は「>」で開く（${h1.arrow}）`);
+  ok(h1.sx <= 24, `たたんだ札は、地図の左の端に残る（地図の左端から ${h1.sx}）`);
+  await page.locator('.mapfull-fold').click();
+  await page.waitForTimeout(250);
+  await page.evaluate(() => { Tsuzuri.Hand.set(''); Tsuzuri.MapFull.setFull(false, document.querySelector('.mapfull-bar')); });
+  await page.waitForTimeout(400);
 
   // ── 知らせの帯が、地図の上に重なっても、タップを食べない ──
   // （「元に戻す」が付いた知らせは押せる帯なので、前は帯の下の地図をタップできなかった）
