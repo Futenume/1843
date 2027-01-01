@@ -137,6 +137,7 @@ async function read(browser) {
 
 // 行き先ごとの、開いたかどうかの確かめ
 const AT = {
+  marks: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^かっこ・記号と読点の使い方$/.test(x.textContent)),
   write: () => Tsuzuri.App.route === 'write' && !!document.querySelector('.editor-input'),
   ideas: () => Tsuzuri.App.route === 'ideas' && !!document.querySelector('.quick-add'),
   notes: () => Tsuzuri.App.route === 'ideas' && !!document.querySelector('.note-bar'),
