@@ -40,11 +40,27 @@
     return items.length;
   }
 
-  /** 入れる先を選んでもらう。選ばなければ null */
-  async function pickWork(n) {
+  /** アイデア帳の中に置いているか（そのときは、開いている作品にそのまま入れられる） */
+  const here = () => !!(S && S.inline && NS.App.project);
+
+  /** いま開いている作品のアイデア帳に、そのまま入れる */
+  async function putHere(items) {
     const cur = NS.App.project;
+    if (!cur || !items.length) return;
+    try {
+      const n = await putInto(cur, items);
+      if (S) { S.picked.clear(); render(); }
+      toast(UI.tf('{n}件を「{t}」のアイデア帳に入れました', { n, t: cur.title }), null, {
+        label: 'アイデア帳を見る', onClick: () => NS.App.navigate('ideas', { tab: 'memo' }),
+      });
+    } catch (e) { toast('入れられませんでした：' + e.message, 'error'); }
+  }
+
+  /** 入れる先を選んでもらう。選ばなければ null。skipCur … いま開いている作品は出さない */
+  async function pickWork(n, skipCur) {
+    const cur = skipCur ? null : NS.App.project;
     const all = await works();
-    const others = all.filter((m) => !cur || m.id !== cur.id);
+    const others = all.filter((m) => !cur || m.id !== cur.id).filter((m) => !skipCur || !NS.App.project || m.id !== NS.App.project.id);
     return new Promise((done) => {
       let answered = false;
       const pick = (v) => { if (answered) return; answered = true; close(); done(v); };
@@ -61,9 +77,9 @@
   }
 
   /** 選んだメモを取り込む（入れ先を聞いてから） */
-  async function importThem(items) {
+  async function importThem(items, skipCur) {
     if (!items.length) return;
-    const where = await pickWork(items.length);
+    const where = await pickWork(items.length, skipCur);
     if (!where) return;
     try {
       let p;
@@ -132,7 +148,9 @@
       h('div', { class: 'neta-acts' },
         btn('', { icon: 'pin', ghost: true, small: true, title: it.pinned ? 'ピン留めをやめる' : '上に留める', class: it.pinned ? 'on' : '', onClick: async () => { await Neta().edit(it.id, { pinned: !it.pinned }); render(); } }),
         btn('', { icon: 'pen', ghost: true, small: true, title: '書き直す', onClick: () => editOne(it) }),
-        btn('取り込む', { icon: 'download', small: true, title: '作品のアイデア帳に入れる', onClick: () => importThem([it]) }),
+        here()
+          ? btn('この作品に入れる', { icon: 'download', small: true, title: UI.tf('「{t}」のアイデア帳に入れる', { t: NS.App.project.title }), onClick: () => putHere([it]) })
+          : btn('取り込む', { icon: 'download', small: true, title: '作品のアイデア帳に入れる', onClick: () => importThem([it]) }),
         btn('', { icon: 'trash', ghost: true, small: true, title: '消す', onClick: () => removeThem([it]) })));
   }
 
@@ -209,7 +227,8 @@
     if (picked.length) {
       S.box.appendChild(h('div', { class: 'neta-bar' },
         h('span', null, UI.tf('{n}件を選んでいます', { n: picked.length })),
-        btn('まとめて取り込む', { icon: 'download', primary: true, small: true, onClick: () => importThem(picked) }),
+        here() ? btn('この作品にまとめて入れる', { icon: 'download', primary: true, small: true, onClick: () => putHere(picked) }) : null,
+        btn(here() ? 'ほかの作品に入れる' : 'まとめて取り込む', { icon: 'download', primary: !here(), ghost: here(), small: true, onClick: () => importThem(picked, here()) }),
         btn('まとめて消す', { icon: 'trash', ghost: true, small: true, danger: true, onClick: () => removeThem(picked) }),
         btn('選ぶのをやめる', { ghost: true, small: true, onClick: () => { S.picked.clear(); render(); } })));
     }
@@ -217,7 +236,9 @@
     if (!list.length) {
       S.box.appendChild(h('div', { class: 'empty' }, all.length
         ? '探している言葉のメモはありません。'
-        : 'まだメモがありません。作品を作る前の思いつきを、ここに置いておけます。あとから、好きな作品のアイデア帳に入れられます。'));
+        : here()
+          ? 'まだメモがありません。どの作品のものか決めていない思いつきを、ここに置いておけます。あとで「この作品に入れる」を押すと、この作品のアイデア帳に入ります。'
+          : 'まだメモがありません。作品を作る前の思いつきを、ここに置いておけます。あとから、好きな作品のアイデア帳に入れられます。'));
       return;
     }
     const grid = h('div', { class: 'neta-grid' });
@@ -240,5 +261,16 @@
     render();
   }
 
-  NS.NetaView = { open, render };
+  /** アイデア帳の中にそのまま置く（ダイアログではない） */
+  async function mount(parent) {
+    const box = h('div', { class: 'neta inline' }, h('div', { class: 'empty' }, '読み込んでいます…'));
+    parent.appendChild(box);
+    S = { close: () => {}, box, q: '', kind: '', picked: new Set(), inline: true };
+    await Neta().load();
+    if (S && S.box === box) render();
+  }
+
+  function unmount() { if (S && S.inline) S = null; }
+
+  NS.NetaView = { open, render, mount, unmount };
 })(window.Tsuzuri = window.Tsuzuri || {});

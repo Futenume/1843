@@ -4242,6 +4242,9 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
 /* ───── ネタのメモ（js/neta.js・js/views/neta.js）─────
    作品を作らずに書いたメモの一覧。アイデア帳の札と同じ見た目にそろえる */
 .neta { display: flex; flex-direction: column; gap: 14px; }
+/* アイデア帳の中に置いたとき（ダイアログではないので、上の余白だけそろえる） */
+.ideas .neta-lead { margin: 0 0 4px; }
+.ideas .neta.inline { margin-top: 2px; }
 .neta-add { display: flex; flex-direction: column; gap: 10px; }
 .neta-add > .row { align-items: center; }
 .neta-add select { flex: 0 0 auto; width: auto; min-width: 120px; }

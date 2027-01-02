@@ -58,15 +58,20 @@
   let IS = null;
 
   const TAB = 'tsuzuri.ideaTab';
-  const TABS = [['memo', 'アイデア帳'], ['notes', '創作ノート']];
-  /** params.tab … 'memo'・'notes'。なければ、前に開いていたほう（使い方の練習の間は、アイデア帳） */
+  const TABS = [['memo', 'アイデア帳'], ['neta', 'ネタのメモ'], ['notes', '創作ノート']];
+  /** params.tab … 'memo'・'neta'・'notes'。なければ、前に開いていたほう（使い方の練習の間は、アイデア帳） */
   Ideas.mount = function (view, params) {
     const want = TABS.some(([k]) => params && k === params.tab) ? params.tab : ''; const lesson = NS.Tour && NS.Tour.isActive && NS.Tour.isActive();
     if (want && !lesson) UI.lsSet(TAB, want);
-    IS = { view, tab: want || (!lesson && UI.lsGet(TAB, 'memo') === 'notes' ? 'notes' : 'memo'), q: '', kind: '', tag: '', pinnedOnly: false };
+    const last = UI.lsGet(TAB, 'memo');
+    IS = { view, tab: want || (!lesson && (last === 'notes' || last === 'neta') ? last : 'memo'), q: '', kind: '', tag: '', pinnedOnly: false };
     build();
   };
-  Ideas.unmount = function () { if (IS && IS.tab === 'notes') NS.NotesView.unmount(); IS = null; };
+  Ideas.unmount = function () {
+    if (IS && IS.tab === 'notes') NS.NotesView.unmount();
+    if (IS && IS.tab === 'neta' && NS.NetaView) NS.NetaView.unmount();
+    IS = null;
+  };
 
   /** アイデア帳と創作ノートの切り替え */
   function tabs() {
@@ -81,6 +86,13 @@
     const wrap = h('div', { class: 'ideas' + (IS.tab === 'notes' ? ' notes' : '') }, tabs());
     IS.view.appendChild(wrap);
     if (IS.tab === 'notes') { NS.NotesView.mount(wrap); return; }
+    // 作品をまだ決めていないメモ（js/neta.js）。ここから「この作品に入れる」で、この作品のアイデア帳に入る
+    if (IS.tab === 'neta') {
+      if (!NS.NetaView) { wrap.appendChild(h('div', { class: 'empty' }, 'ネタのメモを読み込めませんでした。')); return; }
+      wrap.appendChild(h('p', { class: 'small muted neta-lead' }, 'どの作品のものか決めていない思いつきを、ここに置いておけます。作品が1つも無くても書けます。'));
+      NS.NetaView.mount(wrap);
+      return;
+    }
 
     // すばやくメモ
     const body = h('textarea', { class: 'input quick-input', rows: 3, placeholder: HINT() });
@@ -150,8 +162,8 @@
         // 作品を作らずに書いたメモ（js/neta.js）を、この作品へ取り込む
         NS.NetaView ? btn('ネタのメモ', {
           icon: 'bulb', ghost: true, class: 'idea-neta',
-          title: '作品を作らなくても書けるメモ。ここから、この作品のアイデア帳に取り込めます',
-          onClick: () => NS.NetaView.open(),
+          title: '作品を作らなくても書けるメモ。ここから、この作品のアイデア帳に入れられます',
+          onClick: () => NS.App.navigate('ideas', { tab: 'neta' }),
         }) : null)));
 
     IS.filters = h('div', { class: 'idea-filters' });

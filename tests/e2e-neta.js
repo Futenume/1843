@@ -64,6 +64,7 @@ const T = {
     const { ctx, page, errs } = await setup(browser);
     ok(await page.getByRole('button', { name: /ネタのメモ/ }).count() === 1, '作品が1つも無くても、ボタンがある');
     await openNeta(page);
+    ok(await page.locator('.modal-overlay .neta').count() === 1, '作品一覧からは、ダイアログで開く');
     ok(/まだメモがありません/.test(await page.locator('.neta .empty').textContent()), 'はじめは空で、そう書いてある');
     ok(await page.locator('.neta-filters').count() === 0, 'メモが無いうちは、探す欄を出さない');
 
@@ -106,13 +107,13 @@ const T = {
     const id = await makeWork(page, 'はじめの作品', 'ideas');
     await seed(page, [['城の地下には、古い駅がある', '設定', '城'], ['主人公は、左利きだと嘘をついている', 'アイデア', ''], ['「だから、行くなと言ったのに」', '台詞', '']]);
     ok(await page.locator('.quick-add .idea-neta').count() === 1, 'アイデアの画面からも開ける');
+    ok(await page.locator('.idea-mode .tab[data-tab="neta"]').count() === 1, 'アイデア帳に「ネタのメモ」のタブがある');
     await openNeta(page);
+    ok(await page.locator('.ideas .neta.inline').count() === 1, 'ダイアログではなく、アイデア帳の中にそのまま出る');
+    ok(await page.locator('.modal-overlay').count() === 0, 'ダイアログは開かない');
 
-    // いま開いている作品へ
-    await cards(page).filter({ hasText: '古い駅' }).getByRole('button', { name: '取り込む' }).click();
-    await page.waitForSelector('.neta-picks');
-    ok((await page.locator('.neta-picks').textContent()).includes('いま開いている作品'), '入れ先に、いま開いている作品が出る');
-    await page.locator('.neta-picks').getByRole('button', { name: /はじめの作品/ }).click();
+    // いま開いている作品へ：1回押すだけ
+    await cards(page).filter({ hasText: '古い駅' }).getByRole('button', { name: 'この作品に入れる' }).click();
     const kept = await saved(page, id, 1);
     ok(kept && (await ideasOf(page, id)).join() === '設定：城の地下には、古い駅がある', 'その作品のアイデア帳に入り、保存される');
     ok((await page.locator('.neta-into').textContent()).includes('はじめの作品'), 'メモに「取り込み済み」が出る');
@@ -123,8 +124,9 @@ const T = {
     await cards(page).nth(1).locator('input[type="checkbox"]').check();
     await cards(page).nth(2).locator('input[type="checkbox"]').check();
     ok(/2件を選んでいます/.test(await page.locator('.neta-bar').textContent()), '選んだ数が出る');
-    await page.getByRole('button', { name: 'まとめて取り込む' }).click();
+    await page.getByRole('button', { name: 'ほかの作品に入れる' }).click();
     await page.waitForSelector('.neta-picks');
+    ok(!(await page.locator('.neta-picks').textContent()).includes('いま開いている作品'), 'ほかの作品に入れるときは、開いている作品を出さない');
     await page.locator('.neta-picks').getByRole('button', { name: /新しい作品を作って入れる/ }).click();
     await page.locator('input[placeholder="作品名"]').fill('あとから作った作品');
     await page.getByRole('button', { name: '作って入れる' }).click();
