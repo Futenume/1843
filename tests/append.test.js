@@ -99,5 +99,6 @@ test('UI.put と UI.append は、null・false・配列を正しく扱うと書�
   const util = fs.readFileSync(path.join(ROOT, 'js', 'util.js'), 'utf8');
   assert.match(util, /function put\(el, \.\.\.children\)/, 'UI.put がある');
   assert.match(util, /if \(c == null \|\| c === false\) return;/, 'null と false を飛ばしている');
-  assert.match(util, /h, append, put, clear,/, 'put を外から使えるようにしている');
+  assert.match(util, /NS\.UI = \{[^}]*\bput\b/, 'put を外から使えるようにしている');
+  assert.match(util, /NS\.UI = \{[^}]*\bsame\b/, 'same（書いた人の言葉を、訳さずに出す）も外から使えるようにしている');
 });

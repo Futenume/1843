@@ -19,6 +19,7 @@ const partsOf = (file) => {
 };
 const ENGINE = partsOf('js/notes.js'); // 創作ノートの読み取り
 const CROSS = partsOf('js/cross.js'); // 設定と本文の照合
+const LANG = partsOf('js/i18n.js'); // 画面の言葉の表（選んだときだけ読み込む）
 // ほかの人が作った部品の決まり（js/rights.js から開く）。オフラインでも読めるよう一緒に保存し、1ファイル版には埋め込む
 const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
 // 現実の地図：部品（js/views/map-real.js が、使うときに読み込む）は、ほかのファイルと一緒に保存しておく。
@@ -38,7 +39,7 @@ const LATER = [REAL_DATA, WORDS_DATA, ...DICT_PACKS];
   const icons = ['icons/icon-192.png', 'icons/icon-288.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon-small.png'];
   // AI ライブラリはスクリプトのタグではなく、使うときに読み込む（オフラインでも開けるよう一緒に保存しておく）
   // プライバシーポリシーのページ（privacy.html）も、オフラインで開けるよう一緒に保存しておく
-  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, ...CROSS, REAL, REAL_ZOOM, REAL_WORK, 'privacy.html', PARTS, ...icons])];
+  const files = [...new Set(['index.html', 'manifest.webmanifest', ...styles, ...scripts, 'js/vendor/anthropic-sdk.js', ...ENGINE, ...CROSS, ...LANG, REAL, REAL_ZOOM, REAL_WORK, 'privacy.html', PARTS, ...icons])];
   if (!files.includes(VERSION_FILE)) throw new Error('index.html が ' + VERSION_FILE + ' を読み込んでいません');
   const template = readFileSync(join(root, 'tools', 'sw.template.js'), 'utf8');
   const h = createHash('sha256');
@@ -122,6 +123,15 @@ if (html.indexOf('<script src="js/notes.js"></script>') > html.indexOf('<script 
   html = html.replace(tag, () => `<script>\n// ${REAL} と ${REAL_ZOOM}（1ファイル版に埋め込み。js/views/map-real.js と js/views/map-zoom.js が、使うときに動かす）\nglobalThis.__tsuzuriRealMap = function () {\n${code(REAL)}\n};\nglobalThis.__tsuzuriRealZoom = function () {\n${code(REAL_ZOOM)}\n};\n</script>\n${tag}`);
   if (html.split('</body>').length !== 2) throw new Error('</body> が1つではありません');
   html = html.replace('</body>', () => `<script type="application/octet-stream" id="realmap-data">${readFileSync(join(root, REAL_DATA)).toString('base64')}</script>\n</body>`);
+}
+
+// 画面の言葉の表も埋め込む（日本語のままなら、どれも動かない。選んだときだけ動かす）
+{
+  const tag = '<script src="js/i18n.js"></script>';
+  if (!html.includes(tag)) throw new Error('index.html に ' + tag + ' がありません');
+  const code = (f) => readFileSync(join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script');
+  const body = LANG.map((f) => `${JSON.stringify(f)}: function () {\n${code(f)}\n}`).join(',\n');
+  html = html.replace(tag, () => `<script>\n// 画面の言葉の表（1ファイル版に埋め込み。js/i18n.js の load() が、選ばれたときだけ動かす）\nglobalThis.__tsuzuriLang = {\n${body}\n};\n</script>\n${tag}`);
 }
 
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) => {
