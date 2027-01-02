@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '9ac8f7a9a761';
+const VERSION = 'dbfcbddd852e';
 const DATE = '2027-01-02';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "c05f6b7029c4d51a",
+  "index.html": "2a419b1b76d21449",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "27eec616d94bea5e",
-  "js/version.js": "f68a64144c968ab8",
+  "css/app.css": "b939685367820b1f",
+  "js/version.js": "159183a8c54507b6",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -48,6 +48,7 @@ const FILES = {
   "js/proofread.js": "2fabc72017465925",
   "js/consistency.js": "5b4650291f74e2eb",
   "js/scoring-works.js": "f3af1e151938c8b2",
+  "js/titlecheck.js": "535c7bca725e27f0",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "6bc15dac3a65c8a4",
   "js/mapengine.js": "9b58885e89adb22e",
@@ -68,16 +69,16 @@ const FILES = {
   "js/passkey.js": "3d90f7f26db1be59",
   "js/lock.js": "15413465a2b4bbf7",
   "js/backupguide.js": "fbaaf38c33e08483",
-  "js/places.js": "e8a5460ae96d37fa",
+  "js/places.js": "36184ff91210152d",
   "js/rights.js": "fdf9ac7dd82a0d24",
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "4fc6e3ac354d5d7f",
-  "js/askdata.js": "93d8515331d98fed",
-  "js/askwords.js": "76900941f6473523",
+  "js/news.js": "a30d0596bb9b900b",
+  "js/askdata.js": "0d63be0c9f300af7",
+  "js/askwords.js": "fe1ccfee96d4358b",
   "js/ask.js": "886726436cc122a5",
-  "js/app.js": "7d6778c378126864",
+  "js/app.js": "6dc7d4a2f2438582",
   "js/update.js": "2b49457c5848e379",
   "js/checkup.js": "232d953d91462d7d",
   "js/maintenance.js": "f009319cd58f5e99",
@@ -107,6 +108,7 @@ const FILES = {
   "js/views/manuscript.js": "224d132a429875c2",
   "js/views/prize-dialog.js": "58c439fefcfe77e7",
   "js/views/score.js": "b13804fac372dc09",
+  "js/views/title-dialog.js": "9e165532ee12dcb4",
   "js/views/ask.js": "09167dee66f3eeeb",
   "js/aicost.js": "70130076e5874a45",
   "js/ai.js": "a64c55e365f90d87",
