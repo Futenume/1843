@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'f31ad0873a85';
+const VERSION = 'c5284d29c509';
 const DATE = '2027-01-03';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "afc3f158cd3ff908",
+  "index.html": "ca7f978957abb09d",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "1bf9e9247cc7983c",
-  "js/version.js": "04646b52a72a8ec7",
+  "css/app.css": "4684b1a8214685c7",
+  "js/version.js": "a493374965ccec3b",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -72,16 +72,17 @@ const FILES = {
   "js/passkey.js": "3d90f7f26db1be59",
   "js/lock.js": "0ef124b92e6869d5",
   "js/backupguide.js": "fbaaf38c33e08483",
-  "js/places.js": "e36bb54138ea2b10",
+  "js/places.js": "74879a2c6f4a60dd",
   "js/rights.js": "fdf9ac7dd82a0d24",
   "js/penname.js": "6c3b19d96ddb6648",
+  "js/neta.js": "5b4b5b6016b42ebb",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "b42c42b01e66f438",
-  "js/askdata.js": "3615d599076eb2a6",
-  "js/askwords.js": "1ace389780e73160",
+  "js/news.js": "3227050b5c54ff27",
+  "js/askdata.js": "11349add5fe5dd82",
+  "js/askwords.js": "92ab4362a16706b1",
   "js/ask.js": "886726436cc122a5",
-  "js/app.js": "32b55f14f21407a1",
+  "js/app.js": "459ed0c91bf44115",
   "js/update.js": "00879ebd664d40d0",
   "js/checkup.js": "232d953d91462d7d",
   "js/maintenance.js": "4a8e0bf7fdb488cf",
@@ -91,8 +92,9 @@ const FILES = {
   "js/views/people.js": "8a05595ca2fafe95",
   "js/views/relmap.js": "88c64ee7c329ed2d",
   "js/views/sigil.js": "d5261c124077394b",
-  "js/views/ideas.js": "405f92c9b4c6cef0",
+  "js/views/ideas.js": "3899efeb9ec075ab",
   "js/views/notes.js": "55c0addae676aa0d",
+  "js/views/neta.js": "1e72a4702d4c03ab",
   "js/views/cross.js": "c402071ee226891b",
   "js/views/map-real.js": "c9109a49349c838d",
   "js/views/map-photo.js": "de218840fcdd2a22",

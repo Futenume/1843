@@ -175,6 +175,7 @@ const AT = {
   home: `Tsuzuri.App.route === 'home'`, news: `!!document.querySelector('.news')`, help: H2('/^使い方$/'), rights: `${H2('/^権利と、使うときの決まり$/')} && !!document.querySelector('.rights-list')`, rename: H2('/夢筆|名前/'), import: H2('/テキストを取り込む/'),
   write: `Tsuzuri.App.route === 'write' && ${SEEN('.editor-input')}`, chapters: `Tsuzuri.App.route === 'write' && ${SEEN('.chapters .chapter-item')}`, find: `Tsuzuri.App.route === 'write' && ${SEEN('.findbar input')}`, history: `Tsuzuri.App.route === 'write' && ${H2('/版/')}`,
   proof: PANEL('proof'), cons: PANEL('cons'), aipanel: PANEL('ai'), refpanel: PANEL('ref'), stats: PANEL('stats'), preview: SEEN('.pv-overlay'), dict: `${PANEL('dict')} || ${H2('/^辞書$/')}`,
+  neta: SEEN('.neta'),
   lore: `Tsuzuri.App.route === 'lore'`, person: `Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ'`, place: LORE('/場所/'), term: LORE('/用語/'), org: LORE('/組織/'), creature: LORE('/生物/'), relmap: LORE('/相関図/'), glyph: LORE('/文字・魔法陣/'), rules: LORE('/世界観ルール/'), timeline: LORE('/年表/'), cast: LORE('/出番表/'), names: `Tsuzuri.App.route === 'lore' && ${H2('/名前/')}`,
   check: `Tsuzuri.App.route === 'lore' && ${SEEN('.cross-pane')}`,
   ideas: `Tsuzuri.App.route === 'ideas' && ${SEEN('.quick-add textarea')}`, notes: `Tsuzuri.App.route === 'ideas' && ${SEEN('.note-bar')}`, plot: `Tsuzuri.App.route === 'plot'`, map: `Tsuzuri.App.route === 'map'`, score: H2('/採点/'), titlecheck: H2('/^題名を調べる$/'), worklang: SEEN('.lang-picks .lang-pick'), since: SEEN('.since-box'),
