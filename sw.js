@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = 'c5284d29c509';
+const VERSION = '9d3ee547f51d';
 const DATE = '2027-01-03';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -17,10 +17,10 @@ const FONT_CACHE = 'tsuzuri-fonts';
 const LEGACY = /^tsuzuri-[0-9a-f]{12}$/;
 /** アプリのファイルと、中身のハッシュ（SHA-256 の先頭16文字） */
 const FILES = {
-  "index.html": "ca7f978957abb09d",
+  "index.html": "edf6f15423a9f118",
   "manifest.webmanifest": "353a179dac0f5948",
-  "css/app.css": "4684b1a8214685c7",
-  "js/version.js": "a493374965ccec3b",
+  "css/app.css": "937ee24bd5ba8c06",
+  "js/version.js": "181ae475f82f9699",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -48,7 +48,8 @@ const FILES = {
   "js/worklang.js": "7fdaee3340529ca0",
   "js/since.js": "222640bf96c0875f",
   "js/proofread.js": "57eed04a3688283e",
-  "js/consistency.js": "5b4650291f74e2eb",
+  "js/pov.js": "beb5291203a65df0",
+  "js/consistency.js": "0b4a9253399f7ab5",
   "js/scoring-works.js": "f3af1e151938c8b2",
   "js/titlecheck.js": "535c7bca725e27f0",
   "js/scoring-voices.js": "6612382862acca79",
@@ -66,7 +67,7 @@ const FILES = {
   "js/secure.js": "b2dbe62ccb9eee8a",
   "js/immersive.js": "9f548a38185bac33",
   "js/keepawake.js": "19e5f3eb6bcca6ef",
-  "js/store.js": "467401d7d15f6109",
+  "js/store.js": "a5d652c4802db259",
   "js/notes.js": "c3f5c51d61c5617d",
   "js/cross.js": "e30a228818f444e0",
   "js/passkey.js": "3d90f7f26db1be59",
@@ -78,17 +79,17 @@ const FILES = {
   "js/neta.js": "5b4b5b6016b42ebb",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "3227050b5c54ff27",
-  "js/askdata.js": "11349add5fe5dd82",
-  "js/askwords.js": "92ab4362a16706b1",
+  "js/news.js": "a8448e0b41331c0b",
+  "js/askdata.js": "2097c41da836415c",
+  "js/askwords.js": "8096a2b3cc7270d0",
   "js/ask.js": "886726436cc122a5",
   "js/app.js": "459ed0c91bf44115",
   "js/update.js": "00879ebd664d40d0",
   "js/checkup.js": "232d953d91462d7d",
   "js/maintenance.js": "4a8e0bf7fdb488cf",
   "js/autobackup.js": "4f8705487add2648",
-  "js/views/editor.js": "e2b607e0ea3895b7",
-  "js/views/lore.js": "962ddba213c43c62",
+  "js/views/editor.js": "13bf0c5c63515737",
+  "js/views/lore.js": "ab5a963f69691bd3",
   "js/views/people.js": "8a05595ca2fafe95",
   "js/views/relmap.js": "88c64ee7c329ed2d",
   "js/views/sigil.js": "d5261c124077394b",
@@ -117,7 +118,7 @@ const FILES = {
   "js/views/worklang-dialog.js": "fa4e1742c6d0c71f",
   "js/views/ask.js": "0001b790694d6002",
   "js/aicost.js": "70130076e5874a45",
-  "js/ai.js": "b7d32c9738178a97",
+  "js/ai.js": "799f0882d0cd88dc",
   "js/sample.js": "3071955e323d6abc",
   "js/wordcheck.js": "412bc2c1227e706d",
   "js/tour.js": "b10a6d11896c70c3",
