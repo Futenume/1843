@@ -146,6 +146,7 @@ const AT = {
   rules: () => Tsuzuri.App.route === 'lore' && /世界観ルール/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
   refpanel: () => Tsuzuri.App.route === 'write' && !!document.querySelector('.panel-tabs .tab[data-tab="ref"].active, .panel-tabs .tab[data-tab="ref"][aria-selected="true"]'),
   lore: () => Tsuzuri.App.route === 'lore' && !!document.querySelector('.lore-tabs'),
+  since: () => Tsuzuri.App.route === 'lore' && !!document.querySelector('.since-box'),
   person: () => Tsuzuri.App.route === 'lore' && (document.querySelector('.entry-name-input') || {}).value === 'リオ',
   names: () => Tsuzuri.App.route === 'lore' && !!document.querySelector('.names-dlg'),
   timeline: () => Tsuzuri.App.route === 'lore' && /年表/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),

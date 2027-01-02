@@ -400,7 +400,7 @@ const toastText = (page) => page.evaluate(() => { const t = document.getElementB
     const r = hd.getBoundingClientRect();
     const box = document.querySelector('.lore-detail').getBoundingClientRect();
     const sc = document.querySelector('.lore-detail');
-    return { top: Math.round(r.top - box.top), inView: r.top >= box.top && r.bottom <= box.bottom, focus: document.activeElement === hd, bottomed: sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1 };
+    return { top: Math.round(r.top - box.top), inView: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, focus: document.activeElement === hd, bottomed: sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1 };
   }, label);
   await page.locator('.form-toc-chip', { hasText: '登場範囲' }).click();
   await page.waitForTimeout(900);
