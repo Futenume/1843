@@ -395,13 +395,21 @@
     const titleEl = document.getElementById('project-title');
     clear(titleEl);
     if (App.project) {
-      titleEl.appendChild(h('button', {
-        type: 'button', class: 'project-title-btn', title: '作品名を変更',
-        onclick: async () => {
-          const v = await UI.prompt('作品名', App.project.title);
-          if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
-        },
-      }, App.project.title));
+      // 題名を押すと、名前を変えるか、同じ題名がないか調べるかを選べる
+      const rename = async () => {
+        const v = await UI.prompt('作品名', App.project.title);
+        if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
+      };
+      const titleBtn = h('button', {
+        type: 'button', class: 'project-title-btn', title: '作品名を変更・題名を調べる',
+      }, App.project.title);
+      titleBtn.addEventListener('click', () => UI.menu(titleBtn, [
+        { label: '作品名を変更', icon: 'pen', onClick: rename },
+        { label: '題名を調べる（同じ題名がないか）', icon: 'search', onClick: () => {
+          if (NS.TitleDialog) NS.TitleDialog.open({ title: App.project.title, project: App.project });
+        } },
+      ]));
+      titleEl.appendChild(titleBtn);
     } else {
       titleEl.appendChild(h('span', { class: 'muted' }, '作品を選んでください'));
     }
@@ -574,7 +582,7 @@
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
+    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), btn('順番に見る', { icon: 'play', small: true, ghost: true, class: 'settings-runall', title: '機能ごとに、動かして見せてから練習します（途中でやめても、続きから見られます）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.runAll(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
@@ -1144,6 +1152,9 @@
               if (!p) return;
               const t = await UI.prompt('作品名', p.title);
               if (t && t.trim()) { p.title = t.trim(); await Store.saveProject(p); if (App.project && App.project.id === p.id) { App.project.title = p.title; renderChrome(); } render('home', {}); }
+            } },
+            { label: '題名を調べる', icon: 'search', onClick: () => {
+              if (NS.TitleDialog) NS.TitleDialog.open({ title: m.title, project: { id: m.id } });
             } },
             { label: '複製', icon: 'copy', onClick: async () => {
               const p = await readWork(m.id);

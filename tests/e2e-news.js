@@ -162,6 +162,8 @@ const AT = {
   dateproof: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^書いた日の証拠$/.test(x.textContent)),
   penname: () => { const b = document.querySelector('.settings .pen-name .pen-go'); if (!b) return false; const r = b.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; },
   map: () => Tsuzuri.App.route === 'map',
+  home: () => Tsuzuri.App.route === 'home',
+  titlecheck: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^題名を調べる$/.test(x.textContent)),
   check: () => Tsuzuri.App.route === 'lore' && /食い違い/.test((document.querySelector('.lore-tabs .active, .lore-tabs [aria-selected="true"]') || {}).textContent || ''),
   rename: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /夢筆|名前/.test(x.textContent)),
   rights: () => [...document.querySelectorAll('.modal-header h2')].some((x) => /^権利と、使うときの決まり$/.test(x.textContent)) && !!document.querySelector('.rights-list'),
