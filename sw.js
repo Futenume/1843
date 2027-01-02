@@ -9,7 +9,7 @@
 //  ・前の版から変わっていないファイルは、取り寄せずに前の版の保存から写す（変わったファイルだけ取り寄せる）
 //  ・取り込んだ版は、ページから「入れ替えて」と頼まれるまで待つ（開いている画面に古い版と新しい版を混ぜない）
 //  ・アプリのファイルは、いつもこの版の保存から返す（ファイルごとに裏で取り直すことはしない）
-const VERSION = '046b4ad02f51';
+const VERSION = '9ac8f7a9a761';
 const DATE = '2027-01-02';
 const CACHE = 'tsuzuri-app-' + VERSION;
 const FONT_CACHE = 'tsuzuri-fonts';
@@ -20,7 +20,7 @@ const FILES = {
   "index.html": "c05f6b7029c4d51a",
   "manifest.webmanifest": "353a179dac0f5948",
   "css/app.css": "27eec616d94bea5e",
-  "js/version.js": "c893e80ee33c052f",
+  "js/version.js": "f68a64144c968ab8",
   "js/boot.js": "a119356eb4aaddf9",
   "js/shape.js": "c9ef093792d62f92",
   "js/hand.js": "06ef00a01e3ff749",
@@ -47,7 +47,7 @@ const FILES = {
   "js/tidy.js": "a37638692f44e2c6",
   "js/proofread.js": "2fabc72017465925",
   "js/consistency.js": "5b4650291f74e2eb",
-  "js/scoring-works.js": "e4f2c7fbacf3ccdb",
+  "js/scoring-works.js": "f3af1e151938c8b2",
   "js/scoring-voices.js": "6612382862acca79",
   "js/scoring.js": "6bc15dac3a65c8a4",
   "js/mapengine.js": "9b58885e89adb22e",
@@ -73,7 +73,7 @@ const FILES = {
   "js/penname.js": "11c021b14f3f656f",
   "js/dateproof.js": "e5b157958478ecc1",
   "js/proofbook.js": "345911e85e078423",
-  "js/news.js": "9cc5c4ce78e8e267",
+  "js/news.js": "4fc6e3ac354d5d7f",
   "js/askdata.js": "93d8515331d98fed",
   "js/askwords.js": "76900941f6473523",
   "js/ask.js": "886726436cc122a5",
